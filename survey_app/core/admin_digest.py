@@ -40,6 +40,12 @@ def group_digest(grupo) -> dict:
     b = _base(grupo)
     proys, activos, delays, horas, alarmas = (b["proys"], b["activos"], b["delays"],
                                               b["horas"], b["alarmas"])
+    # v708 · las fechas, la gente y la cuenta de activas, con la MISMA definición que la lista de Jobs del Home
+    # (`P.es_activa`: planificada o en curso, v667): una obra EN PAUSA no avisa de que venció (decisión del usuario
+    # sobre la maqueta del Home: PRJ-0029, «On hold», salía en «Past due date» y no en Jobs; «14 active» frente a 13).
+    # ⚠️ `activos` (sin cerrar) sigue para las alarmas: pausar una obra no contesta a quien pidió algo. Y `_base` no
+    # cambia: la lista de obras del Management assistant (`chat_tools`) sigue viendo las que están en pausa.
+    en_marcha = [p for p in activos if P.es_activa(p)]
     name = {str(p.get("ID", "")): p.get("Name", "") for p in proys}
     hoy = clock.today()
 
@@ -66,7 +72,7 @@ def group_digest(grupo) -> dict:
         logger.warning("digest: alarmas de seguridad de obras cerradas: %s", e)
 
     por_vencer, vencidos = [], []
-    for p in activos:
+    for p in en_marcha:
         ff = _parse_date(p.get("EndDateEst"))
         if not ff:
             continue
@@ -123,7 +129,7 @@ def group_digest(grupo) -> dict:
         logger.warning("digest: no se pudo revisar los canales de aviso: %s", e)
 
     sin_asig = [{"id": str(p.get("ID", "")), "nombre": p.get("Name", "")}
-                for p in activos
+                for p in en_marcha
                 if not [x for x in str(p.get("FieldAssigned", "")).split(";") if x.strip()]]
 
     # Credenciales por vencer/vencidas del grupo
@@ -160,7 +166,7 @@ def group_digest(grupo) -> dict:
     avances = [P._num(p.get("Progress")) for p in proys]
     return {
         "grupo": grupo,
-        "n_total": len(proys), "n_activos": len(activos),
+        "n_total": len(proys), "n_activos": len(en_marcha),
         "avance_prom": round(sum(avances) / len(avances)) if avances else 0,
         "horas": round(sum(horas.get(str(p.get("ID", "")), 0.0) for p in proys)),
         "retrasos": retrasos, "alarmas": al,
