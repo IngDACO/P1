@@ -9,6 +9,7 @@ sus huecos señalados, **no** un certificado. Prometer cumplimiento en la interf
 la forma más rápida de meter a un cliente en un problema.
 """
 import json
+import logging
 
 import streamlit as st
 
@@ -16,6 +17,8 @@ from core import flash
 from core import handover as H
 from core import projects as P
 from core.i18n import t
+
+logger = logging.getLogger(__name__)
 
 
 def _params(prj) -> dict:
@@ -201,8 +204,65 @@ def render(pid, grupo, prj, editable=True, key_prefix="ho"):
                         if ok:
                             st.rerun()
 
-        st.caption(t("Generating the full file with every document embedded comes next; "
-                     "for now this is the index and what is missing."))
+        # v712 · el paquete (era «Generating the full file with every document embedded comes next»): decidido por el
+        # usuario el 30/11, por obra y por edificio, con los tickets de quien trabajó (`core/handover_pack.py`)
+        if editable:
+            boton_paquete(pid, grupo, prj, key_prefix)
+
+
+def _quien() -> str:
+    a = st.session_state.get("auth") or {}
+    return str(a.get("nombre") or a.get("usuario") or "")
+
+
+def _descarga(clave, key):
+    """El botón de bajar lo ya preparado (sin relanzar la página: `on_click="ignore"`) y lo que quedó fuera."""
+    p = st.session_state.get(clave)
+    if not p:
+        return
+    st.download_button(t(":material/download: Download {f}", f=p["nombre"]), p["zip"], file_name=p["nombre"],
+                       mime="application/zip", key=key, on_click="ignore", width="stretch")
+    st.caption(t("{n} document(s) and the index PDF. What is missing is listed in the index.", n=p["n"]))
+    if p.get("fuera"):
+        st.warning(t(":material/warning: Not included (they could not be downloaded): {l}",
+                     l=", ".join(p["fuera"][:8]) + (" …" if len(p["fuera"]) > 8 else "")))
+
+
+def boton_paquete(pid, grupo, prj, key_prefix="ho"):
+    """«Prepare the handover package»: lo junta al pulsar (baja de Drive) y deja el botón de descarga."""
+    from core import handover_pack as HP
+    _k = f"_{key_prefix}_paq_{pid}"
+    st.markdown(t("**:material/folder_zip: Handover package**"))
+    st.caption(t("A ZIP with the index PDF (what is on file, partial and missing) and a folder per item with its "
+                 "documents, including the certificates of everyone who worked here."))
+    if st.button(t(":material/folder_zip: Prepare the handover package"), key=f"{key_prefix}_paq_{pid}",
+                 width="stretch"):
+        with st.spinner(t("Gathering the documents from Drive…")):
+            try:
+                st.session_state[_k] = HP.paquete_obra(pid, grupo, prj, preparado=_quien())
+            except Exception as e:
+                logger.warning("handover_ui.boton_paquete %s: %s", pid, e)
+                st.error(t("The package could not be prepared: {e}", e=e))
+    _descarga(_k, f"{key_prefix}_paqdl_{pid}")
+
+
+def boton_paquete_agrupacion(ag, grupo, proys=None):
+    """El paquete del EDIFICIO (una agrupación): una carpeta por ascensor y un índice conjunto (v712)."""
+    from core import handover_pack as HP
+    aid = str(ag.get("ID", ""))
+    _k = f"_ag_paq_{aid}"
+    st.markdown(t("**:material/folder_zip: Handover package for the building**"))
+    st.caption(t("One ZIP with a folder per lift (each with its index and documents) and an index for the "
+                 "whole building."))
+    if st.button(t(":material/folder_zip: Prepare the building's handover package"), key=f"ag_paq_{aid}",
+                 width="stretch"):
+        with st.spinner(t("Gathering the documents of every lift from Drive…")):
+            try:
+                st.session_state[_k] = HP.paquete_agrupacion(ag, grupo, preparado=_quien(), proys=proys)
+            except Exception as e:
+                logger.warning("handover_ui.boton_paquete_agrupacion %s: %s", aid, e)
+                st.error(t("The package could not be prepared: {e}", e=e))
+    _descarga(_k, f"ag_paqdl_{aid}")
 
 
 def _subir(pid, fh, item) -> tuple:

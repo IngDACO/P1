@@ -4310,6 +4310,13 @@ def _dashboard_agrupacion(ag, grupo):
         st.info(t(":material/warning: They use noticeably more hours than their twins: **{x}**. "
                   "Worth looking into why.").replace("{x}", ", ".join(_out)))
 
+    # ── v712 · el paquete del expediente de entrega del EDIFICIO (decidido por el usuario, 30/11) ──
+    try:
+        from core import handover_ui as _HO
+        _HO.boton_paquete_agrupacion(ag, grupo, proys)
+    except Exception as _e:                          # nunca tumba el panel de la agrupación
+        logger.warning("handover_ui.boton_paquete_agrupacion: %s", _e)
+
 
 def _miembros_editor(ags_proys, todos, key, pesos_actuales=None):
     """Tabla para elegir QUÉ proyectos componen una agrupación y con qué peso.
