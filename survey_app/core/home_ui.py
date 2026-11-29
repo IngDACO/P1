@@ -1774,7 +1774,9 @@ def _mapa_proyectos(grupo):
             clon = sum(f["lon"] for f in filas) / len(filas)
             m = folium.Map(location=[clat, clon], zoom_start=11)
             for f in filas:
-                folium.Marker([f["lat"], f["lon"]], popup=f["nombre"], tooltip=f["nombre"],
+                # v710 · `title`: el nombre ACCESIBLE del pin (Leaflet lo pone en el botón); con solo el `tooltip`, un
+                # lector de pantalla oía «botón» sin saber qué obra (reportes de uso, HOM-02)
+                folium.Marker([f["lat"], f["lon"]], popup=f["nombre"], tooltip=f["nombre"], title=f["nombre"],
                               icon=folium.Icon(color="red")).add_to(m)
             # v307: `use_container_width` — el defecto de st_folium es `width=500`
             # FIJO, así que el mapa no llenaba su columna (medido en vivo).
@@ -2040,6 +2042,7 @@ def _agenda_hoy(grupo):
             "color": R.color_de(asigs[0] if asigs else "", tidx),
             "nota": nota,
             "proys": [p for p in (pmap.get(R.proyecto_de(a, tidx), "") for a in asigs) if p],
+            "con_dia": bool(items),                   # v710 · tiene algo HOY en el tablero (obra, OFF o Leave)
         })
 
     # resumen
@@ -2065,5 +2068,14 @@ def _agenda_hoy(grupo):
         if st.button(_lbl, key=f"agper_{_i}", width="stretch", help=_hlp):
             _u = f.get("usuario", "")
             _nom = f.get("nombre", "") or _u
-            st.session_state["gp_fichasel"] = f"{_nom} ({_u})"   # pre-selecciona la persona
-            navegar("planificacion", "👷 Usuarios")
+            if f.get("con_dia"):
+                # ⚠️ v710 · con algo hoy, a SU DÍA en el tablero (Planning → Panel → Week, «View the day», v387), y la
+                # vista baja hasta él. Reportes de uso (H-05): llevaba a su ficha en Users, sin turno ni tablero.
+                st.session_state["ros_lunes"] = lunes.isoformat()
+                st.session_state["cpxseg_vista"] = "📋 Tablero"
+                st.session_state["_dia_abierto"] = {"u": _u, "d": dia, "wk": lunes.isoformat()}
+                st.session_state["_ros_dia_bajar"] = True
+                navegar("planificacion", "🎛 Panel")
+            else:
+                st.session_state["gp_fichasel"] = f"{_nom} ({_u})"   # pre-selecciona la persona
+                navegar("planificacion", "👷 Usuarios")

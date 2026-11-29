@@ -1508,6 +1508,11 @@ def render_survey_tab(_ROL, _GRUPO):
             _do_calculo()
             st.session_state["_fase_pending"] = _FASE_RES
             st.rerun()
+        # v710 · calcular también manda el informe interno por correo (v33/v46), y el botón no lo decía: una prueba
+        # mandaba un correo sin que nadie lo esperara (reportes de uso, PLA-01)
+        from core import email_notify as _EN
+        if _EN.configurado():
+            st.caption(t(":material/mail: Calculating also emails the internal management report to the office."))
 
         with st.expander(t(":material/summarize: Duplicate for the next lift"), key="exp_sv_dup"):
             st.caption(t("Keeps this survey's parameters and configuration and clears the matrix and the results. Useful when there are several lifts in the same shaft."))

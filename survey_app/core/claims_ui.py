@@ -334,16 +334,16 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
             if editable and _e == CL.PROPUESTA:
                 a1, a2 = st.columns(2)
                 _quien = st.session_state.get("auth", {}).get("usuario", "")
+                # ⚠️ v710 · también si NO sale bien, se repinta: «That variation was already decided» dejaba la
+                # pantalla en «Proposed» (F-02 de los reportes de uso); el aviso sobrevive por `flash`
                 if a1.button(t("Approve"), key=f"{key_prefix}_ok_{v.get('ID')}"):
                     ok, msg = CL.decidir_variacion(v.get("ID"), True, _quien, grupo)
-                    (flash.exito if ok else st.error)(msg)
-                    if ok:
-                        st.rerun()
+                    (flash.exito if ok else flash.error)(msg)
+                    st.rerun()
                 if a2.button(t("Reject"), key=f"{key_prefix}_no_{v.get('ID')}"):
                     ok, msg = CL.decidir_variacion(v.get("ID"), False, _quien, grupo)
-                    (flash.exito if ok else st.error)(msg)
-                    if ok:
-                        st.rerun()
+                    (flash.exito if ok else flash.error)(msg)
+                    st.rerun()
 
         if editable:
             with st.form(f"{key_prefix}_var_{pid}", enter_to_submit=False):

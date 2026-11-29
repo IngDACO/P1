@@ -142,6 +142,20 @@ def _invalidate():
         pass
 
 
+def _leer_fresco():
+    """v710 · Antes de ESCRIBIR dinero (una certificación, una liberación), las lecturas que lo deciden salen de la
+    hoja, no de la caché de 120 s: variaciones, certificaciones y facturas (el depósito). Es la regla de v323 («decidir
+    dónde escribir con una caché es como se corrompen los datos») aplicada al IMPORTE. Reportes de uso (27/11, F-02):
+    la certificación #1 de PRJ-0049 salió con el contrato SIN la variación aprobada, y la pantalla seguía en
+    «Proposed» tras aprobarla; no se repitió en la 2ª vuelta, pero lo que se factura no puede depender de eso."""
+    _invalidate()
+    try:
+        from core import invoices as _I
+        _I._invalidate()
+    except Exception as e:
+        logger.warning("claims._leer_fresco: facturas: %s", e)
+
+
 # ═════════════════════════════════════════════════════════════════
 # Lecturas
 # ═════════════════════════════════════════════════════════════════
@@ -397,6 +411,8 @@ def decidir_variacion(vid, aprobada: bool, quien="", grupo=None) -> tuple:
     if fila is None:
         return False, t("Variation not found.")
     if str(r.get("Status", "")) != PROPUESTA:
+        # v710 · la pantalla la creía «Proposed»: que deje de creerlo (F-02 de los reportes de uso)
+        _invalidate()
         return False, t("That variation was already decided.")
     ok, err = _set(w, _VCOL, fila, {
         "Status": APROBADA if aprobada else RECHAZADA,
@@ -414,6 +430,7 @@ def crear_reclamacion(pid, grupo, pct=None, periodo_hasta="", nota="",
     w = _ws(RECLAMACIONES, C_HEADERS)
     if w is None:
         return False, _motivo_sin_hoja()
+    _leer_fresco()                              # v710 · lo que se factura, con la hoja de AHORA
     d = calcular(pid, grupo, pct, prj)
     if not d["hay_contrato"]:
         return False, t("This job has no accepted quote, so there is no contract value "
@@ -537,6 +554,7 @@ def crear_liberacion(pid, grupo, importe=None, nota="", creado_por="", prj=None)
     w = _ws(RECLAMACIONES, C_HEADERS)
     if w is None:
         return False, _motivo_sin_hoja()
+    _leer_fresco()                              # v710 · lo retenido, con la hoja de AHORA
     _ok, _motivo = puede_liberar(pid, prj)
     if not _ok:
         return False, _motivo

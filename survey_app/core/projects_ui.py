@@ -324,7 +324,7 @@ def _nombres_de(usuarios, grupo) -> list:
     return [_m.get(str(x), str(x)) for x in usuarios]
 
 
-def _kpi_card(label, value, color=None, pie=None, var=None):
+def _kpi_card(label, value, color=None, pie=None, var=None, exacto=None):
     """Tarjeta KPI — delega en el SISTEMA DE DISEÑO (`core/theme.py`, v283) para que
     las ~20 tarjetas repartidas por la app hablen el mismo idioma visual.
 
@@ -363,8 +363,10 @@ def _kpi_card(label, value, color=None, pie=None, var=None):
                 + '</div>')
     elif pie:
         _sub = f'<div class="sub">{theme._esc(pie)}</div>'
+    # v710 · `exacto`: la cifra sin redondear, al pasar por la tarjeta (reportes de uso, COST-01)
+    _tit = f' title="{theme._esc(exacto)}"' if exacto else ""
     return (
-        f'<div class="cpx-kpi" style="--cpx-accent:{_acc};min-width:104px;">'
+        f'<div class="cpx-kpi"{_tit} style="--cpx-accent:{_acc};min-width:104px;">'
         f'<div class="lbl">{theme._esc(label)}</div>'
         f'<div class="val" style="{_val}">{theme._esc(value)}</div>'
         f'{_sub}</div>'
@@ -833,25 +835,43 @@ def _cargar_plano(pid: str):
                 res = plan_data.extraer_todo(
                     _pdf, progreso=lambda fr, txt: _barra.progress(
                         min(1.0, fr), text=f"Reading the drawing… {txt}"))
-                # 1) Datos → PlanoJSON (lo que leen las herramientas)
-                plan_data.guardar(pid, res)
-                # 2) El PDF a Drive + registro como documento (best-effort)
-                try:
-                    if drive_store.is_configured():
-                        _fid = drive_store.upload(pid, _pdf.name, _pdf.getvalue(),
-                                                  "application/pdf")
-                        P.add_document(pid, _pdf.name, "plano", _fid,
-                                       st.session_state.get("auth", {}).get("usuario", ""))
-                except Exception as e:
-                    # Los DATOS del plano (PlanoJSON) ya se guardaron arriba, que es
-                    # lo que leen las herramientas; archivar el PDF es accesorio y no
-                    # debe tumbar la carga. Pero mudo no: el usuario subió un PDF y
-                    # luego no lo encuentra en 📎 Archivos sin saber por qué.
-                    logger.warning("projects_ui: el PDF del plano no se archivó: %s", e)
-                    st.info(t(":material/info: The drawing data was saved, but **the PDF could not be filed** in Drive."))
+                # ⚠️ v710 · cuánto se leyó (`plan_data.calidad`): un PDF del que no se lee NADA no pisa los datos que
+                # la obra ya tenía (antes los sustituía por vacío y decía «it feeds your 5 technical tools»)
+                _cal = plan_data.calidad(res)
+                _sin_drive = False
+                if _cal != "nada":
+                    # 1) Datos → PlanoJSON (lo que leen las herramientas)
+                    plan_data.guardar(pid, res)
+                    # 2) El PDF a Drive + registro como documento (best-effort)
+                    try:
+                        if drive_store.is_configured():
+                            _fid = drive_store.upload(pid, _pdf.name, _pdf.getvalue(),
+                                                      "application/pdf")
+                            P.add_document(pid, _pdf.name, "plano", _fid,
+                                           st.session_state.get("auth", {}).get("usuario", ""))
+                    except Exception as e:
+                        # Los DATOS del plano (PlanoJSON) ya se guardaron arriba, que es
+                        # lo que leen las herramientas; archivar el PDF es accesorio y no
+                        # debe tumbar la carga. Pero mudo no: el usuario subió un PDF y
+                        # luego no lo encuentra en 📎 Archivos sin saber por qué.
+                        logger.warning("projects_ui: el PDF del plano no se archivó: %s", e)
+                        _sin_drive = True
                 _barra.empty()
                 st.session_state[_idk] = f"{_pdf.name}:{_pdf.size}"   # guarda v112
-                flash.exito(t(":material/check_circle: Drawing uploaded — it feeds your 5 technical tools."))
+                # ⚠️ v710 · todo por `flash`: lo pintado con `st.info` justo antes del `st.rerun()` no se veía nunca
+                if _cal == "nada":
+                    flash.error(t(":material/error: Nothing could be read from this drawing (0 of {t} dimensions): "
+                                  "it may be a scan or not a lift drawing. Nothing was changed on this job.",
+                                  t=int(res.get("n_total") or 17)))
+                elif _cal == "parcial":
+                    flash.aviso(t(":material/warning: Drawing uploaded, **partly read** ({n} of {t} dimensions): the "
+                                  "tools will ask for what is missing.", n=int(res.get("n_params") or 0),
+                                  t=int(res.get("n_total") or 17)))
+                else:
+                    flash.exito(t(":material/check_circle: Drawing uploaded — it feeds your 5 technical tools."))
+                if _sin_drive:
+                    flash.aviso(t(":material/info: The drawing data was saved, but **the PDF could not be filed** "
+                                  "in Drive."))
                 st.rerun()
             except Exception as e:
                 _barra.empty()
@@ -1378,10 +1398,13 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
             # form. El widget NS ya se instanció antes de subir el plano y Streamlit ignora
             # `value=` si la key ya existe → el prellenado no tomaba (NS se quedaba en 2).
             _pl = st.session_state.get(_kd) or {}
-            try:
-                st.session_state[f"np_ns_{key}"] = max(2, min(50, int(float(_pl.get("ns") or 2))))
-            except Exception:
-                pass
+            # ⚠️ v710 · solo si el plano TRAE las paradas: con `ns or 2` un plano sin ellas ponía 2 (y pisaba las que
+            # el usuario hubiera escrito) sin decir que no venían del plano (reportes de uso, P-06)
+            if _pl.get("ns") not in (None, ""):
+                try:
+                    st.session_state[f"np_ns_{key}"] = max(2, min(50, int(float(_pl.get("ns")))))
+                except Exception:
+                    pass
             _mdl = str(_pl.get("modelo") or "").strip()   # v273: PRODUCT LINE del plano
             if _mdl:
                 st.session_state[f"np_mod_{key}"] = _mdl
@@ -1392,8 +1415,11 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
 
         _plano = st.session_state.get(_kd)
         if _plano:
-            st.success(t(":material/check_circle: Drawing read — it feeds your **5 technical tools**:"))
-            st.markdown(_plano_herramientas_html(_plano), unsafe_allow_html=True)
+            # v710 · el encabezado dice CUÁNTO se leyó (P-06: «Drawing read» con 0 de 17)
+            _niv, _txt = plan_data.aviso_lectura(_plano)
+            {"exito": st.success, "aviso": st.warning, "error": st.error}[_niv](_txt)
+            if _niv != "error":
+                st.markdown(_plano_herramientas_html(_plano), unsafe_allow_html=True)
 
         # v564 · por su NOMBRE (salían los logins) y sin «Select all»: un clic asignaba a
         # todo el campo y le mandaba el aviso a cada uno (barrido de selectores de personas).
@@ -1623,7 +1649,10 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
             # Datos del plano + PDF, para que ninguna herramienta vuelva a pedirlo
             if _plano:
                 try:
-                    plan_data.guardar(res, _plano)
+                    # v710 · un plano del que no se leyó nada no deja «datos del plano» vacíos en la obra (el PDF
+                    # sí se archiva: es suyo)
+                    if plan_data.calidad(_plano) != "nada":
+                        plan_data.guardar(res, _plano)
                 except Exception as e:
                     flash.aviso(t("The project was created, but the drawing data was "
                                   "not saved: {e}", e=e))
@@ -2595,7 +2624,7 @@ def _diagnostico(ps: dict) -> dict:
         # v697 · H19 del ciclo 6: tampoco una ya EMPEZADA («Prepping starts on 24/11» con Prepping al 24 %)
         if proximo is None and a["inicio"] > hoy and pct <= 0:
             proximo = {"nombre": a["nombre"], "fecha": f_i,
-                       "faltan": a["inicio"] - hoy}
+                       "faltan": a["inicio"] - hoy, "orden": _or}     # v710 · su pedido, si espera uno
 
     # Sin arrancar y ya tocaba: es LA causa del retraso, no un detalle
     paradas = [x for x in tocaban if x["avance"] <= 0]
@@ -3324,16 +3353,18 @@ def _estado_section(pid: str, grupo: str, prj: dict):
             if x["nombre"] in _vistas or x["avance"] <= 0:
                 continue
             _vistas.add(x["nombre"])
+            # ⚠️ v710 · el pedido que espera la actividad, también en la que va AL DÍA (reportes de uso, C2-C03:
+            # «Set Up — 8% · due today» con su pedido 2 días tarde, que solo se veía en Costs y Expenses)
             st.markdown(f":green[:material/check_circle:] {x['nombre']} — "
-                        f"{x['avance']:.0f}% · due today")
+                        f"{x['avance']:.0f}% · due today" + _espera(x))
         for x in d["en_curso"]:
             if x["nombre"] in _vistas:
                 continue
             st.markdown((":orange[:material/hourglass_top:] " if x["tarde"]
                          else ":blue[:material/play_arrow:] ")
                         + f"{x['nombre']} — {x['avance']:.0f}%"
-                        + (t(" _(carried over)_") + _dueno(x) + _espera(x)
-                           if x["tarde"] else ""))
+                        + (t(" _(carried over)_") + _dueno(x) if x["tarde"] else "")
+                        + _espera(x))                       # v710 · el pedido, vaya tarde o no la actividad
         if not _vistas and not d["en_curso"]:
             st.caption(t("No open or overdue activity."))
         if d["proximo"]:
@@ -3341,7 +3372,8 @@ def _estado_section(pid: str, grupo: str, prj: dict):
             st.caption(f":material/flag: Next milestone: **{d['proximo']['nombre']}** starts on "
                        f"{d['proximo']['fecha'].strftime('%d/%m/%Y')} "
                        + ("(today)." if _fl <= 0 else
-                          "(next working day)." if _fl == 1 else f"(in {_fl:.0f} working days)."))      # v698 · D1
+                          "(next working day)." if _fl == 1 else f"(in {_fl:.0f} working days).")      # v698 · D1
+                       + _espera(d["proximo"]))       # v710 · y el material que espera, antes de que empiece
     with _der:
         _alerts_section(pid, grupo, prj.get("Name", ""), allow_report=False)
         st.markdown("")
@@ -5517,9 +5549,10 @@ def _costos_section(pid, grupo, gastos, can_delete, key_prefix):
                        "#6b7280", st.info)
 
     # ── Tarjetas KPI ──
-    tarj = [_kpi_card(t("Total cost"), f"${cp['total']:,.0f}"),
-            _kpi_card(t("Purchases"), f"${cp['compras']:,.0f}"),
-            _kpi_card(t("Labour"), f"${cp['mano_obra']:,.0f}")]
+    _ex = lambda v: t("Exact: {m}", m=f"${v:,.2f}")       # noqa: E731 · v710 · al pasar por la tarjeta
+    tarj = [_kpi_card(t("Total cost"), f"${cp['total']:,.0f}", exacto=_ex(cp["total"])),
+            _kpi_card(t("Purchases"), f"${cp['compras']:,.0f}", exacto=_ex(cp["compras"])),
+            _kpi_card(t("Labour"), f"${cp['mano_obra']:,.0f}", exacto=_ex(cp["mano_obra"]))]
     if not _loc:                       # v429: ninguna de las dos aplica a una localización
         tarj += [_kpi_card(t("Budget"), f"${pres:,.0f}" if pres > 0 else "—"),
                  _kpi_card(t("Cost at completion"), f"${proy:,.0f}" if proy else "—", _c)]
@@ -5528,13 +5561,18 @@ def _costos_section(pid, grupo, gastos, can_delete, key_prefix):
     if cp.get("comprometido"):
         from core import theme as _th
         tarj.insert(3, _kpi_card(t("Committed"), f"${cp['comprometido']:,.0f}",
-                                 _th.AMBAR, pie=t("ordered, not received yet")))
+                                 _th.AMBAR, pie=t("ordered, not received yet"), exacto=_ex(cp["comprometido"])))
     # v559 · base de 110 px: con la de 150 del tema, a 1024 px con el menú abierto la
     # quinta («Cost at completion») caía sola a otra fila, a todo el ancho.
     # ⚠️ v581 · y a 846 px seguía cayendo sola (4 + 1 de 472 px): ahora es la rejilla del
     # tema con esa base, y la que cae a otra fila conserva su ancho de columna.
     st.markdown('<div class="cpx-kpis" style="--cpx-min:110px;margin:0 0 10px">'
                 + "".join(tarj) + "</div>", unsafe_allow_html=True)
+    # ⚠️ v710 · redondeadas a dólares, las tarjetas no siempre suman a la vista ($120 + $0 = «$121»: reportes de uso,
+    # COST-01). Solo entonces, la cuenta exacta debajo (con céntimos siempre sería ruido).
+    if (int(f"{cp['compras']:.0f}") + int(f"{cp['mano_obra']:.0f}")) != int(f"{cp['total']:.0f}"):
+        st.caption(t(":material/info: Rounded to whole dollars. Exact: purchases {c} + labour {m} = {tot}.",
+                     c=_T.dinero(cp["compras"], 2), m=_T.dinero(cp["mano_obra"], 2), tot=_T.dinero(cp["total"], 2)))
     _fn(_t)
     # v701 · H19 del ciclo 7: cómo sale la cifra de cierre (era una regla de tres sobre TODO lo gastado)
     if proy and cp.get("metodo") in ("cotizada", "sin_cotizacion"):

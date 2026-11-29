@@ -21,6 +21,14 @@ def _secrets():
     )
 
 
+def configurado() -> bool:
+    """v710 · ¿Se manda el correo interno al calcular? (lo dice el Survey bajo su botón)."""
+    try:
+        return all(_secrets())
+    except Exception:
+        return False
+
+
 def _matrix_html(df) -> str:
     """Convierte el DataFrame de la matriz survey en tabla HTML para el correo."""
     if df is None:

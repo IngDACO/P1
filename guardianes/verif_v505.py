@@ -171,7 +171,9 @@ print("\n[4] de la orden al diagnostico, y del diagnostico a la pantalla")
 _diag = _fn("_diagnostico")
 assert _diag is not None, "no se encontro _diagnostico"
 _sd = ast.unparse(_diag)
-ck("_diagnostico lleva el nº de Orden de cada actividad", _sd.count("'orden': _or"), 2)
+# ⚠️ v710 · al día: 3 (también el PRÓXIMO hito lleva su Orden, para enseñar el pedido que espera antes de empezar;
+# reportes de uso C2-C03). Se sigue contando por literal: los tres sitios que construyen la fila.
+ck("_diagnostico lleva el nº de Orden de cada actividad", _sd.count("'orden': _or"), 3)
 
 _est = _fn("_estado_section")
 assert _est is not None, "no se encontro _estado_section"
@@ -181,7 +183,9 @@ _se = ast.unparse(_est)
 # el `def` (el fallo de v502 al contar `_dueno`). Son DOS: parada y arrastrada.
 _ll = [n for n in ast.walk(_est) if isinstance(n, ast.Call)
        and getattr(n.func, "id", "") == "_espera"]
-ck("la causa se pinta en la parada Y en la arrastrada", len(_ll), 2)
+# ⚠️ v710 · al día: 4 — la parada, la del día, la en curso (vaya tarde o no) y el próximo hito. Antes solo la parada y
+# la arrastrada, y «Set Up — 8% · due today» no decía que su pedido llegaba 2 días tarde (reportes de uso, C2-C03).
+ck("la causa se pinta en la parada, la del día, la en curso y el próximo hito", len(_ll), 4)
 ck("...leyendo los bloqueos por el helper que degrada", "_bloqueos_de(pid, grupo)" in _se, True)
 
 

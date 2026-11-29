@@ -1214,8 +1214,12 @@ def render_planificacion(grupo):
         _da = st.session_state.get("_dia_abierto") or {}
         _u = next((x for x in staff if x["User"] == _da.get("u")), None)
         if _u and _da.get("wk") == lunes.isoformat() and _da.get("d") in dias:
-            _vista_dia(grupo, lunes, _u["User"], _u.get("Name") or _u["User"],
-                       _da["d"], datos, tidx)
+            # v710 · con clave, para que la agenda del Home (que abre aquí el día de una persona) baje hasta él
+            from core import projects_ui as _PU
+            with st.container(key="ros_dia_abierto"):
+                _PU._bajar_a("ros_dia_abierto", "_ros_dia_bajar")
+                _vista_dia(grupo, lunes, _u["User"], _u.get("Name") or _u["User"],
+                           _da["d"], datos, tidx)
         elif _da:
             st.session_state.pop("_dia_abierto", None)
 

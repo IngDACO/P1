@@ -123,7 +123,9 @@ def _folium_map(marcadores, ruta_coords=None, numerado=True, key="ruta_map",
         else:
             icon = folium.Icon(color="blue", icon="briefcase", prefix="fa")
         folium.Marker([mk["lat"], mk["lon"]], tooltip=mk.get("label", ""),
-                      popup=mk.get("popup"), icon=icon).add_to(fmap)
+                      popup=mk.get("popup"), icon=icon,
+                      title=str(mk.get("label", "") or ""),     # v710 · el nombre accesible del pin (HOM-02)
+                      ).add_to(fmap)
     if len(marcadores) >= 2:
         fmap.fit_bounds([[min(lats), min(lons)], [max(lats), max(lons)]])
     # ⚠️ `use_container_width=True` (v307). El defecto de `st_folium` es `width=500`

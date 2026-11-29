@@ -54,9 +54,11 @@ ROTURAS = [
      '                            "orden": _or, "desde": f_i, "dur": a["duracion"]})',
      '            tocaban.append({"nombre": a["nombre"], "avance": pct, "owner": _ow,' + N +
      '                            "desde": f_i, "dur": a["duracion"]})'),
+    # ⚠️ v710 · re-anclada: `_espera(x)` salió del `if x["tarde"]` (se pinta en la en curso vaya tarde o no, reportes
+    # de uso C2-C03). La misma rotura: la en curso deja de pintar su pedido.
     ('la causa deja de pintarse en la ARRASTRADA', "core/projects_ui.py",
-     't(" _(carried over)_") + _dueno(x) + _espera(x)',
-     't(" _(carried over)_") + _dueno(x)'),
+     '+ _espera(x))                       # v710 · el pedido, vaya tarde o no la actividad',
+     ')'),
     ('las ordenes dejan de ser OPCIONALES (tumban la pantalla de estado)',
      "core/projects_ui.py",
      '    try:' + N + '        from core import orders as _Ord' + N +

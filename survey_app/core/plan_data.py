@@ -118,6 +118,36 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
     return out
 
 
+_DATOS_SUELTOS = ("ns", "rail", "modelo", "hq", "hgp", "hkp", "lfkk", "lfgk")
+
+
+def calidad(datos: dict) -> str:
+    """v710 · Cuánto se leyó del plano: «completo» (nada en `faltan`), «parcial» o «nada» (ni una cota ni un dato).
+
+    ⚠️ Una sola regla para todas las pantallas que leen un plano. Validando los reportes de uso (27/11, P-06): un PDF
+    del que no se leyó NADA decía «Drawing read — it feeds your 5 technical tools» y la obra se quedaba con 2 paradas
+    que no venían de ningún sitio."""
+    d = datos or {}
+    if not (d.get("params") or {}) and all(d.get(k) in (None, "") for k in _DATOS_SUELTOS):
+        return "nada"
+    return "parcial" if d.get("faltan") else "completo"
+
+
+def aviso_lectura(datos: dict) -> tuple:
+    """`(nivel, texto)` de lo que se leyó: nivel «exito», «aviso» o «error» (lo pinta cada pantalla a su manera)."""
+    d = datos or {}
+    c = calidad(d)
+    n, tot = int(d.get("n_params") or len(d.get("params") or {})), int(d.get("n_total") or 17)
+    if c == "nada":
+        return "error", t(":material/error: Nothing could be read from this drawing (0 of {t} dimensions). It may be a "
+                          "scan or not a lift drawing: fill in the data by hand.", t=tot)
+    if c == "parcial":
+        _ns = (" " + t("The **number of stops** is not on it: set it yourself.")) if d.get("ns") in (None, "") else ""
+        return "aviso", t(":material/warning: Drawing **partly read** ({n} of {t} dimensions): what is missing is "
+                          "marked below, fill it in by hand.", n=n, t=tot) + _ns
+    return "exito", t(":material/check_circle: Drawing read — it feeds your **5 technical tools**:")
+
+
 def guardar(pid: str, datos: dict) -> tuple:
     """Escribe los datos del plano en el proyecto."""
     from core import projects as P

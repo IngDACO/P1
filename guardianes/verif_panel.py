@@ -35,6 +35,10 @@ locales = {a.arg for a in fn.args.args}
 for nodo in ast.walk(fn):
     if isinstance(nodo, ast.Lambda):
         locales |= {a.arg for a in nodo.args.args}
+    # ⚠️ v710 · un `import` DENTRO de la función también define su nombre (`from core import projects_ui as _PU` en el
+    # día abierto del tablero): salía como «libre», el falso positivo de la trampa 3 en otra forma.
+    if isinstance(nodo, (ast.Import, ast.ImportFrom)):
+        locales |= {(a.asname or a.name.split(".")[0]) for a in nodo.names}
 usados = {}
 for nodo in ast.walk(fn):
     if isinstance(nodo, ast.Name):
