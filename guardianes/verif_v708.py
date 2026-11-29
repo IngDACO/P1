@@ -100,7 +100,10 @@ finally:
 print("\n== 2 · El panel del asistente deja sitio a la insignia de Streamlit Cloud ==")
 TH = _fuente("core/theme.py")
 chk("el panel del asistente deja 56 px abajo",
-    'div[role="dialog"]:has(.st-key-cpx_chat_hist) {{ padding-bottom: 56px !important; }}' in TH)
+    '[data-testid="stDialog"] [role="dialog"]:has(.st-key-cpx_chat_hist) {{ padding-bottom: 56px !important; }}' in TH)
+# ⚠️ v709 · al día: en el Cloud el panel es un `<section role="dialog">` y `div[role="dialog"]` no encajaba en nada
+chk("…con el selector del marcado REAL (`<section role=\"dialog\">` en `stDialog`), no `div[role=\"dialog\"]`",
+    'div[role="dialog"]' not in re.sub(r"/\*.*?\*/", "", TH, flags=re.S))
 chk("…y la caja de la conversación baja 50 px (base Y alto, que la base manda)",
     "flex: 0 0 max(220px, calc(100vh - 340px)) !important; height: max(220px, calc(100vh - 340px)) !important;" in TH
     and "100vh - 290px" not in TH)
@@ -113,7 +116,8 @@ finally:
     _rt()
 _css = "\n".join(_capt)
 chk("lo que se inyecta lleva la regla con las llaves bien (una sola, no `{{`)",
-    'div[role="dialog"]:has(.st-key-cpx_chat_hist) { padding-bottom: 56px !important; }' in _css, _css[-300:])
+    '[data-testid="stDialog"] [role="dialog"]:has(.st-key-cpx_chat_hist) { padding-bottom: 56px !important; }' in _css,
+    _css[-300:])
 
 print()
 if FALLOS:

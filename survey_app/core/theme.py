@@ -117,8 +117,10 @@ div.block-container {{
 [data-testid="stLayoutWrapper"]:has(> .st-key-cpx_chat_hist) {{
   flex: 0 0 max(220px, calc(100vh - 340px)) !important; height: max(220px, calc(100vh - 340px)) !important; }}
 /* v708 · la insignia de Streamlit Cloud (abajo a la derecha, fuera de la app) tapaba el extremo derecho de «Clear the
-   conversation» en el panel (medido en producción con v707): el panel deja 56 px abajo, y la caja baja 50 */
-div[role="dialog"]:has(.st-key-cpx_chat_hist) {{ padding-bottom: 56px !important; }}
+   conversation» en el panel (medido en producción con v707): el panel deja 56 px abajo, y la caja baja 50.
+   ⚠️ v709 · el panel es un `<section role="dialog">` dentro de `[data-testid="stDialog"]` (medido en el Cloud):
+   con `div[role="dialog"]` (v708) la regla no encajaba en nada — trampa 12, la del marcado local del modal */
+[data-testid="stDialog"] [role="dialog"]:has(.st-key-cpx_chat_hist) {{ padding-bottom: 56px !important; }}
 /* el icono va en la etiqueta (markdown): un <span> con la fuente de Material Symbols, a 14 px de fábrica */
 .st-key-cpx_chat_burbuja button p, .st-key-cpx_chat_burbuja button p span {{ font-size: 26px !important;
   line-height: 1; }}

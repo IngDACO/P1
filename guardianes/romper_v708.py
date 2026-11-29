@@ -29,7 +29,9 @@ ROTURAS = [
      [('"activos": [p for p in proys if str(p.get("Status", "")) not in _DONE],',
        '"activos": [p for p in proys if P.es_activa(p)],')]),
     ("el panel del asistente vuelve sin margen abajo (la insignia tapa «Clear»)", TH,
-     [('div[role="dialog"]:has(.st-key-cpx_chat_hist) {{ padding-bottom: 56px !important; }}\n', "")]),
+     [('[data-testid="stDialog"] [role="dialog"]:has(.st-key-cpx_chat_hist) {{ padding-bottom: 56px !important; }}\n', "")]),
+    ("v709 · el selector vuelve a `div[role=\"dialog\"]` (no encaja en el Cloud)", TH,
+     [('[data-testid="stDialog"] [role="dialog"]:has(.st-key-cpx_chat_hist)', 'div[role="dialog"]:has(.st-key-cpx_chat_hist)')]),
     ("la caja de la conversación vuelve a 290 px de margen", TH,
      [("  flex: 0 0 max(220px, calc(100vh - 340px)) !important; ", "  flex: 0 0 max(220px, calc(100vh - 290px)) !important; ")]),
 ]
