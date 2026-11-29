@@ -34,8 +34,9 @@ ROTURAS = [
     ("la nota se guarda con sus espacios", AL,
      [('    nota = str(nota or "").strip()\n', '    nota = str(nota or "")\n')]),
     # ── H21 · la pantalla ──
+    # ⚠️ v711 · re-anclada: el cuerpo del bucle de alarmas pasó a `_pinta(al)` (4 espacios menos). La misma rotura.
     ("⚠️ el ✓ de una de seguridad la vuelve a cerrar de un clic", PU,
-     [("                if _seg:\n                    c[1].button(", "                if False:\n                    c[1].button(")]),
+     [("            if _seg:\n                c[1].button(", "            if False:\n                c[1].button(")]),
     ("«Resolve with this note» no lleva la nota", PU,
      [('on_click=_pedir_resolver, args=(pid, _aid, f"alr_nota_{_aid}"))', "on_click=_pedir_resolver, args=(pid, _aid))")]),
     ("la petición pierde la nota", PU,

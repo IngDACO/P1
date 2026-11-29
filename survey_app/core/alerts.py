@@ -108,6 +108,15 @@ def _invalidate():
 
 
 # ── Lecturas ─────────────────────────────────────────────────────
+def es_alarma(al) -> bool:
+    """v711 · ¿Le pide algo a la OFICINA? Lo que reporta el campo y las de seguridad (tipo «problema»). Un aviso que
+    la oficina MANDA al campo («cambio»: obra en pausa, reanudada, datos cambiados) no es una alarma para ella.
+
+    ⚠️ Decisión del usuario (29/11), validando los reportes de uso de Codex: «Open alarms» contaba esos avisos, y en
+    cliente1 las 11 abiertas eran de la oficina al campo (C7 con 7: «on hold», «restarted»…), ninguna del campo."""
+    return str((al or {}).get("Type", "")) == "problema"
+
+
 def list_alerts(pid, estado=None) -> list:
     out = [r for r in _records() if str(r.get("ProjectID", "")) == str(pid)]
     if estado:
@@ -122,10 +131,13 @@ def open_counts_all() -> dict:
     no tiene ninguno. Con un libro por cliente (v359) sus tarjetas mostraban **0
     alarmas** mientras el admin del mismo grupo veía 19. Para el propietario se
     recorren los libros; para el resto, una sola lectura como siempre.
+
+    ⚠️ v711 · Solo las ALARMAS (`es_alarma`): lo usan las vistas de la oficina y del propietario (el resumen del
+    día, la campana, la cartera, Contacts), y un aviso que la oficina mandó al campo no le pide nada a la oficina.
     """
     d = {}
     for r in _alarmas_visibles():
-        if str(r.get("Status", "")) == "abierta":
+        if str(r.get("Status", "")) == "abierta" and es_alarma(r):
             k = str(r.get("ProjectID", ""))
             d[k] = d.get(k, 0) + 1
     return d

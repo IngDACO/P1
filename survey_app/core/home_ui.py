@@ -1994,9 +1994,10 @@ def _agenda_hoy(grupo):
     except Exception:
         sem, tidx = {}, {}
     if dia in R.DIAS_EXTRA and not R.dia_tiene_datos(sem, dia):
-        st.info(f"Today is {R.DIAS_LABEL[dia].lower()} and nothing is planned. "
-                f"The normal week is Monday to Friday; the weekend is "
-                f"added from the Board when it is needed.")
+        # ⚠️ v711 · el día ENTERO: con `DIAS_LABEL[dia].lower()` decía «Today is sun» (visto midiendo v710 un domingo)
+        st.info(t("Today is {d} and nothing is planned. The normal week is Monday to Friday; the weekend is added "
+                  "from the Board when it is needed.", d=t(("Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+                                                           "Saturday", "Sunday")[hoy.weekday()])))
         return
 
     staff = [u for u in auth.list_users(grupo) if str(u.get("Role", "")).lower() == "field"]

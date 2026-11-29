@@ -71,13 +71,15 @@ ROTURAS = [
     # ── alarmas ──
     ("la fecha de la alarma, en ISO", PU,
      [("_{_fecha_hora(al.get('Date'))}_", "_{al.get('Date')}_")]),
+    # ⚠️ v711 · re-anclada: el cuerpo del bucle de alarmas pasó a `_pinta(al)` (4 espacios menos). La misma rotura.
     ("quien la reportó, por su login", PU,
-     [('            _quien = _nombres_de([al.get("CreatedBy")], grupo)[0]\n',
-       '            _quien = str(al.get("CreatedBy"))\n')]),
+     [('        _quien = _nombres_de([al.get("CreatedBy")], grupo)[0]\n',
+       '        _quien = str(al.get("CreatedBy"))\n')]),
     ("⚠️ el texto de la alarma sin escapar", PU,
      [("f\"{maps.literal_md(al.get('Message'))}\")", "f\"{al.get('Message')}\")")]),
+    # ⚠️ v711 · re-anclada: el cuerpo del bucle de alarmas pasó a `_pinta(al)` (4 espacios menos). La misma rotura.
     ("⚠️ el campo ve «resolver» en todas", PU,
-     [('            if alerts.puede_resolver(al, usuario, gestor):\n', '            if True:\n')]),
+     [('        if alerts.puede_resolver(al, usuario, gestor):\n', '        if True:\n')]),
     ("el campo pasa por oficina", PU,
      [('    return str((st.session_state.get("auth") or {}).get("rol", "")) in ("administrator", "owner")\n',
        '    return True\n')]),

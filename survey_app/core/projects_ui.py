@@ -194,37 +194,54 @@ def _alerts_section(pid, grupo, project_name="", allow_report=False):
             st.session_state.pop(_ALR_NOTA, None)
         st.rerun()
     abiertas = alerts.list_alerts(pid, "abierta")
+    # ⚠️ v711 · para la OFICINA, alarma = lo que le pide algo (`alerts.es_alarma`: lo del campo y lo de seguridad).
+    # Los avisos que ella misma manda al campo («cambio») van aparte, sin contar (decisión del usuario, 29/11: en
+    # cliente1 las 11 «alarmas» abiertas eran avisos de la oficina). El campo lo sigue viendo todo junto.
+    _avisos = [a for a in abiertas if not alerts.es_alarma(a)] if gestor else []
+    if gestor:
+        abiertas = [a for a in abiertas if alerts.es_alarma(a)]
     st.markdown(f"**{':red[:material/notifications:] ' + str(len(abiertas)) if abiertas else ':material/notifications:'} Alerts**")
+
+    def _pinta(al):
+        emo = ":red[:material/error:]" if str(al.get("Type")) == "problema" else ":blue[:material/info:]"
+        c = st.columns([6, 1])
+        # v616 · la fecha DD/MM/YYYY HH:MM, la persona por su NOMBRE (v559) y su texto tal
+        # cual (un «*» o un «$» lo hacían cursiva o fórmula, v603)
+        _quien = _nombres_de([al.get("CreatedBy")], grupo)[0]
+        c[0].markdown(f"{emo} _{_fecha_hora(al.get('Date'))}_ · **{maps.literal_md(_quien)}**: "
+                      f"{maps.literal_md(al.get('Message'))}")
+        _aid = str(al.get("ID"))
+        _seg = alerts.es_seguridad(al)
+        # v616 · el campo, solo lo suyo (decisión del usuario): `alerts.puede_resolver`
+        if alerts.puede_resolver(al, usuario, gestor):
+            # ⚠️ v665 · una de SEGURIDAD no se cierra con un clic: abre la caja de la nota
+            # (ciclo 1: un near miss quedó «resuelto» sin decir qué se hizo ni quién lo comprobó)
+            if _seg:
+                c[1].button(":material/check_circle:", key=f"resolv_{_aid}",
+                            help=t("Resolve — say what was done"), on_click=_abrir_nota, args=(_aid,))
+            else:
+                c[1].button(":material/check_circle:", key=f"resolv_{_aid}",
+                            help=t("Mark as resolved"), on_click=_pedir_resolver,
+                            args=(pid, _aid))
+            if _seg and st.session_state.get(_ALR_NOTA) == _aid:
+                with st.container(border=True):
+                    st.text_area(t("What was done, and who checked it? (required for a safety alert)"),
+                                 key=f"alr_nota_{_aid}", max_chars=1000)
+                    st.button(t(":material/check_circle: Resolve with this note"), key=f"alr_ok_{_aid}",
+                              type="primary", on_click=_pedir_resolver, args=(pid, _aid, f"alr_nota_{_aid}"))
+
     if abiertas:
         for al in abiertas:
-            emo = ":red[:material/error:]" if str(al.get("Type")) == "problema" else ":blue[:material/info:]"
-            c = st.columns([6, 1])
-            # v616 · la fecha DD/MM/YYYY HH:MM, la persona por su NOMBRE (v559) y su texto tal
-            # cual (un «*» o un «$» lo hacían cursiva o fórmula, v603)
-            _quien = _nombres_de([al.get("CreatedBy")], grupo)[0]
-            c[0].markdown(f"{emo} _{_fecha_hora(al.get('Date'))}_ · **{maps.literal_md(_quien)}**: "
-                          f"{maps.literal_md(al.get('Message'))}")
-            _aid = str(al.get("ID"))
-            _seg = alerts.es_seguridad(al)
-            # v616 · el campo, solo lo suyo (decisión del usuario): `alerts.puede_resolver`
-            if alerts.puede_resolver(al, usuario, gestor):
-                # ⚠️ v665 · una de SEGURIDAD no se cierra con un clic: abre la caja de la nota
-                # (ciclo 1: un near miss quedó «resuelto» sin decir qué se hizo ni quién lo comprobó)
-                if _seg:
-                    c[1].button(":material/check_circle:", key=f"resolv_{_aid}",
-                                help=t("Resolve — say what was done"), on_click=_abrir_nota, args=(_aid,))
-                else:
-                    c[1].button(":material/check_circle:", key=f"resolv_{_aid}",
-                                help=t("Mark as resolved"), on_click=_pedir_resolver,
-                                args=(pid, _aid))
-                if _seg and st.session_state.get(_ALR_NOTA) == _aid:
-                    with st.container(border=True):
-                        st.text_area(t("What was done, and who checked it? (required for a safety alert)"),
-                                     key=f"alr_nota_{_aid}", max_chars=1000)
-                        st.button(t(":material/check_circle: Resolve with this note"), key=f"alr_ok_{_aid}",
-                                  type="primary", on_click=_pedir_resolver, args=(pid, _aid, f"alr_nota_{_aid}"))
+            _pinta(al)
     else:
         st.caption(t("No open alerts."))
+    if _avisos:
+        with st.expander(t(":material/outgoing_mail: Notices sent to the field, not read yet ({n})", n=len(_avisos)),
+                         key=f"exp_avisos_{pid}"):
+            st.caption(t("What the office told the crew (a change, a pause…). They are not alarms: the crew closes "
+                         "them when read, or you can from here."))
+            for al in _avisos:
+                _pinta(al)
     # ⚠️ v665 · las de SEGURIDAD resueltas, con lo que se hizo: el rastro que pedía el ciclo 1
     _res = [a for a in alerts.list_alerts(pid, "resuelta") if alerts.es_seguridad(a)]
     if _res:
@@ -2984,7 +3001,8 @@ def lista_cierre(pid: str, grupo: str, prj: dict) -> list:
     out = []
     try:
         if alerts.is_configured():
-            _n = len(alerts.list_alerts(pid, "abierta"))
+            # v711 · solo las ALARMAS: un aviso que la oficina mandó al campo no impide archivar
+            _n = len([a for a in alerts.list_alerts(pid, "abierta") if alerts.es_alarma(a)])
             if _n:
                 out.append(t("**{n}** open alert(s): resolve them in «Alerts» (a safety one needs a note).", n=_n))
     except Exception as e:
