@@ -75,12 +75,10 @@ def _abrir_obra(pid):
 # de margen abajo (medido en la maqueta): sin el margen de `.ops-sub` y del título de la cuadrilla, lo de debajo los
 # tapa. Sin comentarios DENTRO del CSS: las redes de idioma (verif_v448/v449) los leen como texto de pantalla.
 _CSS = f"""<style>
-.ops-head{{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:0 0 2px}}
-.ops-head .tit{{font-size:{T.FS_H2}px;font-weight:800;color:{T.TXT};line-height:1.15}}
-.ops-head .sep{{width:1px;height:20px;background:#d5dbe3;align-self:center}}
-.ops-head .sub{{font-size:{T.FS_BASE}px;color:{T.GRIS_TXT}}}
+.ops-head .tit{{font-size:{T.FS_H3}px;font-weight:800;color:{T.MARINO};line-height:1.2}}
+.ops-head .sub{{font-size:{T.FS_MD}px;color:{T.GRIS_TXT};margin-top:2px}}
+.st-key-ops_top{{border-bottom:1px solid {T.BORDE};padding-bottom:6px}}
 
-.st-key-ops_cifras{{border-bottom:1px solid {T.BORDE};padding-bottom:6px}}
 .st-key-ops_cifras [data-testid="stColumn"]:not(:last-child),
 .st-key-ops_cash [data-testid="stColumn"]:not(:last-child){{border-right:1px solid {T.BORDE}}}
 [class*="st-key-opsk_"] button,[class*="st-key-opsc_"] button{{background:transparent!important;border:0!important;
@@ -117,7 +115,7 @@ _CSS = f"""<style>
 [class*="st-key-opsr_"] button{{min-height:{ALTO_TOQUE}px!important;padding:1px 10px!important;border-radius:8px!important}}
 [class*="st-key-opsr_"] button p{{font-size:{T.FS_SM}px!important;font-weight:600!important}}
 
-.st-key-ops_jobs,.st-key-ops_mapa,.st-key-ops_cash_caja,.st-key-ops_equipo,.st-key-ops_necesita,.st-key-ops_proximos{{
+.st-key-ops_jobs,.st-key-ops_mapa,.st-key-ops_cash_caja,.st-key-ops_necesita,.st-key-ops_proximos{{
   background:#fff;border:1px solid {T.BORDE};border-radius:10px;padding:10px 14px}}
 .st-key-ops_equipo,.st-key-ops_tabla,.st-key-ops_necesita,.st-key-ops_proximos{{gap:0!important}}
 .ops-h{{font-size:{T.FS_XL}px;font-weight:800;color:{T.TXT};margin:0 0 6px}}
@@ -132,7 +130,8 @@ _CSS = f"""<style>
   padding:10px 0 2px;margin-bottom:.6rem}}
 .ops-day.today{{color:{T.AZUL}}}
 .ops-ok{{font-size:{T.FS_SM}px;color:{T.VERDE};padding:8px 2px 6px}}
-.st-key-ops_equipo .ops-hrow{{margin-bottom:calc(1rem + 4px)}}
+.st-key-exp_ops_equipo details{{background:#fff;border-radius:10px!important}}
+.st-key-exp_ops_equipo summary p{{font-size:{T.FS_LG}px!important}}
 
 .st-key-ops_tabla{{container-type:inline-size}}
 .st-key-ops_tabla [data-testid="stHorizontalBlock"]{{flex-wrap:nowrap!important;gap:.6rem!important;
@@ -190,12 +189,20 @@ def _titulo(texto, cap="", cap_title=""):
 # ─────────────────────────────────────────────────────────────────────────────
 # 1 · La cabecera
 # ─────────────────────────────────────────────────────────────────────────────
-def _cabecera(grupo):
+def _cabecera(grupo, eq=None):
+    """⚠️ v716 · UNA fila: el NOMBRE DEL CLIENTE, grande, y la fecha | las seis cifras. Decisión del usuario: «el panel de
+    Operations ocupa mucho espacio y casi no se ve el nombre del cliente» (medido: la cabecera 30 px con «Operations» a
+    26 px y el cliente en gris a 14; las cifras, otra fila de 63 px debajo). Es lo que el admin quiere ver al entrar (v303)."""
     from core import auth_ui
     ahora = clock.now()
-    st.markdown(f"<div class='ops-head'><span class='tit'>{_esc(t('Operations'))}</span><span class='sep'></span>"
-                f"<span class='sub'>{_esc(auth_ui._empresa(grupo))} · {_esc(t(DIAS[ahora.weekday()]))} "
-                f"{ahora.strftime('%d/%m/%Y')}</span></div>", unsafe_allow_html=True)
+    with st.container(key="ops_top"):
+        c1, c2 = st.columns([1.3, 6], vertical_alignment="center", gap="small")
+        c1.html(f"<div class='ops-head'><div class='tit'>{T.icono('business', T.AZUL, '22px')} "
+                f"{_esc(auth_ui._empresa(grupo))}</div><div class='sub'>{_esc(t(DIAS[ahora.weekday()]))} "
+                f"{ahora.strftime('%d/%m/%Y')}</div></div>")
+        if eq is not None:
+            with c2:
+                _cifras(grupo, eq)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -485,7 +492,9 @@ def obras(grupo) -> list:
     for p in proys:
         pid = str(p.get("ID", ""))
         ps = _plan(pid)
-        out.append({"pid": pid, "nombre": str(p.get("Name", "")), "ps": ps,
+        # v716 · la fecha de fin PREVISTA, la misma «Projected finish» de la ficha (del plan que ya se lee: 0 lecturas)
+        _prev = ((ps or {}).get("proj") or {}).get("fecha_cadena")
+        out.append({"pid": pid, "nombre": str(p.get("Name", "")), "ps": ps, "prev": _prev,
                     "avance": max(0, min(100, int(P._num(p.get("Progress"))))),
                     "retraso": int(round(delays.get(pid, 0) or 0)), "adelanto": int(round(aheads.get(pid, 0) or 0)),
                     "alarmas": int(alarmas.get(pid, 0) or 0), "fin": str(p.get("EndDateEst", "")),
@@ -500,8 +509,8 @@ _ORDENES = {"urg": "By urgency", "av": "By progress", "fin": "By end date"}
 def ordenar(filas, modo):
     if modo == "av":
         return sorted(filas, key=lambda f: f["avance"])
-    if modo == "fin":
-        return sorted(filas, key=lambda f: (f["fin"] or "9999"))
+    if modo == "fin":           # v716 · por la fecha que se ve: la prevista si la hay, si no la del plan
+        return sorted(filas, key=lambda f: (f["prev"].isoformat()[:10] if f.get("prev") else (f["fin"] or "9999")))
     # urgencia: primero más retraso, luego más alarmas, luego menos avance (el orden de la lista de v203)
     return sorted(filas, key=lambda f: (-f["retraso"], -f["alarmas"], f["avance"]))
 
@@ -531,11 +540,23 @@ def _barra(f) -> str:
             "</div>")
 
 
-def _sig_html(f) -> str:
-    s = f["sig"]
-    col = {"rojo": ROJO_TX, "verde": VERDE_TX, "gris": GRIS_TX}.get(s["tono"], T.TXT)
-    return (f"<div style='font-size:{T.FS_SM}px;color:{col};white-space:nowrap;overflow:hidden;"
-            f"text-overflow:ellipsis' title='{_esc(s['texto'])}'>{_esc(s['texto'])}</div>")
+def _fin_html(f) -> str:
+    """⚠️ v716 · «Finish»: el fin del plan y, si la previsión es otra, «plan → previsto» (en rojo si se va más tarde).
+    Sustituye a «Next step», que repetía lo de otras cajas (medido con las 16 obras de cliente1: 8 «should have started»
+    = Needs you today, 4 hitos = Next 7 days). Era lo único de la obra que no se veía en el Home."""
+    from core.num import parse_date
+    plan, prev = parse_date(f["fin"]), f.get("prev")
+    if prev and plan and prev.strftime("%Y%m%d") != plan.strftime("%Y%m%d"):
+        tarde = prev.strftime("%Y%m%d") > plan.strftime("%Y%m%d")
+        col = ROJO_TX if tarde else VERDE_TX
+        html = f"{plan.strftime('%d/%m')} → <b style='color:{col}'>{prev.strftime('%d/%m')}</b>"
+    else:
+        x = plan or prev
+        html = x.strftime("%d/%m") if x else "—"
+    _tit = t("Planned end {p} · forecast {f}", p=dmy(plan) if plan else "—",
+             f=prev.strftime("%d/%m/%Y") if prev else "—")
+    return (f"<div style='font-size:{T.FS_SM}px;color:{T.TXT};white-space:nowrap;overflow:hidden;"
+            f"text-overflow:ellipsis' title='{_esc(_tit)}'>{html}</div>")
 
 
 def _tabla_obras(filas):
@@ -552,15 +573,17 @@ def _tabla_obras(filas):
         with st.container(key="ops_tabla"):
             _sp = [2.3, 1.6, 1.05, 2.1]
             for col, tx in zip(st.columns(_sp, vertical_alignment="center"),
-                               (t("Project"), t("Progress"), t("Schedule"), t("Next step"))):
+                               (t("Project"), t("Progress"), t("Schedule"), t("Finish"))):
                 col.markdown(f"<span class='ops-colh'>{_esc(tx)}</span>", unsafe_allow_html=True)
             for i, f in enumerate(ordenar(filas, modo)[:FILAS_OBRAS]):
                 c1, c2, c3, c4 = st.columns(_sp, vertical_alignment="center")
-                if c1.button(f["nombre"], key=f"opsp_{i}", type="tertiary", wrap=False, help=t("Open the job")):
+                # v716 · lo siguiente del plan (la antigua «Next step»), en la ayuda: no se pierde
+                if c1.button(f["nombre"], key=f"opsp_{i}", type="tertiary", wrap=False,
+                             help=t("{s} — open the job", s=f["sig"]["texto"])):
                     _abrir_obra(f["pid"])
                 c2.markdown(_barra(f), unsafe_allow_html=True)
                 c3.markdown(_pildora(f), unsafe_allow_html=True)
-                c4.markdown(_sig_html(f), unsafe_allow_html=True)
+                c4.markdown(_fin_html(f), unsafe_allow_html=True)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -845,20 +868,35 @@ _COLOR = {"verde": "green", "ambar": "orange", "rojo": "red", "gris": "gray"}
 
 
 def _equipo(grupo, eq, filas):
+    """⚠️ v716 · Today's crew, DESPLEGABLE (decisión del usuario: abierta medía 542 px). Cerrada, su línea dice lo esencial
+    —en obra, fichados, libres— y cuántas personas hay que mirar (doble turno o credencial). Con clave (trampa 35)."""
+    c = None
+    if eq["finde"]:
+        _res = t("nothing planned today")
+    elif not eq["staff"]:
+        _res = t("no field staff")
+    else:
+        c = crew(grupo, eq, filas)
+        _res = t("{a} on jobs · {i} clocked in now · {l} free", a=eq["asig"], i=c["n_in"], l=eq["libres"])
+        _mirar = {p["usuario"] for o in c["obras"] for p in o["personas"] if p["aviso"] or p["doble_aviso"]}
+        if _mirar:
+            _res += " · :orange[:material/warning: " + t("{n} to check", n=len(_mirar)) + "]"
+    _tit = t("Today's crew")
+    with st.expander(f"**{_tit}** · {_res}", key="exp_ops_equipo"):
+        _equipo_dentro(grupo, eq, filas, c)
+
+
+def _equipo_dentro(grupo, eq, filas, c=None):
     from core import projects_ui as PU
     with st.container(key="ops_equipo"):
         if eq["finde"]:
-            _titulo(t("Today's crew"))
             # ⚠️ v711 · el día ENTERO («Today is Sunday», no «Today is sun»)
             st.caption(t("Today is {d} and nothing is planned. The normal week is Monday to Friday; the weekend is added "
                          "from the Board when it is needed.", d=t(DIAS[eq["hoy"].weekday()])))
         elif not eq["staff"]:
-            _titulo(t("Today's crew"))
             st.caption(t("There is no field staff in this company."))
         else:
-            c = crew(grupo, eq, filas)
-            _titulo(t("Today's crew"), t("{a} on jobs · {i} clocked in now · {l} free",
-                                          a=eq["asig"], i=c["n_in"], l=eq["libres"]))
+            c = c or crew(grupo, eq, filas)
             # el borde de cada obra, con el color de su trabajo en el tablero (el lenguaje visual de la agenda, v199)
             st.markdown("<style>" + "".join(f".st-key-opsw_j_{i} button{{border-left:4px solid {o['color']}!important;"
                                             "padding-left:10px!important}" for i, o in enumerate(c["obras"]))
@@ -1171,12 +1209,12 @@ def render(grupo):
     from core import projects as P
     from core import projects_ui as PU
     st.html(_CSS)                     # `st.html` con solo estilo no ocupa sitio
-    _cabecera(grupo)
     if not P.is_configured():
+        _cabecera(grupo)
         st.info(t("Google Sheets is not configured."))
         return
     eq = equipo_hoy(grupo)
-    _cifras(grupo, eq)
+    _cabecera(grupo, eq)              # v716 · el cliente y la fecha | las seis cifras, en UNA fila
     try:
         d = admin_digest.group_digest(grupo)
     except Exception as e:

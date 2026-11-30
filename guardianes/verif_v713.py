@@ -71,7 +71,8 @@ chk("…ni nadie las llama", not _resto, _resto)
 
 _rd = _func(HO_T, "render")
 _cuerpo = [ast.unparse(s) for s in _rd.body] if _rd else []
-_orden = [x for x in ("_cabecera(grupo)", "_cifras(grupo, eq)", "lectura = _resumen(grupo, d)", "_tabla_obras(filas)",
+# ⚠️ v716 · la cabecera (el cliente y la fecha) lleva DENTRO las cifras, en una fila: `_cabecera(grupo, eq)`
+_orden = [x for x in ("_cabecera(grupo, eq)", "lectura = _resumen(grupo, d)", "_tabla_obras(filas)",
                       "_necesita(grupo, filas, d)", "_mapa(filas, eq)", "_proximos(grupo, filas)",
                       "_equipo(grupo, eq, filas)", "_cash(grupo, filas)", "PU.lectura_ia(grupo)")]
 _pos = [next((i for i, c in enumerate(_cuerpo) if x in c), -1) for x in _orden]
@@ -303,7 +304,10 @@ chk("…ordenadas por urgencia: la de 18 días primero", _lbl.get("opsp_0") == "
     and _lbl.get("opsp_1") == "Ryde Shopping Centre — Lift 3", [_lbl[k] for k in _filas])
 chk("v544/v697 · «18d behind» (entero, no «18.0d»), «3d behind» y «2d ahead» (no lo mismo adelantada que atrasada)",
     "18d behind" in _md and "3d behind" in _md and "2d ahead" in _md and "18.0" not in _md, _md[:600])
-chk("«Next step» del plan: lo que debía empezar", "Shaft Wiring should have started" in _md)
+# ⚠️ v716 · la columna «Next step» pasó a «Finish» (repetía Needs you today y Next 7 days): lo siguiente del plan va en la
+# ayuda del nombre de la obra
+chk("lo siguiente del plan (lo que debía empezar), en la ayuda del nombre de la obra",
+    "Shaft Wiring should have started" in _ayuda(at, "opsp_1"), _ayuda(at, "opsp_1"))
 
 # Needs you today
 chk("«Needs you today»: 6 filas y «Show all 8»", len([k for k in _keys if k.startswith("opsn_t_")]) == 6
