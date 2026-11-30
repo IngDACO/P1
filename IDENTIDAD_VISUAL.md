@@ -168,7 +168,9 @@ SVG van aparte (escala de dibujo técnico, para el PDF).
 | `theme.dos_por_fila` / `por_fila` | kit | Columnas que se reparten por el ancho de su caja. |
 | Caja blanca + título con nota | Home (`operaciones_ui`) | Fondo blanco, borde, radio 10, título de 18 px y la nota a la derecha en 12 px. |
 | Fila que se pulsa | Home | La frase (y debajo el detalle) es un botón; el verbo, a la derecha («Open», «Chase»…). |
+| Cabecera del Home | Home | El NOMBRE DEL CLIENTE (21 px, 800, `MARINO`, con el icono `business`) y la fecha debajo, en la misma fila que las cifras (v716). |
 | Cifras sin caja | Home | Valor de 26 px y etiqueta de 13 px, separadas por una línea fina. |
+| Caja desplegable | Home | Lo largo que no hace falta siempre («Today's crew»): cerrada, su línea dice lo esencial y lo que hay que mirar; con clave `exp_…`. |
 | Bloque de marca | menú lateral, login | Ver § 1. |
 
 ## 7. Texto y formato
