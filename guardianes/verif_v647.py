@@ -220,7 +220,7 @@ RD.del_dia = _del_dia
 from core import resumen_envio as RE                  # v648 · el interruptor «Every morning», sin leer la hoja
 RE.suscrito = lambda g, u: False
 notify.notify_user = lambda u, asunto, lineas: (E["enviado"].append((u, asunto, list(lineas))) or {"email": True, "telegram": False})
-_slot = PU._resumen_del_dia("G")
+_slot = st.container(key="ops_lectura_g")     # v713 · el sitio que deja el Home «Operations» (`operaciones_ui._resumen`)
 st.write("ABAJO DE TODO")
 if _slot is not None:
     with _slot:
@@ -279,10 +279,11 @@ chk("⚠️ si no se puede, lo dice y enseña los hechos de siempre", any("could
 chk("⚠️ el texto del modelo, tal cual (un * o un $ no lo convierte en otra cosa)", "maps.literal_md(p[\"texto\"])" in leer("core/projects_ui.py"))
 
 sec("6. Home lo rellena AL FINAL")
-_h = leer("core/home_ui.py")
-_rh = _h[_h.index("def render_home(grupo):"):_h.index("def _mapa_proyectos(")]
-chk("⚠️ la cabecera deja el sitio y Home lo rellena después de lo demás", "_lectura = PU.render_group_header(grupo)" in _rh
-    and _rh.index("_agenda_hoy(grupo)") < _rh.index("PU.lectura_ia(grupo)") and "with _lectura:" in _rh)
+# ⚠️ v713 · el Home es «Operations» (`operaciones_ui.render`): la franja del resumen deja el sitio y se rellena lo último
+_h = leer("core/operaciones_ui.py")
+_rh = _h[_h.index("def render(grupo):"):]
+chk("⚠️ la franja del resumen deja el sitio y Home lo rellena después de lo demás", "lectura = _resumen(grupo, d)" in _rh
+    and _rh.index("_cash(grupo, filas)") < _rh.index("PU.lectura_ia(grupo)") and "with lectura:" in _rh)
 chk("ya no hay que pulsar «Generate»", "brief_gen_" not in leer("core/projects_ui.py"))
 
 print("\n=== verif_v647: %d OK, %d FALLOS ===" % (n_ok, len(fallos)))

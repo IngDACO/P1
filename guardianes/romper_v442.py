@@ -15,7 +15,9 @@ RAIZ = Path(r"C:\Users\diego\P1\survey_app")
 
 ROTURAS = [
     # ── verif_v442 · red 3: etiquetas cortas ──
-    ("verif_v442.py", "core/home_ui.py", '"unassigned"', '"sin asignar"',
+    # v713 · re-anclada: la agenda de Home (con su «unassigned») se fue con el Home viejo; la misma rotura en el Home
+    # «Operations»: una etiqueta corta sin envolver (la opción de orden de la tabla) vuelve al español
+    ("verif_v442.py", "core/operaciones_ui.py", '"By urgency"', '"por urgencia"',
      "una etiqueta corta vuelve al español"),
     # ⚠️ El ancla anterior (`t("Total cost")`) estaba DENTRO de `t()`, así que la red
     # 3 lo excluye a propósito y la rotura no probaba nada. Se apunta a la CLAVE de la

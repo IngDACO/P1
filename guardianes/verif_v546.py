@@ -250,9 +250,10 @@ sec("4. Los desplegables con controles llevan clave (no se cierran solos)")
 _tu = _fuente("core/timeclock_ui.py")
 chk("«Did you forget…» con clave",
     'icon=":material/schedule_send:", key="tc_corregir")' in _tu)
+# ⚠️ v713 · la lectura de la IA vive en el desplegable del Home «Operations» (`operaciones_ui._resumen`): la regla, igual
 chk("la lectura de la IA del Home con clave",
-    "t(\":material/forum: The assistant's read (AI)\"), key=\"cpx_lectura_ia\")"
-    in _fuente("core/projects_ui.py"))
+    "c2.popover(t(\":material/forum: Assistant's read\"), width=\"stretch\", key=\"ops_lectura\")"
+    in _fuente("core/operaciones_ui.py"))
 chk("ningún botón de fichar de la pantalla llama a `fichar_proyecto` por su cuenta "
     "(todos por `_fichar`)", _tu.count("timeclock.fichar_proyecto(") == 1)
 

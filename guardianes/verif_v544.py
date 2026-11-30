@@ -93,119 +93,39 @@ chk("la elipsis por línea sigue (una línea que no cabe se recorta, no salta)",
 
 # ─────────────────────────────────────────────────────────────────────────────
 sec("2. El mapa del Home: el MISMO pin se puede volver a abrir")
-GUION_MAPA = r'''
-import sys, types
-sys.path.insert(0, r"%s")
-import streamlit as st
-# `st_folium` de mentira con la conducta del de verdad: devuelve el ÚLTIMO clic de ESA
-# clave en cada pasada; con otra clave, nace sin clic.
-_m = types.ModuleType("streamlit_folium")
-def st_folium(m, key=None, **kw):
-    clicks = st.session_state.setdefault("_fk_clicks", {})
-    nuevo = st.session_state.pop("_fk_nuevo", None)
-    if nuevo:
-        clicks[key] = nuevo
-    return {"last_object_clicked": clicks.get(key)}
-_m.st_folium = st_folium
-sys.modules["streamlit_folium"] = _m
-from core import home_ui as H, projects as P, alerts, auth
-st.session_state["auth"] = %s
-PRJS = [{"ID": "PRJ-A", "Name": "Obra A", "Status": "Planned", "Lat": -33.84, "Lng": 151.20,
-         "Progress": 0},
-        {"ID": "PRJ-B", "Name": "Obra B", "Status": "Planned", "Lat": -33.89, "Lng": 151.25,
-         "Progress": 0}]
-P.list_projects = lambda *a, **k: [dict(p) for p in PRJS]
-P.delays_of_group = lambda g: {}
-P.aheads_of_group = lambda g: {}
-alerts.is_configured = lambda: False
-auth.list_users = lambda *a, **k: []
-H._mapa_proyectos("g")
-H._proyectos_home("g")
-''' % (RAIZ, ADMIN)
-PIN_A = {"lat": -33.84, "lng": 151.20}
-PIN_B = {"lat": -33.89, "lng": 151.25}
+# ⚠️ v713 · el mapa del Home es el de «Operations» (`operaciones_ui._mapa` / `_clic_pin`): la regla (generación en la
+# clave, olvidar el último pin cuando vuelve sin clic) la ejecuta verif_v713 §4 y la rompe romper_v713. El resumen de obra
+# del Home («Back to the list», «See the full project») se fue: el pin abre la obra. Se afirma que la regla sigue ahí.
+_ho_src = _fuente("core/operaciones_ui.py")
+chk("el mapa del Home lleva generación en la clave y olvida el último pin sin clic (v713: «Operations»)",
+    "key=f\"ops_map_{st.session_state.get('_ops_map_gen', 0)}\"" in _ho_src
+    and 'if not clk:\n        st.session_state.pop("_ops_map_click", None)' in _ho_src)
 
-
-def pin(at, p):
-    at.session_state["_fk_nuevo"] = dict(p)
-    return corre(at)
-
-
-at = corre(AppTest.from_string(GUION_MAPA, default_timeout=120))
-chk("de partida, la lista (sin resumen)", ss(at, "_home_proj_sel") is None)
-pin(at, PIN_A)
-chk("el pin A abre el resumen de A", ss(at, "_home_proj_sel") == "PRJ-A",
-    ss(at, "_home_proj_sel"))
-at.button(key="hpr_back").click()
-corre(at)
-chk("«Back to the list» vuelve a la lista", ss(at, "_home_proj_sel") is None)
-pin(at, PIN_A)
-chk("⚠️ el MISMO pin otra vez abre A (el fallo visto en producción)",
-    ss(at, "_home_proj_sel") == "PRJ-A", ss(at, "_home_proj_sel"))
-corre(at)
-chk("...y el resumen no se reabre solo en cada pasada (el filtro de repetidos sigue)",
-    ss(at, "_home_proj_sel") == "PRJ-A")
-at.button(key="hpr_back").click()
-corre(at)
-pin(at, PIN_B)
-chk("otro pin abre su obra (lo que ya funcionaba sigue)", ss(at, "_home_proj_sel") == "PRJ-B")
-at.button(key="hpr_full").click()
-corre(at)
-chk("«See the full project» cierra el resumen y navega a Proyectos",
-    ss(at, "_home_proj_sel") is None
-    and ss(at, "_admin_nav_pending") == ("proyectos", "📊 Proyectos"))
-chk("...y el mapa vuelve a nacer sin clic (sube la generación)",
-    ss(at, "_home_map_gen", 0) >= 3 and ss(at, "_home_map_click") is None,
-    (ss(at, "_home_map_gen"), ss(at, "_home_map_click")))
-pin(at, PIN_B)
-chk("al volver, el MISMO pin (B) se abre otra vez", ss(at, "_home_proj_sel") == "PRJ-B")
-
-# Volver al Home desde otra pantalla: Streamlit suelta el estado del mapa (nace sin clic)
-# pero el recuerdo del último pin seguía ahí.
-at = corre(AppTest.from_string(GUION_MAPA, default_timeout=120))
-at.session_state["_home_map_click"] = (-33.84, 151.2)
-corre(at)
-chk("⚠️ un mapa sin clic olvida el último pin (volver al Home desde otra pantalla)",
-    ss(at, "_home_map_click") is None, ss(at, "_home_map_click"))
-pin(at, PIN_A)
-chk("...y ese pin se abre al primer toque", ss(at, "_home_proj_sel") == "PRJ-A")
-
-# ─────────────────────────────────────────────────────────────────────────────
-sec("3. «Hours» del Home abre Horas en el periodo que cuenta (todo)")
-GUION_HORAS = r'''
+sec("3. «Hours» del Home abre Horas en el periodo que cuenta")
+# ⚠️ v713 · la tarjeta «Hours» (todo el histórico, v544) se fue con el Home viejo: la cifra del Home «Operations» es
+# «Hours, last 7 days» y pide «Week» (verif_v713). Lo que se protege aquí sigue: Horas abre en el periodo que le piden.
+GUION_HORAS = r"""
 import sys
 sys.path.insert(0, r"%s")
 import streamlit as st
 from core import projects_ui as PU, timeclock
 st.session_state["auth"] = %s
-PU._kpis = lambda g=None: {"total": 3, "activos": 3, "avg": 0, "riesgo": 3, "alarmas": 0,
-                           "horas": 4}
 PU.P.is_configured = lambda: True
 timeclock.is_configured = lambda: True
 timeclock.group_hours = lambda g, days=None: {}
-if st.session_state.get("_en_horas"):
-    PU.render_group_hours("g")
-else:
-    PU.render_kpis("g")
-''' % (RAIZ, ADMIN)
+PU.render_group_hours("g")
+""" % (RAIZ, ADMIN)
+for _per, _que in (("Todo", "«All»"), ("Week", "«Last 7 days» (la cifra del Home de v713)")):
+    at = AppTest.from_string(GUION_HORAS, default_timeout=120)
+    at.session_state["_gh_per_pending"] = _per
+    corre(at)
+    chk("⚠️ Horas abre en %s cuando se lo piden" % _que, at.radio(key="cpxseg_gh_per").value == _per,
+        at.radio(key="cpxseg_gh_per").value)
+    chk("...la marca se consume (no se queda pegada)", ss(at, "_gh_per_pending") is None)
 at = corre(AppTest.from_string(GUION_HORAS, default_timeout=120))
-at.button(key="cpxkpi_horas").click()
-corre(at)
-chk("la tarjeta lleva a Finanzas · Horas", ss(at, "_admin_nav_pending") == ("finanzas", "⏱ Horas"))
-at.session_state["_en_horas"] = True
-corre(at)
-# ⚠️ CADUCADO por v577: el periodo pasó al segmentado del kit (`cpxseg_gh_per`, recordado);
-# lo que se protege —abrir en el periodo que cuenta la tarjeta— no cambia.
-chk("⚠️ ...y Horas abre en «All» (el número de la tarjeta es de TODO el histórico)",
-    at.radio(key="cpxseg_gh_per").value == "Todo", at.radio(key="cpxseg_gh_per").value)
-chk("...la marca se consume (no se queda pegada)", ss(at, "_gh_per_pending") is None)
-at = AppTest.from_string(GUION_HORAS, default_timeout=120)
-at.session_state["_en_horas"] = True
-corre(at)
 chk("entrar a Horas por el menú sigue abriendo en «Today»", at.radio(key="cpxseg_gh_per").value == "Hoy",
     at.radio(key="cpxseg_gh_per").value)
 
-# ─────────────────────────────────────────────────────────────────────────────
 sec("4. La campana: entran los urgentes del resumen y cada alerta lleva a su sitio")
 GUION_CAMPANA = r'''
 import sys
@@ -287,85 +207,29 @@ chk("...y su credencial le lleva a «My credentials»",
 
 # ─────────────────────────────────────────────────────────────────────────────
 sec("5. Textos del Home en inglés y como en el resto de la app")
-GUION_RES = r'''
-import sys
-sys.path.insert(0, r"%s")
-import streamlit as st
-from core import home_ui as H, projects as P, alerts, auth
-st.session_state["auth"] = %s
-P.list_projects = lambda *a, **k: [{"ID": "PRJ-A", "Name": "Obra A", "Status": "Planned",
-    "Progress": 0, "Client": "Cli", "StartDate": "2026-09-20", "EndDateEst": "2026-10-25",
-    "NS": st.session_state.get("_fk_ns", "6"), "FieldAssigned": "u1;u2", "Location": ""}]
-P.delays_of_group = lambda g: {"PRJ-A": 18.0}
-P.aheads_of_group = lambda g: {}
-alerts.is_configured = lambda: True
-alerts.open_counts_all = lambda: {"PRJ-A": st.session_state.get("_fk_al", 1)}
-auth.list_users = lambda *a, **k: [{"User": "u1", "Name": "Uno Nombre"}, {"User": "u2", "Name": ""}]
-if st.session_state.get("_fk_lista"):
-    H._proyectos_home("g")
-else:
-    H._resumen_proyecto_home("g", "PRJ-A")
-''' % (RAIZ, ADMIN)
-
-
-def resumen(**kw):
-    at = AppTest.from_string(GUION_RES, default_timeout=120)
-    for k, v in kw.items():
-        at.session_state[k] = v
-    corre(at)
-    return at, " | ".join(m.value for m in at.markdown) + " | " + " | ".join(
-        c.value for c in at.caption)
-
-
-at, txt = resumen()
-chk("«18 d behind», no «18.0 d»", "18 d behind" in txt and "18.0" not in txt, txt[:300])
-chk("⚠️ «1 alarm» en inglés (decía «alarma(s)»)", "1 alarm" in txt and "alarma" not in txt)
-chk("⚠️ «6 stops» en inglés (decía «6 paradas»)", "6 stops" in txt and "paradas" not in txt)
-chk("fechas dd/mm/aaaa como en Proyectos", "20/09/2026 → 25/10/2026" in txt, txt[:300])
-chk("la cuadrilla con su NOMBRE; sin nombre, su login", "Uno Nombre, u2" in txt, txt)
-at, txt = resumen(_fk_ns="1", _fk_al=3)
-chk("singular y plural bien: «1 stop», «3 alarms»",
-    "1 stop" in txt and "1 stops" not in txt and "3 alarms" in txt, txt[:300])
-at, txt = resumen(_fk_ns="")
-chk("sin paradas en la ficha, no se inventa ninguna", "stop" not in txt)
-at, txt = resumen(_fk_lista=True)
-_hp = [b.label for b in at.button if str(b.key or "").startswith("hp_")]
-chk("la lista de obras: «18d», no «18.0d»", _hp and "18d" in _hp[0] and "18.0" not in _hp[0], _hp)
-
-GUION_DIA = r'''
-import sys
-sys.path.insert(0, r"%s")
-import streamlit as st
-from core import projects_ui as PU, admin_digest as AD, auth
-st.session_state["auth"] = %s
-AD.group_digest = lambda g: {
-    "retrasos": [{"id": "1", "nombre": "A", "dias": 31}, {"id": "2", "nombre": "B", "dias": 18},
-                 {"id": "3", "nombre": "C", "dias": 10}],
-    "vencidos": [{"id": "1", "nombre": "A", "fin": "2026-10-02", "dias": -6}],
-    "por_vencer": [], "sin_asignar": [], "cred_venc": [], "alarmas": [],
-    "campo_sin_contacto": ["u1", "u2"],
-    "near_miss": [{"proyecto": "C", "fecha": "2026-10-05", "desc": ""}],
-    "sobre_presupuesto": []}
-auth.list_users = lambda *a, **k: [{"User": "u1", "Name": "Uno Nombre"}, {"User": "u2", "Name": ""}]
-PU._resumen_del_dia("g")
-''' % (RAIZ, ADMIN)
-at = corre(AppTest.from_string(GUION_DIA, default_timeout=120))
-_tit = at.expander[0].label
-chk("⚠️ «7 pending», no «7 pendings»", "7 pending" in _tit and "pendings" not in _tit, _tit)
-chk("...y el singular sigue igual («1 pending» no cambia de forma)",
-    "pending{_p}" not in _fuente("core/projects_ui.py"))
-
-
-def detalle(at, slug):
-    at.button(key="resind_" + slug).click()
-    corre(at)
-    return " | ".join(c.value for c in at.caption)
-
-
-chk("vencidos con fecha dd/mm/aaaa", "A (02/10/2026)" in detalle(at, "vencidos"))
-chk("near miss con fecha dd/mm/aaaa", "C (05/10/2026)" in detalle(at, "near"))
-chk("⚠️ «No contact details» con NOMBRES (salía «appretince», el login)",
-    "Uno Nombre, u2" in detalle(at, "sincont"))
+# ⚠️ v713 · el resumen de obra del Home (paradas, alarmas, fechas, cuadrilla) y la lista de obras se fueron con el Home
+# viejo: la fila de la tabla y el pin abren la obra, y «18d behind» lo vigila verif_v713. Los textos del resumen del día
+# siguen, ahora en `operaciones_ui.indicadores` (el detalle, en el `help` de cada píldora).
+from core import operaciones_ui as HO, auth as _AU                                  # noqa: E402
+_lu = _AU.list_users
+_AU.list_users = lambda *a, **k: [{"User": "u1", "Name": "Uno Nombre"}, {"User": "u2", "Name": ""}]
+try:
+    _d = {"retrasos": [{"id": "1", "nombre": "A", "dias": 31}, {"id": "2", "nombre": "B", "dias": 18},
+                       {"id": "3", "nombre": "C", "dias": 10}],
+          "vencidos": [{"id": "1", "nombre": "A", "fin": "2026-10-02", "dias": -6}],
+          "por_vencer": [], "sin_asignar": [], "cred_venc": [], "alarmas": [],
+          "campo_sin_contacto": ["u1", "u2"],
+          "near_miss": [{"proyecto": "C", "fecha": "2026-10-05", "desc": ""}],
+          "sobre_presupuesto": []}
+    _det = {x["slug"]: x["detalle"]() for x in HO.indicadores("g", _d) if x["n"]}
+finally:
+    _AU.list_users = _lu
+_ho_src = _fuente("core/operaciones_ui.py")
+chk("⚠️ «N pending», no «N pendings»", ":red[**{u} urgent**] · {n} pending\"" in _ho_src
+    and ":orange[{n} pending]\"" in _ho_src and "pendings" not in _ho_src)
+chk("vencidos con fecha dd/mm/aaaa", "A (02/10/2026)" in _det.get("vencidos", ""), _det)
+chk("near miss con fecha dd/mm/aaaa", "C (05/10/2026)" in _det.get("near", ""), _det)
+chk("⚠️ «No contact» con NOMBRES (salía «appretince», el login)", "Uno Nombre, u2" in _det.get("sincont", ""), _det)
 
 print("\n" + "=" * 70)
 print("%d comprobaciones — %s" % (n_ok + len(fallos),

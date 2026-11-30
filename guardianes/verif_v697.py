@@ -59,12 +59,13 @@ _rr = [_sustituir(P, list_projects=lambda grupo=None, agrupacion_id=None, inclui
        _sustituir(alerts, is_configured=lambda: False)]
 _k = PU._kpis("G")
 chk("_kpis: «behind» cuenta solo las ACTIVAS (P1; no P9, que no lo está)", _k["riesgo"] == 1 and _k["activos"] == 2, _k)
-chk("…y el pie dice «1 behind», no «all 2 behind»", PU._kpi_pies(_k)[0] == "1 behind", PU._kpi_pies(_k))
+# v713 · el pie de la tarjeta «Active» (`_kpi_pies`) se fue con el Home viejo: la cifra del Home «Operations» no lleva pie
 for _x in _rr:
     _x()
+# ⚠️ v713 · la lista de Home es la tabla del Home «Operations» (`operaciones_ui`): su columna «Schedule» dice lo mismo
 HOME = r'''
 import streamlit as st
-from core import home_ui as H, projects as P, alerts
+from core import operaciones_ui as HO, projects as P, alerts
 _pr = [{"ID": "P1", "Name": "Behind job", "Status": "In progress", "Progress": "40"},
        {"ID": "P2", "Name": "Ahead job", "Status": "In progress", "Progress": "3"}]
 P.list_projects = lambda grupo=None, agrupacion_id=None, incluir_archivados=False, incluir_internos=False: [dict(p) for p in _pr]
@@ -72,10 +73,12 @@ P.es_activa = lambda p: True
 P.delays_of_group = lambda g: {"P1": 3.0}
 P.aheads_of_group = lambda g: {"P2": 2.0}
 alerts.is_configured = lambda: False
-H._proyectos_home("G")
+P.project_schedule = lambda pid: None
+HO._tabla_obras(HO.obras("G"))
 '''
 at = AppTest.from_string(HOME, default_timeout=60).run()
-_lb = [str(b.label) for b in at.button]
+_md = " ".join(str(m.value) for m in at.markdown)
+_lb = [str(b.label) + " " + _md for b in at.button if str(b.key or "").startswith("opsp_")]
 chk("se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
 chk("Home: «Behind job · 40% · … 3d behind» y «Ahead job · 3% · … 2d ahead»",
     any("Behind job" in x and "3d behind" in x for x in _lb) and any("Ahead job" in x and "2d ahead" in x for x in _lb), _lb)

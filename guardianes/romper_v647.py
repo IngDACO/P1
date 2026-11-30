@@ -64,8 +64,9 @@ ROTURAS = [
     ("⚠️ el texto del modelo, sin escapar", PU, [("""+ maps.literal_md(p["texto"]))""", """+ p["texto"])""")]),
     ("«Send it to me» sin los puntos", PU, [("""RD.como_texto(res))""", """[res.get("titular", "")])""")]),
     ("⚠️ si falla, ni lo dice", PU, [("""        st.caption(t(":material/info: The assistant could not prepare today's read ({m}). These are the facts:", m=mot or "?"))\n""", """        pass\n""")]),
-    ("⚠️ Home no lo rellena", HU, [("""    if _lectura is not None:\n        with _lectura:\n            PU.lectura_ia(grupo)\n""", "")]),
-    ("⚠️ Home lo rellena ANTES de lo demás", HU, [("""    _lectura = PU.render_group_header(grupo)\n""", """    _lectura = PU.render_group_header(grupo)\n    if _lectura is not None:\n        with _lectura:\n            PU.lectura_ia(grupo)\n        _lectura = None\n""")]),
+    # v713 · re-ancladas al Home «Operations» (`operaciones_ui.render`); la rotura es la misma
+    ("⚠️ Home no lo rellena", "core/operaciones_ui.py", [("""    if lectura is not None:\n        with lectura:\n            PU.lectura_ia(grupo)\n""", "")]),
+    ("⚠️ Home lo rellena ANTES de lo demás", "core/operaciones_ui.py", [("""    lectura = _resumen(grupo, d)\n""", """    lectura = _resumen(grupo, d)\n    if lectura is not None:\n        with lectura:\n            PU.lectura_ia(grupo)\n        lectura = None\n""")]),
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", RD,

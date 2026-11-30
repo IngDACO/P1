@@ -19,6 +19,7 @@ G = "verif_v544"
 TH = "core/theme.py"
 HU = "core/home_ui.py"
 PU = "core/projects_ui.py"
+HO = "core/operaciones_ui.py"   # v713 · el Home es «Operations»
 TOPE_S = 420
 
 
@@ -43,24 +44,16 @@ ROTURAS = [
            '  display: block !important;\n}}',
            '[class*="st-key-cpxkpi_"] button [data-testid="stMarkdownContainer"] p {{\n}}')]),
 
+    # ⚠️ v713 · re-ancladas al mapa del Home «Operations» (`operaciones_ui`); la rotura es la misma. Retiradas, con el
+    # Home viejo: «Back to the list» y «See the full project» (el resumen de obra del Home se fue: el pin abre la obra) y
+    # «"Hours" vuelve a abrir Horas en Today» (la tarjeta se fue; la cifra de 7 días la rompe romper_v713).
     ("⚠️ el mapa sin generación en la clave (el mismo pin no se reabre)",
-     HU, [("key=f\"home_map_{st.session_state.get('_home_map_gen', 0)}\"",
-           "key=\"home_map\"")]),
-
-    ("«Back to the list» no limpia el mapa",
-     HU, [("        st.session_state.pop(\"_home_proj_sel\", None)\n        _mapa_sin_clic()\n"
-           "        st.rerun()\n",
-           "        st.session_state.pop(\"_home_proj_sel\", None)\n        st.rerun()\n")]),
-
-    ("«See the full project» no limpia el mapa",
-     HU, [("        _mapa_sin_clic()\n        st.session_state[\"_prjsel_pending\"] = str(pid)\n",
-           "        st.session_state[\"_prjsel_pending\"] = str(pid)\n")]),
+     HO, [("key=f\"ops_map_{st.session_state.get('_ops_map_gen', 0)}\"",
+           "key=\"ops_map\"")]),
 
     ("un mapa sin clic NO olvida el último pin (volver al Home)",
-     HU, [("            if not _clk:\n", "            if False:\n")]),
-
-    ("⚠️ «Hours» vuelve a abrir Horas en «Today»",
-     PU, [("        st.session_state[\"_gh_per_pending\"] = \"Todo\"\n", "")]),
+     HO, [("    if not clk:\n        st.session_state.pop(\"_ops_map_click\", None)\n",
+           "    if not clk:\n")]),
 
     ("Horas no aplica el periodo que pide la tarjeta",
      PU, [("    if _per_pend in _PERH:\n", "    if False:\n")]),
@@ -81,44 +74,21 @@ ROTURAS = [
      HU, [("        st.session_state[\"gp_fichasel\"] = f\"{_nom} ({_u})\"     # pre-selecciona la persona\n",
            "        st.session_state[\"gp_fichasel\"] = _u\n")]),
 
-    ("⚠️ vuelve «paradas»",
-     HU, [("t(\":material/elevator: {n} stops\")", "t(\":material/elevator: {n} paradas\")")]),
-
-    ("vuelve «alarma(s)»",
-     HU, [("t(\":material/notifications: 1 alarm\") if al == 1 else\n",
-           "t(\":material/notifications: 1 alarma(s)\") if al == 1 else\n")]),
-
-    ("«1 stop» con el plural mal («1 stops»)",
-     HU, [("(t(\":material/elevator: 1 stop\") if _ns == 1 else",
-           "(t(\":material/elevator: {n} stops\").replace(\"{n}\", \"1\") if _ns == 1 else")]),
-
-    ("vuelve «18.0 d behind»",
-     HU, [("str(int(round(dl)))", "str(dl)")]),
-
-    # v697 · re-anclada: la lista dice ahora «{n}d behind» (H18 del ciclo 6); la rotura es la misma, el float crudo
-    ("vuelve «18.0d» en la lista",
-     HU, [("n=int(round(_dl)))", "n=_dl)")]),
-
-    ("las fechas del resumen de obra vuelven a ISO",
-     HU, [("    _fi = _fmt_fecha(prj.get(\"StartDate\")) or \"—\"\n",
-           "    _fi = str(prj.get(\"StartDate\", \"\") or \"—\")\n")]),
-
-    ("la cuadrilla vuelve a salir por login",
-     HU, [("', '.join(_nom.get(x, x) for x in _asg[:6])", "', '.join(_asg[:6])")]),
-
+    # ⚠️ v713 · retiradas con el resumen de obra y la lista del Home viejo: «paradas», «alarma(s)», «1 stops»,
+    # «18.0 d behind» (las dos), las fechas del resumen de obra y la cuadrilla por login. «18d behind» lo rompe
+    # romper_v713. Re-ancladas al resumen del día del Home «Operations» (`operaciones_ui`), la misma rotura:
     ("⚠️ vuelve «pendings»",
-     PU, [("f\":red[{_urg} urgent] · {_tot} pending\")",
-           "f\":red[{_urg} urgent] · {_tot} pending{'' if _tot == 1 else 's'}\")")]),
+     HO, [(":red[**{u} urgent**] · {n} pending\"", ":red[**{u} urgent**] · {n} pendings\"")]),
 
     ("los vencidos del resumen vuelven a ISO",
-     PU, [("({_fmt_fecha(v['fin'])})", "({v['fin']})")]),
+     HO, [("({_f(v['fin'])})", "({v['fin']})")]),
 
     ("«No contact details» vuelve a los logins",
-     PU, [("_nombres_de(d[\"campo_sin_contacto\"][:15], grupo)", "d[\"campo_sin_contacto\"][:15]")]),
+     HO, [("PU._nombres_de(d[\"campo_sin_contacto\"][:15], grupo)", "d[\"campo_sin_contacto\"][:15]")]),
 ]
 
-CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo",
-           HU, [("def _mapa_sin_clic():\n", "# comentario inocuo del control\ndef _mapa_sin_clic():\n")])
+CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo",       # v713 · re-anclado (el Home viejo se fue)
+           HU, [("def _campana(grupo):\n", "# comentario inocuo del control\ndef _campana(grupo):\n")])
 
 
 def aplica(rel, cambios):

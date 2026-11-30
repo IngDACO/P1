@@ -177,19 +177,23 @@ sec("4. QUINTA red: etiquetas de UNA palabra dentro de tuplas y dicts")
 # porque la MISMA cadena es dato en otro sitio: `"Credenciales"` y `"Alarmas"` son
 # también nombres de hoja, y `"Proyectos"`/`"Usuarios"` conviven con los IDs de
 # sub-pestaña `"📊 Proyectos"`/`"👷 Usuarios"`, que NO se tocan.
-_ind = _pu[_pu.index("    inds = ["):_pu.index("    _urg = sum(")]
+# ⚠️ v713 · los indicadores viven en el Home «Operations» (`operaciones_ui.indicadores`, dicts con `t()`), y saltan
+# por `ir_indicador`. El nombre visible de la sección (el 8º de la tupla, para «→ Go to Projects») se fue con el
+# desplegable del resumen: cada píldora va directa. Lo que se protege es lo mismo: etiqueta en inglés, ID intacto.
+_ho = (RAIZ / "core/operaciones_ui.py").read_text(encoding="utf-8")
+_ind = _ho[_ho.index("def indicadores("):_ho.index("def _resumen(")]
 for _esp, _ing in (("Vencidos", "Overdue"), ("Credenciales", "Credentials"),
                    ("Alarmas", "Alarms"), ("Sobre presup.", "Over budget")):
     chk(f"indicador «{_esp}» → «{_ing}»",
-        f'"{_ing}"' in _ind and f'"{_esp}"' not in _ind)
-# el 8º elemento (nombre visible) traducido, el 7º (ID de sub-pestaña) intacto
-chk("el nombre visible de sección va en inglés",
-    '"📊 Proyectos", "Projects",' in _ind and '"👷 Usuarios", "Users",' in _ind
-    and '"💰 Gastos", "Expenses",' in _ind)
-# v646 · el séptimo que lleva a Projects: «Logs to review» (los partes sin revisar)
+        f't("{_ing}")' in _ind and f'"{_esp}"' not in _ind)
 chk("...y el ID de sub-pestaña NO se tocó (lo compara `sub ==`)",
-    _ind.count('"📊 Proyectos"') == 7 and _ind.count('"👷 Usuarios"') == 2)
+    '_ir("planificacion", "👷 Usuarios")' in _ind and '_ir("finanzas", "💰 Gastos")' in _ind
+    and _ind.count('_ir("proyectos", "📊 Proyectos"') == 3)
 chk("el botón de navegar ya no dice «Ir a»", "→ Ir a {secn}" not in _pu)
+# v713 · en el Home «Operations» cada fila de «Needs you today» lleva su VERBO al lado: van por `t()`
+chk("…y los verbos de «Needs you today» van por t()", all(f't("{v}"), "' in _ho for v in
+                                                          ("Open", "Chase", "Review", "Users", "Approve", "Confirm",
+                                                           "Assign")) and '"Aprobar"' not in _ho)
 
 _hu = (RAIZ / "core/home_ui.py").read_text(encoding="utf-8")
 chk("buscador: las etiquetas de tipo van en inglés y las CLAVES no se tocan",

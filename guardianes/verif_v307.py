@@ -42,8 +42,8 @@ _call = next((c for c in ast.walk(_fm) if isinstance(c, ast.Call)
 check("se pudo LEER la llamada a st_folium", _call is not None, True)
 _kw = {k.arg: getattr(k.value, "value", None) for k in _call.keywords}
 check("use_container_width=True", _kw.get("use_container_width"), True)
-# y el de HOME, que tenia el mismo defecto
-_h = ast.parse((BASE / "core" / "home_ui.py").read_text(encoding="utf-8"))
+# y el de HOME, que tenia el mismo defecto (⚠️ v713 · el mapa del Home vive en «Operations», `operaciones_ui`)
+_h = ast.parse((BASE / "core" / "operaciones_ui.py").read_text(encoding="utf-8"))
 _hc = [c for c in ast.walk(_h) if isinstance(c, ast.Call)
        and getattr(c.func, "id", "") == "st_folium"]
 check("HOME tambien lo pasa",

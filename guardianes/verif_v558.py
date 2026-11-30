@@ -438,26 +438,25 @@ chk("…que abre ESE cliente en Contacts", _co == "cliente de prueba"
 
 # ══════════════════════════════════════════════════════════════════════════════
 print("\n10. Home: «Go to Projects» abre lo que se tocó")
+# ⚠️ v713 · el resumen del día es la franja del Home «Operations» (`operaciones_ui._resumen`): cada indicador es una
+# píldora que va DIRECTA a su lista (ya no hay «→ Go to» debajo). La regla es la misma: la cartera con lo que se tocó.
 GUION_HOME = r'''
 import streamlit as st
-from core import projects_ui as PU, admin_digest, auth
+from core import operaciones_ui as HO, auth
 st.session_state.setdefault("auth", {"usuario": "jefa", "rol": "administrator", "grupo": "G"})
 auth.list_users = lambda *a, **k: []
-admin_digest.group_digest = lambda g: {
+HO._resumen("G", {
     "retrasos": [{"id": "PRJ-0001", "nombre": "A", "dias": 33}],
     "vencidos": [{"id": "PRJ-0001", "nombre": "A", "fin": "2026-10-02", "dias": -8}],
     "por_vencer": [], "sin_asignar": [{"id": "PRJ-0015", "nombre": "Z"}],
     "alarmas": [], "near_miss": [], "campo_sin_contacto": [], "cred_venc": [],
-    "sobre_presupuesto": []}
-PU._resumen_del_dia("G")
+    "sobre_presupuesto": []})
 '''
 at = AppTest.from_string(GUION_HOME, default_timeout=60)
 at.session_state["_admin_open_proj"] = "PRJ-0002"
 at.run()
 chk("se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
-b(at, "resind_vencidos").click()
-at.run()
-b(at, "go_vencidos").click()
+b(at, "opsr_vencidos").click()
 at.run()
 chk("⚠️ «Overdue → Go to Projects» pide SOLO esas obras",
     at.session_state["_cart_pending"] == {"solo": {"motivo": "Overdue", "ids": ["PRJ-0001"]}}
@@ -465,9 +464,7 @@ chk("⚠️ «Overdue → Go to Projects» pide SOLO esas obras",
 chk("…y la cartera, no la obra que estuviera abierta", "_admin_open_proj" not in at.session_state)
 at = AppTest.from_string(GUION_HOME, default_timeout=60)
 at.run()
-b(at, "resind_retrasos").click()
-at.run()
-b(at, "go_retrasos").click()
+b(at, "opsr_retrasos").click()
 at.run()
 chk("⚠️ «Behind schedule → Go to Projects» pide el filtro Behind",
     at.session_state["_cart_pending"] == {"filtro": "🔴 Retraso"}

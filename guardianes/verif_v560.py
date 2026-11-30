@@ -283,7 +283,8 @@ def _del_dia(g, u, idi, rehacer=False):
 RD.del_dia = _del_dia
 from core import resumen_envio as RE                  # v648 · el interruptor «Every morning», sin leer la hoja
 RE.suscrito = lambda g, u: False
-with PU._resumen_del_dia("G"):
+# v713 · el sitio de la lectura es ahora el desplegable del Home «Operations»; lo que se prueba es la lectura
+with st.container(key="ops_lectura_g"):
     PU.lectura_ia("G")
 '''
 at = AppTest.from_string(G_IA, default_timeout=60)

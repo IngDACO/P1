@@ -50,8 +50,9 @@ ROTURAS = [
     ("⚠️ «Did you forget…» sin clave (se cierra solo)",
      TU, [('icon=":material/schedule_send:", key="tc_corregir")', 'icon=":material/schedule_send:")')]),
 
+    # v713 · re-anclada al desplegable del Home «Operations»; la rotura es la misma
     ("la lectura de la IA sin clave",
-     PU, [(", key=\"cpx_lectura_ia\")", ")")]),
+     "core/operaciones_ui.py", [(", width=\"stretch\", key=\"ops_lectura\")", ", width=\"stretch\")")]),
 
     ("⚠️ el selector de la pantalla ficha sin avisar del Pre-Start",
      TU, [("                    _fichar(nombre, _nom_de.get(_pid, \"\"), grupo, usuario, _pid)\n",

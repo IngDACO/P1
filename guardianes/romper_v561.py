@@ -18,6 +18,7 @@ G = "verif_v561"
 SC = "core/schedule.py"
 HU = "core/home_ui.py"
 PU = "core/projects_ui.py"
+HO = "core/operaciones_ui.py"   # v713 · el Home es «Operations»
 AD = "core/admin_digest.py"
 TOPE_S = 480
 
@@ -39,26 +40,25 @@ ROTURAS = [
     ("el título se sale por arriba", SC,
      [("f'<text x=\"18\" y=\"19\" font-size=\"13\" fill=\"#1a3a5c\" font-weight=\"bold\">'",
        "f'<text x=\"18\" y=\"8\" font-size=\"13\" fill=\"#1a3a5c\" font-weight=\"bold\">'")]),
-    ("⚠️ la fila del Home pierde su clave (la regla no la encuentra)", HU,
-     [('    with st.container(key="cpx_home_fila"):\n', '    with st.container(key="cpx_home_x"):\n')]),
-    ("⚠️ el umbral vuelve a uno que deja 3 columnas a 1280 con menú", HU,
-     [('"@container (max-width:1140px){"', '"@container (max-width:900px){"')]),
-    ("⚠️ KPI + mapa ya no van a todo el ancho", HU,
-     [(':nth-child(1)"\n            "{flex:1 1 100% !important;}"',
-       ':nth-child(1)"\n            "{flex:1 1 40% !important;}"')]),
-    ("Projects | agenda ya no van a medias", HU,
-     [('"{flex:1 1 calc(50% - 1rem) !important;}}"', '"{flex:1 1 30% !important;}}"')]),
-    ("la regla alcanza también las tarjetas KPI de dentro", HU,
-     [('            ".st-key-cpx_home_fila [data-testid=\'stHorizontalBlock\']"\n'
-       '            ":not([data-testid=\'stColumn\'] *){column-gap:2rem !important;"',
-       '            ".st-key-cpx_home_fila [data-testid=\'stHorizontalBlock\']"\n'
-       '            "{column-gap:2rem !important;"')]),
-    ("el estilo vuelve a `st.markdown` (ocupa un hueco)", HU,
-     [('    st.html("<style>"\n            ".st-key-cpx_home_fila{container-type:inline-size;}"',
-       '    st.markdown("<style>"\n            ".st-key-cpx_home_fila{container-type:inline-size;}"')]),
-    ("⚠️ los indicadores vuelven a partir palabras («Credenti als»)", PU,
-     [("'>[data-testid=\"stColumn\"]{flex:1 1 calc(33.3% - 1rem) !important;}}']",
-       "'>[data-testid=\"stColumn\"]{flex:1 1 auto !important;}}']")]),
+    # ⚠️ v713 · re-ancladas al Home «Operations» (`operaciones_ui`): el de tres columnas y el resumen en desplegable se
+    # fueron, y la regla de v561 —repartir por el ancho de la CAJA sin partir palabras— es la misma.
+    ("⚠️ las cifras y el dinero dejan de ser contenedores (la regla no los encuentra)", HO,
+     [(".st-key-ops_cifras,.st-key-ops_cash{{container-type:inline-size}}", ".st-key-ops_cifras,.st-key-ops_cash{{}}")]),
+    ("⚠️ el umbral del móvil baja a uno que ya no actúa", HO,
+     [("@container (max-width:700px){{", "@container (max-width:300px){{")]),
+    ("⚠️ las cifras ya no van de 3 en 3", HO,
+     [('>[data-testid="stColumn"]{{flex:0 1 calc(33.3% - 1rem)!important;',
+       '>[data-testid="stColumn"]{{flex:0 1 calc(100% - 1rem)!important;')]),
+    ("el dinero ya no va de 2 en 2", HO,
+     [('>[data-testid="stColumn"]{{flex:0 1 calc(50% - 1rem)!important;',
+       '>[data-testid="stColumn"]{{flex:0 1 calc(100% - 1rem)!important;')]),
+    ("la tabla de obras ya no esconde «Next step» en el móvil", HO,
+     [('{{.st-key-ops_tabla [data-testid="stColumn"]:nth-child(4){{display:none!important}}}}',
+       '{{.st-key-ops_tabla [data-testid="stColumn"]:nth-child(4){{}}}}')]),
+    ("el estilo vuelve a `st.markdown` (ocupa un hueco)", HO,
+     [("    st.html(_CSS)  ", "    st.markdown(_CSS, unsafe_allow_html=True)  ")]),
+    ("⚠️ los indicadores vuelven a partir palabras («Credenti als»)", HO,
+     [('key=f"opsr_{x[\'slug\']}", width="content",', 'key=f"opsr_{x[\'slug\']}", width="stretch",')]),
     ("⚠️ la IA vuelve a leer «end 2026-10-02»", AD,
      [("{t('end')} {_dmy(x['fin'])})", "{t('end')} {x['fin']})")]),
     ("la fecha del near miss vuelve a ISO", AD,
@@ -71,9 +71,10 @@ ROTURAS = [
        '        return "VENCIDA"\n')]),
     ("el near miss sin descripción vuelve a «s/d»", AD,
      [("{x['desc'] or t('no description')}", "{x['desc'] or 's/d'}")]),
-    ("⚠️ el Home vuelve a «tipo·login (-3d)»", PU,
-     [("lambda: \", \".join(f\"{c['tipo']} · {_n} ({admin_digest.plazo_credencial(c['dias'])})\"",
-       "lambda: \", \".join(f\"{c['tipo']}·{c['usuario']} ({c['dias']}d)\"")]),
+    # v713 · re-anclada al resumen del Home «Operations»; la rotura es la misma
+    ("⚠️ el Home vuelve a «tipo·login (-3d)»", HO,
+     [("return \", \".join(f\"{c['tipo']} · {_n} ({admin_digest.plazo_credencial(c['dias'])})\"",
+       "return \", \".join(f\"{c['tipo']}·{c['usuario']} ({c['dias']}d)\"")]),
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo",

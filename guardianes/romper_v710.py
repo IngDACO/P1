@@ -13,6 +13,7 @@ ENV = dict(os.environ, PYTHONIOENCODING="utf-8")
 G = "verif_v710"
 TOPE_S = 300
 PU, PD, HO, RU = "core/projects_ui.py", "core/plan_data.py", "core/home_ui.py", "core/roster_ui.py"
+OPS = "core/operaciones_ui.py"   # v713 · el Home es «Operations»
 CL, CU, EN, SV = "core/claims.py", "core/claims_ui.py", "core/email_notify.py", "core/survey_ui.py"
 
 ROTURAS = [
@@ -38,16 +39,18 @@ ROTURAS = [
                            if x["tarde"] else ""))''')]),
     ("A2 · el próximo hito sin su nº de Orden", PU,
      [('"faltan": a["inicio"] - hoy, "orden": _or}', '"faltan": a["inicio"] - hoy}')]),
-    ("A3 · la agenda vuelve a la ficha siempre", HO,
-     [('            if f.get("con_dia"):\n', '            if False:\n')]),
-    ("A3 · el día abierto, sin su semana", HO,
-     [('st.session_state["_dia_abierto"] = {"u": _u, "d": dia, "wk": lunes.isoformat()}',
-       'st.session_state["_dia_abierto"] = {"u": _u, "d": dia, "wk": ""}')]),
+    # v713 · re-ancladas a «Today's crew» del Home «Operations» (`operaciones_ui`); la rotura es la misma
+    ("A3 · la persona vuelve a su ficha, no a su día", OPS,
+     [('                            _dia_de(eq, p["usuario"])\n',
+       '                            _ir("planificacion", "👷 Usuarios", gp_fichasel=p["nombre"])\n')]),
+    ("A3 · el día abierto, sin su semana", OPS,
+     [('st.session_state["_dia_abierto"] = {"u": usuario, "d": eq["dia"], "wk": eq["lunes"].isoformat()}',
+       'st.session_state["_dia_abierto"] = {"u": usuario, "d": eq["dia"], "wk": ""}')]),
     ("A3 · el día abierto sin bloque al que bajar", RU,
      [('            with st.container(key="ros_dia_abierto"):\n                _PU._bajar_a("ros_dia_abierto", "_ros_dia_bajar")\n',
        '            if True:\n')]),
-    ("A4 · el pin del Home sin nombre accesible", HO,
-     [('tooltip=f["nombre"], title=f["nombre"],', 'tooltip=f["nombre"],')]),
+    ("A4 · el pin del Home sin nombre accesible", OPS,                          # v713 · re-anclada
+     [('tooltip=_tip, title=p["nombre"],', 'tooltip=_tip,')]),
     ("A5 · certificar con la caché", CL,
      [("    _leer_fresco()                              # v710 · lo que se factura, con la hoja de AHORA\n", "")]),
     ("A5 · la lectura fresca se olvida de las facturas (el depósito)", CL,

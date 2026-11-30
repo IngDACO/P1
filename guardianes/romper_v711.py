@@ -31,10 +31,9 @@ ROTURAS = [
     ("archivar vuelve a contar los avisos", PU,
      [('_n = len([a for a in alerts.list_alerts(pid, "abierta") if alerts.es_alarma(a)])',
        '_n = len(alerts.list_alerts(pid, "abierta"))')]),
-    ("vuelve «Today is sun»", HO,
-     [('d=t(("Monday", "Tuesday", "Wednesday", "Thursday", "Friday",\n'
-       '                                                           "Saturday", "Sunday")[hoy.weekday()])',
-       'd=R.DIAS_LABEL[dia].lower()')]),
+    # v713 · re-anclada a «Today's crew» del Home «Operations» (`operaciones_ui._equipo`); la rotura es la misma
+    ("vuelve «Today is sun»", "core/operaciones_ui.py",
+     [('d=t(DIAS[eq["hoy"].weekday()])))', 'd=DIAS[eq["hoy"].weekday()][:3].lower()))')]),
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", AL,

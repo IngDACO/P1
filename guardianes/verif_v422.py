@@ -118,9 +118,10 @@ print("\n== (b) las que deben verlas siguen pidiéndolas ==")
 OBLIGADO = {
     ("projects.py", "project_hours_bulk"):  "las horas del almacén se perderían",
     ("roster.py", "trabajos_idx"):          "su celda del tablero saldría muda",
-    ("home_ui.py", "_agenda_hoy"):          "la agenda no sabría su nombre",
+    # ⚠️ v713 · la agenda de Home es ahora «Today's crew» (`operaciones_ui.equipo_hoy`); el resumen de obra del
+    # Home (`_resumen_proyecto_home`) se fue con el Home viejo: el pin y la fila abren la obra.
+    ("operaciones_ui.py", "equipo_hoy"):    "la cuadrilla de hoy no sabría su nombre",
     ("home_ui.py", "buscar"):               "el buscador no la encontraría",
-    ("home_ui.py", "_resumen_proyecto_home"): "resolución por ID",
     ("plan_data.py", "del_proyecto"):       "resolución por ID",
     ("timeclock_ui.py", "_proyectos_para"): "no se podría fichar en ella",
     ("prestart_ui.py", "_projects_for"):    "no se podría hacer su pre-start",

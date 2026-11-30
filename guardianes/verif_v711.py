@@ -101,22 +101,24 @@ for raiz, _d, fs in os.walk(os.path.join(RAIZ, "core")):
             if "open_counts_all()" in s and f != "alerts.py":
                 _usos.append(f)
 chk("`open_counts_all` solo lo usan vistas de oficina/propietario (las que deben contar alarmas)",
-    set(_usos) <= {"admin_digest.py", "clientes_ui.py", "home_ui.py", "projects_ui.py"}, sorted(set(_usos)))
+    # v713 · la tabla de obras del Home vive en «Operations» (`operaciones_ui`), una vista de oficina
+    set(_usos) <= {"admin_digest.py", "clientes_ui.py", "home_ui.py", "operaciones_ui.py", "projects_ui.py"},
+    sorted(set(_usos)))
 
 print("\n== 4 · «Today is Sunday», no «Today is sun» ==")
 _G2 = '''
 import sys
 sys.path.insert(0, r"C:\\Users\\diego\\P1\\survey_app")
 from datetime import date
-from core import home_ui as H, roster as R, clock
+from core import operaciones_ui as HO, roster as R, clock
 clock.today = lambda *a, **k: date(2026, 11, 29)
 R.get_semana = lambda g, l: {}
 R.trabajos_idx = lambda g: {}
 R.dia_tiene_datos = lambda sem, d: False
-H._agenda_hoy("G")
+HO._equipo("G", HO.equipo_hoy("G"), [])      # v713 · la agenda de Home es «Today's crew» del Home «Operations»
 '''
 _at3 = AppTest.from_string(_G2, default_timeout=60).run()
-_inf = " ".join(i.value for i in _at3.info)
+_inf = " ".join(i.value for i in list(_at3.info) + list(_at3.caption))
 chk("el domingo sin nada: «Today is Sunday and nothing is planned»", "Today is Sunday and nothing is planned" in _inf,
     _inf[:200])
 chk("…y ya no «Today is sun»", "Today is sun " not in _inf)

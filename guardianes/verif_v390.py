@@ -210,7 +210,8 @@ check("la etiqueta del check sigue a los días visibles",
       "R.DIAS_LABEL[dias[0]]" in _ttxt and "R.DIAS_LABEL[dias[-1]]" in _ttxt)
 
 print("\n== 6) el fin de semana ya no se corta a ciegas ==")
-_hu = (BASE / "core" / "home_ui.py").read_text(encoding="utf-8")
+# ⚠️ v713 · la agenda de Home pasó a «Today's crew» del Home «Operations» (`operaciones_ui.equipo_hoy`): la regla es la misma
+_hu = (BASE / "core" / "operaciones_ui.py").read_text(encoding="utf-8")
 _ru = (BASE / "core" / "route_ui.py").read_text(encoding="utf-8")
 _ro = (BASE / "core" / "roster.py").read_text(encoding="utf-8")
 check("agenda de Home: ya no corta por ser fin de semana",

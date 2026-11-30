@@ -69,9 +69,11 @@ try:
 finally:
     P.list_projects, P.project_hours_bulk, alerts.is_configured, P.delays_of_group = _o
 chk("⚠️ la tarjeta «Active» cuenta lo mismo que la lista (2, no 3 con la de en pausa)", _k["activos"] == 2, _k)
-_ph = funcion("core/home_ui.py", "_proyectos_home")
+# ⚠️ v713 · la lista de Home es la tabla del Home «Operations» (`operaciones_ui.obras`), con su «View all N projects»
+_ph = funcion("core/operaciones_ui.py", "obras")
 chk("…la lista de Home usa la misma definición y su pie va por t()",
-    "if P.es_activa(p)]" in _ph and 't("{n} active · sorted by urgency", n=len(proys))' in _ph)
+    "if P.es_activa(p)]" in _ph
+    and 't("View all {n} projects", n=len(filas))' in funcion("core/operaciones_ui.py", "_tabla_obras"))
 chk("…y el tablero cuenta como en marcha lo mismo", set(R.ACTIVAS_PLAN) == set(P.ESTADOS_ACTIVOS))
 
 # ═══════════════════════════════════════════════════════════════════════════════════════════

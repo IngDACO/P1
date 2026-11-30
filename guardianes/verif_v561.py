@@ -14,7 +14,6 @@
 El 4º punto (el clic que se pierde) se reprodujo en una mini-app y su cura va APARTE.
 AppTest y funciones con sus dependencias sustituidas: ninguna hoja se toca.
 """
-import ast
 import io
 import os
 import re
@@ -65,36 +64,31 @@ for _vw in (700, 1000, 1280):
             _yt[0] - 13 * 0.75 >= 0 and _ys[0] - 8.5 * 0.75 - (_yt[0] + 3) >= 0, (_yt, _ys))
 
 # ══════════════════════════════════════════════════════════════════════════════
-print("\n2. Home: las columnas se reparten por el ancho de la FILA")
-HUS = fuente(os.path.join("core", "home_ui.py"))
-_t = ast.parse(HUS)
-_rh = next((n for n in ast.walk(_t) if isinstance(n, ast.FunctionDef) and n.name == "render_home"), None)
-chk("se localiza render_home", _rh is not None)
-_with = [n for n in ast.walk(_rh) if isinstance(n, ast.With)
-         and any("cpx_home_fila" in ast.unparse(i.context_expr) for i in n.items)] if _rh else []
-chk("⚠️ las 3 columnas van DENTRO de `st.container(key=\"cpx_home_fila\")` (la regla las encuentra)",
-    len(_with) == 1 and any(isinstance(c, ast.Call) and ast.unparse(c.func) == "st.columns"
-                            for c in ast.walk(_with[0])), len(_with))
-_css = [n.value for n in ast.walk(_rh) if isinstance(n, ast.Constant) and isinstance(n.value, str)
-        and "cpx_home_fila" in n.value] if _rh else []
-_c = "".join(_css)
-chk("el estilo va por `st.html` (solo <style>: no ocupa sitio)",
-    _rh is not None and any(isinstance(c, ast.Call) and ast.unparse(c.func) == "st.html"
-                            for c in ast.walk(_rh)))
-chk("la fila es un contenedor de consultas por ancho", "container-type:inline-size" in _c)
-_m1140 = _c.split("@container (max-width:1140px){", 1)[1].split("}@container", 1)[0] if "@container (max-width:1140px){" in _c else ""
-chk("⚠️ bajo 1140 px de fila: KPI + mapa a TODO el ancho", "nth-child(1){flex:1 1 100%" in _m1140, _m1140[:200])
-chk("⚠️ …y Projects | agenda debajo, a medias", "nth-child(n+2){flex:1 1 calc(50% - 1rem)" in _m1140)
-chk("la regla solo toca la fila de fuera (no las tarjetas KPI de dentro)",
-    _m1140.count(":not([data-testid='stColumn'] *)") >= 3)
-_m520 = _c.split("@container (max-width:520px){", 1)[1] if "@container (max-width:520px){" in _c else ""
-chk("bajo 520 px, una sola columna", "[data-testid='stColumn']{flex:1 1 100%" in _m520)
+print("\n2. Home: lo que se reparte por ancho no parte palabras ni se sale")
+# ⚠️ v713 · el Home de tres columnas (`cpx_home_fila`, KPI + mapa | Projects | agenda) y el resumen en desplegable
+# (`cpxresumen`, 3 indicadores por fila bajo 560 px) se fueron con el Home viejo. El Home «Operations» reparte por el
+# ancho de SU caja (`@container`, no la ventana: el menú abierto o cerrado cambia 300 px), como pedía v561: las cifras
+# de 3 en 3 y el dinero de 2 en 2 por debajo de 700 px, la tabla sin «Next step» por debajo de 520, y las píldoras del
+# resumen a su ancho (`width="content"`), que pasan enteras a la línea de abajo en vez de partirse.
+from core import operaciones_ui as _HO                                       # noqa: E402
+_c = _HO._CSS
+chk("las cifras y el dinero son contenedores de consultas por ancho",
+    ".st-key-ops_cifras,.st-key-ops_cash{container-type:inline-size}" in _c)
+_m700 = _c.split("@container (max-width:700px){", 1)[1].split("\n}\n", 1)[0] if "@container (max-width:700px){" in _c else ""
+chk("⚠️ bajo 700 px de caja, las cifras de 3 en 3",
+    '.st-key-ops_cifras [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{flex:0 1 calc(33.3% - 1rem)' in _m700,
+    _m700[:200])
+chk("⚠️ …y el dinero de 2 en 2",
+    '.st-key-ops_cash [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{flex:0 1 calc(50% - 1rem)' in _m700)
+chk("la tabla de obras es un contenedor, y bajo 520 px esconde «Next step» (la 4ª columna)",
+    ".st-key-ops_tabla{container-type:inline-size}" in _c
+    and '@container (max-width:520px){.st-key-ops_tabla [data-testid="stColumn"]:nth-child(4){display:none!important}}'
+    in _c)
+_hs = fuente(os.path.join("core", "operaciones_ui.py"))
+chk("el estilo va por `st.html` (solo <style>: no ocupa sitio)", "    st.html(_CSS)" in _hs)
+chk("⚠️ las píldoras del resumen, a su ancho (no se parten «Credenti als»)",
+    'key=f"opsr_{x[\'slug\']}", width="content",' in _hs)
 
-PUS = fuente(os.path.join("core", "projects_ui.py"))
-chk("⚠️ resumen: bajo 560 px los indicadores van 3 por fila (no se parten palabras)",
-    '@container (max-width:560px){.st-key-cpxresumen ' in PUS
-    and 'flex:1 1 calc(33.3% - 1rem)' in PUS
-    and '.st-key-cpxresumen [data-testid="stExpanderDetails"]' in PUS)
 
 # ══════════════════════════════════════════════════════════════════════════════
 print("\n3. Lo que lee la IA (y el texto sin IA)")
@@ -131,31 +125,24 @@ chk("sin «VENCIDA», «en N d» ni «s/d»",
 
 from streamlit.testing.v1 import AppTest                                    # noqa: E402
 
+# ⚠️ v713 · el resumen del día es la franja del Home «Operations»: el detalle de cada indicador va en el `help` de su
+# píldora (antes, un clic lo abría debajo). La regla, igual: el nombre y el plazo dicho.
 G_CRED = r'''
 import streamlit as st
-from core import projects_ui as PU, admin_digest, auth
+from core import operaciones_ui as HO, auth
 st.session_state.setdefault("auth", {"usuario": "jefa", "rol": "administrator", "grupo": "G"})
 auth.list_users = lambda *a, **k: [{"User": "appretince", "Name": "apprentice 1"}]
-_d = {"retrasos": [], "vencidos": [], "por_vencer": [], "sin_asignar": [], "alarmas": [],
-      "near_miss": [], "campo_sin_contacto": [], "sobre_presupuesto": [],
-      "cred_venc": [{"usuario": "appretince", "tipo": "White card", "dias": -3}]}
-class _Dig:
-    def __call__(self, g):
-        return _d
-    def clear(self):
-        pass
-admin_digest.group_digest = _Dig()
-PU._resumen_del_dia("G")
+HO._resumen("G", {"retrasos": [], "vencidos": [], "por_vencer": [], "sin_asignar": [], "alarmas": [],
+                  "near_miss": [], "campo_sin_contacto": [], "sobre_presupuesto": [],
+                  "cred_venc": [{"usuario": "appretince", "tipo": "White card", "dias": -3}]})
 '''
 at = AppTest.from_string(G_CRED, default_timeout=60)
 at.run()
 chk("Home: el resumen se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
-_b = [b for b in at.button if b.key == "resind_cred"]
+_b = [b for b in at.button if b.key == "opsr_cred"]
 chk("se localiza el indicador «Credentials»", len(_b) == 1)
 if _b:
-    _b[0].click()
-    at.run()
-    _cap = " ".join(c.value for c in at.caption)
+    _cap = str(getattr(_b[0], "help", None) or getattr(_b[0].proto, "help", "") or "")
     chk("⚠️ Home: «White card · apprentice 1 (expired 3 d ago)» (salía «White card·appretince (-3d)»)",
         "White card · apprentice 1 (expired 3 d ago)" in _cap and "(-3d)" not in _cap, _cap)
 

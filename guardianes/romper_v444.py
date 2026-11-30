@@ -19,14 +19,16 @@ ROTURAS = [
     ("core/rail_cut_ui.py", 'disabled=["Riel"]', 'disabled=["Rail"]',
      "se traduce la columna PERSISTIDA del editor"),
     # el ID de sub-pestaña que compara `sub ==`
-    ("core/projects_ui.py", '"📊 Proyectos", "Projects",', '"📊 Projects", "Projects",',
+    # v713 · re-ancladas al resumen del Home «Operations» (`operaciones_ui`): el ID, la etiqueta y el verbo del botón
+    ("core/operaciones_ui.py", '_ir("proyectos", "📊 Proyectos", _cart_pending={"filtro": "🔴 Retraso"})',
+     '_ir("proyectos", "📊 Projects", _cart_pending={"filtro": "🔴 Retraso"})',
      "se traduce el ID de sub-pestaña (dejaría la rama muerta)"),
     # una etiqueta de indicador vuelve al español
-    ("core/projects_ui.py", '":material/notifications:", "Alarms", True, _al_n,',
-     '":material/notifications:", "Alarmas", True, _al_n,',
+    ("core/operaciones_ui.py", '"icono": ":material/notifications:", "etq": t("Alarms")',
+     '"icono": ":material/notifications:", "etq": "Alarmas"',
      "una etiqueta de indicador vuelve al español"),
     # el botón de navegar
-    ("core/projects_ui.py", 'f"→ {t(\'Go to\')} {secn}"', 'f"→ Ir a {secn}"',
+    ("core/operaciones_ui.py", 't("Approve"), "ambar"', '"Aprobar", "ambar"',
      "el botón de navegar vuelve al español"),
     # los chips de ausencias
     # v677 · re-anclada: el chip lleva el estado con mayúscula (`i18n.estado`, H1 del ciclo 3). La misma rotura

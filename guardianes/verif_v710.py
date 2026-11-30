@@ -103,14 +103,24 @@ chk("el próximo hito lleva su nº de Orden (para su pedido)", (_d.get("proximo"
 
 # ═════ A3 · la agenda abre el día de la persona ═════
 print("\n== A3 · «Today's schedule» → el día de la persona en el tablero ==")
+# ⚠️ v713 · la agenda de Home es ahora «Today's crew» del Home «Operations» (`operaciones_ui._equipo`): una píldora por
+# persona y obra, que abre SU día en el tablero (la regla de A3, igual). Quien no tiene nada hoy sale con su nombre en
+# «Free today», que abre el tablero en «Disponibilidad» (decidido con la maqueta del 30/11: antes, su ficha en Users).
 from streamlit.testing.v1 import AppTest                                           # noqa: E402
 _GUION = '''
 import sys
 sys.path.insert(0, r"C:\\Users\\diego\\P1\\survey_app")
 import streamlit as st
 from datetime import date
-from core import home_ui as H, roster as R, auth, clock, projects as P
+from core import operaciones_ui as HO, roster as R, auth, clock, projects as P
+from core import timeclock as TC, credentials as CR, prestart as PS
+from datetime import datetime
 clock.today = lambda *a, **k: date(2026, 11, 25)
+clock.now = lambda *a, **k: datetime(2026, 11, 25, 9, 30)
+TC.open_now = lambda g: []
+TC._cached_records = lambda: []
+CR.expiring = lambda g, days=None: []
+PS.hecho_hoy = lambda pid, grupo="": False
 R.get_semana = lambda g, l: {}
 R.trabajos_idx = lambda g: {}
 R.celda_items = lambda sem, u, d: ([{"asig": "PRJ-1", "ini": "", "fin": ""}] if u == "con" else [])
@@ -121,14 +131,16 @@ R.proyecto_de = lambda a, tidx: "PRJ-1"
 auth.list_users = lambda g=None: [{"User": "con", "Name": "Con Trabajo", "Role": "field"},
                                   {"User": "sin", "Name": "Sin Trabajo", "Role": "field"}]
 P.list_projects = lambda *a, **k: [{"ID": "PRJ-1", "Name": "Obra 1"}]
-H.navegar = lambda s, sub=None: st.session_state.__setitem__("_nav_visto", (s, sub))
-H._agenda_hoy("G")
+from core import projects_ui as PU
+PU._ir_a = lambda s, sub=None: st.session_state.__setitem__("_nav_visto", (s, sub))
+HO._equipo("G", HO.equipo_hoy("G"), [])
 '''
 _at = AppTest.from_string(_GUION, default_timeout=60).run()
 chk("el guion pinta la agenda sin errores", not _at.exception, [e.value for e in _at.exception][:2])
-_b0 = [b for b in _at.button if b.key == "agper_0"]
-_b1 = [b for b in _at.button if b.key == "agper_1"]
-chk("dos personas en la agenda (no pasar en vacío)", bool(_b0) and bool(_b1), [b.key for b in _at.button])
+_b0 = [b for b in _at.button if b.key == "opsw_p_0_0"]
+_b1 = [b for b in _at.button if b.key == "opsw_l_0"]
+chk("dos personas en la cuadrilla de hoy: una en obra y una libre (no pasar en vacío)", bool(_b0) and bool(_b1),
+    [b.key for b in _at.button])
 if _b0:
     _b0[0].click().run()
     ss = _at.session_state
@@ -143,11 +155,11 @@ if _b0:
         ss["cpxseg_vista"] == "📋 Tablero" and ss["ros_lunes"] == "2026-11-23" and ss["_ros_dia_bajar"] is True)
 if _b1:
     _at2 = AppTest.from_string(_GUION, default_timeout=60).run()
-    [b for b in _at2.button if b.key == "agper_1"][0].click().run()
+    [b for b in _at2.button if b.key == "opsw_l_0"][0].click().run()
     ss2 = _at2.session_state
-    chk("sin nada hoy → su ficha en Users, como antes",
-        ss2["_nav_visto"] == ("planificacion", "👷 Usuarios") and ss2["gp_fichasel"] == "Sin Trabajo (sin)"
-        and "_dia_abierto" not in ss2)
+    chk("sin nada hoy → «Free today», que abre el tablero en «Disponibilidad» (v713)",
+        ss2["_nav_visto"] == ("planificacion", "🎛 Panel") and ss2["cpxseg_vista"] == "👀 Disponibilidad"
+        and "_dia_abierto" not in ss2 and str(_b1[0].label) == "Sin Trabajo")
 RU_SRC = _fuente("core/roster_ui.py")
 chk("el día abierto vive en un bloque con clave que baja hasta sí (`_bajar_a` DENTRO del bloque)",
     'with st.container(key="ros_dia_abierto"):\n                _PU._bajar_a("ros_dia_abierto", "_ros_dia_bajar")'
@@ -155,8 +167,8 @@ chk("el día abierto vive en un bloque con clave que baja hasta sí (`_bajar_a` 
 
 # ═════ A4 · el nombre accesible de los pines ═════
 print("\n== A4 · cada pin lleva el nombre de su obra ==")
-HO_SRC, RO_SRC = _fuente("core/home_ui.py"), _fuente("core/route_ui.py")
-chk("Home: `title=` con el nombre de la obra", 'tooltip=f["nombre"], title=f["nombre"]' in HO_SRC)
+HO_SRC, RO_SRC = _fuente("core/operaciones_ui.py"), _fuente("core/route_ui.py")   # v713 · el mapa del Home «Operations»
+chk("Home: `title=` con el nombre de la obra", 'tooltip=_tip, title=p["nombre"]' in HO_SRC)
 chk("Ruta del día: `title=` con su etiqueta", 'title=str(mk.get("label", "") or "")' in RO_SRC)
 import folium                                                                      # noqa: E402
 _m = folium.Map(location=[-33.8, 151.2])

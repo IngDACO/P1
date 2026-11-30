@@ -92,8 +92,9 @@ ROTURAS = [
     ("⚠️ no cuenta como pendiente", AD, [("""                 "sobre_presupuesto", "partes_por_revisar")\n""", """                 "sobre_presupuesto")\n""")]),
     ("⚠️ el resumen no los busca", AD, [("""        for r in _DLU.partes_para_la_oficina(grupo):\n""", """        for r in []:\n""")]),
     ("la IA no los ve", AD, [("""    if d.get("partes_por_revisar"):\n        L.append(""", """    if False:\n        L.append(""")]),
-    ("⚠️ Home sin el indicador", PU, [("""        ("partes", ":material/rate_review:", "Logs to review", False,""", """        ("partes2", ":material/rate_review:", "Logs to review", False,""")]),
-    ("Home no lleva a esas obras", PU, [("""                                 "partes": d.get("partes_por_revisar", [])}.get(slug)\n""", """                                 }.get(slug)\n""")]),
+    # v713 · re-ancladas al resumen del Home «Operations» (`operaciones_ui`); la rotura es la misma
+    ("⚠️ Home sin el indicador", "core/operaciones_ui.py", [("""{"slug": "partes", "icono": ":material/rate_review:",""", """{"slug": "partes2", "icono": ":material/rate_review:",""")]),
+    ("Home no lleva a esas obras", "core/operaciones_ui.py", [(""""alarmas": d["alarmas"], "partes": d.get("partes_por_revisar", [])}.get(slug)""", """"alarmas": d["alarmas"]}.get(slug)""")]),
     ("⚠️ el Management assistant no los ve", T, [("""        "daily_logs_waiting_review": {"count": len(_partes),""", """        "daily_logs": {"count": len(_partes),""")]),
     ("con el login, no el nombre", T, [(""""author": nom.get(str(r.get("Author", "")), r.get("Author", "")),""", """"author": r.get("Author", ""),""")]),
     # ── Acreditar desde el chat ──

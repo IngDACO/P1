@@ -346,9 +346,12 @@ _d.update({"grupo": "g", "n_activos": 1, "n_total": 1, "avance_prom": 0, "horas"
            "partes_por_revisar": [{"id": "PRJ-1", "nombre": "Bondi", "log": "L1", "autor": "Field Test", "desde": "2026-10-23", "dias": 3}]})
 AD.nombres_usuarios = lambda: {}
 chk("y en el resumen que lee la IA", "Bondi · Field Test (3 d)" in AD.digest_text(_d), AD.digest_text(_d))
-_ri = funcion(leer("core/projects_ui.py"), "_resumen_del_dia")
-chk("⚠️ Home: el décimo indicador, que lleva a esas obras", '("partes", ":material/rate_review:", "Logs to review"' in _ri
-    and '"partes": d.get("partes_por_revisar", [])' in _ri)
+# v713 · el resumen del día es la franja del Home «Operations» (`operaciones_ui.indicadores` / `ir_indicador`)
+_ri = leer("core/operaciones_ui.py")
+_ri = _ri[_ri.index("def indicadores("):_ri.index("def _resumen(")]
+chk("⚠️ Home: el décimo indicador, que lleva a esas obras",
+    '{"slug": "partes", "icono": ":material/rate_review:", "etq": t("Logs to review")' in _ri
+    and '"partes": d.get("partes_por_revisar", [])}.get(slug)' in _ri)
 from core import admin_digest as _AD2, alerts as _AL, ausencias as _AU, correcciones as _CO, falsecar as _FC, projects as _P   # noqa: E402
 _AU.pendientes = lambda g: []
 _AU.excesos_por_decidir = lambda g: []

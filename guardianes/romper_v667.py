@@ -28,8 +28,9 @@ ROTURAS = [
      [('ESTADOS_ACTIVOS = ("Planned", "In progress")', 'ESTADOS_ACTIVOS = ("Planned", "In progress", "On hold")')]),
     ("la tarjeta «Active» vuelve a su propia cuenta", PU,
      [("activos = [p for p in proys if P.es_activa(p)]", 'activos = [p for p in proys if str(p.get("Status", "")) not in ("Completed", "Cancelled")]')]),
-    ("la lista de Home vuelve a su propia cuenta", H,
-     [("proys = [p for p in P.list_projects(grupo) if P.es_activa(p)]     # v667", "proys = [p for p in P.list_projects(grupo)]     # v667")]),
+    # v713 · re-anclada a la tabla del Home «Operations» (`operaciones_ui.obras`); la rotura es la misma
+    ("la lista de Home vuelve a su propia cuenta", "core/operaciones_ui.py",
+     [("proys = [p for p in P.list_projects(grupo) if P.es_activa(p)]\n", "proys = [p for p in P.list_projects(grupo)]\n")]),
     # ── H1 · H22 · H11 ──
     ("la ficha de una persona vuelve sin su usuario", AUI,
      [('st.markdown(f"**{_nom_f}**{_login}  ·  _', 'st.markdown(f"**{_nom_f}**  ·  _')]),

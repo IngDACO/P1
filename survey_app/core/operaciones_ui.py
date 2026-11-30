@@ -1,0 +1,1201 @@
+# -*- coding: utf-8 -*-
+"""El Home de la oficina, «Operations» (v713 · diseño visual, parte 2).
+
+Lo eligió el usuario el 30/11/2026 sobre una maqueta con los datos reales de cliente1 (`D:\\CopeX\\diseno\\home_operaciones`):
+de la imagen «Operations» que mandó, lo que le propuse aplicar; y del diseño del 24/11, lo que le gustaba —el mapa donde se
+ve el ESTADO de cada obra, el cuadro de lo que requiere atención y el de los próximos 7 días—. Luego, «Today's crew» cruzado
+con el fichaje, el Pre-Start y las credenciales. Él decidió que la tabla y el mapa llevan una caja al lado.
+
+Cada cifra sale de la función de SU pantalla (lo nuevo es el orden y la forma) y cada cosa que se ve se PULSA y lleva a
+donde se resuelve ([[feedback-elementos-activos]]):
+  1. la cabecera (empresa y fecha);
+  2. seis cifras: obras activas, avance medio, fichados ahora, horas de 7 días, en obra hoy, libres hoy;
+  3. el resumen del día en una franja: los 10 indicadores como píldoras + «Assistant's read» (que se rellena AL FINAL);
+  4. Projects (tabla: avance, retraso, lo siguiente del plan)  |  Needs you today (una fila por tipo, con su verbo);
+  5. el mapa (el estado EN el pin: días de retraso, ✓, +N)     |  Next 7 days (del plan, por día);
+  6. Today's crew (por obra y por persona)                     |  Cash & billing.
+
+⚠️ Sustituye al Home de v303-v712 (KPIs + mapa | Projects | agenda, con la banda «Company control centre» y el resumen
+en un desplegable): `home_ui.render_home` llama a `render`.
+"""
+import html
+import logging
+import re
+from datetime import timedelta
+
+import streamlit as st
+
+from core import clock
+from core import theme as T
+from core.i18n import t
+from core.num import dmy, num as _num
+
+logger = logging.getLogger(__name__)
+
+# Los tintes de siempre del resumen y de la lista de obras (v326: el texto sobre su tinte pasa WCAG, verif_v333)
+ROJO_BG, ROJO_TX = "#fdecec", T.ROJO
+AMBAR_BG, AMBAR_TX = "#fff4e0", T.AMBAR_TXT
+VERDE_BG, VERDE_TX = "#e8f5ee", T.VERDE
+GRIS_BG, GRIS_TX = "#f4f6f9", T.GRIS_SUAVE
+DIAS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+FILAS_OBRAS = 8         # filas de la tabla Projects (el resto, «View all»)
+FILAS_ACCIONES = 6      # filas de «Needs you today» antes de «Show all»
+FILAS_PROX = 9          # filas de «Next 7 days» antes de «+N more»
+MAX_SIN_NADIE = 8       # obras atrasadas sin nadie que se nombran en Today's crew
+
+
+def _esc(s) -> str:
+    return html.escape(str(s or ""))
+
+
+def _ir(sec, sub=None, **estado):
+    """A una sección (y sub-pestaña) con lo que pida la pantalla de destino; sin una obra abierta de antes."""
+    from core import projects_ui as PU
+    st.session_state.pop("_admin_open_proj", None)
+    for k, v in estado.items():
+        st.session_state[k] = v
+    PU._ir_a(sec, sub)
+
+
+def _abrir_obra(pid):
+    """La obra, por el camino de siempre del Home («See the full project», `_prjsel_pending`: también deja `&p=`)."""
+    from core import projects_ui as PU
+    st.session_state["_prjsel_pending"] = str(pid)
+    PU._ir_a("proyectos", "📊 Proyectos")
+
+
+# ⚠️ Los tamaños, de la escala de `theme` (verif_v333); los colores, del kit. Todo acotado a las claves `ops*`.
+# Por partes: las cifras sin caja, con un separador (en el móvil, de 3 en 3, y el dinero de 2 en 2: Streamlit las
+# pondría una por línea); el resumen en una franja; las cajas blancas; la tabla de obras, una fila por obra también
+# en el móvil (sin «Next step» por debajo de 520 px); Needs you today y Next 7 days, filas que se pulsan (la frase y,
+# debajo, el detalle); Today's crew, la obra y debajo una píldora por persona. ⚠️ El markdown de Streamlit lleva −1rem
+# de margen abajo (medido en la maqueta): sin el margen de `.ops-sub` y del título de la cuadrilla, lo de debajo los
+# tapa. Sin comentarios DENTRO del CSS: las redes de idioma (verif_v448/v449) los leen como texto de pantalla.
+_CSS = f"""<style>
+.ops-head{{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:0 0 2px}}
+.ops-head .tit{{font-size:{T.FS_H2}px;font-weight:800;color:{T.TXT};line-height:1.15}}
+.ops-head .sep{{width:1px;height:20px;background:#d5dbe3;align-self:center}}
+.ops-head .sub{{font-size:{T.FS_BASE}px;color:{T.GRIS_TXT}}}
+
+.st-key-ops_cifras{{border-bottom:1px solid {T.BORDE};padding-bottom:6px}}
+.st-key-ops_cifras [data-testid="stColumn"]:not(:last-child),
+.st-key-ops_cash [data-testid="stColumn"]:not(:last-child){{border-right:1px solid {T.BORDE}}}
+[class*="st-key-opsk_"] button,[class*="st-key-opsc_"] button{{background:transparent!important;border:0!important;
+  box-shadow:none!important;justify-content:flex-start!important;text-align:left!important;padding:2px 8px!important;
+  min-height:0!important;width:100%!important}}
+[class*="st-key-opsk_"] button p,[class*="st-key-opsc_"] button p{{margin:0!important;text-align:left!important}}
+[class*="st-key-opsk_"] button p:first-child{{font-size:{T.FS_H2}px!important;font-weight:800!important;
+  color:{T.TXT}!important;line-height:1.2!important}}
+[class*="st-key-opsc_"] button p:first-child{{font-size:{T.FS_H3}px!important;font-weight:800!important;
+  color:{T.TXT}!important;line-height:1.2!important}}
+[class*="st-key-opsk_"] button p:last-child{{font-size:{T.FS_MD}px!important;color:{T.GRIS_TXT}!important;
+  white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}}
+[class*="st-key-opsc_"] button p:nth-child(2){{font-size:{T.FS_MD}px!important;font-weight:600!important;
+  color:{T.TXT}!important}}
+[class*="st-key-opsc_"] button p:nth-child(3){{font-size:{T.FS_SM}px!important;color:{T.GRIS_TXT}!important;
+  line-height:1.3!important}}
+[class*="st-key-opsk_"] button:hover p:first-child,[class*="st-key-opsc_"] button:hover p:first-child{{
+  color:{T.AZUL}!important}}
+.st-key-ops_cifras,.st-key-ops_cash{{container-type:inline-size}}
+@container (max-width:700px){{
+ .st-key-ops_cifras [data-testid="stHorizontalBlock"]{{flex-wrap:wrap!important;row-gap:.4rem!important}}
+ .st-key-ops_cifras [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{{flex:0 1 calc(33.3% - 1rem)!important;
+   min-width:calc(33.3% - 1rem)!important;width:calc(33.3% - 1rem)!important;border-right:0!important}}
+ [class*="st-key-opsk_"] button p:first-child{{font-size:{T.FS_H3}px!important}}
+ .st-key-ops_cash [data-testid="stHorizontalBlock"]{{flex-wrap:wrap!important;row-gap:.4rem!important}}
+ .st-key-ops_cash [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{{flex:0 1 calc(50% - 1rem)!important;
+   min-width:calc(50% - 1rem)!important;width:calc(50% - 1rem)!important;border-right:0!important}}
+}}
+[class*="st-key-opsk_"] button>div,[class*="st-key-opsc_"] button>div{{justify-content:flex-start!important;
+  width:100%!important}}
+
+.st-key-ops_resumen{{background:#fff;border:1px solid {T.BORDE};border-radius:10px;padding:8px 12px}}
+.st-key-ops_pildoras{{gap:6px!important}}
+[class*="st-key-opsr_"] button{{min-height:30px!important;padding:1px 10px!important;border-radius:8px!important}}
+[class*="st-key-opsr_"] button p{{font-size:{T.FS_SM}px!important;font-weight:600!important}}
+
+.st-key-ops_jobs,.st-key-ops_mapa,.st-key-ops_cash_caja,.st-key-ops_equipo,.st-key-ops_necesita,.st-key-ops_proximos{{
+  background:#fff;border:1px solid {T.BORDE};border-radius:10px;padding:10px 14px}}
+.st-key-ops_equipo,.st-key-ops_tabla,.st-key-ops_necesita,.st-key-ops_proximos{{gap:0!important}}
+.ops-h{{font-size:{T.FS_XL}px;font-weight:800;color:{T.TXT};margin:0 0 6px}}
+.ops-hrow{{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 12px;margin:2px 0 6px}}
+.ops-hrow .ops-h{{margin:0}}
+.ops-hrow .ops-cap:empty{{display:none}}
+.ops-cap{{font-size:{T.FS_SM}px;color:{T.GRIS_TXT};text-align:right}}
+.ops-colh{{font-size:{T.FS_SM}px;font-weight:700;color:{T.GRIS_TXT}}}
+.ops-sub{{font-size:{T.FS_XS}px;font-weight:700;color:{T.GRIS_TXT};text-transform:uppercase;letter-spacing:.05em;
+  padding:12px 0 2px;margin-bottom:1rem}}
+.ops-day{{font-size:{T.FS_XS}px;font-weight:700;color:{T.GRIS_TXT};text-transform:uppercase;letter-spacing:.05em;
+  padding:10px 0 2px;margin-bottom:.6rem}}
+.ops-day.today{{color:{T.AZUL}}}
+.ops-ok{{font-size:{T.FS_SM}px;color:{T.VERDE};padding:8px 2px 6px}}
+.st-key-ops_equipo .ops-hrow{{margin-bottom:calc(1rem + 4px)}}
+
+.st-key-ops_tabla{{container-type:inline-size}}
+.st-key-ops_tabla [data-testid="stHorizontalBlock"]{{flex-wrap:nowrap!important;gap:.6rem!important;
+  border-bottom:1px solid {T.PISTA};padding:1px 0}}
+.st-key-ops_tabla [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{{min-width:0!important}}
+@container (max-width:520px){{.st-key-ops_tabla [data-testid="stColumn"]:nth-child(4){{display:none!important}}}}
+[class*="st-key-opsp_"] button{{justify-content:flex-start!important;padding:0!important;min-height:30px!important}}
+[class*="st-key-opsp_"] button p{{font-size:{T.FS_MD}px!important;font-weight:700!important;color:{T.TXT}!important}}
+[class*="st-key-opsp_"] button:hover p{{color:{T.AZUL}!important}}
+
+.st-key-ops_necesita [data-testid="stHorizontalBlock"]{{flex-wrap:nowrap!important;gap:.5rem!important;
+  border-bottom:1px solid {T.PISTA};padding:2px 0}}
+.st-key-ops_necesita [data-testid="stColumn"]{{min-width:0!important}}
+[class*="st-key-opsn_t_"] button,[class*="st-key-opsx_"] button{{justify-content:flex-start!important;
+  text-align:left!important;width:100%!important;padding:5px 2px!important;min-height:0!important}}
+[class*="st-key-opsx_"] button{{border-bottom:1px solid {T.PISTA}!important;border-radius:0!important}}
+[class*="st-key-opsn_t_"] button>div,[class*="st-key-opsx_"] button>div,
+[class*="st-key-opsn_t_"] button [data-testid="stMarkdownContainer"],
+[class*="st-key-opsx_"] button [data-testid="stMarkdownContainer"]{{
+  justify-content:flex-start!important;text-align:left!important;width:100%!important;min-width:0!important}}
+[class*="st-key-opsn_t_"] button p,[class*="st-key-opsx_"] button p{{margin:0!important;text-align:left!important}}
+[class*="st-key-opsn_t_"] button p:first-child{{font-size:{T.FS_BASE}px!important;color:{T.TXT}!important;
+  line-height:1.35!important}}
+[class*="st-key-opsx_"] button p:first-child{{font-size:{T.FS_MD}px!important;color:{T.TXT}!important;
+  line-height:1.35!important}}
+[class*="st-key-opsn_t_"] button p:nth-child(2){{font-size:{T.FS_SM}px!important;color:{T.GRIS_TXT}!important;
+  white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;line-height:1.35!important;
+  padding-left:24px}}
+[class*="st-key-opsn_t_"] button:hover p:first-child,[class*="st-key-opsx_"] button:hover p:first-child{{
+  color:{T.AZUL}!important}}
+[class*="st-key-opsn_t_"] button:hover,[class*="st-key-opsx_"] button:hover{{background:{T.FONDO_SUAVE}!important}}
+[class*="st-key-opsn_v_"] button{{min-height:28px!important;padding:2px 8px!important;border-radius:8px!important}}
+[class*="st-key-opsn_v_"] button p{{font-size:{T.FS_SM}px!important;font-weight:700!important;white-space:nowrap!important}}
+
+[class*="st-key-opsw_g_"],.st-key-opsw_none,.st-key-opsw_lib{{gap:6px!important;flex-wrap:wrap!important;
+  padding:2px 0 8px 14px;border-bottom:1px solid {T.PISTA}}}
+[class*="st-key-opsw_p_"] button,[class*="st-key-opsw_s_"] button,[class*="st-key-opsw_l_"] button{{
+  min-height:28px!important;padding:1px 10px!important;border-radius:14px!important;background:#f6f8fb!important;
+  border-color:{T.BORDE}!important}}
+[class*="st-key-opsw_p_"] button p,[class*="st-key-opsw_s_"] button p,[class*="st-key-opsw_l_"] button p{{
+  font-size:{T.FS_SM}px!important}}
+[class*="st-key-opsw_j_"] button{{justify-content:flex-start!important;padding:6px 2px!important;min-height:0!important}}
+[class*="st-key-opsw_j_"] button>div{{justify-content:flex-start!important;width:100%!important}}
+[class*="st-key-opsw_j_"] button p{{font-size:{T.FS_MD}px!important}}
+</style>"""
+
+
+def _titulo(texto, cap="", cap_title=""):
+    """El título de una caja con su nota a la derecha, en HTML: con columnas, en el móvil la nota bajaba bajo el mapa."""
+    st.markdown(f"<div class='ops-hrow'><span class='ops-h'>{_esc(texto)}</span>"
+                f"<span class='ops-cap' title='{_esc(cap_title)}'>{_esc(cap)}</span></div>", unsafe_allow_html=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1 · La cabecera
+# ─────────────────────────────────────────────────────────────────────────────
+def _cabecera(grupo):
+    from core import auth_ui
+    ahora = clock.now()
+    st.markdown(f"<div class='ops-head'><span class='tit'>{_esc(t('Operations'))}</span><span class='sep'></span>"
+                f"<span class='sub'>{_esc(auth_ui._empresa(grupo))} · {_esc(t(DIAS[ahora.weekday()]))} "
+                f"{ahora.strftime('%d/%m/%Y')}</span></div>", unsafe_allow_html=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2 · La cuadrilla de hoy, del tablero (la usan las cifras, el mapa y Today's crew)
+# ─────────────────────────────────────────────────────────────────────────────
+def _iniciales(nombre) -> str:
+    ws = str(nombre or "").replace(",", " ").split()
+    return "".join(w[0] for w in ws[:2]).upper() or "?"
+
+
+def equipo_hoy(grupo) -> dict:
+    """Lo que dice HOY el tablero, por OBRA (lo que leía la agenda de Home de v199-v712): quién está en cada una (con su
+    franja), y con NOMBRE quién está libre, de descanso o de baja. `finde`: sábado o domingo sin nada puesto (v390)."""
+    from core import auth
+    from core import projects as P
+    from core import roster as R
+    hoy = clock.today()
+    dia, lunes = R.DIAS_TODOS[hoy.weekday()], R.lunes_de(hoy)
+    out = {"dia": dia, "lunes": lunes, "hoy": hoy, "obras": [], "asig": 0, "off": 0, "leave": 0, "libres": 0,
+           "staff": 0, "finde": False, "libres_l": [], "off_l": [], "leave_l": []}
+    try:
+        sem, tidx = R.get_semana(grupo, lunes), R.trabajos_idx(grupo)
+    except Exception as e:
+        logger.warning("operaciones_ui.equipo_hoy: %s", e)
+        sem, tidx = {}, {}
+    if dia in R.DIAS_EXTRA and not R.dia_tiene_datos(sem, dia):
+        out["finde"] = True
+        return out
+    staff = [u for u in auth.list_users(grupo) if str(u.get("Role", "")).lower() == "field"]
+    out["staff"] = len(staff)
+    try:
+        # v422: el nombre por ID, con las internas (el almacén asignado hoy también tiene nombre)
+        pmap = {str(p.get("ID", "")): str(p.get("Name", ""))
+                for p in P.list_projects(grupo, incluir_archivados=True, incluir_internos=True)}
+    except Exception:
+        pmap = {}
+    por = {}
+    for u in staff:
+        nombre = u.get("Name") or u["User"]
+        items = R.celda_items(sem, u["User"], dia)          # v277: varias por día, con franja
+        asigs = [it["asig"] for it in items]
+        if [a for a in asigs if a not in R.ESTADOS]:
+            out["asig"] += 1
+        elif "OFF" in asigs:
+            out["off"] += 1
+            out["off_l"].append(nombre)
+        elif "LEAVE" in asigs:
+            out["leave"] += 1
+            out["leave_l"].append(nombre)
+        else:
+            out["libres"] += 1
+            out["libres_l"].append(nombre)
+        for it in items:
+            a = it["asig"]
+            if a in R.ESTADOS:
+                continue
+            pid = R.proyecto_de(a, tidx)
+            x = por.setdefault(pid or R.etiqueta_de(a, tidx),
+                               {"pid": pid, "nombre": pmap.get(pid) or R.etiqueta_de(a, tidx),
+                                "color": R.color_de(a, tidx), "gente": [], "personas": []})
+            if nombre not in x["gente"]:
+                x["gente"].append(nombre)
+            x["personas"].append({"usuario": u["User"], "nombre": nombre, "ini": it.get("ini", ""),
+                                  "fin": it.get("fin", "")})
+    out["obras"] = sorted(por.values(), key=lambda x: (-len(x["gente"]), x["nombre"]))
+    return out
+
+
+def _al_tablero(eq, vista="📋 Tablero"):
+    _ir("planificacion", "🎛 Panel", ros_lunes=eq["lunes"].isoformat(), cpxseg_vista=vista)
+
+
+def _dia_de(eq, usuario):
+    """A SU día en el tablero (Planning → Panel → «View the day», v387), y la vista baja hasta él (v710)."""
+    st.session_state["ros_lunes"] = eq["lunes"].isoformat()
+    st.session_state["cpxseg_vista"] = "📋 Tablero"
+    st.session_state["_dia_abierto"] = {"u": usuario, "d": eq["dia"], "wk": eq["lunes"].isoformat()}
+    st.session_state["_ros_dia_bajar"] = True
+    _ir("planificacion", "🎛 Panel")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3 · Las seis cifras
+# ─────────────────────────────────────────────────────────────────────────────
+def cifras(grupo, eq) -> list:
+    """[{slug, valor, etq, ir}] · cada una con la cuenta de su pantalla, y a ella."""
+    from core import projects_ui as PU
+    from core import timeclock as TC
+    out = []
+    try:
+        k = PU._kpis(grupo)
+        out += [{"slug": "activas", "valor": str(k["activos"]), "etq": t("Active jobs"),
+                 "ir": lambda: _ir("proyectos", "📊 Proyectos")},
+                {"slug": "avance", "valor": f"{k['avg']}%", "etq": t("Average progress"),
+                 "ir": lambda: _ir("proyectos", "📊 Proyectos")}]
+    except Exception as e:
+        logger.warning("operaciones_ui.cifras kpis: %s", e)
+    try:
+        _ab = {x["usuario"] or x["nombre"] for x in TC.open_now(grupo) if x["tipo"] == TC.TIPO_GENERAL}
+        out.append({"slug": "fichados", "valor": str(len(_ab)), "etq": t("Clocked in now"),
+                    "ir": lambda: _ir("fichaje")})
+    except Exception as e:
+        logger.warning("operaciones_ui.cifras fichados: %s", e)
+    try:
+        # la MISMA cuenta que Finance → Hours → «Last 7 days» (7 días con hoy, v577), a donde lleva
+        _h = sum(_num(r.get("general")) for r in TC.group_hours(grupo, days=6))
+        out.append({"slug": "horas", "valor": f"{_h:.0f} h", "etq": t("Hours, last 7 days"),
+                    "ir": lambda: _ir("finanzas", "⏱ Horas", _gh_per_pending="Week")})
+    except Exception as e:
+        logger.warning("operaciones_ui.cifras horas: %s", e)
+    if not eq["finde"]:
+        out += [{"slug": "asig", "valor": str(eq["asig"]), "etq": t("On a job today"),
+                 "ir": lambda: _al_tablero(eq)},
+                {"slug": "libres", "valor": str(eq["libres"]), "etq": t("Free today"),
+                 "ir": lambda: _al_tablero(eq, "👀 Disponibilidad")}]
+    return out
+
+
+def _cifras(grupo, eq):
+    items = cifras(grupo, eq)
+    with st.container(key="ops_cifras"):
+        for col, x in zip(st.columns(len(items) or 1), items):
+            if col.button(f"{x['valor']}\n\n{x['etq']}", key=f"opsk_{x['slug']}", width="stretch",
+                          help=t("Go there")):
+                x["ir"]()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4 · El resumen del día, en una franja (los indicadores de `_resumen_del_dia`, v199-v712)
+# ─────────────────────────────────────────────────────────────────────────────
+def indicadores(grupo, d) -> list:
+    """Los 10 indicadores del resumen del día, de `admin_digest.group_digest` (`d`): primero los urgentes de siempre.
+    Cada uno: {slug, icono, etq, urgente, n, detalle (los «cuáles», al pasar el ratón)}."""
+    from core import admin_digest
+    from core import projects_ui as PU
+
+    def _cred():
+        _c = d.get("cred_venc", [])[:15]
+        # ⚠️ v561 · el nombre (no el login) y el plazo dicho («expired 11 d ago», no «-11d»)
+        return ", ".join(f"{c['tipo']} · {_n} ({admin_digest.plazo_credencial(c['dias'])})"
+                         for c, _n in zip(_c, PU._nombres_de([c["usuario"] for c in _c], grupo)))
+
+    _al = sum(a["n"] for a in d["alarmas"])
+    _f = PU._fmt_fecha
+    return [
+        {"slug": "retrasos", "icono": ":material/error:", "etq": t("Behind"), "urgente": True, "n": len(d["retrasos"]),
+         "detalle": lambda: ", ".join(f"{r['nombre']} ({r['dias']}d)" for r in d["retrasos"][:15])},
+        {"slug": "vencidos", "icono": ":material/block:", "etq": t("Overdue"), "urgente": True,
+         "n": len(d["vencidos"]),
+         "detalle": lambda: ", ".join(f"{v['nombre']} ({_f(v['fin'])})" for v in d["vencidos"][:15])},
+        {"slug": "porvencer", "icono": ":material/event:", "etq": t("Due soon"), "urgente": False,
+         "n": len(d["por_vencer"]),
+         "detalle": lambda: ", ".join(f"{v['nombre']} ({v['dias']}d)" for v in d["por_vencer"][:15])},
+        {"slug": "sinasig", "icono": ":material/engineering:", "etq": t("Unassigned"), "urgente": False,
+         "n": len(d["sin_asignar"]), "detalle": lambda: ", ".join(s["nombre"] for s in d["sin_asignar"][:15])},
+        {"slug": "cred", "icono": ":material/badge:", "etq": t("Credentials"), "urgente": False,
+         "n": len(d.get("cred_venc", [])), "detalle": _cred},
+        {"slug": "alarmas", "icono": ":material/notifications:", "etq": t("Alarms"), "urgente": True, "n": _al,
+         "detalle": lambda: ", ".join(f"{a['nombre']} ({a['n']})" for a in d["alarmas"][:15])},
+        {"slug": "near", "icono": ":material/health_and_safety:", "etq": t("Near miss"), "urgente": False,
+         "n": len(d["near_miss"]),
+         "detalle": lambda: ", ".join(f"{n['proyecto']} ({_f(n['fecha'])})" for n in d["near_miss"][:15])},
+        {"slug": "sincont", "icono": ":material/contact_page:", "etq": t("No contact"), "urgente": False,
+         "n": len(d["campo_sin_contacto"]),
+         "detalle": lambda: ", ".join(PU._nombres_de(d["campo_sin_contacto"][:15], grupo))},
+        {"slug": "sobrep", "icono": ":material/payments:", "etq": t("Over budget"), "urgente": False,
+         "n": len(d.get("sobre_presupuesto", [])),
+         "detalle": lambda: t("{n} project(s) over budget", n=len(d.get("sobre_presupuesto", [])))},
+        # v646 · los partes que su autor no revisó en 2 días (se confirman en la obra → Status)
+        {"slug": "partes", "icono": ":material/rate_review:", "etq": t("Logs to review"), "urgente": False,
+         "n": len(d.get("partes_por_revisar", [])),
+         "detalle": lambda: ", ".join(f"{x['nombre']} · {x['autor']} ({x['dias']}d)"
+                                      for x in d.get("partes_por_revisar", [])[:15])},
+    ]
+
+
+def ir_indicador(slug, d, etq):
+    """A la lista de lo que se tocó (v558): «Behind» es un filtro de la cartera; vencidas, por vencer, sin gente, alarmas
+    y partes, la cartera con ESAS obras; contacto y credenciales, Users; sobre presupuesto, Expenses.
+    ⚠️ Los destinos son IDs de `home_ui._SUBSECCIONES` (con su emoji), no lo que dice el menú (v303)."""
+    if slug in ("sincont", "cred"):
+        _ir("planificacion", "👷 Usuarios")
+    elif slug == "sobrep":
+        _ir("finanzas", "💰 Gastos")
+    elif slug == "retrasos":
+        _ir("proyectos", "📊 Proyectos", _cart_pending={"filtro": "🔴 Retraso"})
+    else:
+        _lst = {"vencidos": d["vencidos"], "porvencer": d["por_vencer"], "sinasig": d["sin_asignar"],
+                "alarmas": d["alarmas"], "partes": d.get("partes_por_revisar", [])}.get(slug) or []
+        if _lst:
+            _ir("proyectos", "📊 Proyectos",
+                _cart_pending={"solo": {"motivo": etq, "ids": [str(x.get("id", "")) for x in _lst]}})
+        else:
+            _ir("proyectos", "📊 Proyectos")
+
+
+def _resumen(grupo, d):
+    """La franja. Devuelve el SITIO de «Assistant's read», que `render` rellena al final (v647: la primera vez del día
+    el modelo tarda unos segundos, y así lo demás ya se ve mientras tanto)."""
+    if not d:
+        return None
+    inds = indicadores(grupo, d)
+    urg = sum(x["n"] for x in inds if x["urgente"])
+    tot = sum(x["n"] for x in inds)
+    css = ["<style>"]
+    for x in inds:
+        # ⚠️ v326: el estado en reposo, GRIS_SUAVE sobre #f4f6f9 (4.5:1); con 2.26:1 no se leía al sol
+        bg, fg = ((ROJO_BG, ROJO_TX) if x["urgente"] else (AMBAR_BG, AMBAR_TX)) if x["n"] else (GRIS_BG, GRIS_TX)
+        css.append(f".st-key-opsr_{x['slug']} button{{background:{bg}!important;color:{fg}!important;"
+                   f"border-color:{bg}!important}}")
+    css.append("</style>")
+    st.markdown("".join(css), unsafe_allow_html=True)
+    with st.container(key="ops_resumen"):
+        c1, c2 = st.columns([4, 1.25], vertical_alignment="center")
+        # ⚠️ v544 · «pending» no lleva plural en inglés
+        if tot == 0:
+            c1.markdown(t("**:material/notifications: Today's summary** — :green[all in order]"))
+        elif urg:
+            c1.markdown(t("**:material/notifications: Today's summary** — :red[**{u} urgent**] · {n} pending",
+                          u=urg, n=tot))
+        else:
+            c1.markdown(t("**:material/notifications: Today's summary** — :orange[{n} pending]", n=tot))
+        lectura = c2.popover(t(":material/forum: Assistant's read"), width="stretch", key="ops_lectura")
+        with st.container(horizontal=True, gap="small", key="ops_pildoras"):
+            for x in inds:
+                _det = ""
+                if x["n"]:
+                    try:
+                        _det = x["detalle"]()
+                    except Exception as e:
+                        logger.warning("operaciones_ui.resumen %s: %s", x["slug"], e)
+                if st.button(f"{x['icono']} {x['etq']} {x['n']}", key=f"opsr_{x['slug']}", width="content",
+                             help=(_det + " — " + t("go to the list and sort it out")) if _det else
+                             t("Nothing pending here.")):
+                    ir_indicador(x["slug"], d, x["etq"])
+    return lectura
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5 · Projects (tabla)
+# ─────────────────────────────────────────────────────────────────────────────
+def _plan(pid):
+    from core import projects as P
+    try:
+        return P.project_schedule(pid)
+    except Exception as e:
+        logger.warning("operaciones_ui.plan %s: %s", pid, e)
+        return None
+
+
+def siguiente(ps) -> dict:
+    """Lo siguiente de la obra, de su plan (`projects_ui._diagnostico`: lo mismo que dice Status): lo que debía empezar
+    (en rojo), si no el próximo hito, si no lo que está en curso. {texto, tono, actividad?}."""
+    from core import projects_ui as PU
+    try:
+        if not (ps and ps["sched"].get("activities")):
+            return {"texto": t("No plan yet"), "tono": "gris"}
+        d = PU._diagnostico(ps)
+    except Exception as e:
+        logger.warning("operaciones_ui.siguiente: %s", e)
+        return {"texto": "—", "tono": "gris"}
+    if d["paradas"]:
+        return {"texto": t("{a} should have started", a=d["paradas"][0]["nombre"]), "tono": "rojo",
+                "actividad": d["paradas"][0]["nombre"]}
+    if d["proximo"]:
+        x = d["proximo"]
+        return {"texto": f"{x['nombre']} · {x['fecha'].strftime('%d/%m')}", "tono": ""}
+    if d["en_curso"]:
+        x = d["en_curso"][0]
+        return {"texto": f"{x['nombre']} · {int(x['avance'])}%", "tono": ""}
+    return {"texto": t("Last steps"), "tono": "verde"}
+
+
+def obras(grupo) -> list:
+    """Las obras ACTIVAS (`P.es_activa`, v667: la misma definición que la cifra «Active jobs»; una en pausa no está),
+    con su avance, retraso o adelanto (enteros, v544), alarmas abiertas, fin, ubicación, plan y lo siguiente."""
+    from core import alerts
+    from core import projects as P
+    try:
+        proys = [p for p in P.list_projects(grupo) if P.es_activa(p)]
+        delays, aheads = P.delays_of_group(grupo), P.aheads_of_group(grupo)
+        alarmas = alerts.open_counts_all() if alerts.is_configured() else {}
+    except Exception as e:
+        logger.warning("operaciones_ui.obras: %s", e)
+        return []
+    out = []
+    for p in proys:
+        pid = str(p.get("ID", ""))
+        ps = _plan(pid)
+        out.append({"pid": pid, "nombre": str(p.get("Name", "")), "ps": ps,
+                    "avance": max(0, min(100, int(P._num(p.get("Progress"))))),
+                    "retraso": int(round(delays.get(pid, 0) or 0)), "adelanto": int(round(aheads.get(pid, 0) or 0)),
+                    "alarmas": int(alarmas.get(pid, 0) or 0), "fin": str(p.get("EndDateEst", "")),
+                    "lat": p.get("Lat"), "lng": p.get("Lng"), "ubic": str(p.get("Location", "")),
+                    "sig": siguiente(ps)})
+    return out
+
+
+_ORDENES = {"urg": "By urgency", "av": "By progress", "fin": "By end date"}
+
+
+def ordenar(filas, modo):
+    if modo == "av":
+        return sorted(filas, key=lambda f: f["avance"])
+    if modo == "fin":
+        return sorted(filas, key=lambda f: (f["fin"] or "9999"))
+    # urgencia: primero más retraso, luego más alarmas, luego menos avance (el orden de la lista de v203)
+    return sorted(filas, key=lambda f: (-f["retraso"], -f["alarmas"], f["avance"]))
+
+
+def estado(f) -> tuple:
+    """(color, lo que va DENTRO del pin, la palabra) · v697: «2d» no puede decir lo mismo adelantada que retrasada."""
+    if f["retraso"]:
+        return ROJO_TX, str(f["retraso"]), t("{n}d behind", n=f["retraso"])
+    if f["adelanto"]:
+        return VERDE_TX, f"+{f['adelanto']}", t("{n}d ahead", n=f["adelanto"])
+    return VERDE_TX, "✓", t("on time")
+
+
+def _pildora(f) -> str:
+    _c, _d, tx = estado(f)
+    bg, fg = (ROJO_BG, ROJO_TX) if f["retraso"] else (VERDE_BG, VERDE_TX)
+    return (f"<span style='font-size:{T.FS_SM}px;font-weight:700;padding:2px 8px;border-radius:6px;background:{bg};"
+            f"color:{fg};white-space:nowrap'>{_esc(tx)}</span>")
+
+
+def _barra(f) -> str:
+    col = ROJO_TX if f["retraso"] else VERDE_TX
+    return ("<div style='display:flex;align-items:center;gap:8px'>"
+            f"<div style='flex:1;height:6px;border-radius:3px;background:{T.PISTA};min-width:30px'>"
+            f"<div style='width:{f['avance']}%;height:6px;border-radius:3px;background:{col}'></div></div>"
+            f"<span style='font-size:{T.FS_SM}px;color:{T.TXT};min-width:30px;text-align:right'>{f['avance']}%</span>"
+            "</div>")
+
+
+def _sig_html(f) -> str:
+    s = f["sig"]
+    col = {"rojo": ROJO_TX, "verde": VERDE_TX, "gris": GRIS_TX}.get(s["tono"], T.TXT)
+    return (f"<div style='font-size:{T.FS_SM}px;color:{col};white-space:nowrap;overflow:hidden;"
+            f"text-overflow:ellipsis' title='{_esc(s['texto'])}'>{_esc(s['texto'])}</div>")
+
+
+def _tabla_obras(filas):
+    with st.container(key="ops_jobs"):
+        h1, h2, h3 = st.columns([2.2, 1.6, 1.3], vertical_alignment="center")
+        h1.markdown(f"<p class='ops-h'>{_esc(t('Projects'))}</p>", unsafe_allow_html=True)
+        if h2.button(t("View all {n} projects", n=len(filas)), key="ops_ver_todas", type="tertiary"):
+            _ir("proyectos", "📊 Proyectos")
+        modo = h3.selectbox(t("Order"), list(_ORDENES), format_func=lambda o: t(_ORDENES[o]), key="ops_orden",
+                            label_visibility="collapsed")
+        if not filas:
+            st.info(t("There are no active projects right now."))
+            return
+        with st.container(key="ops_tabla"):
+            _sp = [2.3, 1.6, 1.05, 2.1]
+            for col, tx in zip(st.columns(_sp, vertical_alignment="center"),
+                               (t("Project"), t("Progress"), t("Schedule"), t("Next step"))):
+                col.markdown(f"<span class='ops-colh'>{_esc(tx)}</span>", unsafe_allow_html=True)
+            for i, f in enumerate(ordenar(filas, modo)[:FILAS_OBRAS]):
+                c1, c2, c3, c4 = st.columns(_sp, vertical_alignment="center")
+                if c1.button(f["nombre"], key=f"opsp_{i}", type="tertiary", wrap=False, help=t("Open the job")):
+                    _abrir_obra(f["pid"])
+                c2.markdown(_barra(f), unsafe_allow_html=True)
+                c3.markdown(_pildora(f), unsafe_allow_html=True)
+                c4.markdown(_sig_html(f), unsafe_allow_html=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 6 · El mapa: el estado EN el pin
+# ─────────────────────────────────────────────────────────────────────────────
+def corto(nombre) -> str:
+    """«Bondi Junction Tower — Lift 2» → «Bondi Junction L2»: lo justo para leerlo sobre el mapa o en una píldora."""
+    s = str(nombre or "").strip()
+    base = " ".join(re.split(r"\s+[—–-]\s+", s)[0].split()[:2])
+    m = re.search(r"\bLift\s+([A-Za-z0-9]{1,2})\b", s)
+    return f"{base} L{m.group(1)}" if m else base
+
+
+def _pin_html(f, ini, mas=0, izq=False) -> str:
+    """El círculo EN el punto (con los días dentro) y, al lado, el nombre corto y las iniciales de quién está hoy.
+    `izq`: el nombre a la izquierda, cuando a la derecha hay otro pin que lo taparía."""
+    col, dentro, _w = estado(f)
+    _mas = f" <span style='color:{T.GRIS_TXT}'>+{mas}</span>" if mas else ""
+    badge = (f"<span style='font-size:{T.FS_XS}px;font-weight:700;color:#fff;background:{T.AZUL_OSC};"
+             f"padding:0 5px;border-radius:8px'>{_esc(ini)}</span>") if ini else ""
+    _lado = "right:25px;flex-direction:row-reverse" if izq else "left:25px"
+    return ("<div style=\"position:relative;width:22px;height:22px;font-family:'Source Sans Pro',sans-serif\">"
+            f"<span style='position:absolute;left:0;top:0;min-width:22px;height:22px;box-sizing:border-box;"
+            f"padding:0 3px;border-radius:11px;background:{col};border:2px solid #fff;"
+            f"box-shadow:0 0 0 1px rgba(0,0,0,.35);color:#fff;font-size:{T.FS_XS}px;font-weight:800;line-height:18px;"
+            f"text-align:center'>{_esc(dentro)}</span>"
+            f"<span class='ops-lbl' style='position:absolute;top:2px;{_lado};display:flex;gap:3px;align-items:center;"
+            f"white-space:nowrap'><span style='font-size:{T.FS_XS}px;font-weight:700;color:{T.TXT};"
+            f"background:rgba(255,255,255,.9);padding:0 4px;border-radius:4px'>{_esc(corto(f['nombre']))}{_mas}"
+            f"</span>{badge}</span></div>")
+
+
+def sitios(pins) -> list:
+    """Obras en el MISMO sitio (≈300 m: un edificio con varios ascensores) = UN pin, con la peor delante
+    («Bondi Junction L2 +1»); si no, se pisan y la de debajo no se lee."""
+    out = []
+    for p in sorted(pins, key=lambda r: (-r["retraso"], r["adelanto"])):
+        for s in out:
+            if abs(s[0]["plat"] - p["plat"]) < 0.005 and abs(s[0]["plng"] - p["plng"]) < 0.005:
+                s.append(p)
+                break
+        else:
+            out.append([p])
+    return out
+
+
+def _clic_pin(pins_sitio, clk):
+    """El clic del mapa → la obra (o, con varias en el sitio, la cartera con ESAS). ⚠️ `st_folium` devuelve el ÚLTIMO
+    clic en CADA pasada (trampa 34): se descarta el repetido, y la generación de la clave sube al ir, para que al volver
+    el mapa nazca sin clic y el mismo pin se pueda abrir otra vez (v544)."""
+    if not clk:
+        st.session_state.pop("_ops_map_click", None)
+        return
+    cc = (round(float(clk["lat"]), 6), round(float(clk["lng"]), 6))
+    if st.session_state.get("_ops_map_click") == cc:
+        return
+    st.session_state["_ops_map_click"] = cc
+    b = min(pins_sitio, key=lambda r: (r["plat"] - cc[0]) ** 2 + (r["plng"] - cc[1]) ** 2)
+    if abs(b["plat"] - cc[0]) < 1e-3 and abs(b["plng"] - cc[1]) < 1e-3 and b["pid"]:
+        st.session_state["_ops_map_gen"] = st.session_state.get("_ops_map_gen", 0) + 1
+        st.session_state.pop("_ops_map_click", None)
+        if len(b["juntos"]) > 1:
+            _ir("proyectos", "📊 Proyectos", _cart_pending={"solo": {"motivo": t("Same site"), "ids": b["juntos"]}})
+        else:
+            _abrir_obra(b["pid"])
+
+
+def _mapa(filas, eq):
+    from core import location_ui
+    gente = {o["pid"]: o["gente"] for o in eq.get("obras", []) if o.get("pid")}
+    pins, sin = [], []
+    for f in filas:
+        # v193: coordenadas guardadas; las obras viejas sin fijar, por su Ubicación de texto
+        lat, lng = location_ui.to_float(f["lat"]), location_ui.to_float(f["lng"])
+        if lat is None or lng is None:
+            c = location_ui.geocode(f["ubic"]) if f["ubic"] else None
+            if c:
+                lat, lng = c
+        if lat is not None and lng is not None:
+            pins.append({**f, "plat": lat, "plng": lng})
+        else:
+            sin.append(f["nombre"])
+    with st.container(key="ops_mapa"):
+        _cap = t("{a} mapped", a=len(pins)) + (" · " + t("{b} without location", b=len(sin)) if sin else "")
+        _titulo(t("Jobs and crew today"), _cap, ", ".join(sin))
+        if not pins:
+            st.info(t("None of the running projects has a location yet. Set it by editing the project → "
+                      ":material/map: Location on the map."))
+            return
+        try:
+            import folium
+            from streamlit_folium import st_folium
+            m = folium.Map(location=[sum(p["plat"] for p in pins) / len(pins),
+                                     sum(p["plng"] for p in pins) / len(pins)], zoom_start=11)
+            # en un mapa estrecho (el móvil), solo los círculos: los nombres se pisarían
+            m.get_root().header.add_child(folium.Element(
+                "<style>@media (max-width:480px){.ops-lbl{display:none!important}}</style>"))
+            if len(pins) > 1:
+                m.fit_bounds([[min(p["plat"] for p in pins), min(p["plng"] for p in pins)],
+                              [max(p["plat"] for p in pins), max(p["plng"] for p in pins)]], padding=(30, 30))
+            ss = sitios(pins)
+            for s in sorted(ss, key=lambda s: s[0]["retraso"]):        # los atrasados ENCIMA
+                p = s[0]
+                # ¿otro pin justo a la derecha (lo que ocupa una etiqueta, ≈0,06° a este zoom)? → el nombre, a la izquierda
+                _izq = any(q is not s and abs(q[0]["plat"] - p["plat"]) < 0.012
+                           and 0 < q[0]["plng"] - p["plng"] < 0.06 for q in ss)
+                _g = list(dict.fromkeys(g for x in s for g in gente.get(x["pid"], [])))
+                _tip = " | ".join(f"{x['nombre']} — {estado(x)[2]} · {x['sig']['texto']}" for x in s) + (
+                    f" | {t('Today')}: {', '.join(_g)}" if _g else "")
+                # v710 · `title`: el nombre ACCESIBLE del pin (con solo el tooltip, un lector de pantalla oía «botón»)
+                folium.Marker([p["plat"], p["plng"]], tooltip=_tip, title=p["nombre"],
+                              z_index_offset=p["retraso"] * 10,
+                              icon=folium.DivIcon(html=_pin_html(p, " ".join(_iniciales(g) for g in _g), len(s) - 1,
+                                                                 _izq),
+                                                  icon_size=(22, 22), icon_anchor=(11, 11),
+                                                  class_name="empty")).add_to(m)
+            # v307: `use_container_width` (el defecto de st_folium es 500 px fijos)
+            out = st_folium(m, key=f"ops_map_{st.session_state.get('_ops_map_gen', 0)}", height=340,
+                            use_container_width=True, returned_objects=["last_object_clicked"])
+            _clic_pin([dict(s[0], juntos=[x["pid"] for x in s]) for s in ss], (out or {}).get("last_object_clicked"))
+        except Exception as e:
+            logger.warning("operaciones_ui.mapa: %s", e)
+            import pandas as pd
+            st.map(pd.DataFrame([{"lat": p["plat"], "lon": p["plng"]} for p in pins]), latitude="lat",
+                   longitude="lon", color=T.ROJO, size=80)
+        _p = (f"display:inline-block;min-width:18px;height:18px;line-height:18px;border-radius:9px;color:#fff;"
+              f"font-size:{T.FS_XS}px;font-weight:800;text-align:center;padding:0 3px;vertical-align:middle")
+        st.markdown(
+            f"<div style='font-size:{T.FS_SM}px;color:{T.GRIS_TXT};display:flex;flex-wrap:wrap;gap:4px 12px;"
+            "align-items:center;padding-bottom:8px'>"
+            f"<span><span style='{_p};background:{ROJO_TX}'>12</span> {_esc(t('days behind'))}</span>"
+            f"<span><span style='{_p};background:{VERDE_TX}'>✓</span> {_esc(t('on time'))}</span>"
+            f"<span><span style='{_p};background:{VERDE_TX}'>+3</span> {_esc(t('days ahead'))}</span>"
+            f"<span><span style='{_p};background:{T.AZUL_OSC};border-radius:8px'>HU</span> "
+            f"{_esc(t('crew there today'))}</span>"
+            f"<span>· {_esc(t('tap a pin to open the job'))}</span></div>", unsafe_allow_html=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7 · Cash & billing
+# ─────────────────────────────────────────────────────────────────────────────
+def dinero(grupo, filas) -> list:
+    """[{slug, valor, etq, pie, ir}] · facturas vencidas, lo ganado sin facturar (`por_certificar`), cotizaciones a
+    seguir y presupuestos en riesgo (pasados, o que lo estarán a este ritmo). ⚠️ El dinero, con `theme.dinero` (v309)."""
+    out = []
+    try:
+        from core import invoices as I
+        fs = [f for f in I.list_facturas(grupo) if str(f.get("Status", "")).lower() != "anulada"]
+        pend = sum(_num(f.get("Total")) - _num(f.get("Collected")) for f in fs)
+        venc = [f for f in fs if I.estado_cobro(f) == "vencida"]
+        vv = sum(_num(f.get("Total")) - _num(f.get("Collected")) for f in venc)
+        out.append({"slug": "vencido", "valor": T.dinero(vv, 0), "etq": t("Overdue invoices"),
+                    "pie": t("{n} invoice(s) · {p} to collect", n=len(venc), p=T.dinero(pend, 0)),
+                    "ir": lambda: _ir("finanzas", "🧾 Facturas")})
+    except Exception as e:
+        logger.warning("operaciones_ui.dinero facturas: %s", e)
+    try:
+        from core import invoices as I
+        from core import projects as P
+        _cert, _n = 0.0, 0
+        for f in filas:
+            _c = _num(I.por_certificar(f["pid"], grupo, P.get_project(f["pid"]) or {}).get("certificable"))
+            _cert += _c
+            _n += 1 if _c > 0.005 else 0
+        out.append({"slug": "facturar", "valor": T.dinero(_cert, 0), "etq": t("Work to bill"),
+                    "pie": t("done and not invoiced · {n} job(s)", n=_n),
+                    "ir": lambda: _ir("finanzas", "🧾 Facturas")})
+    except Exception as e:
+        logger.warning("operaciones_ui.dinero por facturar: %s", e)
+    try:
+        from core import quotes as Q
+        r = Q.resumen(grupo)
+        pe = r.get("por_estado") or {}
+        n = int(pe.get(Q.ENVIADA, 0)) + int(pe.get(Q.VENCIDA, 0))
+        out.append({"slug": "cotiz", "valor": str(n), "etq": t("Quotes to follow up"),
+                    "pie": t("{m} waiting for an answer", m=T.dinero(r.get("en_calle", 0), 0)),
+                    "ir": lambda: _ir("finanzas", "📄 Cotizaciones")})
+    except Exception as e:
+        logger.warning("operaciones_ui.dinero cotizaciones: %s", e)
+    try:
+        from core import expenses as E
+        _act = {f["pid"] for f in filas}
+        _r = [x for x in E.group_expenses(grupo)["proyectos"]
+              if str(x.get("id")) in _act and not x.get("interno") and (x.get("over") or x.get("over_proj"))]
+        out.append({"slug": "riesgo", "valor": str(len(_r)), "etq": t("Budgets at risk"),
+                    "pie": t("over, or will be at this rate"),
+                    "ir": lambda: _ir("finanzas", "💰 Gastos")})
+    except Exception as e:
+        logger.warning("operaciones_ui.dinero presupuestos: %s", e)
+    return out
+
+
+def _cash(grupo, filas):
+    items = dinero(grupo, filas)
+    with st.container(key="ops_cash_caja"):
+        st.markdown(f"<p class='ops-h'>{_esc(t('Cash & billing'))}</p>", unsafe_allow_html=True)
+        with st.container(key="ops_cash"):
+            for col, x in zip(st.columns(len(items) or 1), items):
+                if col.button(f"{x['valor']}\n\n{x['etq']}\n\n{x['pie']}", key=f"opsc_{x['slug']}", width="stretch",
+                              help=t("Go there")):
+                    x["ir"]()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 8 · Today's crew: el tablero × el fichaje × el Pre-Start × las credenciales × el plan
+# ─────────────────────────────────────────────────────────────────────────────
+def crew(grupo, eq, filas) -> dict:
+    """Por obra de hoy: quién está, si ya fichó y dónde, si la obra tiene su Pre-Start, si alguien va con una credencial
+    vencida o está el día entero en dos obras; y las obras ATRASADAS sin nadie hoy. Solo lee."""
+    from core import timeclock as TC
+    hoy, hm = clock.today(), clock.now().strftime("%H:%M")
+    try:
+        abiertos = TC.open_now(grupo)
+    except Exception:
+        abiertos = []
+    jornada = {x["usuario"] for x in abiertos if x["tipo"] == TC.TIPO_GENERAL}
+    en_obra = {x["usuario"]: x for x in abiertos if x["tipo"] != TC.TIPO_GENERAL}
+    try:     # quién fichó HOY (aunque ya cerrase): la hoja guarda la hora local del grupo
+        hoy_s = hoy.isoformat()
+        fichados = {str(r.get("User", "")) for r in TC._cached_records()
+                    if str(r.get("Group", "")).strip() == str(grupo) and str(r.get("Clock In", "")).startswith(hoy_s)}
+    except Exception:
+        fichados = set()
+    cred = {}
+    try:
+        from core import admin_digest
+        from core import credentials as CR
+        for c in CR.expiring(grupo):
+            cred.setdefault(str(c["usuario"]), c)        # la más urgente primero (`expiring` ordena)
+        plazo = admin_digest.plazo_credencial
+    except Exception:
+        plazo = str
+    try:
+        from core import prestart as PS
+        _ps = PS.hecho_hoy
+    except Exception:
+        _ps = None
+    fila = {f["pid"]: f for f in filas}
+    # ¿dónde más está hoy cada persona? (dos obras el día ENTERO = doble turno; con franjas, va de una a otra)
+    donde = {}
+    for o in eq["obras"]:
+        for p in o.get("personas", []):
+            donde.setdefault(p["usuario"], []).append((o["pid"], o["nombre"], bool(p.get("ini") or p.get("fin"))))
+
+    def _persona(p, pid):
+        u, ini = p["usuario"], (p.get("ini") or "07:00")
+        con_franja = bool(p.get("ini") or p.get("fin"))
+        if u in en_obra and str(en_obra[u].get("proyecto_id", "")) == str(pid):
+            est, tono = t("in since {h}", h=str(en_obra[u]["clock_in"])[11:16]), "verde"
+        elif u in en_obra:
+            est, tono = t("clocked in at {j}", j=corto(en_obra[u].get("proyecto", ""))), "ambar"
+        elif u in jornada:
+            est, tono = t("on the clock, no job"), "ambar"
+        elif hm < ini:
+            est, tono = t("starts {h}", h=ini), "gris"
+        elif u in fichados:
+            est, tono = t("clocked today"), "verde"
+        else:
+            est, tono = t("not clocked in"), "rojo"
+        c = cred.get(u)
+        otras = [x for x in donde.get(u, []) if x[0] != pid]
+        doble = ""
+        if otras:
+            doble = (t("also all day on {j}", j=corto(otras[0][1]))
+                     if not con_franja and any(not x[2] for x in otras) else t("also on {j}", j=corto(otras[0][1])))
+        return {"usuario": u, "nombre": p["nombre"], "estado": est, "tono": tono,
+                "franja": f"{ini}–{p.get('fin') or '15:30'}" if con_franja else "",
+                "aviso": f"{c['tipo']} {plazo(c['dias'])}" if c else "", "aviso_rojo": bool(c and c["dias"] < 0),
+                "doble": doble, "doble_aviso": bool(otras) and not con_franja}
+
+    obras_hoy = []
+    for o in eq["obras"]:
+        obras_hoy.append({**o, "fila": fila.get(o["pid"]) or {},
+                          "personas": [_persona(p, o["pid"]) for p in o.get("personas", [])],
+                          "prestart": (_ps(o["pid"], grupo) if (_ps and o["pid"]) else None)})
+    con_gente = {o["pid"] for o in eq["obras"] if o["pid"]}
+    sin_nadie = sorted([f for f in filas if f["retraso"] and f["pid"] not in con_gente], key=lambda f: -f["retraso"])
+    return {"obras": obras_hoy, "sin_nadie": sin_nadie, "n_in": len({x["usuario"] for x in abiertos})}
+
+
+_COLOR = {"verde": "green", "ambar": "orange", "rojo": "red", "gris": "gray"}
+
+
+def _equipo(grupo, eq, filas):
+    from core import projects_ui as PU
+    with st.container(key="ops_equipo"):
+        if eq["finde"]:
+            _titulo(t("Today's crew"))
+            # ⚠️ v711 · el día ENTERO («Today is Sunday», no «Today is sun»)
+            st.caption(t("Today is {d} and nothing is planned. The normal week is Monday to Friday; the weekend is added "
+                         "from the Board when it is needed.", d=t(DIAS[eq["hoy"].weekday()])))
+        elif not eq["staff"]:
+            _titulo(t("Today's crew"))
+            st.caption(t("There is no field staff in this company."))
+        else:
+            c = crew(grupo, eq, filas)
+            _titulo(t("Today's crew"), t("{a} on jobs · {i} clocked in now · {l} free",
+                                          a=eq["asig"], i=c["n_in"], l=eq["libres"]))
+            # el borde de cada obra, con el color de su trabajo en el tablero (el lenguaje visual de la agenda, v199)
+            st.markdown("<style>" + "".join(f".st-key-opsw_j_{i} button{{border-left:4px solid {o['color']}!important;"
+                                            "padding-left:10px!important}" for i, o in enumerate(c["obras"]))
+                        + "</style>", unsafe_allow_html=True)
+            for i, o in enumerate(c["obras"]):
+                f = o["fila"]
+                _est = ""
+                if f:
+                    _est = (f" · :red[{t('{n}d behind', n=f['retraso'])}]" if f["retraso"] else
+                            f" · :green[{t('{n}d ahead', n=f['adelanto'])}]" if f["adelanto"] else
+                            f" · :green[{t('on time')}]")
+                _pre = ""
+                if o["prestart"] is True:
+                    _pre = " · :green[:material/task_alt: " + t("Pre-Start done") + "]"
+                elif o["prestart"] is False:
+                    _pre = " · :orange[:material/assignment_late: " + t("no Pre-Start yet") + "]"
+                if st.button(f"**{o['nombre']}**{_est}{_pre}", key=f"opsw_j_{i}", type="tertiary", width="stretch",
+                             help=t("Open the job")):
+                    if o["pid"]:
+                        _abrir_obra(o["pid"])
+                    else:
+                        _al_tablero(eq)
+                with st.container(horizontal=True, gap="small", key=f"opsw_g_{i}"):
+                    for k, p in enumerate(o["personas"]):
+                        _l = f"**{p['nombre']}** · :{_COLOR[p['tono']]}[● {p['estado']}]"
+                        if p["franja"]:
+                            _l += f" · {p['franja']}"
+                        if p["doble"]:
+                            _l += (f" · :orange[:material/call_split: {p['doble']}]" if p["doble_aviso"]
+                                   else f" · {p['doble']}")
+                        if p["aviso"]:
+                            _l += (" · :red[:material/warning: " if p["aviso_rojo"] else
+                                   " · :orange[:material/warning: ") + p["aviso"] + "]"
+                        if st.button(_l, key=f"opsw_p_{i}_{k}", width="content",
+                                     help=t("Open {n}'s day on the board", n=p["nombre"])):
+                            _dia_de(eq, p["usuario"])
+            if not c["obras"]:
+                st.caption(t("Nobody is on a job today."))
+            # las atrasadas sin nadie hoy → «Plan it» (v666: Planning → Assign con ESA obra; es un callback, sin rerun)
+            if c["sin_nadie"]:
+                st.markdown(f"<div class='ops-sub'>{_esc(t('Behind and nobody on it today'))} · "
+                            f"{len(c['sin_nadie'])}</div>", unsafe_allow_html=True)
+                with st.container(horizontal=True, gap="small", key="opsw_none"):
+                    for k, f in enumerate(c["sin_nadie"][:MAX_SIN_NADIE]):
+                        st.button(f":red[{t('{n}d', n=f['retraso'])}] {corto(f['nombre'])}", key=f"opsw_s_{k}",
+                                  width="content", help=t("Plan it: Planning → Assign, with this job"),
+                                  on_click=PU._planificar_obra, args=(f["pid"],))
+                    if len(c["sin_nadie"]) > MAX_SIN_NADIE:
+                        st.caption(t("+{n} more", n=len(c["sin_nadie"]) - MAX_SIN_NADIE))
+            # libres, de descanso y de baja: con NOMBRE
+            if eq["libres_l"]:
+                st.markdown(f"<div class='ops-sub'>{_esc(t('Free today'))} · {len(eq['libres_l'])}</div>",
+                            unsafe_allow_html=True)
+                with st.container(horizontal=True, gap="small", key="opsw_lib"):
+                    for k, n in enumerate(eq["libres_l"]):
+                        if st.button(n, key=f"opsw_l_{k}", width="content", help=t("See who is free on the board")):
+                            _al_tablero(eq, "👀 Disponibilidad")
+            _fuera = [t("{n} (off)", n=n) for n in eq["off_l"]] + [t("{n} (on leave)", n=n) for n in eq["leave_l"]]
+            if _fuera:
+                st.caption(t("Not working today: {l}", l=", ".join(_fuera)))
+        if st.button(t(":material/calendar_view_week: Open today's board"), key="ops_tablero", type="primary",
+                     width="stretch"):
+            _al_tablero(eq)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 9 · Needs you today: la frase, el detalle debajo y un botón que dice qué hacer
+# ─────────────────────────────────────────────────────────────────────────────
+_TONOS = {"rojo": (ROJO_BG, ROJO_TX), "ambar": (AMBAR_BG, AMBAR_TX)}
+
+
+def _pl(n, uno, varios) -> str:
+    return t(uno, n=n) if n == 1 else t(varios, n=n)
+
+
+def necesita(grupo, filas, d) -> tuple:
+    """Lo que te necesita, UNA fila por tipo y primero lo rojo → (filas, lo que está a cero, para «All clear»).
+    Cada fila: {icono, frase, detalle, verbo, tono, ir}. Con uno, a ese; con varios, la cartera con ESAS obras (como los
+    indicadores, v558) o la pantalla donde se resuelven."""
+    from core import admin_digest
+    nom = {f["pid"]: f["nombre"] for f in filas}
+    por_nombre = {f["nombre"]: f["pid"] for f in filas}
+    out, limpio = [], []
+
+    def _tipo(icono, frase, verbo, tono, items, ir_varios=None, vacio=None, extra=""):
+        """`items`: [(texto, pid o None, ir de ESE)]; `frase(n)`; `vacio`: su nombre en «All clear»."""
+        if not items:
+            if vacio:
+                limpio.append(vacio)
+            return
+        n = len(items)
+        ir = items[0][2]
+        if n > 1:
+            _pids = list(dict.fromkeys(p for _x, p, _i in items if p))
+            if ir_varios is not None:
+                ir = ir_varios
+            elif _pids:
+                def ir(ids=tuple(_pids), m=frase(n)):
+                    _ir("proyectos", "📊 Proyectos", _cart_pending={"solo": {"motivo": m, "ids": list(ids)}})
+        _det = " · ".join(x for x, _p, _i in items[:2]) + (" " + t("and {n} more", n=n - 2) if n > 2 else "")
+        out.append({"icono": icono, "frase": frase(n) + extra, "detalle": _det, "verbo": verbo, "tono": tono, "ir": ir})
+
+    # ── lo rojo ──
+    _tipo(":red[:material/notifications:]", lambda n: _pl(n, "{n} field alarm open", "{n} field alarms open"),
+          t("Open"), "rojo",
+          [(t("{j} · {n} open", j=a["nombre"], n=a["n"]), a["id"], lambda p=a["id"]: _abrir_obra(p))
+           for a in d.get("alarmas", [])], vacio=t("field alarms"))
+    _pe = []
+    try:
+        from core import orders as O
+        for o in O.atrasadas(grupo):
+            pid = str(o.get("ProjectID", ""))
+            _w = str(o.get("Description", "") or o.get("Supplier", "") or o.get("ID", ""))
+            _pe.append((t("{w} · {j} · {n} d late", w=_w, j=nom.get(pid, pid), n=o["dias"]), pid,
+                        lambda p=pid: _abrir_obra(p)))
+    except Exception as e:
+        logger.warning("operaciones_ui.necesita pedidos: %s", e)
+    _tipo(":red[:material/local_shipping:]", lambda n: _pl(n, "{n} delivery late", "{n} deliveries late"),
+          t("Chase"), "rojo", _pe, vacio=t("late deliveries"))
+    _tipo(":red[:material/pending_actions:]",
+          lambda n: _pl(n, "{n} activity should have started", "{n} activities should have started"),
+          t("Open"), "rojo",
+          [(f"{f['sig'].get('actividad', '')} ({corto(f['nombre'])})", f["pid"], lambda p=f["pid"]: _abrir_obra(p))
+           for f in filas if f["sig"].get("tono") == "rojo"])
+    _tipo(":red[:material/block:]", lambda n: _pl(n, "{n} job past its end date", "{n} jobs past their end date"),
+          t("Open"), "rojo",
+          [(f"{corto(x['nombre'])} ({x['fin'][8:10]}/{x['fin'][5:7]})", x["id"], lambda p=x["id"]: _abrir_obra(p))
+           for x in d.get("vencidos", [])])
+    # ── lo ámbar ──
+    _tipo(":orange[:material/health_and_safety:]",
+          lambda n: _pl(n, "{n} near miss reported", "{n} near misses reported"), t("Review"), "ambar",
+          [(f"{corto(x['proyecto'])} · {dmy(x['fecha'])}", por_nombre.get(x["proyecto"]),
+            (lambda p=por_nombre.get(x["proyecto"]): _abrir_obra(p)) if por_nombre.get(x["proyecto"])
+            else (lambda: _ir("herramientas", "🦺 Pre-Start"))) for x in d.get("near_miss", [])],
+          vacio=t("near misses"))
+    try:
+        _nm = admin_digest.nombres_usuarios()
+    except Exception:
+        _nm = {}
+    _cr = []
+    for c in d.get("cred_venc", []):
+        _n = _nm.get(str(c["usuario"]), str(c["usuario"]))
+        _cr.append((f"{c['tipo']} · {_n} ({admin_digest.plazo_credencial(c['dias'])})", None,
+                    lambda u=c["usuario"], n=_n: _ir("planificacion", "👷 Usuarios", gp_fichasel=f"{n} ({u})")))
+    _tipo(":orange[:material/badge:]", lambda n: _pl(n, "{n} credential to renew", "{n} credentials to renew"),
+          t("Users"), "ambar", _cr, ir_varios=lambda: _ir("planificacion", "👷 Usuarios"), vacio=t("credentials"))
+    _au = []
+    try:
+        from core import ausencias as AU
+        _au = [(f"{r.get('Name') or r.get('User', '')} · {AU.nombre_tipo(r.get('Type', ''))}", None,
+                lambda: _ir("planificacion", "🌴 Ausencias")) for r in AU.pendientes(grupo)]
+    except Exception as e:
+        logger.warning("operaciones_ui.necesita ausencias: %s", e)
+    _tipo(":orange[:material/event_busy:]", lambda n: _pl(n, "{n} absence to approve", "{n} absences to approve"),
+          t("Approve"), "ambar", _au, ir_varios=lambda: _ir("planificacion", "🌴 Ausencias"), vacio=t("absences"))
+    _co = []
+    try:
+        from core import correcciones as CO
+        _co = [(f"{r.get('Name') or r.get('User', '')} · {r.get('Project', '')}", None,
+                lambda: _ir("planificacion", "⏱ Correcciones")) for r in CO.pendientes(grupo)]
+    except Exception as e:
+        logger.warning("operaciones_ui.necesita correcciones: %s", e)
+    _tipo(":orange[:material/schedule_send:]", lambda n: _pl(n, "{n} time fix to review", "{n} time fixes to review"),
+          t("Review"), "ambar", _co, ir_varios=lambda: _ir("planificacion", "⏱ Correcciones"), vacio=t("time fixes"))
+    _tipo(":orange[:material/rate_review:]", lambda n: _pl(n, "{n} daily log to confirm", "{n} daily logs to confirm"),
+          t("Confirm"), "ambar",
+          [(f"{corto(x['nombre'])} · {x['autor']} · {x['dias']} d", x["id"], lambda p=x["id"]: _abrir_obra(p))
+           for x in d.get("partes_por_revisar", [])])
+    _fs, _tot = [], 0.0
+    try:
+        from core import invoices as I
+        for f in I.list_facturas(grupo):
+            if str(f.get("Status", "")).lower() == "anulada" or I.estado_cobro(f) != "vencida":
+                continue
+            _m = _num(f.get("Total")) - _num(f.get("Collected"))
+            _tot += _m
+            _fs.append((t("No. {n} · {c} · {m}", n=f.get("Number", ""), c=f.get("ClientName", ""), m=T.dinero(_m, 0)),
+                        None, lambda: _ir("finanzas", "🧾 Facturas")))
+    except Exception as e:
+        logger.warning("operaciones_ui.necesita facturas: %s", e)
+    _tipo(":orange[:material/receipt:]", lambda n: _pl(n, "{n} invoice overdue", "{n} invoices overdue"),
+          t("Chase"), "ambar", _fs, ir_varios=lambda: _ir("finanzas", "🧾 Facturas"),
+          extra=(" · " + T.dinero(_tot, 0)) if _fs else "")
+    _tipo(":orange[:material/engineering:]",
+          lambda n: _pl(n, "{n} job with no field staff", "{n} jobs with no field staff"), t("Assign"), "ambar",
+          [(corto(x["nombre"]), x["id"], lambda p=x["id"]: _abrir_obra(p)) for x in d.get("sin_asignar", [])])
+    return out, limpio
+
+
+def _necesita(grupo, filas, d):
+    items, limpio = necesita(grupo, filas, d or {})
+    todas = st.session_state.get("_ops_todas", False)
+    vis = items if todas else items[:FILAS_ACCIONES]
+    with st.container(key="ops_necesita"):
+        # el estilo DENTRO de la caja: fuera, su contenedor de markdown la bajaba 10 px respecto de Projects
+        st.markdown("<style>" + "".join(f".st-key-opsn_v_{i} button{{background:{_TONOS[x['tono']][0]}!important;"
+                                        f"color:{_TONOS[x['tono']][1]}!important;"
+                                        f"border-color:{_TONOS[x['tono']][0]}!important}}"
+                                        for i, x in enumerate(vis)) + "</style>", unsafe_allow_html=True)
+        _r = sum(1 for x in items if x["tono"] == "rojo")
+        _titulo(t("Needs you today"), t("{r} urgent · {n} in all", r=_r, n=len(items)) if items else "")
+        if not items:
+            st.success(t(":material/check_circle: Nothing needs you right now."))
+            return
+        for i, x in enumerate(vis):
+            a, b = st.columns([4.2, 1], vertical_alignment="center")
+            if a.button(f"{x['icono']} **{x['frase']}**\n\n{x['detalle']}", key=f"opsn_t_{i}", type="tertiary",
+                        width="stretch", help=t("Go there and sort it out")):
+                x["ir"]()
+            if b.button(x["verbo"], key=f"opsn_v_{i}", width="stretch"):
+                x["ir"]()
+        if len(items) > FILAS_ACCIONES:
+            if st.button(t("Show fewer") if todas else t("Show all {n}", n=len(items)), key="ops_todas_btn",
+                         type="tertiary"):
+                st.session_state["_ops_todas"] = not todas
+                st.rerun()
+        if limpio:
+            st.markdown(f"<div class='ops-ok'>✓ {_esc(t('All clear'))}: {_esc(' · '.join(limpio))}</div>",
+                        unsafe_allow_html=True)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 10 · Next 7 days: lo que arranca, lo que debe acabar, lo que llega y la obra que se entrega
+# ─────────────────────────────────────────────────────────────────────────────
+_ICONO_EV = {"obra": ":red[:material/sports_score:]", "entrega": ":orange[:material/local_shipping:]",
+             "ini": ":blue[:material/play_circle:]", "fin": ":green[:material/flag:]"}
+
+
+def proximos(grupo, filas) -> list:
+    """Del PLAN de cada obra activa (las fechas de `project_schedule`, de lunes a viernes: D1 de v698), de sus pedidos
+    pendientes con fecha y de su fecha de fin. Una actividad empezada no «arranca»: se dice cuándo debe acabar."""
+    from core.num import parse_date
+    hoy = clock.today()
+    lim = hoy + timedelta(days=7)
+    ev = []
+    for f in filas:
+        ps = f.get("ps") or {}
+        acts = (ps.get("sched") or {}).get("activities") or []
+        av = ps.get("avances") or []
+        for i, a in enumerate(acts):
+            pct = float(av[i]) if i < len(av) else 0.0
+            fi, ff = a.get("fecha_inicio"), a.get("fecha_fin")
+            if pct <= 0 and fi and hoy <= fi <= lim:
+                ev.append({"fecha": fi, "tipo": "ini", "texto": t("{a} starts", a=a["nombre"]),
+                           "pid": f["pid"], "obra": f["nombre"]})
+            elif 0 < pct < 100 and ff and hoy <= ff <= lim:
+                ev.append({"fecha": ff, "tipo": "fin",
+                           "texto": t("{a} should finish · {p}% done", a=a["nombre"], p=int(pct)),
+                           "pid": f["pid"], "obra": f["nombre"]})
+        fin = parse_date(f["fin"])
+        if fin and hoy <= fin <= lim:
+            ev.append({"fecha": fin, "tipo": "obra", "texto": t("The job is due to finish"),
+                       "pid": f["pid"], "obra": f["nombre"]})
+    try:
+        from core import orders as O
+        act = {f["pid"]: f["nombre"] for f in filas}
+        for o in O.list_group(grupo, O.PENDIENTE):
+            pid = str(o.get("ProjectID", ""))
+            fe = parse_date(o.get("ExpectedDate"))
+            if pid in act and fe and hoy <= fe <= lim:
+                _w = str(o.get("Description", "") or o.get("Supplier", "") or o.get("ID", ""))
+                ev.append({"fecha": fe, "tipo": "entrega", "texto": t("Delivery due: {w}", w=_w),
+                           "pid": pid, "obra": act[pid]})
+    except Exception as e:
+        logger.warning("operaciones_ui.proximos pedidos: %s", e)
+    _o = {"obra": 0, "entrega": 1, "ini": 2, "fin": 3}
+    return sorted(ev, key=lambda e: (e["fecha"], _o[e["tipo"]], e["obra"]))
+
+
+def dia_corto(f, hoy) -> str:
+    if f == hoy:
+        return t("Today")
+    if f == hoy + timedelta(days=1):
+        return t("Tomorrow")
+    return f"{t(DIAS[f.weekday()])[:3]} {f.strftime('%d/%m')}"
+
+
+def _proximos(grupo, filas):
+    """Por DÍA (hoy primero), una línea por cosa: «▶ Car Assembly starts · C6 L6»."""
+    ev = proximos(grupo, filas)
+    hoy = clock.today()
+    with st.container(key="ops_proximos"):
+        _titulo(t("Next 7 days"), t("{n} until {d}", n=len(ev), d=dia_corto(hoy + timedelta(days=7), hoy)))
+        if not ev:
+            st.caption(t("Nothing in the plan starts or should finish in the next 7 days."))
+            return
+        todos = st.session_state.get("_ops_prox_todos", False)
+        dia = None
+        for i, e in enumerate(ev if todos else ev[:FILAS_PROX]):
+            if e["fecha"] != dia:
+                dia = e["fecha"]
+                st.markdown(f"<div class='ops-day{' today' if dia == hoy else ''}'>{_esc(dia_corto(dia, hoy))}"
+                            f" · {sum(1 for x in ev if x['fecha'] == dia)}</div>", unsafe_allow_html=True)
+            if st.button(f"{_ICONO_EV[e['tipo']]} {e['texto']} · **{corto(e['obra'])}**", key=f"opsx_{i}",
+                         type="tertiary", wrap=False, width="stretch", help=f"{e['obra']} — {t('Open the job')}"):
+                _abrir_obra(e["pid"])
+        if len(ev) > FILAS_PROX:
+            if st.button(t("Show fewer") if todos else t("+{n} more, to {d}", n=len(ev) - FILAS_PROX,
+                                                         d=ev[-1]["fecha"].strftime("%d/%m")),
+                         key="ops_prox_btn", type="tertiary"):
+                st.session_state["_ops_prox_todos"] = not todos
+                st.rerun()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# El Home: tres filas de dos (lo que aprieta arriba; cada fila alinea sus dos cajas)
+# ─────────────────────────────────────────────────────────────────────────────
+def render(grupo):
+    from core import admin_digest
+    from core import projects as P
+    from core import projects_ui as PU
+    st.html(_CSS)                     # `st.html` con solo estilo no ocupa sitio
+    _cabecera(grupo)
+    if not P.is_configured():
+        st.info(t("Google Sheets is not configured."))
+        return
+    eq = equipo_hoy(grupo)
+    _cifras(grupo, eq)
+    try:
+        d = admin_digest.group_digest(grupo)
+    except Exception as e:
+        logger.warning("operaciones_ui.render digest: %s", e)
+        d = None
+    lectura = _resumen(grupo, d)
+    filas = obras(grupo)
+    a1, a2 = st.columns([1.55, 1], gap="medium")
+    with a1:
+        _tabla_obras(filas)
+    with a2:
+        _necesita(grupo, filas, d)
+    b1, b2 = st.columns([1.55, 1], gap="medium")
+    with b1:
+        _mapa(filas, eq)
+    with b2:
+        _proximos(grupo, filas)
+    c1, c2 = st.columns([1.55, 1], gap="medium")
+    with c1:
+        _equipo(grupo, eq, filas)
+    with c2:
+        _cash(grupo, filas)
+    # v647 · la lectura de la IA, AL FINAL y en su sitio de arriba
+    if lectura is not None:
+        with lectura:
+            PU.lectura_ia(grupo)

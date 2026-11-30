@@ -100,8 +100,13 @@ chk("...y la empresa sigue llevando su icono (fuera del texto escapado)",
     _h.count(PU._MI("business")) == 1, _h[:400])
 _dp = src("core/projects_ui.py")
 for _frag in ('{_esc_html(str(prj.get("Name", "")))}', "{_esc_html(_cli)}", "{_esc_html(_tp)}",
-              "{_esc_html(str(pid))}", "{_esc_html(_a)}", "{_esc_html(_d)}", "{_esc_html(str(grupo or ''))}"):
+              "{_esc_html(str(pid))}", "{_esc_html(_a)}", "{_esc_html(_d)}"):
     chk(f"projects_ui escapa {_frag}", _dp.count(_frag) == 1, _dp.count(_frag))
+# ⚠️ v713 · la banda «Company control centre» (`render_group_header`) se fue con el Home viejo: el nombre de la empresa
+# lo pinta ahora la cabecera del Home «Operations», escapado igual
+chk("operaciones_ui escapa el nombre de la empresa en la cabecera",
+    "{_esc(auth_ui._empresa(grupo))}" in src("core/operaciones_ui.py") and "html.escape(str(s or \"\"))"
+    in src("core/operaciones_ui.py"))
 
 # ═════════════════════════════════════════════════════════════════════════════
 sec("3. El color de un trabajo del tablero")
