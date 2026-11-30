@@ -304,13 +304,15 @@ with st.sidebar:
     # ── Cabecera COPEX ─────────────────────────────────
     # v707 · «Lift installation management» (era «Elevator Survey Analyzer · vNNN») y sin la versión: la dice la barra
     # de arriba (`home_ui._VERSION`, que delata módulos viejos, v536). Decisión del usuario al repasar el marco.
-    st.markdown("""
-    <div style="background:linear-gradient(135deg,#1a3a5c,#2e6da4);
+    # ⚠️ v715 · la marca con los tokens del manual (IDENTIDAD_VISUAL.md § 1), igual que el login: la letra de la app (era
+    # 'Segoe UI', que no hay en Android ni en Mac: cambiaba según el aparato) y el subtítulo en SOBRE_MARCA (era #b0c8e8,
+    # 3.2:1 contra el extremo claro del degradado).
+    st.markdown(f"""
+    <div style="background:{_cpx_theme.DEGRADADO_MARCA};
                 padding:14px 16px;border-radius:8px;margin-bottom:12px;">
-        <div style="color:white;font-size:26px;font-weight:900;
-                    letter-spacing:0.18em;font-family:'Segoe UI',sans-serif;
-                    line-height:1.1;">COPEX</div>
-        <div style="color:#b0c8e8;font-size:12px;margin-top:2px;">
+        <div style="color:white;font-size:{_cpx_theme.FS_H2}px;font-weight:900;
+                    letter-spacing:0.18em;line-height:1.1;">COPEX</div>
+        <div style="color:{_cpx_theme.SOBRE_MARCA};font-size:{_cpx_theme.FS_SM}px;margin-top:2px;">
             Lift installation management
         </div>
     </div>

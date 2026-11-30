@@ -18,15 +18,21 @@ todas las pantallas). Una pantalla nueva usa las piezas de aquí; si falta una, 
 ## 1. La marca
 
 - **Nombre:** COPEX. Debajo, siempre **«Lift installation management»** (inglés de Australia: *lift*, nunca *elevator*).
-- **Bloque de marca:** el degradado de la marca con «COPEX» en blanco, peso 900 y `letter-spacing: .18em`, y el
-  subtítulo en `SOBRE_MARCA`. Aparece en el menú lateral, en el login, en la cabecera de los correos y (en marino) en
-  las cabeceras de los PDF.
+- **Bloque de marca:** el degradado de la marca con «COPEX» en blanco, peso 900 y `letter-spacing: .18em`, con la
+  letra de la app, y el subtítulo en `SOBRE_MARCA`. Aparece en el menú lateral y en el login (los dos con los tokens
+  desde v715), en la cabecera de los correos y (en marino) en las cabeceras de los PDF.
 - **Degradado de la marca:** `DEGRADADO_MARCA` = `linear-gradient(135deg,#1a3a5c,#2e6da4)` (de `MARINO` a `AZUL`).
 - **Sobre el degradado** el texto va en blanco (`#ffffff`) o en `SOBRE_MARCA` (`#e2ecf9`, 4.58:1 contra el extremo
   claro). Ningún otro color de texto encima.
 - **Login (v714):** en el ordenador, la marca con lo que hace la app (Projects, Crew, Costs, Technical tools) | la
   tarjeta para entrar; en el móvil, la marca en una banda y el formulario justo debajo.
-- **Icono de la app** (PWA y Android): `survey_app/static/icon-512.png`; `theme-color` de la PWA = `MARINO`.
+- **Icono de la app** (v715): el degradado de la marca, «COPEX» en blanco con la letra de la app en su peso Black y
+  «LIFT» en `SOBRE_MARCA`, todo dentro del 66 % central (Android y la web instalable recortan el borde). Lo DIBUJA
+  `survey_app/core/iconos.py`, no se edita a mano: `python -m core.iconos` (desde `survey_app`) escribe
+  `static/icon-192.png` e `icon-512.png` (web instalable, pestaña del navegador y portada del informe del cliente) y los
+  `assets/` de la app Android (`C:\Users\diego\copex_mobile`; luego `npx capacitor-assets generate --android` y
+  `gradlew assembleDebug`). La pantalla de arranque de Android: «COPEX» y «Lift installation management» sobre el
+  degradado. La web instalable se llama «COPEX — Lift installation management»; `theme-color` = `MARINO`.
 
 ## 2. Color
 
@@ -185,7 +191,8 @@ SVG van aparte (escala de dibujo técnico, para el PDF).
 - **Por el ancho de la CAJA, no de la ventana** (`@container`): el menú abierto o cerrado cambia 300 px. En el móvil,
   las cifras de 3 en 3 y el dinero de 2 en 2.
 - **Medir, no estimar:** el límite de un texto es de ancho, no de caracteres. Se mide en el navegador.
-- **Lo que se toca, ≥ 36 px de alto** (v326; 44 es lo ideal para el dedo).
+- **Lo que se toca, ≥ 36 px de alto** (v326; 44 es lo ideal para el dedo). El Home lo cumple desde v715
+  (`operaciones_ui.ALTO_TOQUE`): medido, lo más bajo de sus 76 botones mide 36.
 
 ## 9. Lo que no se hace
 
@@ -197,12 +204,9 @@ SVG van aparte (escala de dibujo técnico, para el PDF).
 - `:material/…:` dentro de HTML; dos `$` sin escapar en la misma cadena.
 - Encoger una caja para que «quepa» en vez de darle información.
 
-## 10. Vistos al escribir este manual (propuestos, sin hacer)
+## 10. Pendientes
 
-1. **Cabecera del menú lateral** (`app.py`): usa `'Segoe UI'` (no existe en Android ni en Mac, y cambia de letra según
-   el dispositivo) y el subtítulo en `#b0c8e8` (3.2:1 contra el extremo claro del degradado). Con la letra de la app y
-   `SOBRE_MARCA` quedaría igual que el login.
-2. **El icono de la app** (`static/icon-512.png`, el de la pantalla de inicio del móvil): dice «ELEVATOR» y la app dice
-   «Lift»; un icono nuevo con el bloque de marca.
-3. **El Home (v713) por debajo de 36 px:** las píldoras del resumen miden 30 px, y las de personas y obras de «Today's
-   crew» y los botones-verbo de «Needs you today», 28 px. Subirlas a 36 cumple la regla de v326 (se tocan con el dedo).
+Ninguno. Los tres que se vieron al escribir el manual (v714) se arreglaron en v715: la cabecera del menú lateral
+con la letra de la app y `SOBRE_MARCA` (tenía 'Segoe UI' y `#b0c8e8`, 3.2:1), el icono de la app sin «ELEVATOR»
+(ahora lo dibuja `core/iconos.py`) y el Home de v713 con todo lo que se toca a 36 px.
+Lo que se vea después va aquí, con su medida y su propuesta.

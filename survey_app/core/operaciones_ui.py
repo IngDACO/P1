@@ -42,6 +42,9 @@ FILAS_OBRAS = 8         # filas de la tabla Projects (el resto, «View all»)
 FILAS_ACCIONES = 6      # filas de «Needs you today» antes de «Show all»
 FILAS_PROX = 9          # filas de «Next 7 days» antes de «+N more»
 MAX_SIN_NADIE = 8       # obras atrasadas sin nadie que se nombran en Today's crew
+# ⚠️ v715 · lo que se toca, al menos 36 px de alto (v326; IDENTIDAD_VISUAL.md § 8): en v713 las píldoras del resumen
+# medían 30 px y las de personas, obras y verbos 28; se tocan con el dedo, en obra
+ALTO_TOQUE = 36
 
 
 def _esc(s) -> str:
@@ -82,7 +85,7 @@ _CSS = f"""<style>
 .st-key-ops_cash [data-testid="stColumn"]:not(:last-child){{border-right:1px solid {T.BORDE}}}
 [class*="st-key-opsk_"] button,[class*="st-key-opsc_"] button{{background:transparent!important;border:0!important;
   box-shadow:none!important;justify-content:flex-start!important;text-align:left!important;padding:2px 8px!important;
-  min-height:0!important;width:100%!important}}
+  min-height:{ALTO_TOQUE}px!important;width:100%!important}}
 [class*="st-key-opsk_"] button p,[class*="st-key-opsc_"] button p{{margin:0!important;text-align:left!important}}
 [class*="st-key-opsk_"] button p:first-child{{font-size:{T.FS_H2}px!important;font-weight:800!important;
   color:{T.TXT}!important;line-height:1.2!important}}
@@ -111,7 +114,7 @@ _CSS = f"""<style>
 
 .st-key-ops_resumen{{background:#fff;border:1px solid {T.BORDE};border-radius:10px;padding:8px 12px}}
 .st-key-ops_pildoras{{gap:6px!important}}
-[class*="st-key-opsr_"] button{{min-height:30px!important;padding:1px 10px!important;border-radius:8px!important}}
+[class*="st-key-opsr_"] button{{min-height:{ALTO_TOQUE}px!important;padding:1px 10px!important;border-radius:8px!important}}
 [class*="st-key-opsr_"] button p{{font-size:{T.FS_SM}px!important;font-weight:600!important}}
 
 .st-key-ops_jobs,.st-key-ops_mapa,.st-key-ops_cash_caja,.st-key-ops_equipo,.st-key-ops_necesita,.st-key-ops_proximos{{
@@ -136,7 +139,7 @@ _CSS = f"""<style>
   border-bottom:1px solid {T.PISTA};padding:1px 0}}
 .st-key-ops_tabla [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{{min-width:0!important}}
 @container (max-width:520px){{.st-key-ops_tabla [data-testid="stColumn"]:nth-child(4){{display:none!important}}}}
-[class*="st-key-opsp_"] button{{justify-content:flex-start!important;padding:0!important;min-height:30px!important}}
+[class*="st-key-opsp_"] button{{justify-content:flex-start!important;padding:0!important;min-height:{ALTO_TOQUE}px!important}}
 [class*="st-key-opsp_"] button p{{font-size:{T.FS_MD}px!important;font-weight:700!important;color:{T.TXT}!important}}
 [class*="st-key-opsp_"] button:hover p{{color:{T.AZUL}!important}}
 
@@ -144,7 +147,7 @@ _CSS = f"""<style>
   border-bottom:1px solid {T.PISTA};padding:2px 0}}
 .st-key-ops_necesita [data-testid="stColumn"]{{min-width:0!important}}
 [class*="st-key-opsn_t_"] button,[class*="st-key-opsx_"] button{{justify-content:flex-start!important;
-  text-align:left!important;width:100%!important;padding:5px 2px!important;min-height:0!important}}
+  text-align:left!important;width:100%!important;padding:5px 2px!important;min-height:{ALTO_TOQUE}px!important}}
 [class*="st-key-opsx_"] button{{border-bottom:1px solid {T.PISTA}!important;border-radius:0!important}}
 [class*="st-key-opsn_t_"] button>div,[class*="st-key-opsx_"] button>div,
 [class*="st-key-opsn_t_"] button [data-testid="stMarkdownContainer"],
@@ -161,17 +164,18 @@ _CSS = f"""<style>
 [class*="st-key-opsn_t_"] button:hover p:first-child,[class*="st-key-opsx_"] button:hover p:first-child{{
   color:{T.AZUL}!important}}
 [class*="st-key-opsn_t_"] button:hover,[class*="st-key-opsx_"] button:hover{{background:{T.FONDO_SUAVE}!important}}
-[class*="st-key-opsn_v_"] button{{min-height:28px!important;padding:2px 8px!important;border-radius:8px!important}}
+[class*="st-key-opsn_v_"] button{{min-height:{ALTO_TOQUE}px!important;padding:2px 8px!important;border-radius:8px!important}}
 [class*="st-key-opsn_v_"] button p{{font-size:{T.FS_SM}px!important;font-weight:700!important;white-space:nowrap!important}}
 
 [class*="st-key-opsw_g_"],.st-key-opsw_none,.st-key-opsw_lib{{gap:6px!important;flex-wrap:wrap!important;
   padding:2px 0 8px 14px;border-bottom:1px solid {T.PISTA}}}
 [class*="st-key-opsw_p_"] button,[class*="st-key-opsw_s_"] button,[class*="st-key-opsw_l_"] button{{
-  min-height:28px!important;padding:1px 10px!important;border-radius:14px!important;background:#f6f8fb!important;
+  min-height:{ALTO_TOQUE}px!important;padding:1px 10px!important;border-radius:14px!important;background:#f6f8fb!important;
   border-color:{T.BORDE}!important}}
 [class*="st-key-opsw_p_"] button p,[class*="st-key-opsw_s_"] button p,[class*="st-key-opsw_l_"] button p{{
   font-size:{T.FS_SM}px!important}}
-[class*="st-key-opsw_j_"] button{{justify-content:flex-start!important;padding:6px 2px!important;min-height:0!important}}
+[class*="st-key-opsw_j_"] button{{justify-content:flex-start!important;padding:6px 2px!important;
+  min-height:{ALTO_TOQUE}px!important}}
 [class*="st-key-opsw_j_"] button>div{{justify-content:flex-start!important;width:100%!important}}
 [class*="st-key-opsw_j_"] button p{{font-size:{T.FS_MD}px!important}}
 </style>"""

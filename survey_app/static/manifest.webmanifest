@@ -1,7 +1,7 @@
 {
-  "name": "COPEX Elevator Survey Analyzer",
+  "name": "COPEX — Lift installation management",
   "short_name": "COPEX",
-  "description": "Análisis de surveys, líneas de plomada y fichaje para instalación de elevadores.",
+  "description": "Projects, crew, costs and technical tools for lift installation.",
   "start_url": "../../",
   "scope": "../../",
   "display": "standalone",
