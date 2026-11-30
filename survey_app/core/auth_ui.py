@@ -1,11 +1,10 @@
 """
 UI de login, barra de usuario y paneles de gestión (propietario / administrador).
 """
-import os
-
 from core.i18n import t, etiqueta as _etq
 import time
 from datetime import date
+from html import escape as _esc_html
 import streamlit as st
 
 from core.num import dmy as _dmy, num as _num
@@ -379,9 +378,6 @@ def render_my_credentials():
     render_credenciales(a.get("usuario", ""), a.get("grupo", ""), editable=False, key_prefix="mycr")
 
 
-_LOGO = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "icon-512.png")
-
-
 # ⚠️ v622 · Una sesión restaurada desde una página VIEJA: el navegador conserva lo que tenía. Medido en
 # producción con 31 min sin conexión: se tocó «To-do» y, ya restaurada, el menú marcaba «Progress» con
 # el contenido de «To-do». v620 lo quiso curar borrando ese valor en el servidor y NO funcionó (la
@@ -451,37 +447,26 @@ def render_login() -> bool:
                 st.rerun()
             return False
 
-    # ── Logo COPEX centrado (v201: ~40% más pequeño → columnas [2,1,2]) ──
-    c = st.columns([2, 1, 2])
-    with c[1]:
-        if os.path.exists(_LOGO):
-            st.image(_LOGO, width="stretch")
-        else:
-            st.markdown("<h1 style='text-align:center;letter-spacing:.2em;color:#1a3a5c'>COPEX</h1>",
-                        unsafe_allow_html=True)
-    st.markdown(
-        "<p style='text-align:center;color:#5b6472;margin-top:-8px;font-size:16px;'>Lift installation management<br><span style='font-size:13px;color:#8b95a5;'>Projects · Crew · Costs · Technical tools</span></p>",
-        unsafe_allow_html=True)
-
-    # ⚠️ v365: los mensajes que sobrevivieron a un rerun también se pintan AQUÍ. El
-    # login ocurre ANTES de la shell, así que sin esto el «propietario creado, ahora
-    # inicia sesión» del bootstrap se perdería igual que antes.
-    flash.mostrar()
-
-    if not auth.is_configured():
-        st.error(t(":material/lock: Sign-in is not connected to Google Sheets. Configure the Secrets (gcp_service_account + TIMECLOCK_SHEET_ID) in Streamlit Cloud."))
-        return False
-
-    try:
-        first_run = not auth.has_any_user()
-    except Exception:
-        first_run = False
-
-    # v284: el formulario dentro de una TARJETA (sistema de diseño). Se envuelve la
-    # columna en un container con borde — un solo cambio de línea, sin reindentar el
-    # cuerpo (evita la clase de bug de v120/v148).
-    mid = st.columns([1, 2, 1])[1].container(border=True)
+    # ── v714 · El login con la MARCA de la app (diseño visual, parte 3, elegido por el usuario sobre una maqueta) ──
+    # Era el icono de la app Android (`static/icon-512.png`, «COPEX ELEVATOR»): en el móvil, 368 px de alto, el 44 % de
+    # la pantalla, con «Sign in» acabando en el píxel 747. Ahora: en el ordenador, la marca con lo que hace la app |
+    # la tarjeta; en el móvil, la marca en una banda y el formulario justo debajo. Ver IDENTIDAD_VISUAL.md.
+    st.html(_login_css())
+    c_marca, c_form = st.columns([1.05, 1], gap="medium")
+    with c_marca:
+        st.html(_marca_login())
+    mid = c_form.container(key="lg_card")
     with mid:
+        # ⚠️ v365: los mensajes que sobrevivieron a un rerun también se pintan AQUÍ. El login ocurre ANTES de la shell,
+        # así que sin esto el «propietario creado, ahora inicia sesión» del bootstrap se perdería.
+        flash.mostrar()
+        if not auth.is_configured():
+            st.error(t(":material/lock: Sign-in is not connected to Google Sheets. Configure the Secrets (gcp_service_account + TIMECLOCK_SHEET_ID) in Streamlit Cloud."))
+            return False
+        try:
+            first_run = not auth.has_any_user()
+        except Exception:
+            first_run = False
         if first_run:
             st.info(t(":material/shield_person: **Initial setup** — create the owner account."))
             u  = st.text_input(t("Username"), key="setup_u")
@@ -495,76 +480,134 @@ def render_login() -> bool:
                 elif p1 != p2:
                     st.error(t("The passwords do not match."))
                 else:
-                    # ⚠️ El rol va en su forma CANONICA (v469). Con "propietario"
-                    # `add_user` devolvia «Invalid role.» y el bootstrap no podia
-                    # crear el primer usuario: la app no arrancaba desde cero.
+                    # ⚠️ El rol va en su forma CANONICA (v469). Con "propietario" `add_user` devolvia «Invalid role.»
+                    # y el bootstrap no podia crear el primer usuario: la app no arrancaba desde cero.
                     ok, msg = auth.add_user(u, p1, "owner", nm)
                     if ok:
                         flash.exito(msg + "  Now sign in.")
                         st.rerun()
                     else:
                         st.error(msg)
-        else:
-            st.markdown(t("#### Sign in"))
-            u = st.text_input(t("Username"), key="login_u")
-            p = st.text_input(t("Password"), type="password", key="login_p")
-            # v221: la persistencia por cookie (v107/v188) pasa a ser OPCIONAL. Sin
-            # tildar (por defecto) la sesión dura solo esta pestaña; al tildar se guarda
-            # la cookie de 7 días y no hay que volver a escribir usuario/contraseña en
-            # este dispositivo. Déjalo sin marcar en equipos compartidos.
-            # ⚠️ v619 · MARCADA por defecto (decisión del usuario): el campo trabaja con el móvil,
-            # y sin la cookie cada pausa larga obligaba a escribir la contraseña. El coste es
-            # que en un equipo compartido hay que desmarcarla o cerrar sesión.
+            return False
+
+        st.html(f"<p class='lg-h'>{_esc_html(t('Sign in'))}</p>"
+                f"<p class='lg-h2'>{_esc_html(t('With the username your office gave you.'))}</p>")
+
+        def _do_login(force=False):
+            res = auth.verify_login(st.session_state.get("login_u", ""), st.session_state.get("login_p", ""))
+            if not res.get("ok"):
+                st.error(res.get("error", "Authentication error."))
+                return
+            if force:
+                auth.end_session(res["usuario"], None)   # cerrar la otra sesión
+            ses_ok, tok = auth.start_session(res["usuario"])
+            if not ses_ok:
+                # Solo es "sesión ocupada" cuando hay OTRA sesión de verdad; si la hoja no respondió, ofrecer
+                # "cerrar la otra sesión" mentiría (no hay ninguna que cerrar) y no arreglaría nada.
+                if tok == auth.SESION_OCUPADA:
+                    st.session_state["_blocked_user"] = res["usuario"]
+                else:
+                    st.session_state.pop("_blocked_user", None)
+                # ⚠️ La traducción va AQUÍ, no en la constante: `SESION_OCUPADA` se evalúa al importar `auth` (sin
+                # sesión) y quedaría congelada. `t()` devuelve el original si no lo conoce.
+                st.error(f":material/lock: {t(tok)}")
+                return
+            st.session_state.pop("_blocked_user", None)
+            st.session_state["auth"] = {
+                "usuario": res["usuario"], "rol": res["rol"],
+                "nombre": res["nombre"], "grupo": res.get("grupo", ""),
+                "token": tok,
+            }
+            st.session_state["_hb_last"] = time.time()
+            # v222: marcar si pidió recordar la sesión. La cookie NO se escribe aquí (el st.rerun de abajo descartaría
+            # el componente); la escribe render_user_bar en el próximo run (un render que TERMINA). Sin tildar → sin
+            # cookie → la sesión dura solo la pestaña.
+            st.session_state["_remember_session"] = bool(
+                st.session_state.get("login_remember", False))
+            st.rerun()
+
+        # ⚠️ v714 · En un FORMULARIO: Enter entra (antes había que tocar el botón). Y el `autocomplete`: la contraseña
+        # iba como «new-password» (lo que Streamlit pone a una `password`), así que el gestor de contraseñas del móvil
+        # la tomaba por un ALTA y ofrecía inventar una en vez de rellenar la guardada.
+        _entrar = False
+        with st.form("login_form", border=False, enter_to_submit=True):
+            st.text_input(t("Username"), key="login_u", autocomplete="username", placeholder=t("e.g. jsmith"))
+            st.text_input(t("Password"), type="password", key="login_p", autocomplete="current-password")
+            # v221: la persistencia por cookie (v107/v188) es OPCIONAL; tildada se guarda la cookie de 7 días.
+            # ⚠️ v619 · MARCADA por defecto (decisión del usuario): el campo trabaja con el móvil, y sin la cookie cada
+            # pausa larga obligaba a escribir la contraseña. En un equipo compartido hay que desmarcarla.
             st.checkbox(t("Keep me signed in on this device"),
                         value=True, key="login_remember",
                         help=t("This device will remember your session for about 7 days, so you will not have to type your username and password again. Untick it on a shared or public computer."))
+            if st.form_submit_button(t("Sign in"), type="primary", width="stretch", key="login_entrar"):
+                _entrar = True
+        if _entrar:
+            _do_login(force=False)
 
-            def _do_login(force=False):
-                res = auth.verify_login(u, p)
-                if not res.get("ok"):
-                    st.error(res.get("error", "Authentication error."))
-                    return
-                if force:
-                    auth.end_session(res["usuario"], None)   # cerrar la otra sesión
-                ses_ok, tok = auth.start_session(res["usuario"])
-                if not ses_ok:
-                    # Solo es "sesión ocupada" cuando hay OTRA sesión de verdad;
-                    # si la hoja no respondió, ofrecer "cerrar la otra sesión"
-                    # mentiría (no hay ninguna que cerrar) y no arreglaría nada.
-                    if tok == auth.SESION_OCUPADA:
-                        st.session_state["_blocked_user"] = res["usuario"]
-                    else:
-                        st.session_state.pop("_blocked_user", None)
-                    # ⚠️ La traducción va AQUÍ, no en la constante: `SESION_OCUPADA`
-                    # se evalúa al importar `auth` (sin sesión) y quedaría congelada.
-                    # `t()` devuelve el original si no lo conoce, así que el mensaje
-                    # de error de la API pasa igual de limpio.
-                    st.error(f":material/lock: {t(tok)}")
-                    return
-                st.session_state.pop("_blocked_user", None)
-                st.session_state["auth"] = {
-                    "usuario": res["usuario"], "rol": res["rol"],
-                    "nombre": res["nombre"], "grupo": res.get("grupo", ""),
-                    "token": tok,
-                }
-                st.session_state["_hb_last"] = time.time()
-                # v222: marcar si pidió recordar la sesión. La cookie NO se escribe aquí
-                # (el st.rerun de abajo descartaría el componente); la escribe
-                # render_user_bar en el próximo run (un render que TERMINA). Sin tildar →
-                # sin cookie → la sesión dura solo la pestaña.
-                st.session_state["_remember_session"] = bool(
-                    st.session_state.get("login_remember", False))
-                st.rerun()
-
-            if st.button(t("Sign in"), type="primary", width="stretch", key="login_entrar"):
-                _do_login(force=False)
-
-            if st.session_state.get("_blocked_user"):
-                st.caption(t("If this is **you** and you left the session open on another device, you can close it and sign in here."))
-                if st.button(t(":material/lock_open: Close the other session and sign in here"),
-                             width="stretch", key="login_forzar"):
-                    _do_login(force=True)
+        if st.session_state.get("_blocked_user"):
+            st.caption(t("If this is **you** and you left the session open on another device, you can close it and sign in here."))
+            if st.button(t(":material/lock_open: Close the other session and sign in here"),
+                         width="stretch", key="login_forzar"):
+                _do_login(force=True)
+        # v714 · Quien olvida la contraseña: no hay cambio por correo, la pone la oficina en su ficha (🔑 Access)
+        with st.expander(t("Forgot your password?"), key="exp_login_olvido"):
+            st.caption(t("Your office sets a new one for you: **Planning → Users →** your file **→ Access**. "
+                         "There is no reset by email."))
+        try:
+            from core import home_ui as _hu
+            _ver = _hu._version()
+        except Exception:
+            _ver = ""
+        st.html(f"<div class='lg-help'>{_esc_html(t('No account yet? Ask your company’s administrator.'))}"
+                f"<br>COPEX {_esc_html(_ver)}</div>")
     return False
+
+
+def _marca_login() -> str:
+    """v714 · La marca del login: la del menú lateral (degradado, COPEX, «Lift installation management») y, en el
+    ordenador, lo que hace la app. En el móvil (< 640 px) solo la banda de arriba: el formulario va justo debajo."""
+    from core import theme as T
+    _props = [("folder_open", t("Projects"), t("Plan, progress, documents and handover")),
+              ("engineering", t("Crew"), t("The board, timeclock, Pre-Start and daily logs")),
+              ("payments", t("Costs"), t("Expenses, quotes, invoices and payroll")),
+              ("straighten", t("Technical tools"), t("Survey, plumb lines, rails, buffers and belting"))]
+    _ps = "".join(f"<div class='lg-p'>{T.icono(i, '#fff')}<div><b>{_esc_html(n)}</b>"
+                  f"<span class='lg-t'>{_esc_html(d)}</span></div></div>" for i, n, d in _props)
+    return (f"<div class='lg-brand'><div class='lg-logo'>COPEX</div>"
+            f"<div class='lg-sub'>{_esc_html(t('Lift installation management'))}</div>"
+            f"<div class='lg-props'>{_ps}</div>"
+            f"<div class='lg-foot'>{_esc_html(t('One session per person · your company’s data stays in your company'))}"
+            f"</div></div>")
+
+
+def _login_css() -> str:
+    """v714 · El estilo del login, SOLO en esta pantalla (al entrar, la pasada ya no lo pinta). Tamaños de la escala y
+    colores del kit (`theme`); sin comentarios dentro del CSS ni clases con palabras españolas (trampa 61)."""
+    from core import theme as T
+    return f"""<style>
+div.block-container{{padding-top:13vh!important;max-width:1000px!important}}
+.lg-brand{{background:{T.DEGRADADO_MARCA};border-radius:14px;padding:34px 30px;color:#fff;min-height:430px;
+  box-sizing:border-box;height:100%;display:flex;flex-direction:column}}
+.lg-logo{{font-size:{T.FS_H1}px;font-weight:900;letter-spacing:.18em;line-height:1}}
+.lg-sub{{font-size:{T.FS_BASE}px;color:{T.SOBRE_MARCA};margin-top:6px}}
+.lg-props{{margin-top:34px;display:flex;flex-direction:column;gap:18px}}
+.lg-p{{display:flex;gap:12px;align-items:flex-start}}
+.lg-p b{{display:block;font-size:{T.FS_BASE}px}}
+.lg-t{{font-size:{T.FS_MD}px;color:{T.SOBRE_MARCA}}}
+.lg-foot{{margin-top:auto;font-size:{T.FS_SM}px;color:{T.SOBRE_MARCA};padding-top:24px}}
+.st-key-lg_card{{border:1px solid {T.BORDE}!important;border-radius:14px!important;padding:26px 26px 18px!important;
+  background:#fff;min-height:430px}}
+.lg-h{{font-size:{T.FS_H3}px;font-weight:800;color:{T.TXT};margin:0}}
+.lg-h2{{font-size:{T.FS_MD}px;color:{T.GRIS_TXT};margin:4px 0 1rem}}
+.lg-help{{font-size:{T.FS_SM}px;color:{T.GRIS_TXT};text-align:center;margin-top:14px}}
+@media (max-width:640px){{
+  div.block-container{{padding-top:3.4rem!important}}
+  .lg-brand{{min-height:0;padding:18px 20px;border-radius:12px}}
+  .lg-logo{{font-size:{T.FS_H2}px}}
+  .lg-props,.lg-foot{{display:none}}
+  .st-key-lg_card{{min-height:0;padding:18px 18px 12px!important}}
+}}
+</style>"""
 
 
 def render_user_bar():

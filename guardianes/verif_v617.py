@@ -78,12 +78,23 @@ _bueno = formularios("import streamlit as st\nwith st.form('f', enter_to_submit=
 _uno = formularios("import streamlit as st\nwith st.form('f'):\n    st.text_input('a')\n")
 chk("la sonda VE un formulario de 2 campos que envía con Enter", _malo == [(2, 2, None)], _malo)
 chk("...y reconoce el arreglado y el de un solo campo", _bueno == [(2, 2, False)] and _uno == [(2, 1, None)])
-_mal, _todos = [], 0
+# ⚠️ v714 · UNA excepción, declarada y por su nombre: el LOGIN. Ahí Enter entrando es lo que se pidió (usuario y
+# contraseña: lo de siempre en cualquier login), y un Enter a destiempo no guarda nada a medias, solo dice «Wrong
+# username or password.». Se afirma que es ESE formulario y que sigue entrando con Enter (lo vigila verif_v714).
+_EXENTOS = {("auth_ui.py", "login_form")}
+_mal, _todos, _exentos_vistos = [], 0, set()
 for f in sorted(glob.glob(os.path.join(RAIZ, "core", "*.py"))) + [os.path.join(RAIZ, "app.py")]:
-    for ln, nw, ev in formularios(open(f, encoding="utf-8").read()):
+    _src = open(f, encoding="utf-8").read()
+    for ln, nw, ev in formularios(_src):
         _todos += 1
+        _id = _src.splitlines()[ln - 1].split("st.form(", 1)[-1].split(",", 1)[0].strip("\"' )")
+        if (os.path.basename(f), _id) in _EXENTOS:
+            _exentos_vistos.add((os.path.basename(f), _id))
+            continue
         if nw >= 2 and ev is not False:
             _mal.append("%s:%d (%d campos)" % (os.path.basename(f), ln, nw))
+chk("la excepción del login existe de verdad (no exime a un formulario que no está)", _exentos_vistos == _EXENTOS,
+    _exentos_vistos)
 chk("⚠️ ningún formulario de 2 campos o más envía con Enter (%d formularios)" % _todos, not _mal, _mal)
 chk("...el barrido vio los que debía (la app tiene ~30)", _todos >= 25, _todos)
 _pu = open(os.path.join(RAIZ, "core", "projects_ui.py"), encoding="utf-8").read()

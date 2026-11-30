@@ -63,8 +63,10 @@ ROTURAS = [
        '    if len(args) > 1:\n        return None\n')]),
     ("⚠️ app.py ya no cierra la pasada", AP,
      [("_botones.fin_de_pasada()\n", "")]),
-    ("vuelve un botón sin clave («Sign in»)", AU,
-     [('width="stretch", key="login_entrar"):', 'width="stretch"):')]),
+    # v714 · re-anclada: «Sign in» es ahora el botón de un FORMULARIO (la cura lo reconoce por el formulario, no por su
+    # clave); la misma rotura en el botón suelto del login, «Close the other session and sign in here»
+    ("vuelve un botón sin clave («Close the other session»)", AU,
+     [('width="stretch", key="login_forzar"):', 'width="stretch"):')]),
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo",

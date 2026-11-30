@@ -24,6 +24,11 @@ Se partió el 20/09/2026: 1,07 MB → ~80 KB._
 - **Streamlit:** https://dwl6s39d7u3yfwfkbpcpah.streamlit.app/
 - **Drive:** https://drive.google.com/drive/folders/1PK7znRaCGWcycDJ6neUJPy72TqwgSxQW
 
+## Identidad visual (v714)
+Las reglas de imagen de la app (colores, letra, iconos, forma, piezas, textos) están en **`IDENTIDAD_VISUAL.md`**:
+léelo antes de hacer pantalla. Un token nuevo o cambiado en `core/theme.py` → el manual en el MISMO commit
+(`verif_identidad` los compara en cada suite).
+
 ## Deploy (siempre hacer esto al terminar cambios)
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
@@ -160,7 +165,8 @@ C:\Users\diego\P1\survey_app\
 │   ├── timeclock_ui.py     # render_timeclock_tab() — fichaje (usa identidad del login)
 │   ├── auth.py             # login, roles, grupos, sesión única, contacto (Sheets, PBKDF2) — v53+
 │   ├── auth_ui.py          # render_login/user_bar/owner_panel(grupos/usuarios/proyectos/rieles)/group_panel + ficha 360 (v184) + credenciales
-│   ├── home_ui.py          # LA shell de la app (v190-192, POR ROL desde v297-299): sidebar de 2 niveles + top bar (← atrás, buscador, versión, campana) + HOME del admin + router de secciones
+│   ├── home_ui.py          # LA shell de la app (v190-192, POR ROL desde v297-299): sidebar de 2 niveles + top bar (← atrás, buscador, versión, campana) + router de secciones; el HOME del admin lo pinta operaciones_ui
+│   ├── operaciones_ui.py   # HOME de la oficina «Operations» (v713): cifras, resumen del día en una franja, Projects | Needs you today, mapa con el estado en el pin | Next 7 days, Today's crew (tablero × fichaje × Pre-Start × credenciales) | Cash & billing
 │   ├── theme.py            # sistema de diseño COPEX (v283): inject() + kpi_row/chip/section + PALETA. USARLO en UI nueva
 │   ├── route_ui.py         # 🗺 Ruta del día (v270): obras ordenadas para ir a terreno + link a Google Maps
 │   ├── location_ui.py      # location_picker: dirección→coordenadas (Google Geocoding + respaldo OSM) + pin en mapa (v193/v268)
@@ -699,6 +705,12 @@ Estas cinco mordieron en una sola tanda:
     vencimiento por defecto. Reproducido en una mini-app: con un clic REAL del panel llega bien. → Tras teclear una fecha,
     el botón que envía se pulsa con un clic real (coordenadas de la CAPTURA) y se comprueba lo guardado.
 
+61. ⚠️ **Un módulo de PANTALLA se llama `*_ui.py`, y su CSS no lleva comentarios ni clases con palabras españolas.** (v713)
+    Las redes de idioma tratan un módulo sin `_ui` como backend (verif_v448/v449 leyeron los comentarios del CSS como
+    mensajes en español) y la de etiquetas cortas (verif_v442) parte una f-string de CSS en trozos: `ops-dia`,
+    `ops_obras` u `opsw_sin` cuentan como «dia», «obras», «sin». → Pantalla nueva = `algo_ui.py`, los comentarios del
+    estilo en Python y los nombres de clase o de clave en inglés.
+
 **Y la regla de siempre, que volvió a aplicar:** antes de borrar el LECTOR de un mecanismo, buscar
 sus ESCRITORES y convertirlos. En v299 `_nav_pending` tenía dos vivos («Abrir proyecto» tras el
 survey y «Reabrir cálculo»); borrar solo el lector los habría dejado como botones que no hacen
@@ -1227,10 +1239,8 @@ Paso 7, solo administrador/propietario). Persistencia en Google Sheets (misma ho
   reordenar (columna Orden editable); Avance de solo lectura (campo). `save_activities(pid, edits)` escribe
   todo en 1 `batch_update` (localiza cada fila por su Orden original `orden0`) + recomputa. Reordenar =
   cambiar el número de Orden (list_activities ordena por Orden).
-- **Admin** (🛠 Mi grupo): **centro de control** (v94) — `auth_ui.render_group_panel` llama
-  `projects_ui.render_group_header` (banda de marca del grupo + fila de KPIs: activos, avance promedio,
-  **en riesgo** por proyección SPI, alarmas abiertas, horas) y una nav única de 3 (📊 Proyectos · 🗂
-  Agrupaciones · 🔧 Usuarios de campo). Proyectos = **cartera de tarjetas** (`_portfolio_html`: punto de
+- **Admin**: el centro de control del grupo es el Home «Operations» (`operaciones_ui`, v713; la banda y los KPIs
+  de `render_group_header` se fueron con el Home viejo). Proyectos = **cartera de tarjetas** (`_portfolio_html`: punto de
   estado, nombre/cliente, **ubicación enlazada a Maps**, píldora de estado, barra de avance, horas, badge de
   alarmas, y **marca de retraso** —borde rojo + badge ⏰ N d, v99—) + selector "Abrir proyecto" →
   `_detalle_proyecto` (con cabecera de estado). Helpers: `_kpis`, `_delays` (proyección SPI: {pid: días de
@@ -1312,9 +1322,9 @@ El resumen con IA lo escribe `core/resumen_dia.py` (v647) con los datos del Mana
 por empresa e idioma (`del_dia`, «Refresh» = `rehacer`); cada punto lleva a un destino de `DESTINOS` (fallback = `digest_text`).
 `get_chat_response(..., grupo)` inyecta `group_snapshot_text` al system del admin → responde preguntas del
 portafolio, recomienda acciones, recuerda vencimientos y redacta mensajes (persona admin ampliada, "usa SOLO
-los datos provistos, no inventes"). UI: `projects_ui.render_group_header` → `_resumen_del_dia` (expander
-"🔔 Resumen del día": chips de pendientes + la lectura de la IA, `lectura_ia`, que Home rellena AL FINAL en el sitio
-que `_resumen_del_dia` le reserva). Solo el rol administrador (el propietario no tiene un único grupo).
+los datos provistos, no inventes"). UI (v713): la franja del resumen del Home «Operations»
+(`operaciones_ui._resumen`: 10 píldoras, cada una DIRECTA a su lista, con los «cuáles» en el `help`, y «Assistant's read»
+en un desplegable con clave, `lectura_ia`, que `render` rellena AL FINAL). Solo el rol administrador (el propietario no tiene un único grupo).
 **Cada mañana (v648):** quien lo pide en Home («Every morning too») lo recibe por correo/Telegram: `.github/workflows/resumen_manana.yml`
 (cada 15 min de 20:00 a 00:59 UTC, v651: GitHub no garantiza horarios) → `survey_app/resumen_manana.py` → `core/resumen_envio.py` (hoja `DailySummary` por empresa; de 7 a 11 hora local, una vez
 al día, solo administradores activos). ⚠️ El repositorio es PÚBLICO: su registro solo lleva cuentas. Secreto `STREAMLIT_SECRETS_TOML`.

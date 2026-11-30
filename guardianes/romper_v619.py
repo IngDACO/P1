@@ -24,9 +24,10 @@ ROTURAS = [
     ("⚠️ la casilla vuelve a venir desmarcada", AUI,
      [('value=True, key="login_remember"', 'value=False, key="login_remember"')]),
     ("⚠️ desmarcarla deja de valer", AUI,
-     [('                st.session_state["_remember_session"] = bool(\n'
-       '                    st.session_state.get("login_remember", False))\n',
-       '                st.session_state["_remember_session"] = True\n')]),
+     # v714 · re-anclada: `_do_login` va dentro de la tarjeta del login nuevo (4 espacios menos); la rotura es la misma
+     [('            st.session_state["_remember_session"] = bool(\n'
+       '                st.session_state.get("login_remember", False))\n',
+       '            st.session_state["_remember_session"] = True\n')]),
     ("la ayuda vuelve a decir lo contrario", AUI,
      [("Untick it on a shared or public computer.", "Leave it unticked on a shared or public computer.")]),
 ]

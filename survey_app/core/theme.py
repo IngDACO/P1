@@ -36,6 +36,11 @@ TXT = "#1f2937"         # texto principal
 PISTA = "#eef1f5"       # fondo de barra/pista
 BORDE = "#e3e8ef"
 FONDO_SUAVE = "#f4f7fb"
+# ── La MARCA (v714) · el bloque de marca del menú lateral, del login, de los correos y de las cabeceras de los PDF ──
+# El marino era el color MÁS usado de la app (65 veces, escrito a mano) y no estaba aquí. Ver IDENTIDAD_VISUAL.md.
+MARINO = "#1a3a5c"         # el oscuro de la marca: el degradado, los PDF, los títulos de los planos
+SOBRE_MARCA = "#e2ecf9"    # texto secundario SOBRE el degradado · 4.58:1 contra su extremo claro (v327)
+DEGRADADO_MARCA = f"linear-gradient(135deg,{MARINO},{AZUL})"
 
 
 # ── Un color de ACENTO no siempre sirve como color de TEXTO ──────────────
@@ -690,3 +695,12 @@ def section(titulo, sub=""):
         f'<div class="cpx-sec"><span class="t">{_esc(titulo)}</span>'
         + (f'<span class="s">{_esc(sub)}</span>' if sub else "")
         + "</div>", unsafe_allow_html=True)
+
+
+def icono(nombre, color="", size="20px") -> str:
+    """Icono Material DENTRO de HTML (v714). `:material/x:` solo se pinta en markdown, botones y etiquetas: dentro de
+    un `<div>` sale como texto. Aquí va la fuente que Streamlit ya carga (Material Symbols Rounded). El mismo que
+    `projects_ui._MI`, que es anterior. ⚠️ El nombre tiene que EXISTIR (`streamlit.material_icon_names`)."""
+    _c = f"color:{color};" if color else ""
+    return (f"<span style=\"font-family:'Material Symbols Rounded';font-size:{size};vertical-align:-4px;{_c}\">"
+            f"{_esc(nombre)}</span>")
