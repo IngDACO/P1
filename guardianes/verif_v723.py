@@ -364,7 +364,8 @@ _by = {b.label: b for b in _bts}
 chk("…sin autor elegido, su Confirm está apagado; el de Vic (sin teléfono, por su NOMBRE) no",
     _by["Confirm as Yo's daily log"].disabled and not _by["Confirm as Vic's daily log"].disabled, list(_by))
 at.selectbox(key=_aut[0]).set_value("Admin2").run()
-_b = [b for b in at.button if b.label == "Confirm as Yo's daily log"][0]
+# v724 · con el autor elegido, el botón dice SU nombre («Confirm as Bobo's…»; antes seguía diciendo «Yo»)
+_b = [b for b in at.button if b.label == "Confirm as Bobo's daily log"][0]
 chk("…al elegirlo se enciende", not _b.disabled)
 _b.click().run()
 _a, _k = at.session_state["_dl"]

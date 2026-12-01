@@ -364,7 +364,9 @@ chk("…y si lo borra, Drive primero y después la fila",
 
 print("\n7. Ninguna fecha cortada como texto se PINTA en ISO (en toda la app)")
 _exentas = {("handover_ui.py", "str(r.get('Clock In', '') or '')[:10]"),      # calcula la más reciente
-            ("invoices_ui.py", "str(f.get('ExpiryDate'))[:10]")}               # cuenta los días de retraso
+            ("invoices_ui.py", "str(f.get('ExpiryDate'))[:10]"),               # cuenta los días de retraso
+            # v724 · el DÍA (ISO) de un mensaje, para buscar la obra de esa persona ese día: no se pinta
+            ("whatsapp_ui.py", "str(r.get('Date', ''))[:10]")}
 _hall = []
 for f in sorted(os.listdir(os.path.join(RAIZ, "core"))):
     if not f.endswith("_ui.py"):

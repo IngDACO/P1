@@ -34,7 +34,7 @@ CARPETA = os.environ.get("COPEX_WHATSAPP", r"D:\CopeX\whatsapp")
 GDRIVE = os.path.join(os.path.expanduser("~"), "gdrive_para_streamlit.toml")
 LOTE = 2000
 CUENTAS = ("eventos", "filas", "archivos", "archivos_pendientes", "sin_grupo", "fallos", "ocupado",
-           "propuestas", "agente_centimos", "agente_fallos")
+           "propuestas", "agente_centimos", "agente_fallos", "con_obra")
 LOTES_AGENTE = 3         # lotes del agente por chat y pasada (el resto, en la siguiente: acota tiempo y gasto)
 _TIPO_CHAT = {"group": "group", "direct": "person", "self": "test"}      # de chats.json al alta en COPEX
 
@@ -70,14 +70,8 @@ class Oficina:
 
     def obras_de(self, login, g, dia) -> list:
         """Las obras de esa persona ese día: su TABLERO primero; si no tiene, donde fichó."""
-        from core import route_ui, timeclock
-        def _hacer():
-            pids = [str(p.get("ID", "")) for p in route_ui.obras_de_mi_dia(login, g, dia)]
-            if not pids:
-                pids = [pid for (f, pid), info in timeclock.obras_por_dia(g, dia, dia).items()
-                        if login in (info.get("usuarios") or [])]
-            return pids
-        return self._en(g, _hacer)
+        from core import whatsapp as W
+        return self._en(g, W.obras_de_persona, login, g, dia)      # v724 · una sola definición con la conversación
 
     def nombre_obra(self, pid, g) -> str:
         from core import projects as P
@@ -174,6 +168,19 @@ def nombre_archivo(ev, ruta, grupo=None) -> str:
     return nombre[:150]
 
 
+def nombre_libre(nombre, usados) -> str:
+    """v724 · Si la obra ya tiene un documento con ese nombre, « (2)», « (3)»… antes de la extensión (como el paquete de
+    entrega, v712): dos fotos de Vic del MISMO segundo (01/12 19:14:42) salieron con el mismo nombre en PRJ-0038."""
+    usados = {str(u).strip().lower() for u in usados or ()}
+    if nombre.strip().lower() not in usados:
+        return nombre
+    base, ext = os.path.splitext(nombre)
+    n = 2
+    while ("%s (%d)%s" % (base, n, ext)).lower() in usados:
+        n += 1
+    return "%s (%d)%s" % (base, n, ext)
+
+
 def subir_archivo(grupo, pid, ruta, ev, gdrive=GDRIVE) -> str:
     """Sube una foto o un PDF a la carpeta de la obra y lo apunta en sus documentos. Devuelve el id de Drive."""
     from core import drive_store as dr, projects as P, tenant
@@ -186,6 +193,11 @@ def subir_archivo(grupo, pid, ruta, ev, gdrive=GDRIVE) -> str:
     with open(ruta, "rb") as fh:
         datos = fh.read()
     with tenant.como_grupo(grupo):
+        try:
+            usados = [d.get("Name", "") for d in P.list_documents(pid)]
+        except Exception:
+            usados = []                  # sin la lista, se sube igual: un nombre repetido no pierde nada
+        nombre = nombre_libre(nombre, usados)
         fid = dr.upload(pid, nombre, datos, mime)
         P.add_document(pid, nombre, "foto" if mime.startswith("image/") else "otro", fid,
                        subido_por="WhatsApp · %s" % (ev.get("sender") or ""))
@@ -376,6 +388,10 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
         except Exception:
             cuentas["fallos"] += 1
         try:
+            cuentas["con_obra"] += _dar_obra(g, ofi, chats, obra, ahora)
+        except Exception:
+            cuentas["fallos"] += 1
+        try:
             notas[g] = _agente(carpeta, est, g, chats, of, ofi, leer, cuentas, obra)
         except Exception:
             cuentas["agente_fallos"] += 1
@@ -396,6 +412,29 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
 # Etapa 2 (v722) · el agente: los mensajes nuevos de cada chat de obra → propuestas en `WhatsAppItems`
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
+def _dar_obra(g, ofi, chats, obra, ahora) -> int:
+    """v724 · Lo que espera a la oficina y aún no tiene obra recibe la de su chat en cuanto la oficina la dice (E1): un
+    chat de PERSONA, la obra de esa persona el día del mensaje. Antes se quedaba «sin obra» para siempre: el plano de
+    VDCO subió a PRJ-0038 (el puente ya sabía la obra) y su propuesta seguía pidiendo una. Escribe una versión NUEVA con
+    la obra (no confirma nada). Devuelve cuántas."""
+    from core import clock, whatsapp as W
+    zona = clock._zone(g)
+    filas = []
+    for p in ofi.propuestas(g):
+        if p.get("ProjectID") or p.get("Status") not in (W.PENDIENTE, W.ABIERTA, W.INFO):
+            continue
+        cfg = chats.get(str(p.get("Chat", ""))) or {}
+        cuando = W._a_local(p.get("MessageDate"), zona)
+        if cfg.get("grupo") != g or cuando is None:
+            continue
+        pid = obra({"chat": p.get("Chat"), "time": int(cuando.timestamp() * 1000), "phone": p.get("SenderPhone")}, cfg)
+        if pid:
+            filas.append(W.fila_item(dict({h: p.get(h, "") for h in W.HEADERS_ITEMS}, ProjectID=pid, Updated=ahora)))
+    if filas:
+        ofi.anotar(g, filas, W.SHEET_ITEMS, W.HEADERS_ITEMS)
+    return len(filas)
+
+
 def _remitentes(con, nombres) -> list:
     """`(chat, teléfono, último nombre)` de quien ha escrito en los chats de `chats.json`, de TODO lo guardado en el PC.
     Sin la tabla `messages` (una captura de antes de v719), nada: el registro de eventos sigue subiendo."""

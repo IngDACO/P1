@@ -335,6 +335,23 @@ def personas(grupo=None) -> dict:
     return {telefono_limpio(k): v for k, v in _ultimas(_registros(SHEET_PERSONAS, grupo), "Phone").items()}
 
 
+def obras_de_persona(login, grupo, dia) -> list:
+    """v724 · Las obras de esa persona ese día: su TABLERO primero; si no tiene, donde fichó. La usan el puente (la
+    obra de un mensaje de un chat de persona, E1) y la conversación de la obra."""
+    from core import route_ui, timeclock as _tc
+    pids = [str(p.get("ID", "")) for p in route_ui.obras_de_mi_dia(login, grupo, dia)]
+    if not pids:
+        pids = [pid for (f, pid), info in _tc.obras_por_dia(grupo, dia, dia).items()
+                if login in (info.get("usuarios") or [])]
+    return pids
+
+
+def persona_de_chats(grupo=None) -> dict:
+    """{chat: usuario} de los chats de PERSONA que ya dicen de quién son."""
+    return {str(c.get("Chat", "")): str(c.get("Person", "") or "") for c in chats(grupo)
+            if str(c.get("Kind", "") or "") == "person" and str(c.get("Person", "") or "")}
+
+
 def obra_de_chats(grupo=None) -> dict:
     """{chat: obra} de los chats de OBRA (y de prueba) que ya tienen obra en COPEX. Un chat de persona no: su obra
     depende del día."""

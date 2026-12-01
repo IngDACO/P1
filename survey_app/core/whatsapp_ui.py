@@ -194,6 +194,8 @@ def tarjeta(item, grupo, clave, pid_elegido="", obras=None) -> None:
         if bts:
             cs = st.columns(len(bts))
             for c, (etq, acc, prin) in zip(cs, bts):
+                if acc == "log" and elegido:          # v724 · «Confirm as Yo's…» con el autor elegido decía otro
+                    etq = t("Confirm as {who}'s daily log", who=_usuarios(grupo).get(elegido, elegido).split(" · ")[-1])
                 pid = pid_elegido or str(item.get("ProjectID", "") or "")
                 autor = elegido or _autor(item, grupo)
                 apagado = (acc in ("log", "todo", "files") and not pid) or (acc == "log" and not autor)
@@ -233,15 +235,35 @@ def _conversacion(pid, grupo) -> list:
     vivos, borrados, editados = {}, set(), {}
     # v723 · lo que llegó de un chat de obra antes de que tuviera obra también es de ella (como en `W.propuestas`)
     del_chat = {c for c, p in W.obra_de_chats(grupo).items() if p == str(pid)}
+    # v724 · y lo de un chat de PERSONA, los días en que esa persona estaba en ESTA obra (E1): en PRJ-0038, «0 messages»
+    # con 4 propuestas de VDCO
+    de_persona, dias = W.persona_de_chats(grupo), {}
+
+    def _de_la_obra(r) -> bool:
+        if str(r.get("ProjectID", "")) == str(pid):
+            return True
+        if r.get("ProjectID"):
+            return False
+        if r.get("Chat") in del_chat:
+            return True
+        login, dia = de_persona.get(str(r.get("Chat", ""))), str(r.get("Date", ""))[:10]
+        if not login or len(dia) != 10:
+            return False
+        if (login, dia) not in dias:
+            try:
+                from datetime import date as _date
+                dias[(login, dia)] = W.obras_de_persona(login, grupo, _date.fromisoformat(dia))
+            except Exception:
+                dias[(login, dia)] = []
+        return str(pid) in dias[(login, dia)][:1]      # la PRIMERA, como el puente (un mensaje, una obra)
+
     for r in filas:
-        if str(r.get("ProjectID", "")) != str(pid) and not (not r.get("ProjectID") and r.get("Chat") in del_chat):
-            continue
-        ev = r.get("Event")
-        if ev == "message":
+        if r.get("Event") == "message" and _de_la_obra(r):
             vivos[r.get("MessageID")] = r
-        elif ev == "delete":
+    for r in filas:                          # una edición o un borrado va con SU mensaje, sea del día que sea
+        if r.get("Target") in vivos and r.get("Event") == "delete":
             borrados.add(r.get("Target"))
-        elif ev == "edit":
+        elif r.get("Target") in vivos and r.get("Event") == "edit":
             editados[r.get("Target")] = r.get("Text", "")
     out = []
     for mid, r in vivos.items():
@@ -265,9 +287,9 @@ def render_obra(pid, grupo) -> None:
         ("waiting", t("Waiting for you"), str(len(esperan)), t("nothing is saved until you confirm"),
          T.AMBAR if esperan else T.GRIS_TXT, "wa_job_waiting"),
         ("questions", t("Builder questions"), str(len(abiertas)),
-         t("open · {r} answered · Home after {h} site h", r=len(resp), h=W.ajustes(grupo).get("answer_hours", "2")),
+         t("open · {r} answered", r=len(resp)),        # v724 · corto: con las horas, «…» a 1024 px
          T.ROJO if abiertas else T.VERDE, "wa_job_site"),
-        ("all", t("From WhatsApp"), str(len(props)), t("proposals · the conversation is below"), T.AZUL,
+        ("all", t("From WhatsApp"), str(len(props)), t("proposals for this job"), T.AZUL,
          "wa_job_chat")], lambda dest: st.session_state.__setitem__("_bajar_" + dest, True))
     izq, der = st.columns([3, 2], gap="large")
     with izq, st.container(key="wa_job_waiting"):
@@ -393,7 +415,7 @@ def _chats(grupo) -> None:
                                                                      help=t("A job group goes to its job; a person's "
                                                                             "chat goes to the job that person is on "
                                                                             "that day")),
-                            "Job": st.column_config.SelectboxColumn(t("Job"), options=[""] + list(obras),
+                            "Job": st.column_config.SelectboxColumn(t("Job"), options=[""] + list(obras), width="large",
                                                                     format_func=lambda p: obras.get(p, p),
                                                                     help=t("For a job group or a test chat")),
                             "Person": st.column_config.SelectboxColumn(t("Person"), options=[""] + list(usuarios),

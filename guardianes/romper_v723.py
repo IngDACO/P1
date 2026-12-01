@@ -44,9 +44,10 @@ ROTURAS = [
     ("⚠️ un chat de PERSONA también da su obra (depende del día)", WA,
      [('            if str(c.get("Kind", "") or "group") in ("group", "test") and str(c.get("ProjectID", "") or "")}\n',
        '            if str(c.get("Kind", "") or "group") in ("group", "test", "person") and str(c.get("ProjectID", "") or "")}\n')]),
+    # v724 · re-anclada: la conversación pasó a `_de_la_obra` (también los chats de persona); la misma rotura
     ("la conversación de la obra no incluye lo de su chat de antes de tener obra", WU,
-     [('        if str(r.get("ProjectID", "")) != str(pid) and not (not r.get("ProjectID") and r.get("Chat") in del_chat):\n',
-       '        if str(r.get("ProjectID", "")) != str(pid):\n')]),
+     [('        if r.get("Chat") in del_chat:\n            return True\n',
+       '        if False:\n            return True\n')]),
     # ── «To confirm» ──
     ("⚠️ lo informativo sin obra no sale en «To confirm»", WA,
      [('            or (not p.get("ProjectID") and p.get("Status") == INFO)]\n', '            ]\n')]),

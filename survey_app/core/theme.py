@@ -520,10 +520,10 @@ body:has([data-testid="stStatusWidget"])::before {{
 }}
 
 .cpx-sec {{
-  display: flex; align-items: baseline; gap: 9px;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 9px;
   margin: 14px 0 6px; padding-bottom: 5px; border-bottom: 1px solid {BORDE};
 }}
-.cpx-sec .t {{ font-size:16px; font-weight: 700; color: {AZUL_OSC}; }}
+.cpx-sec .t {{ font-size:16px; font-weight: 700; color: {AZUL_OSC}; white-space: nowrap; }}
 .cpx-sec .s {{ font-size:13px; color: {GRIS_TXT}; }}
 </style>
 """
