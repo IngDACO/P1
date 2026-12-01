@@ -94,6 +94,9 @@ HOJAS_LECTURA = (
     "DailySummary",
     # v649: el resumen de cada día (`resumen_dia._de_la_hoja`), lector SIN cabeceras: la misma regla.
     "DailyBriefs",
+    # v719: la señal de vida de la captura de WhatsApp (`whatsapp.estado`), lector SIN cabeceras: la misma regla.
+    # ⚠️ La hoja de los MENSAJES (`WhatsApp`) no va aún: la app no la lee hasta la etapa 2, y crece sin parar.
+    "WhatsAppStatus",
 )
 
 

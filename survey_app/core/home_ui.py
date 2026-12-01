@@ -1226,6 +1226,15 @@ def _alertas_items(grupo) -> list:
                             "destino": ("obra_datos", _o["id"])})
         except Exception as e:
             logger.warning("campana: no se pudieron leer las obras sin encargado: %s", e)
+        # v719 · la captura de WhatsApp del PC de la oficina dejó de dar señales, o WhatsApp la desvinculó. Sin esto,
+        # COPEX dejaría de enterarse de los chats de obra y nadie lo sabría. Se arregla en ese PC: no lleva a nada.
+        try:
+            from core import whatsapp as _WA
+            _aw = _WA.aviso(grupo)
+            if _aw:
+                out.append({"texto": _aw, "destino": None})
+        except Exception as e:
+            logger.warning("campana: no se pudo leer la señal de WhatsApp: %s", e)
         # v625 · Un survey del campo en una obra que ya tenía uno: decide la oficina, y sin
         # esto nadie sabría que hay algo esperando en Files.
         try:
