@@ -57,7 +57,8 @@ ROTURAS = [
      [('    return {"signed_out_to_you": [_equipo_txt(a, nom, hoy) for a in INV.de_la_persona(g, u)][:MAX_LISTA],',
        '    return {"signed_out_to_you": [_equipo_txt(a, nom, hoy) for a in INV.list_activos(g)][:MAX_LISTA],')]),
     ("⚠️ la bandeja (y el resumen del día) sin ventas ni equipo", CT,
-     [("        **_pendiente_ventas_y_equipo(g)}", "        }")]),
+     # ⚠️ v722 · RE-ANCLADA (misma rotura): detrás va ahora la de WhatsApp, así que la línea acaba en coma
+     [("        **_pendiente_ventas_y_equipo(g),\n", "")]),
     ("la guía de la oficina no dice que ve cotizaciones e inventario", CA,
      [('"tiene pendiente de decidir, el dinero, las cotizaciones, el inventario (los equipos: dónde están, con quién y "',
        '"tiene pendiente de decidir, el dinero, (los equipos: dónde están, con quién y "')]),

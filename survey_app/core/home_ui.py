@@ -68,7 +68,9 @@ _SUBSECCIONES = {
         # cartera de obras queda limpia y ninguna vista futura tiene que acordarse de
         # excluirlas. ⚠️ El ID conserva el emoji porque ES el identificador que usan los
         # deep-links y el matching de `_seccion_*` (v232); el display es lo único nuevo.
-        ("🏢 Localizaciones", ":material/business: Locations")]),
+        ("🏢 Localizaciones", ":material/business: Locations"),
+        # v722 · WhatsApp, etapa 2 (E1, E3): qué obra va con cada chat, quién es quién y los ajustes del asistente.
+        ("💬 WhatsApp", ":material/forum: WhatsApp")]),
     "finanzas": ("adm_fin_sub", [
         ("📊 Resumen", ":material/insights: Summary"),
         ("💰 Gastos", ":material/receipt_long: Expenses"),
@@ -1556,7 +1558,10 @@ def _seccion_planificacion(grupo):
 def _seccion_proyectos(grupo):
     from core import projects_ui as PU
     sub = _sub_header("proyectos")
-    if sub == "🏢 Localizaciones":
+    if sub == "💬 WhatsApp":
+        from core import whatsapp_ui
+        whatsapp_ui.render_ajustes(grupo)
+    elif sub == "🏢 Localizaciones":
         PU.render_localizaciones(grupo)
     elif sub == "🗂 Agrupaciones":
         PU._panel_agrupaciones(grupo)

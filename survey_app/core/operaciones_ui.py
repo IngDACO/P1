@@ -1083,7 +1083,37 @@ def necesita(grupo, filas, d) -> tuple:
     _tipo(":orange[:material/engineering:]",
           lambda n: _pl(n, "{n} job with no field staff", "{n} jobs with no field staff"), t("Assign"), "ambar",
           [(corto(x["nombre"]), x["id"], lambda p=x["id"]: _abrir_obra(p)) for x in d.get("sin_asignar", [])])
+    # v722 · WhatsApp (etapa 2): lo que el asistente propuso y espera un Confirm (E2), y las preguntas del constructor
+    # sin respuesta de la cuadrilla en más de las horas de obra de los ajustes (E4). Cada una lleva a SU obra → WhatsApp.
+    try:
+        from core import whatsapp as WA
+        _wa = [(f"{corto(nom.get(str(p.get('ProjectID', '')), '') or t('no job yet'))} · "
+                f"{WA.detalle(p).get('who') or p.get('Sender', '')}: {str(p.get('Summary', ''))[:60]}",
+                str(p.get("ProjectID", "") or "") or None, lambda p=p: abrir_whatsapp(p.get("ProjectID")))
+               for p in WA.esperan(grupo)]
+        _tipo(":green[:material/forum:]",
+              lambda n: _pl(n, "{n} WhatsApp proposal to confirm", "{n} WhatsApp proposals to confirm"), t("Confirm"),
+              "ambar", _wa, ir_varios=lambda: _ir("proyectos", "💬 WhatsApp"), vacio=t("WhatsApp"))
+        _sr = [(f"{corto(nom.get(str(p.get('ProjectID', '')), '') or t('no job yet'))} · {p.get('Sender', '')} · "
+                f"{p['horas']} h", str(p.get("ProjectID", "") or "") or None,
+                lambda p=p: abrir_whatsapp(p.get("ProjectID"))) for p in WA.sin_respuesta(grupo)]
+        _tipo(":red[:material/help:]",
+              lambda n: _pl(n, "{n} builder question with no answer", "{n} builder questions with no answer"),
+              t("Answer"), "rojo", _sr, ir_varios=lambda: _ir("proyectos", "💬 WhatsApp"))
+    except Exception as e:
+        logger.warning("operaciones_ui.necesita whatsapp: %s", e)
+    # lo rojo primero (orden estable: lo de antes conserva el suyo)
+    out.sort(key=lambda x: x["tono"] != "rojo")
     return out, limpio
+
+
+def abrir_whatsapp(pid):
+    """La obra, en su pestaña WhatsApp; sin obra, Projects → WhatsApp → «No job yet»."""
+    if pid:
+        st.session_state["_prj_sec_pending"] = "💬 WhatsApp"
+        _abrir_obra(pid)
+    else:
+        _ir("proyectos", "💬 WhatsApp", cpxseg_wa_sec="nojob")
 
 
 def _necesita(grupo, filas, d):
@@ -1121,7 +1151,7 @@ def _necesita(grupo, filas, d):
 # ─────────────────────────────────────────────────────────────────────────────
 # 10 · Next 7 days: lo que arranca, lo que debe acabar, lo que llega y la obra que se entrega
 # ─────────────────────────────────────────────────────────────────────────────
-_ICONO_EV = {"obra": ":red[:material/sports_score:]", "entrega": ":orange[:material/local_shipping:]",
+_ICONO_EV = {"wa": ":green[:material/forum:]", "obra": ":red[:material/sports_score:]", "entrega": ":orange[:material/local_shipping:]",
              "ini": ":blue[:material/play_circle:]", "fin": ":green[:material/flag:]"}
 
 
@@ -1162,7 +1192,17 @@ def proximos(grupo, filas) -> list:
                            "pid": pid, "obra": act[pid]})
     except Exception as e:
         logger.warning("operaciones_ui.proximos pedidos: %s", e)
-    _o = {"obra": 0, "entrega": 1, "ini": 2, "fin": 3}
+    # v722 · los compromisos con fecha que salieron de WhatsApp (E2: «el viernes reduzco las cajas»)
+    try:
+        from core import whatsapp as WA
+        act = {f["pid"]: f["nombre"] for f in filas}
+        for p in WA.compromisos(grupo, hoy, lim):
+            pid = str(p.get("ProjectID", "") or "")
+            ev.append({"fecha": p["fecha"], "tipo": "wa", "pid": pid, "obra": act.get(pid, "") or t("no job yet"),
+                       "texto": t("{who}: {what} (WhatsApp)", who=p.get("Sender", ""), what=p.get("Summary", ""))})
+    except Exception as e:
+        logger.warning("operaciones_ui.proximos whatsapp: %s", e)
+    _o = {"obra": 0, "entrega": 1, "ini": 2, "fin": 3, "wa": 4}
     return sorted(ev, key=lambda e: (e["fecha"], _o[e["tipo"]], e["obra"]))
 
 
@@ -1192,7 +1232,10 @@ def _proximos(grupo, filas):
                             f" · {sum(1 for x in ev if x['fecha'] == dia)}</div>", unsafe_allow_html=True)
             if st.button(f"{_ICONO_EV[e['tipo']]} {e['texto']} · **{corto(e['obra'])}**", key=f"opsx_{i}",
                          type="tertiary", wrap=False, width="stretch", help=f"{e['obra']} — {t('Open the job')}"):
-                _abrir_obra(e["pid"])
+                if e["tipo"] == "wa":
+                    abrir_whatsapp(e["pid"])
+                else:
+                    _abrir_obra(e["pid"])
         if len(ev) > FILAS_PROX:
             if st.button(t("Show fewer") if todos else t("+{n} more, to {d}", n=len(ev) - FILAS_PROX,
                                                          d=ev[-1]["fecha"].strftime("%d/%m")),

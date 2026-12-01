@@ -77,7 +77,9 @@ else:
 # razon: nacen en ingles el 01/12/2026 y nunca tuvieron nombre español.
 _YA = {"login", "prestarts", "roster", "sheet1", "library", "librarymodels",
        "xeroconnections", "stageprogress", "dailylogs", "agentmemory", "tasks",
-       "falsecarchecks", "chatmemory", "dailysummary", "dailybriefs", "whatsapp", "whatsappstatus"}
+       "falsecarchecks", "chatmemory", "dailysummary", "dailybriefs", "whatsapp", "whatsappstatus",
+       # ⚠️ v722 · los chats, las personas, los ajustes del agente y sus propuestas: nacen en inglés el 01/12/2026
+       "whatsappchats", "whatsapppeople", "whatsappagent", "whatsappitems"}
 huerfanas = [k for k, v in consts.items()
              if v.lower() not in LEGADO and v.lower() not in _YA]
 if huerfanas:

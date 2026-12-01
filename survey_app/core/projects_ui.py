@@ -3318,13 +3318,23 @@ def _detalle_proyecto(pid: str, grupo: str = None):
         st.session_state["cpxseg_prj_sec"] = _psp
     # v615 · «To-do»: la misma lista de pendientes que ve la cuadrilla; la oficina también apunta
     # (decisión del usuario) y borra cualquiera. Al final: las 4 de siempre conservan su sitio.
+    # v722 · «WhatsApp» (etapa 2): lo que el asistente sacó de los chats de esta obra, para confirmar. Solo la oficina
+    # (E3) y solo si la obra tiene un chat o propuestas (las demás no ganan una pestaña vacía).
+    _wa_sec = []
+    if str((st.session_state.get("auth") or {}).get("rol", "")).lower() == "administrator":
+        try:
+            from core import whatsapp_ui as _WAU
+            _wa_sec = ["💬 WhatsApp"] if _WAU.tiene(pid, grupo) else []
+        except Exception as e:
+            logger.warning("projects_ui: no se pudo saber si la obra tiene WhatsApp: %s", e)
     _sec = st.radio(t("Project section"),
-                    ["📊 Estado", "✏️ Datos", "💰 Costos", "📎 Archivos", "✅ Tareas"],
+                    ["📊 Estado", "✏️ Datos", "💰 Costos", "📎 Archivos", "✅ Tareas"] + _wa_sec,
                     format_func=lambda o: {"📊 Estado": t(":material/insights: Status"),
                                            "✏️ Datos": t(":material/edit: Data"),
                                            "💰 Costos": t(":material/payments: Costs"),
                                            "📎 Archivos": t(":material/folder: Files"),
-                                           "✅ Tareas": t(":material/checklist: To-do")}.get(o, o),
+                                           "✅ Tareas": t(":material/checklist: To-do"),
+                                           "💬 WhatsApp": t(":material/forum: WhatsApp")}.get(o, o),
                     # v316: key `cpxseg_*` → el SEGMENTADO del kit (v292): sin bolitas,
                     # con marco y el elegido resaltado. Es la pieza para "una de N", que
                     # es lo que son estas 4 secciones. ⚠️ NO se usa la fila de botones del
@@ -3877,6 +3887,10 @@ def _detalle_proyecto(pid: str, grupo: str = None):
         from core import tareas_ui as _TDU
         _TDU.render(pid, grupo, (st.session_state.get("auth") or {}).get("usuario", ""),
                     gestor=True, key_prefix="adm")
+
+    elif _sec == "💬 WhatsApp":
+        from core import whatsapp_ui as _WAU
+        _WAU.render_obra(pid, grupo)
 
     elif _sec == "📎 Archivos":
         _plano_section(pid, prj)

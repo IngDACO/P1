@@ -198,7 +198,8 @@ chk("las líneas para mandarlo", RD.como_texto({"titular": "T", "puntos": [{"tex
 sec("5. Cada punto lleva a donde se resuelve")
 _ids = {s: [i for i, _d in v[1]] for s, v in HU._SUBSECCIONES.items()}
 _malos = [k for k, v in RD.DESTINOS.items() if v is not None and (v[0] not in _ids or v[1] not in _ids[v[0]])]
-chk("⚠️ cada destino es una sub-pestaña que EXISTE (el ID, no lo que se ve)", not _malos and len(RD.DESTINOS) == 9, _malos)
+# ⚠️ v722 · 10: se añade «whatsapp» (Projects → WhatsApp). Caducado por un cambio deliberado, no relajado.
+chk("⚠️ cada destino es una sub-pestaña que EXISTE (el ID, no lo que se ve)", not _malos and len(RD.DESTINOS) == 10, _malos)
 chk("y el esquema solo deja elegir esos", RD._ESQUEMA["properties"]["points"]["items"]["properties"]["go"]["enum"] == list(RD.DESTINOS))
 GUION = r'''
 import sys

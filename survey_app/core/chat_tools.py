@@ -805,7 +805,36 @@ def _bandejas(entrada, ctx) -> dict:
              "project_id": r.get("ProjectID", ""), "author": nom.get(str(r.get("Author", "")), r.get("Author", "")),
              "date": dmy(r.get("Date", "")), "days_waiting": DL.dias_sin_revisar(r, clock.today(g))} for r in _partes[:MAX_LISTA]]},
         # v692 · ciclo 5, H20/H21: las cotizaciones por seguir y lo del inventario que espera a la oficina
-        **_pendiente_ventas_y_equipo(g)}
+        **_pendiente_ventas_y_equipo(g),
+        # v722 · WhatsApp (etapa 2): lo que el asistente sacó de los chats de obra y espera a la oficina
+        "whatsapp": _whatsapp_bandeja(g, _obras)}
+
+
+def _whatsapp_bandeja(g, obras) -> dict:
+    """Lo de WhatsApp para el asistente y el resumen de la mañana: lo que espera un Confirm, las preguntas del
+    constructor sin respuesta y los compromisos de los próximos 7 días. Un fallo no tumba la bandeja."""
+    try:
+        from datetime import timedelta
+        from core import whatsapp as WA
+        hoy = clock.today(g)
+        esp, sr = WA.esperan(g), WA.sin_respuesta(g)
+        comp = WA.compromisos(g, hoy, hoy + timedelta(days=7))
+    except Exception as e:
+        logger.warning("chat_tools._whatsapp_bandeja: %r", e)
+        return {"error": "could not be read"}
+    _obra = lambda p: obras.get(str(p.get("ProjectID", "")), "") or "no job yet"      # noqa: E731
+    return {
+        "note": "Read from the company's WhatsApp work chats by its assistant. Nothing is saved until the office "
+                "confirms it in the job's WhatsApp tab (Projects → the job → WhatsApp).",
+        "to_confirm": {"count": len(esp), "latest": [
+            {"type": p.get("Type", ""), "job": _obra(p), "project_id": p.get("ProjectID", ""),
+             "from": p.get("Sender", ""), "summary": _corto(p.get("Summary", ""))} for p in esp[:MAX_LISTA]]},
+        "builder_questions_with_no_answer": [
+            {"job": _obra(p), "project_id": p.get("ProjectID", ""), "from": p.get("Sender", ""),
+             "question": _corto(p.get("Summary", "")), "site_hours_waiting": p.get("horas")} for p in sr[:MAX_LISTA]],
+        "commitments_next_7_days": [
+            {"date": dmy(p["fecha"]), "who": p.get("Sender", ""), "what": _corto(p.get("Summary", "")),
+             "job": _obra(p), "project_id": p.get("ProjectID", "")} for p in comp[:MAX_LISTA]]}
 
 
 def _dinero(entrada, ctx) -> dict:
@@ -1498,7 +1527,9 @@ LECTURA_OFICINA = [
                     "people or the board: who is working, who is off, who is free, what is planned this week."},
     {"name": "get_inbox", "fn": _bandejas, "input_schema": _SIN_ENTRADA,
      "description": "What is waiting for the office: absences to approve, time fixes to review, sick days over balance to decide, open "
-                    "alerts, daily logs their author has not reviewed in 2 days, and days worked with no Pre-Start or false car check. Call it for anything about what is pending."},
+                    "alerts, daily logs their author has not reviewed in 2 days, days worked with no Pre-Start or false car check, "
+                    "and what came from the WhatsApp work chats (proposals to confirm, builder questions with no answer, "
+                    "commitments with a date). Call it for anything about what is pending."},
     {"name": "get_money", "fn": _dinero,
      "input_schema": {"type": "object", "additionalProperties": False,
                       "properties": {"project_id": {"type": "string", "description": "One job, like PRJ-0027. Without it, the whole company."},

@@ -127,7 +127,9 @@ CONSTANTES = ("ESTADOS", "TIPOS", "TIPOS_INTERNOS", "CATEGORIAS", "CAT_DEFAULT",
 # ⚠️ `roster.ESTADOS` fuera: sus claves (OFF/LEAVE/FORMACION) son identificadores y lo
 # que se pinta es su `nombre`, ya en ingles. `credentials.CATALOGO` fuera: los tipos de
 # ticket (White Card, Forklift...) ya estan en ingles y no son valores traducibles.
-EXENTAS = {("roster", "ESTADOS"), ("credentials", "CATALOGO")}
+# ⚠️ v722 · `whatsapp.TIPOS`/`ROLES` son CÓDIGOS internos en inglés (los que se guardan en la hoja y lee el agente),
+# no textos: la pantalla pinta sus etiquetas con `t()` (`whatsapp_ui._TIPO`). Caducado por un cambio deliberado.
+EXENTAS = {("roster", "ESTADOS"), ("credentials", "CATALOGO"), ("whatsapp", "TIPOS"), ("whatsapp", "ROLES")}
 # ⚠️ Valores exentos UNO A UNO y con razon: son simbolos de unidad, iguales en los
 # dos idiomas. Mapearlos a si mismos seria un «mapa espejo», que v450 mando borrar.
 EXENTOS_VAL = {("catalogo", "UNIDADES", "m"), ("catalogo", "UNIDADES", "m²"),

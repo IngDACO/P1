@@ -73,6 +73,8 @@ HEADERS = ["ID", "Group", "ProjectID", "Date", "Author", "Text", "Source", "Crea
 # De dónde salió el parte. Hoy solo escrito a mano; cuando el intérprete proponga y
 # alguien acepte, poder distinguirlos es lo que permitirá medir si acierta.
 MANUAL = "manual"
+# v722 · el parte que alguien mandó por WhatsApp y la oficina confirmó (`whatsapp_ui`).
+WHATSAPP = "whatsapp"
 
 # ⚠️ Tope de caracteres. No es paranoia de tamaño de celda (Sheets aguanta 50.000): es
 # que un parte diario de veinte mil caracteres no es un parte, es un documento pegado, y
@@ -187,7 +189,7 @@ def _next_id(recs) -> str:
         return "LOG-%04d" % (n + 1)
 
 
-def crear(pid, grupo, texto, autor, dia=None) -> tuple:
+def crear(pid, grupo, texto, autor, dia=None, origen=MANUAL) -> tuple:
     """Guarda un parte. Devuelve `(ok, mensaje_o_id)`.
 
     ⚠️ El texto se valida ANTES de tocar la hoja: un parte vacío no es un parte, y uno
@@ -222,7 +224,7 @@ def crear(pid, grupo, texto, autor, dia=None) -> tuple:
         # ⚠️ La fila es POSICIONAL y va ENTERA: `Reviewed`, `ReviewedBy`, `Proposals` y
         # `Reading` nacen vacías. (Una fila corta no desplazaría nada —`append_row` deja la
         # cola vacía—, pero entera se comprueba contra la cabecera igual que las demás, v363.)
-        w.append_row([lid, str(grupo), str(pid), _dia, str(autor), _txt, MANUAL,
+        w.append_row([lid, str(grupo), str(pid), _dia, str(autor), _txt, str(origen or MANUAL),
                       _hoy.strftime("%Y-%m-%d %H:%M:%S"), "", "", "", ""],
                      value_input_option="RAW")
     except Exception as e:

@@ -1,4 +1,4 @@
-"""WhatsApp → COPEX, etapa 1 (v719).
+"""WhatsApp → COPEX, etapa 1 (v719) y etapa 2 (v722: el agente, los chats y personas, y lo que se confirma).
 
 La CAPTURA vive en el PC de la oficina (`D:\\CopeX\\whatsapp`, Baileys, fuera del repo: allí está la llave de la
 sesión de WhatsApp) y SOLO lee. El PUENTE (`whatsapp_puente.py`, una tarea de Windows cada 5 min) sube lo nuevo a la
@@ -30,6 +30,47 @@ HEADERS = ["Seq", "Group", "Date", "Chat", "ProjectID", "Event", "MessageID", "T
            "Kind", "Text", "ReplyTo", "File", "Extra"]
 SHEET_ESTADO = "WhatsAppStatus"
 HEADERS_ESTADO = ["Updated", "CaptureAlive", "Connection", "Since", "Chats", "Pending", "Note"]
+
+# ── Etapa 2 (v722). Decisiones del usuario (01/12): E1 la obra de cada chat se elige en COPEX (y un chat de PERSONA
+# va a la obra de esa persona ese día); E2 se proponen parte, To-do, plano, avisos del constructor y compromisos, y
+# NADA se guarda sin Confirm; E3 solo la oficina; E4 pregunta sin respuesta > 2 h → Needs you today; E5 Sonnet 5.5
+# en el puente, solo mensajes nuevos de chats de obra, y el agente PARAMETRIZADO (todo lo que decide, un ajuste).
+SHEET_CHATS = "WhatsAppChats"
+HEADERS_CHATS = ["Chat", "Kind", "ProjectID", "Person", "Active", "UpdatedBy", "Updated"]
+SHEET_PERSONAS = "WhatsAppPeople"
+HEADERS_PERSONAS = ["Phone", "Name", "Role", "Login", "Note", "UpdatedBy", "Updated"]
+SHEET_AJUSTES = "WhatsAppAgent"
+HEADERS_AJUSTES = ["Key", "Value", "UpdatedBy", "Updated"]
+# ⚠️ Un REGISTRO como `WhatsApp`: cada cambio de una propuesta es una fila nueva y manda la ÚLTIMA de su `ItemID`
+# (`propuestas`). Así ni el puente ni la pantalla buscan filas para escribir (v323: decidir dónde escribir con una
+# caché corrompe datos) y queda quién decidió qué.
+SHEET_ITEMS = "WhatsAppItems"
+HEADERS_ITEMS = ["ItemID", "Group", "ProjectID", "Chat", "Type", "Status", "Summary", "Detail", "MessageIDs",
+                 "Sender", "SenderPhone", "MessageDate", "DueDate", "AnsweredBy", "AnsweredAt", "DecidedBy", "Updated"]
+
+TIPOS_CHAT = ("group", "person", "test", "ignore")
+ROLES = ("crew", "office", "builder", "client", "other")
+# Lo que propone el agente (E2). `log`, `todo` y `doc` esperan un Confirm; `question` espera respuesta; `issue` y
+# `commitment` informan (y el compromiso va a «Next 7 days»).
+TIPOS = ("log", "todo", "doc", "issue", "question", "commitment")
+ESPERAN_CONFIRM = ("log", "todo", "doc")
+PENDIENTE, ABIERTA, RESPONDIDA, INFO = "pending", "open", "answered", "info"
+CONFIRMADA, DESCARTADA, VISTA = "confirmed", "dismissed", "seen"
+
+# E5 · Los ajustes del agente, por empresa (hoja `WhatsAppAgent`, Key/Value). Lo que no esté en la hoja, de aquí.
+AJUSTES_POR_DEFECTO = {
+    "enabled": "YES",
+    "types": ",".join(TIPOS),
+    "answer_hours": "2",
+    "work_from": "06:00",
+    "work_to": "18:00",
+    "log_format": "Install Day N\n<work done, one per line>\n\nIssues:\n<problems, or Nothing>",
+    "glossary": "",
+    "instructions": "",
+    "model": "claude-sonnet-5-5",
+    "effort": "low",
+    "daily_budget_usd": "1.00",
+}
 
 SIN_SENAL_MIN = 30          # sin noticias del PC (o de la captura) más de esto → alerta en la campana
 CONTEXTO_MIN = 15           # tras hablar de una clave, lo que llega en este rato también se tacha
@@ -192,4 +233,234 @@ def aviso(grupo=None, ahora=None) -> str:
     if conexion.startswith("closed") and desde is not None and desde < limite:
         return t(":orange[:material/sync_problem:] **WhatsApp**: the capture can't connect since {x}.",
                  x=cuando(desde))
+    if "budget" in str(e.get("Note", "") or "").lower():
+        return t(":orange[:material/savings:] **WhatsApp**: the assistant stopped reading for today — it reached its "
+                 "daily budget (Projects → WhatsApp → Assistant settings).")
     return ""
+
+
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# Etapa 2 (v722) · las hojas de la oficina: chats, personas, ajustes del agente y propuestas
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+def _ahora_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _registros_cached(libro: str, hoja: str) -> list:
+    """⚠️ SIN cabeceras: las cuatro van en `hojas.HOJAS_LECTURA` (regla v461), así salen en el lote (0 llamadas más)."""
+    from core import hojas
+    return hojas.registros(hoja) or []
+
+
+def _registros(hoja, grupo=None) -> list:
+    try:
+        return _registros_cached(timeclock.sheet_id_para(hoja, grupo), hoja)
+    except Exception as e:
+        logger.warning("whatsapp: no se pudo leer %s: %s", hoja, e)
+        return []
+
+
+def invalidar() -> None:
+    from core import hojas
+    for h in (SHEET_CHATS, SHEET_PERSONAS, SHEET_AJUSTES, SHEET_ITEMS, SHEET_ESTADO):
+        hojas.invalidar(h)
+    for f in (_registros_cached, _estado_cached):
+        try:
+            f.clear()
+        except Exception as e:
+            logger.warning("whatsapp.invalidar: %s", e)
+
+
+def _ultimas(recs, clave) -> dict:
+    """La ÚLTIMA fila de cada clave (los registros solo crecen: manda la versión más nueva)."""
+    out = {}
+    for r in recs:
+        k = str(r.get(clave, "") or "").strip()
+        if k:
+            out[k] = r
+    return out
+
+
+def telefono_limpio(s) -> str:
+    return re.sub(r"\D", "", str(s or ""))
+
+
+def ajustes(grupo=None) -> dict:
+    """E5 · Los ajustes del agente de ESTA empresa: los de la hoja sobre los de fábrica (`AJUSTES_POR_DEFECTO`)."""
+    a = dict(AJUSTES_POR_DEFECTO)
+    for k, r in _ultimas(_registros(SHEET_AJUSTES, grupo), "Key").items():
+        if k in a:
+            a[k] = str(r.get("Value", "") or "")
+    return a
+
+
+def tipos_activos(aj) -> set:
+    return {x.strip() for x in str(aj.get("types", "") or "").split(",") if x.strip() in TIPOS}
+
+
+def num(v, defecto=0.0) -> float:
+    try:
+        return float(str(v).replace(",", ".").strip())
+    except Exception:
+        return defecto
+
+
+def chats(grupo=None) -> list:
+    return list(_ultimas(_registros(SHEET_CHATS, grupo), "Chat").values())
+
+
+def chat(nombre, grupo=None) -> dict:
+    return _ultimas(_registros(SHEET_CHATS, grupo), "Chat").get(str(nombre), {})
+
+
+def personas(grupo=None) -> dict:
+    """{teléfono: fila} de quien escribe en los chats, con su papel (crew/builder/client/other) y su usuario."""
+    return {telefono_limpio(k): v for k, v in _ultimas(_registros(SHEET_PERSONAS, grupo), "Phone").items()}
+
+
+def propuestas(grupo=None) -> list:
+    """La versión VIGENTE de cada propuesta (la última fila de su `ItemID`), de la más nueva a la más vieja."""
+    vivas = list(_ultimas(_registros(SHEET_ITEMS, grupo), "ItemID").values())
+    return sorted(vivas, key=lambda r: str(r.get("MessageDate", "")), reverse=True)
+
+
+def detalle(r) -> dict:
+    try:
+        return json.loads(str(r.get("Detail", "") or "{}"))
+    except Exception:
+        return {}
+
+
+def de_obra(pid, grupo=None) -> list:
+    return [r for r in propuestas(grupo) if str(r.get("ProjectID", "")) == str(pid)]
+
+
+def esperan(grupo=None, pid=None) -> list:
+    """E2 · Lo que espera un Confirm de la oficina (parte, To-do, plano)."""
+    return [r for r in propuestas(grupo) if r.get("Type") in ESPERAN_CONFIRM and r.get("Status") == PENDIENTE
+            and (pid is None or str(r.get("ProjectID", "")) == str(pid))]
+
+
+def _a_local(valor, zona):
+    """«YYYY-MM-DD HH:MM:SS» de la hoja (hora del grupo) → datetime con zona."""
+    try:
+        return datetime.strptime(str(valor)[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=zona)
+    except Exception:
+        return None
+
+
+def horas_de_obra(desde, hasta, aj) -> float:
+    """Horas entre `desde` y `hasta` que caen DENTRO del horario de obra (E4: la noche no cuenta)."""
+    if not desde or not hasta or hasta <= desde:
+        return 0.0
+    try:
+        h0, m0 = (int(x) for x in str(aj.get("work_from", "06:00")).split(":")[:2])
+        h1, m1 = (int(x) for x in str(aj.get("work_to", "18:00")).split(":")[:2])
+    except Exception:
+        h0, m0, h1, m1 = 6, 0, 18, 0
+    total, dia = 0.0, desde.date()
+    while dia <= hasta.date():
+        ini = datetime(dia.year, dia.month, dia.day, h0, m0, tzinfo=desde.tzinfo)
+        fin = datetime(dia.year, dia.month, dia.day, h1, m1, tzinfo=desde.tzinfo)
+        a, b = max(ini, desde), min(fin, hasta)
+        if b > a:
+            total += (b - a).total_seconds() / 3600
+        dia += timedelta(days=1)
+    return total
+
+
+def sin_respuesta(grupo=None, ahora=None) -> list:
+    """E4 · Preguntas del constructor (o del cliente) que nadie de la cuadrilla ha contestado en `answer_hours` horas
+    DE OBRA. Cada una con `horas`."""
+    from core import clock
+    aj = ajustes(grupo)
+    if "question" not in tipos_activos(aj):
+        return []
+    zona = clock._zone(grupo)
+    ahora = (ahora or datetime.now(timezone.utc)).astimezone(zona)
+    lim = num(aj.get("answer_hours"), 2.0)
+    out = []
+    for r in propuestas(grupo):
+        if r.get("Type") != "question" or r.get("Status") != ABIERTA:
+            continue
+        h = horas_de_obra(_a_local(r.get("MessageDate"), zona), ahora, aj)
+        if h >= lim:
+            out.append(dict(r, horas=round(h, 1)))
+    return out
+
+
+def compromisos(grupo=None, desde=None, hasta=None) -> list:
+    """Compromisos con fecha (E2) entre `desde` y `hasta` (dates), los no descartados."""
+    from core.num import parse_date
+    out = []
+    for r in propuestas(grupo):
+        if r.get("Type") != "commitment" or r.get("Status") in (DESCARTADA,):
+            continue
+        f = parse_date(r.get("DueDate"))
+        if f and (desde is None or f >= desde) and (hasta is None or f <= hasta):
+            out.append(dict(r, fecha=f))
+    return sorted(out, key=lambda r: r["fecha"])
+
+
+def item_id(chat_nombre, msg_id, tipo) -> str:
+    """El mismo mensaje y el mismo tipo dan SIEMPRE el mismo ID: si el agente relee, la propuesta no se duplica."""
+    import hashlib
+    return "WI-" + hashlib.sha1(("%s|%s|%s" % (chat_nombre, msg_id, tipo)).encode("utf-8")).hexdigest()[:10]
+
+
+def fila_item(d: dict) -> list:
+    return [str(d.get(h, "") if not isinstance(d.get(h), (dict, list)) else json.dumps(d.get(h), ensure_ascii=False))
+            for h in HEADERS_ITEMS]
+
+
+def anotar(grupo, filas, hoja=SHEET_ITEMS, cabeceras=None) -> None:
+    """Añade filas a un registro (`WhatsAppItems` por defecto): UNA escritura, en crudo, sin leer."""
+    if not filas:
+        return
+    from core import tenant
+    with tenant.como_grupo(grupo):
+        ws = timeclock.get_sheet(hoja, tuple(cabeceras or HEADERS_ITEMS))
+        ws.append_rows(filas, value_input_option="RAW")
+    invalidar()
+
+
+def decidir(item: dict, estado: str, quien: str, grupo, **cambios) -> None:
+    """Una versión NUEVA de la propuesta con su estado y quién lo decidió (la oficina, E3)."""
+    d = {h: item.get(h, "") for h in HEADERS_ITEMS}
+    d.update(cambios)
+    d.update({"Status": estado, "DecidedBy": quien, "Updated": _ahora_iso()})
+    anotar(grupo, [fila_item(d)])
+
+
+def _guardar_tabla(grupo, hoja, cabeceras, clave, filas, quien) -> None:
+    """Guarda una tabla de la oficina (chats, personas, ajustes) por su `clave`: lee FRESCO (v323), mezcla y escribe
+    entera. Lo que la tabla no trae se conserva (el puente pudo añadir un chat o una persona mientras tanto)."""
+    from core import tenant
+    with tenant.como_grupo(grupo):
+        ws = timeclock.get_sheet(hoja, tuple(cabeceras))
+        actual = ws.get_all_values()
+        cab = actual[0] if actual else list(cabeceras)
+        idx = {str(f[cab.index(clave)]).strip(): f for f in actual[1:] if clave in cab and len(f) > cab.index(clave)}
+        for fila in filas:
+            k = str(fila.get(clave, "")).strip()
+            if not k:
+                continue
+            nueva = dict(fila, UpdatedBy=quien, Updated=_ahora_iso())
+            idx[k] = [str(nueva.get(h, "")) for h in cab]
+        ws.update(range_name="A1", values=[cab] + list(idx.values()), value_input_option="RAW")
+    invalidar()
+
+
+def guardar_chats(grupo, filas, quien) -> None:
+    _guardar_tabla(grupo, SHEET_CHATS, HEADERS_CHATS, "Chat", filas, quien)
+
+
+def guardar_personas(grupo, filas, quien) -> None:
+    _guardar_tabla(grupo, SHEET_PERSONAS, HEADERS_PERSONAS, "Phone",
+                   [dict(f, Phone=telefono_limpio(f.get("Phone"))) for f in filas], quien)
+
+
+def guardar_ajustes(grupo, valores: dict, quien) -> None:
+    _guardar_tabla(grupo, SHEET_AJUSTES, HEADERS_AJUSTES, "Key",
+                   [{"Key": k, "Value": str(v)} for k, v in valores.items() if k in AJUSTES_POR_DEFECTO], quien)

@@ -35,11 +35,13 @@ ROTURAS = [
 
     ("la fila se escribe con una columna de MENOS (todo se desplaza, v363)",
      "core/daily_log.py",
-     'w.append_row([lid, str(grupo), str(pid), _dia, str(autor), _txt, MANUAL,',
-     'w.append_row([lid, str(grupo), _dia, str(autor), _txt, MANUAL,'),
+     # ⚠️ v722 · RE-ANCLADA (misma rotura): la columna del origen es ahora `str(origen or MANUAL)`
+     'w.append_row([lid, str(grupo), str(pid), _dia, str(autor), _txt, str(origen or MANUAL),',
+     'w.append_row([lid, str(grupo), _dia, str(autor), _txt, str(origen or MANUAL),'),
 
     ("el autor y el texto se cruzan de columna",
-     "core/daily_log.py", "_dia, str(autor), _txt, MANUAL,", "_dia, _txt, str(autor), MANUAL,"),
+     "core/daily_log.py", "_dia, str(autor), _txt, str(origen or MANUAL),",
+     "_dia, _txt, str(autor), str(origen or MANUAL),"),
 
     # ⚠️ Esta ancla MURIO en su primera tarde: decia `%Y-%m-%d %H:%M` y el arreglo del
     # empate le puso segundos, asi que la bateria la contaba como «??» mientras anunciaba

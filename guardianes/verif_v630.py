@@ -104,7 +104,8 @@ for _t in _tabs:
 _m = re.search(r'format_func=lambda o: \{"📊 Estado".*?\}\.get\(o, o\)', _pu, re.S)
 _det = [lbl(x) for x in re.findall(r't\("([^"]+)"\)', _m.group(0))] if _m else []
 _dg = G[G.index("- **Detalle de un proyecto**"):G.index("- **Finance (administrator):**")]
-chk("las 5 del detalle", len(_det) == 5 and "(%d pestañas)" % len(_det) in _dg
+# ⚠️ v722 · 6: la oficina ve también «WhatsApp» (etapa 2). Caducado por un cambio deliberado, no relajado.
+chk("las 6 del detalle", len(_det) == 6 and "(%d pestañas)" % len(_det) in _dg
     and all("**%s**" % d in _dg for d in _det), _det)
 
 

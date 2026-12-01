@@ -187,6 +187,42 @@ def carpeta_de_prueba(chats):
     return c
 
 
+class OficinaFalsa:
+    """v722 · el puente lee y escribe COPEX por `Oficina` (E1: la obra del chat se elige en COPEX). Aquí, en memoria, y con
+    el agente APAGADO: el agente se prueba en verif_v722."""
+
+    def __init__(self):
+        self.filas, self.anotado = {}, []
+
+    def chats(self, g):
+        return self.filas.setdefault(g, {})
+
+    def personas(self, g):
+        return {}
+
+    def ajustes(self, g):
+        return dict(W.AJUSTES_POR_DEFECTO, enabled="NO")
+
+    def propuestas(self, g):
+        return []
+
+    def anotar(self, g, filas, hoja, cab):
+        self.anotado.append((hoja, len(filas)))
+        if hoja == W.SHEET_CHATS:
+            for f in filas:
+                self.filas.setdefault(g, {})[f[0]] = dict(zip(cab, f))
+
+    def obras_de(self, login, g, dia):
+        return []
+
+    def nombre_obra(self, pid, g):
+        return pid
+
+    def hoy(self, g):
+        from datetime import date
+        return date(2026, 12, 1)
+
+
 CHATS = [{"name": "Obra", "grupo": "cliente1", "project": "PRJ-0049"},
          {"name": "Socio", "grupo": "cliente1", "project": ""},
          {"name": "Privado"}]
@@ -203,7 +239,8 @@ def _archivo(g, pid, ruta, ev):
     return "DRV-%s" % os.path.basename(ruta)
 
 
-c1 = WP.correr(carp, subir=_subir, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
+OFI = OficinaFalsa()
+c1 = WP.correr(carp, oficina=OFI, subir=_subir, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
 filas = subidas[0][1] if subidas else []
 por_id = {x["MessageID"]: x for x in filas}
 chk("UNA escritura para la empresa (cliente1)", [g for g, _ in subidas] == ["cliente1"], [g for g, _ in subidas])
@@ -228,14 +265,14 @@ chk("recuerda hasta dónde subió", est["seq"] == 9, est)
 subidas.clear()
 marcas.clear()
 archivos.clear()
-c2 = WP.correr(carp, subir=_subir, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
+c2 = WP.correr(carp, oficina=OFI, subir=_subir, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
 chk("⚠️ otra pasada sin nada nuevo: ninguna fila repetida, ninguna subida", subidas == [] and archivos == [], subidas)
 chk("…pero la señal de vida se deja igual (cada 5 min)", len(marcas) == 1)
 
-CHATS[1]["project"] = "PRJ-0050"
-json.dump(CHATS, open(os.path.join(carp, "chats.json"), "w", encoding="utf-8"))
+# ⚠️ v722 · E1: la obra del chat se elige en COPEX (`WhatsAppChats`), ya no en chats.json
+OFI.filas["cliente1"]["Socio"]["ProjectID"] = "PRJ-0050"
 subidas.clear()
-c3 = WP.correr(carp, subir=_subir, marcar=lambda g, v: None, archivo=_archivo)
+c3 = WP.correr(carp, oficina=OFI, subir=_subir, marcar=lambda g, v: None, archivo=_archivo)
 _f3 = subidas[0][1] if subidas else []
 chk("cuando el chat tiene obra, el que esperaba se sube con una fila nueva",
     archivos == [("cliente1", "PRJ-0050", "plano.pdf")] and len(_f3) == 1 and _f3[0]["File"] == "DRV-plano.pdf"
@@ -249,12 +286,13 @@ def _falla(g, filas):
 
 
 archivos.clear()
-c4 = WP.correr(carp2, subir=_falla, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
+OFI2 = OficinaFalsa()
+c4 = WP.correr(carp2, oficina=OFI2, subir=_falla, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
 chk("⚠️ si la hoja falla, NO avanza (se reintenta en la pasada siguiente)", WP.leer_estado(carp2)["seq"] == 0
     and c4["fallos"] == 1, (WP.leer_estado(carp2), c4))
 _n = len(archivos)
 subidas.clear()
-c5 = WP.correr(carp2, subir=_subir, marcar=lambda g, v: None, archivo=_archivo)
+c5 = WP.correr(carp2, oficina=OFI2, subir=_subir, marcar=lambda g, v: None, archivo=_archivo)
 chk("⚠️ …y al reintentar no vuelve a subir a Drive lo que ya subió", len(archivos) == _n and subidas
     and [x for x in subidas[0][1] if x["MessageID"] == "M5:media"][0]["File"] == "DRV-foto.jpg", (_n, len(archivos)))
 chk("…y entonces sí avanza", WP.leer_estado(carp2)["seq"] == 9)
@@ -266,11 +304,12 @@ _lock = os.path.join(carp3, "local", "puente.lock")
 open(_lock, "w").write("1")
 subidas.clear()
 marcas.clear()
-c6 = WP.correr(carp3, subir=_subir, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
+OFI3 = OficinaFalsa()
+c6 = WP.correr(carp3, oficina=OFI3, subir=_subir, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
 chk("⚠️ con otra pasada en curso, esta no sube NADA (ni la señal) y lo dice", c6["ocupado"] == 1 and subidas == []
     and marcas == [] and WP.leer_estado(carp3)["seq"] == 0, (c6, len(subidas)))
 os.utime(_lock, (os.path.getmtime(_lock) - 700, os.path.getmtime(_lock) - 700))
-c7 = WP.correr(carp3, subir=_subir, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
+c7 = WP.correr(carp3, oficina=OFI3, subir=_subir, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
 chk("un cerrojo de más de 10 min (una pasada colgada, un corte de luz) se quita y la pasada sigue",
     c7["ocupado"] == 0 and c7["filas"] == 8, c7)
 chk("al acabar una pasada no queda cerrojo", not os.path.exists(_lock))

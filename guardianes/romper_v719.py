@@ -33,7 +33,9 @@ ROTURAS = [
     ("el nombre del archivo sin tachar", WA,
      [('        extra["fileName"] = tachar(extra["fileName"], contexto)\n', '        extra["fileName"] = extra["fileName"]\n')]),
     ("⚠️ subir en USER_ENTERED (una celda «=…» sería una fórmula)", WA,
-     [('        ws.append_rows(filas, value_input_option="RAW")\n',
+     # ⚠️ v722 · RE-ANCLADA (misma rotura): `anotar` escribe igual; se ancla con la línea de `subir`
+     [('        ws = timeclock.get_sheet(SHEET, tuple(HEADERS))\n        ws.append_rows(filas, value_input_option="RAW")\n',
+       '        ws = timeclock.get_sheet(SHEET, tuple(HEADERS))\n'
        '        ws.append_rows(filas, value_input_option="USER_ENTERED")\n')]),
     ("⚠️ la señal pisa la CABECERA (fila 1)", WA,
      [('        ws.update(range_name="A2", values=', '        ws.update(range_name="A1", values=')]),
@@ -54,8 +56,9 @@ ROTURAS = [
     ("⚠️ un chat SIN empresa sube a cliente1", WP,
      [('        grupo = str(cfg.get("grupo") or "")\n', '        grupo = str(cfg.get("grupo") or "cliente1")\n')]),
     ("⚠️ el puente ignora el contexto de la clave", WP,
-     [('        por_grupo.setdefault(grupo, []).append(W.fila(ev, grupo, cfg.get("project", ""), contexto(ev), fid))\n',
-       '        por_grupo.setdefault(grupo, []).append(W.fila(ev, grupo, cfg.get("project", ""), False, fid))\n')]),
+     # ⚠️ v722 · RE-ANCLADA (misma rotura): la obra sale ahora de COPEX (`pid`, E1)
+     [('        por_grupo.setdefault(grupo, []).append(W.fila(ev, grupo, pid, contexto(ev), fid))\n',
+       '        por_grupo.setdefault(grupo, []).append(W.fila(ev, grupo, pid, False, fid))\n')]),
     ("el contexto también hacia el futuro lejano", WP,
      [("        return any(t - W.CONTEXTO_MIN * 60000 <= c < t for c in claves.get(ev.get(\"chat\"), []))\n",
        "        return any(c < t for c in claves.get(ev.get(\"chat\"), []))\n")]),
@@ -66,10 +69,16 @@ ROTURAS = [
     ("la foto de un chat sin obra se pierde (no espera)", WP,
      [("            if not fid:\n                sigue.append(", "            if False:\n                sigue.append(")]),
     ("sin nada nuevo, no deja la señal de vida", WP,
-     [('    for grupo in sorted({str(c.get("grupo")) for c in chats.values() if c.get("grupo")}):\n',
-       "    for grupo in (sorted(por_grupo) if evs else []):\n")]),
+     # ⚠️ v722 · RE-ANCLADA (misma rotura): las empresas salen ahora de `grupos`
+     [('    # 4) La señal de vida, en el libro de cada empresa con chats (aunque no haya nada nuevo).\n    for grupo in grupos:\n',
+       '    # 4) La señal de vida, en el libro de cada empresa con chats (aunque no haya nada nuevo).\n'
+       '    for grupo in (sorted(por_grupo) if evs else []):\n')]),
     ("la base de la captura se abre para escribir", WP,
-     [('    con = sqlite3.connect("file:%s?mode=ro" %', '    con = sqlite3.connect("file:%s?mode=rwc" %')]),
+     # ⚠️ v722 · RE-ANCLADA (misma rotura): el agente abre la base otra vez; se ancla con la de los eventos
+     [('    con = sqlite3.connect("file:%s?mode=ro" % os.path.join(carpeta, "local", "live.sqlite"), uri=True)\n'
+       '    con.row_factory = sqlite3.Row\n    try:\n        evs = ',
+       '    con = sqlite3.connect("file:%s?mode=rwc" % os.path.join(carpeta, "local", "live.sqlite"), uri=True)\n'
+       '    con.row_factory = sqlite3.Row\n    try:\n        evs = ')]),
     ("⚠️ el nombre en Drive sale de la ruta local (con el id: «[hidden].jpg»)", WP,
      [('"WhatsApp %s %s" % (cuando, original or ev.get("sender") or "photo")',
        '"WhatsApp %s %s" % (cuando, W.tachar(os.path.basename(ruta)))')]),

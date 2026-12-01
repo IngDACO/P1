@@ -36,8 +36,11 @@ ROTURAS = [
     ("⚠️ una sección nueva en el campo que la guía no conoce", H,
      [("""    ("biblioteca",   ":material/menu_book: Library"),\n]\n# Sus Herramientas""",
        """    ("biblioteca",   ":material/menu_book: Library"),\n    ("nueva",        ":material/star: Something new"),\n]\n# Sus Herramientas""")]),
+    # ⚠️ v722 · RE-ANCLADA (misma rotura): la ficha de la oficina lleva ahora «WhatsApp» detrás de To-do y repetía la
+    # línea; se ancla en la del campo, con su línea de antes.
     ("⚠️ cambia una pestaña de la obra y la guía no", "core/projects_ui.py",
-     [(""""✅ Tareas": t(":material/checklist: To-do"),\n""", """"✅ Tareas": t(":material/checklist: Tasks"),\n""")]),
+     [(""""📝 Parte": t(":material/edit_note: Daily log"),\n                                           "✅ Tareas": t(":material/checklist: To-do"),\n""",
+       """"📝 Parte": t(":material/edit_note: Daily log"),\n                                           "✅ Tareas": t(":material/checklist: Tasks"),\n""")]),
     ("⚠️ un botón cambia de nombre y la guía lo sigue citando", "core/timeclock_ui.py",
      [("""t(":material/cancel: Close forgotten session")""", """t(":material/cancel: Close the session")""")]),
     ("⚠️ la baja pasa a necesitar aprobación", "core/ausencias.py",

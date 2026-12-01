@@ -97,6 +97,9 @@ HOJAS_LECTURA = (
     # v719: la señal de vida de la captura de WhatsApp (`whatsapp.estado`), lector SIN cabeceras: la misma regla.
     # ⚠️ La hoja de los MENSAJES (`WhatsApp`) no va aún: la app no la lee hasta la etapa 2, y crece sin parar.
     "WhatsAppStatus",
+    # v722: los chats, las personas, los ajustes del agente y sus propuestas (`whatsapp._registros`), lectores SIN
+    # cabeceras: la misma regla. Pequeñas (las propuestas, ~1 por cada 10 mensajes de obra).
+    "WhatsAppChats", "WhatsAppPeople", "WhatsAppAgent", "WhatsAppItems",
 )
 
 
