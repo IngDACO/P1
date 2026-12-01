@@ -450,6 +450,8 @@ at.run()
 chk("la página de la oficina se pinta (chats, personas, ajustes y sin obra)", not at.exception
     and len(at.radio(key="cpxseg_wa_sec").options) == 4, [e.value for e in at.exception][:1])
 chk("…sin excepción", not at.exception, [e.value for e in at.exception][:1])
+# v723 · la página abre en «To confirm» (todo lo que espera, de todas las obras): a Chats se va a propósito
+at.radio(key="cpxseg_wa_sec").set_value("chats").run()
 at.button(key="wa_chats_save").click().run()
 chk("E1: «Save chats» guarda la obra y el tipo de cada chat", at.session_state["_chats"][0]["ProjectID"] == "PRJ-1"
     and at.session_state["_chats"][0]["Kind"] == "group", at.session_state["_chats"] if "_chats" in at.session_state

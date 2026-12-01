@@ -175,16 +175,17 @@ def marcar_estado(grupo: str, valores: list) -> None:
 
 # ── La alerta de la campana ────────────────────────────────────────────────────────────────────
 @st.cache_data(ttl=60, show_spinner=False)
-def _estado_cached(libro: str):
-    """⚠️ SIN cabeceras, y por eso va en `hojas.HOJAS_LECTURA` (regla v461). None = la hoja no existe."""
+def _estado_cached(libro: str, grupo=None):
+    """⚠️ SIN cabeceras, y por eso va en `hojas.HOJAS_LECTURA` (regla v461). None = la hoja no existe. Del libro de
+    `grupo` (v723), como `_registros_cached`."""
     from core import hojas
-    return hojas.registros(SHEET_ESTADO)
+    return hojas.registros(SHEET_ESTADO, grupo=grupo)
 
 
 def estado(grupo=None):
     """La fila de `WhatsAppStatus` del grupo, o None si ese grupo no tiene captura."""
     try:
-        recs = _estado_cached(timeclock.sheet_id_para(SHEET_ESTADO, grupo))
+        recs = _estado_cached(timeclock.sheet_id_para(SHEET_ESTADO, grupo), grupo)
     except Exception as e:
         logger.warning("whatsapp: no se pudo leer %s: %s", SHEET_ESTADO, e)
         return None
@@ -247,15 +248,16 @@ def _ahora_iso() -> str:
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def _registros_cached(libro: str, hoja: str) -> list:
-    """⚠️ SIN cabeceras: las cuatro van en `hojas.HOJAS_LECTURA` (regla v461), así salen en el lote (0 llamadas más)."""
+def _registros_cached(libro: str, hoja: str, grupo=None) -> list:
+    """⚠️ SIN cabeceras: las cuatro van en `hojas.HOJAS_LECTURA` (regla v461), así salen en el lote (0 llamadas más).
+    v723 · se lee del libro de `grupo`: sin él, fuera de una sesión o de `tenant.como_grupo`, caía en el maestro."""
     from core import hojas
-    return hojas.registros(hoja) or []
+    return hojas.registros(hoja, grupo=grupo) or []
 
 
 def _registros(hoja, grupo=None) -> list:
     try:
-        return _registros_cached(timeclock.sheet_id_para(hoja, grupo), hoja)
+        return _registros_cached(timeclock.sheet_id_para(hoja, grupo), hoja, grupo)
     except Exception as e:
         logger.warning("whatsapp: no se pudo leer %s: %s", hoja, e)
         return []
@@ -295,6 +297,20 @@ def ajustes(grupo=None) -> dict:
     return a
 
 
+def _nombre_llano(s) -> str:
+    return re.sub(r"[\s.,;:!]+$", "", re.sub(r"\s+", " ", str(s or ""))).strip().lower()
+
+
+def por_nombre(personas: dict, nombre) -> dict:
+    """v723 · La persona que se llama IGUAL que el remitente, y solo si es UNA: para un mensaje SIN teléfono (los
+    importados del piloto no lo traen). El nombre puede repetirse y entonces no se adivina: el teléfono es la identidad."""
+    n = _nombre_llano(nombre)
+    if not n:
+        return {}
+    iguales = [p for p in (personas or {}).values() if _nombre_llano(p.get("Name")) == n]
+    return iguales[0] if len(iguales) == 1 else {}
+
+
 def tipos_activos(aj) -> set:
     return {x.strip() for x in str(aj.get("types", "") or "").split(",") if x.strip() in TIPOS}
 
@@ -319,9 +335,21 @@ def personas(grupo=None) -> dict:
     return {telefono_limpio(k): v for k, v in _ultimas(_registros(SHEET_PERSONAS, grupo), "Phone").items()}
 
 
+def obra_de_chats(grupo=None) -> dict:
+    """{chat: obra} de los chats de OBRA (y de prueba) que ya tienen obra en COPEX. Un chat de persona no: su obra
+    depende del día."""
+    return {str(c.get("Chat", "")): str(c.get("ProjectID", "") or "") for c in chats(grupo)
+            if str(c.get("Kind", "") or "group") in ("group", "test") and str(c.get("ProjectID", "") or "")}
+
+
 def propuestas(grupo=None) -> list:
-    """La versión VIGENTE de cada propuesta (la última fila de su `ItemID`), de la más nueva a la más vieja."""
+    """La versión VIGENTE de cada propuesta (la última fila de su `ItemID`), de la más nueva a la más vieja.
+    v723 · Una sin obra que vino de un chat de obra al que la oficina dio obra DESPUÉS es de esa obra (no se veía en
+    ningún sitio: ni en la obra ni en «No job yet»). Se resuelve al leer; se escribe al decidir."""
     vivas = list(_ultimas(_registros(SHEET_ITEMS, grupo), "ItemID").values())
+    obra_de = obra_de_chats(grupo) if any(not r.get("ProjectID") for r in vivas) else {}
+    vivas = [r if r.get("ProjectID") or str(r.get("Chat", "")) not in obra_de
+             else dict(r, ProjectID=obra_de[str(r.get("Chat", ""))]) for r in vivas]
     return sorted(vivas, key=lambda r: str(r.get("MessageDate", "")), reverse=True)
 
 
@@ -334,6 +362,15 @@ def detalle(r) -> dict:
 
 def de_obra(pid, grupo=None) -> list:
     return [r for r in propuestas(grupo) if str(r.get("ProjectID", "")) == str(pid)]
+
+
+def bandeja(grupo=None) -> list:
+    """v723 · Lo que espera a la oficina, de TODAS las obras: lo que pide un Confirm, las preguntas abiertas y lo
+    informativo (problemas, compromisos) que aún no tiene obra (con obra se ve en la suya)."""
+    return [p for p in propuestas(grupo)
+            if (p.get("Type") in ESPERAN_CONFIRM and p.get("Status") == PENDIENTE)
+            or (p.get("Type") == "question" and p.get("Status") == ABIERTA)
+            or (not p.get("ProjectID") and p.get("Status") == INFO)]
 
 
 def esperan(grupo=None, pid=None) -> list:
@@ -350,15 +387,23 @@ def _a_local(valor, zona):
         return None
 
 
+def hora_hhmm(texto, defecto_h=6):
+    """«HH:MM» → `time`; lo que no sea una hora válida (vacío, «6am», «25:00»), la hora por defecto (v723)."""
+    from datetime import time
+    try:
+        h, m = (int(x) for x in str(texto).strip().split(":")[:2])
+        return time(h, m)
+    except Exception:
+        return time(defecto_h, 0)
+
+
 def horas_de_obra(desde, hasta, aj) -> float:
     """Horas entre `desde` y `hasta` que caen DENTRO del horario de obra (E4: la noche no cuenta)."""
     if not desde or not hasta or hasta <= desde:
         return 0.0
-    try:
-        h0, m0 = (int(x) for x in str(aj.get("work_from", "06:00")).split(":")[:2])
-        h1, m1 = (int(x) for x in str(aj.get("work_to", "18:00")).split(":")[:2])
-    except Exception:
-        h0, m0, h1, m1 = 6, 0, 18, 0
+    # v723 · validado como HORA: «25:00» pasaba el `int()` y reventaba al construir la fecha, fuera del try
+    t0, t1 = hora_hhmm(aj.get("work_from", "06:00"), 6), hora_hhmm(aj.get("work_to", "18:00"), 18)
+    h0, m0, h1, m1 = t0.hour, t0.minute, t1.hour, t1.minute
     total, dia = 0.0, desde.date()
     while dia <= hasta.date():
         ini = datetime(dia.year, dia.month, dia.day, h0, m0, tzinfo=desde.tzinfo)

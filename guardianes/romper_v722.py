@@ -92,8 +92,9 @@ ROTURAS = [
     # ── lo que se confirma ──
     ("el parte confirmado no dice que vino de WhatsApp", WU,
      [("                               origen=DL.WHATSAPP)\n", "                               origen=DL.MANUAL)\n")]),
+    # v723 · re-anclada: el autor puede venir de la tarjeta (`elegido`) o del teléfono/nombre (`_autor`)
     ("⚠️ un parte se confirma sin saber quién es su autor en COPEX", WU,
-     [('                apagado = (acc in ("log", "todo", "files") and not pid) or (acc == "log" and not _autor(item, grupo))\n',
+     [('                apagado = (acc in ("log", "todo", "files") and not pid) or (acc == "log" and not autor)\n',
        '                apagado = (acc in ("log", "todo", "files") and not pid)\n')]),
     ("«Add to To-do» no marca la propuesta (seguiría esperando)", WU,
      [('            W.decidir(item, W.CONFIRMADA, _yo(), grupo, ProjectID=pid)\n            flash.exito(t("Added to the job\'s To-do."))\n',

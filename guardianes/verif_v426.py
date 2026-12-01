@@ -42,14 +42,18 @@ from core import invoices as INV, finance as F                        # noqa: E4
 
 # Dos facturas VIVAS de 1.000 (una cobrada entera) y una ANULADA de 500 con 200
 # cobrados. Lo correcto: facturado 2.000, cobrado 1.000.
+# ⚠️ v723 · las vivas vencen dentro de 90 días, NO en una fecha fija: con «2026-12-01» el guardián caducó el
+# 02/12/2026 (F2 pasó a vencida de verdad y «vencido» dio 1000). Lo que se prueba es que la ANULADA no cuenta.
+from datetime import date as _d, timedelta as _td                     # noqa: E402
+_FUT = (_d.today() + _td(days=90)).isoformat()
 FAKE = [
     {"ID": "F1", "Group": "g", "ClientID": "C1", "Status": "emitida",
      "Date": "2026-08-10", "Total": "1000", "Collected": "1000",
-     "ExpiryDate": "2026-12-01",
+     "ExpiryDate": _FUT,
      "LinesJSON": '[{"concepto":"a","importe":1000,"proyecto_id":"PRJ-1"}]'},
     {"ID": "F2", "Group": "g", "ClientID": "C1", "Status": "emitida",
      "Date": "2026-08-11", "Total": "1000", "Collected": "0",
-     "ExpiryDate": "2026-12-01",
+     "ExpiryDate": _FUT,
      "LinesJSON": '[{"concepto":"b","importe":1000,"proyecto_id":"PRJ-2"}]'},
     {"ID": "F3", "Group": "g", "ClientID": "C1", "Status": "anulada",
      "Date": "2026-08-12", "Total": "500", "Collected": "200",

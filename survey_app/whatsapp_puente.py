@@ -234,6 +234,7 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
                     claves.setdefault(r["chat"], []).append(int(r["time"]))
         captura = {r["key"]: r["value"] for r in con.execute("SELECT key, value FROM state")}
         quedan = con.execute("SELECT COUNT(*) FROM events WHERE seq > ?", (est["seq"],)).fetchone()[0]
+        remitentes = _remitentes(con, list(chats))
     finally:
         con.close()
 
@@ -361,11 +362,12 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
             continue
         try:
             nuevas = {}
-            for ev in evs:
-                tel = W.telefono_limpio(ev.get("phone"))
-                if ev.get("event") == "message" and tel and tel not in of["personas"] and tel not in nuevas \
-                        and (chats.get(ev.get("chat")) or {}).get("grupo") == g:
-                    nuevas[tel] = {"Phone": tel, "Name": str(ev.get("sender", "") or ""), "Role": "", "Login": "",
+            # v723 · de lo nuevo Y de todo lo guardado: quien escribió antes de la etapa 2 no volvía a salir nunca
+            fuentes = [(ev.get("chat"), ev.get("phone"), ev.get("sender")) for ev in evs if ev.get("event") == "message"]
+            for chat, tel, nombre in fuentes + remitentes:
+                tel = W.telefono_limpio(tel)
+                if tel and tel not in of["personas"] and tel not in nuevas and (chats.get(chat) or {}).get("grupo") == g:
+                    nuevas[tel] = {"Phone": tel, "Name": str(nombre or ""), "Role": "", "Login": "",
                                    "Note": "", "UpdatedBy": "bridge", "Updated": ahora}
             if nuevas:
                 ofi.anotar(g, [[str(p.get(h, "")) for h in W.HEADERS_PERSONAS] for p in nuevas.values()],
@@ -394,6 +396,19 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
 # Etapa 2 (v722) · el agente: los mensajes nuevos de cada chat de obra → propuestas en `WhatsAppItems`
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
+def _remitentes(con, nombres) -> list:
+    """`(chat, teléfono, último nombre)` de quien ha escrito en los chats de `chats.json`, de TODO lo guardado en el PC.
+    Sin la tabla `messages` (una captura de antes de v719), nada: el registro de eventos sigue subiendo."""
+    if not nombres:
+        return []
+    try:
+        return [(r["chat"], r["phone"], r["sender"]) for r in con.execute(
+            "SELECT chat, phone, sender, MAX(time) AS t FROM messages WHERE phone IS NOT NULL AND phone != '' "
+            "AND chat IN (%s) GROUP BY chat, phone" % ",".join("?" * len(nombres)), list(nombres))]
+    except sqlite3.Error:
+        return []
+
+
 def _mensaje(con, r, of, g) -> dict:
     """Una fila de `messages` → lo que ve el agente, con el papel de quien escribe y el texto TACHADO (D4)."""
     from core import whatsapp as W
@@ -401,7 +416,8 @@ def _mensaje(con, r, of, g) -> dict:
     ctx = any(W.menciona_clave(x["text"]) for x in con.execute(
         "SELECT text FROM messages WHERE chat = ? AND time >= ? AND time < ?", (r["chat"], t - W.CONTEXTO_MIN * 60000, t)))
     ex = json.loads(r["extra"] or "{}") if r["extra"] else {}
-    p = of["personas"].get(W.telefono_limpio(r["phone"]), {})
+    # v723 · sin teléfono (lo importado del piloto), por el nombre si es único
+    p = of["personas"].get(W.telefono_limpio(r["phone"])) or W.por_nombre(of["personas"], r["sender"])
     loc = W.fecha_local(t, g)
     return {"id": r["id"], "time": t, "sender": r["sender"] or "", "phone": r["phone"] or "",
             "rol": str(p.get("Role", "") or "") or "unknown", "login": str(p.get("Login", "") or ""),

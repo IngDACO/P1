@@ -1093,13 +1093,14 @@ def necesita(grupo, filas, d) -> tuple:
                for p in WA.esperan(grupo)]
         _tipo(":green[:material/forum:]",
               lambda n: _pl(n, "{n} WhatsApp proposal to confirm", "{n} WhatsApp proposals to confirm"), t("Confirm"),
-              "ambar", _wa, ir_varios=lambda: _ir("proyectos", "💬 WhatsApp"), vacio=t("WhatsApp"))
+              "ambar", _wa, ir_varios=lambda: _ir("proyectos", "💬 WhatsApp", cpxseg_wa_sec="inbox"),
+              vacio=t("WhatsApp"))
         _sr = [(f"{corto(nom.get(str(p.get('ProjectID', '')), '') or t('no job yet'))} · {p.get('Sender', '')} · "
                 f"{p['horas']} h", str(p.get("ProjectID", "") or "") or None,
                 lambda p=p: abrir_whatsapp(p.get("ProjectID"))) for p in WA.sin_respuesta(grupo)]
         _tipo(":red[:material/help:]",
               lambda n: _pl(n, "{n} builder question with no answer", "{n} builder questions with no answer"),
-              t("Answer"), "rojo", _sr, ir_varios=lambda: _ir("proyectos", "💬 WhatsApp"))
+              t("Answer"), "rojo", _sr, ir_varios=lambda: _ir("proyectos", "💬 WhatsApp", cpxseg_wa_sec="inbox"))
     except Exception as e:
         logger.warning("operaciones_ui.necesita whatsapp: %s", e)
     # lo rojo primero (orden estable: lo de antes conserva el suyo)
@@ -1113,7 +1114,7 @@ def abrir_whatsapp(pid):
         st.session_state["_prj_sec_pending"] = "💬 WhatsApp"
         _abrir_obra(pid)
     else:
-        _ir("proyectos", "💬 WhatsApp", cpxseg_wa_sec="nojob")
+        _ir("proyectos", "💬 WhatsApp", cpxseg_wa_sec="inbox")
 
 
 def _necesita(grupo, filas, d):

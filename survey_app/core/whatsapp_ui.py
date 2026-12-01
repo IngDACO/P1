@@ -28,6 +28,7 @@ _ESTADO = {W.PENDIENTE: "waiting", W.ABIERTA: "not answered yet", W.RESPONDIDA: 
            W.CONFIRMADA: "confirmed", W.DESCARTADA: "dismissed", W.VISTA: "seen"}
 _MODELOS = ["claude-sonnet-5-5"]          # el coste del tope se calcula a su precio (`parte_agente.coste_usd`)
 _ESFUERZOS = ["low", "medium", "high"]
+_NOMBRE_MODELO = {"claude-sonnet-5-5": "Claude Sonnet 5.5"}
 
 
 def _filas(ed) -> list:
@@ -50,6 +51,17 @@ def _dmy(s) -> str:
     return "%s/%s %s" % (s[8:10], s[5:7], s[11:16]) if len(s) >= 16 else s
 
 
+def _hora_local(iso, grupo) -> str:
+    """v723 · una marca UTC de la hoja (`WhatsAppStatus.Updated`) a la hora de la empresa: «last signal» salía en UTC."""
+    from datetime import datetime
+    from core import clock
+    try:
+        d = datetime.fromisoformat(str(iso).strip().replace("Z", "+00:00"))
+        return d.astimezone(clock._zone(grupo)).strftime("%d/%m %H:%M") if d.tzinfo else _dmy(str(iso).replace("T", " "))
+    except Exception:
+        return _dmy(str(iso or "").replace("T", " "))
+
+
 def _nombre_tipo(tp) -> str:
     return t(_TIPO.get(tp, ("", tp, T.AZUL))[1])
 
@@ -63,20 +75,22 @@ def _autor(item, grupo) -> str:
     d = W.detalle(item)
     login = str(d.get("author_login", "") or "")
     if not login:
-        p = W.personas(grupo).get(W.telefono_limpio(item.get("SenderPhone")), {})
-        login = str(p.get("Login", "") or "")
+        ps = W.personas(grupo)
+        p = ps.get(W.telefono_limpio(item.get("SenderPhone"))) or W.por_nombre(ps, item.get("Sender"))
+        login = str((p or {}).get("Login", "") or "")
     return login
 
 
-def _hacer(accion, item, grupo, pid="") -> None:
-    """Las acciones de la oficina sobre una propuesta (E2, E3). Un error se dice y no marca nada."""
+def _hacer(accion, item, grupo, pid="", autor="") -> None:
+    """Las acciones de la oficina sobre una propuesta (E2, E3). Un error se dice y no marca nada. `autor`: el que la
+    oficina eligió en la tarjeta cuando no se sabe quién es en COPEX (v723)."""
     from datetime import date
     pid = pid or str(item.get("ProjectID", "") or "")
     try:
         if accion == "log":
             from core import daily_log as DL
             d = W.detalle(item)
-            autor = _autor(item, grupo)
+            autor = autor or _autor(item, grupo)
             if not (pid and autor):
                 flash.aviso(t("Choose the job and say who the author is in COPEX first."))
                 return
@@ -140,34 +154,51 @@ def _botones(item) -> list:
     return []
 
 
-def tarjeta(item, grupo, clave, pid_elegido="") -> None:
+def _lineas(texto) -> str:
+    """El texto de un parte, una línea por renglón y sin los vacíos (v723: «· ·» al aplanarlo)."""
+    return "  \n".join(literal_md(x.strip()) for x in str(texto or "").splitlines() if x.strip())
+
+
+def tarjeta(item, grupo, clave, pid_elegido="", obras=None) -> None:
+    """Una propuesta. `obras` ({ID: etiqueta}): la tarjeta lleva DENTRO el selector de obra («No job yet», v723)."""
     icono, nombre, color = _TIPO.get(item.get("Type"), ("", item.get("Type", ""), T.AZUL))
     d = W.detalle(item)
     estado = _ESTADO.get(item.get("Status"), "")
     with st.container(border=True, key="wa_card_%s" % clave):
+        _obra = (obras or {}).get(str(item.get("ProjectID", "") or ""), "")     # v723 · en «To confirm», su obra
         _sub = " · ".join(x for x in (literal_md(item.get("Sender", "")), _dmy(item.get("MessageDate")),
-                                       literal_md(item.get("Chat", ""))) if x)
+                                       literal_md(item.get("Chat", "")), literal_md(_obra)) if x)
         st.markdown(T.chip(t(nombre), color) + (" " + T.chip(t(estado), T.GRIS_TXT) if estado else "")
                     + " <span class='wa-sub'>%s</span>" % _sub, unsafe_allow_html=True)
         st.markdown(literal_md(item.get("Summary", "")))
         if item.get("Type") == "log" and d.get("text"):
-            st.caption(literal_md(str(d["text"]).replace("\n", " · ")))
+            st.caption(_lineas(d["text"]))
         if item.get("Type") == "question" and item.get("Status") == W.RESPONDIDA and item.get("AnsweredBy"):
             st.caption(t("Answered by {who} · {when}", who=literal_md(item.get("AnsweredBy", "")),
                          when=_dmy(item.get("AnsweredAt"))))
         if item.get("Type") == "commitment" and item.get("DueDate"):
             st.caption(t(":material/event: Due {d} — in «Next 7 days» on Home", d=_dmy(item["DueDate"] + " 00:00")[:5]))
+        if obras is not None and not item.get("ProjectID"):
+            pid_elegido = st.selectbox(t("Job for this one"), [""] + list(obras),
+                                       key="wa_nj_pid_%s" % item.get("ItemID"),
+                                       format_func=lambda x: obras.get(x, t("— choose the job —")))
+        elegido = ""
         if item.get("Type") == "log" and item.get("Status") == W.PENDIENTE and not _autor(item, grupo):
-            st.caption(t(":orange[:material/person_search:] Say who **{who}** is in COPEX (Projects → WhatsApp → "
-                         "People) to save it as their daily log.", who=literal_md(item.get("Sender", ""))))
+            # v723 · sin teléfono (o sin decir quién es) la oficina elige aquí el autor; si no, solo se podía descartar
+            usuarios = _usuarios(grupo)
+            elegido = st.selectbox(t("Who wrote it, in COPEX?"), [""] + list(usuarios), key="wa_autor_%s" % clave,
+                                   format_func=lambda u: usuarios.get(u, t("— choose the person —")))
+            st.caption(t(":orange[:material/person_search:] Or say once who **{who}** is (Projects → WhatsApp → "
+                         "People) and their next logs know it.", who=literal_md(item.get("Sender", ""))))
         bts = _botones(item)
         if bts:
             cs = st.columns(len(bts))
             for c, (etq, acc, prin) in zip(cs, bts):
                 pid = pid_elegido or str(item.get("ProjectID", "") or "")
-                apagado = (acc in ("log", "todo", "files") and not pid) or (acc == "log" and not _autor(item, grupo))
+                autor = elegido or _autor(item, grupo)
+                apagado = (acc in ("log", "todo", "files") and not pid) or (acc == "log" and not autor)
                 c.button(etq, key="wa_%s_%s" % (acc, clave), type="primary" if prin else "secondary",
-                         width="stretch", disabled=apagado, on_click=_hacer, args=(acc, item, grupo, pid))
+                         width="stretch", disabled=apagado, on_click=_hacer, args=(acc, item, grupo, pid, elegido))
 
 
 _CSS = ("<style>.wa-sub{color:%s;font-size:13px;margin-left:.25rem}</style>" % T.GRIS_TXT)
@@ -200,8 +231,10 @@ def _conversacion(pid, grupo) -> list:
         logger.warning("whatsapp_ui: no se pudo leer la conversación: %s", e)
         return []
     vivos, borrados, editados = {}, set(), {}
+    # v723 · lo que llegó de un chat de obra antes de que tuviera obra también es de ella (como en `W.propuestas`)
+    del_chat = {c for c, p in W.obra_de_chats(grupo).items() if p == str(pid)}
     for r in filas:
-        if str(r.get("ProjectID", "")) != str(pid):
+        if str(r.get("ProjectID", "")) != str(pid) and not (not r.get("ProjectID") and r.get("Chat") in del_chat):
             continue
         ev = r.get("Event")
         if ev == "message":
@@ -226,19 +259,26 @@ def render_obra(pid, grupo) -> None:
              and p.get("Status") not in (W.DESCARTADA,)]
     resp = [p for p in props if p.get("Type") == "question" and p.get("Status") == W.RESPONDIDA]
     abiertas = [p for p in props if p.get("Type") == "question" and p.get("Status") == W.ABIERTA]
-    T.kpi_row([(t("Waiting for you"), str(len(esperan)), t("nothing is saved until you confirm"), T.AMBAR),
-               (t("Builder questions"), t("{n} open", n=len(abiertas)) if abiertas else t("{n} answered", n=len(resp)),
-                t("over {h} h on site hours go to Home", h=W.ajustes(grupo).get("answer_hours", "2")),
-                T.ROJO if abiertas else T.VERDE),
-               (t("From WhatsApp"), str(len(props)), t("proposals for this job"), T.AZUL)])
+    from core import projects_ui as PU
+    # v723 · cada cifra BAJA a su lista; la de preguntas, la cifra sola (con «0 answered» partía en dos líneas)
+    _kpis_pulsables("wao", [
+        ("waiting", t("Waiting for you"), str(len(esperan)), t("nothing is saved until you confirm"),
+         T.AMBAR if esperan else T.GRIS_TXT, "wa_job_waiting"),
+        ("questions", t("Builder questions"), str(len(abiertas)),
+         t("open · {r} answered · Home after {h} site h", r=len(resp), h=W.ajustes(grupo).get("answer_hours", "2")),
+         T.ROJO if abiertas else T.VERDE, "wa_job_site"),
+        ("all", t("From WhatsApp"), str(len(props)), t("proposals · the conversation is below"), T.AZUL,
+         "wa_job_chat")], lambda dest: st.session_state.__setitem__("_bajar_" + dest, True))
     izq, der = st.columns([3, 2], gap="large")
-    with izq:
+    with izq, st.container(key="wa_job_waiting"):
+        PU._bajar_a("wa_job_waiting", "_bajar_wa_job_waiting", bloque="start")
         T.section(t("Waiting for you"), t("COPEX proposes, a person confirms"))
         if not esperan:
             st.caption(t("Nothing waiting. New daily logs, to-dos and drawings from WhatsApp show up here."))
         for i, p in enumerate(esperan):
             tarjeta(p, grupo, "o%d_%s" % (i, p.get("ItemID", "")))
-    with der:
+    with der, st.container(key="wa_job_site"):
+        PU._bajar_a("wa_job_site", "_bajar_wa_job_site", bloque="start")
         T.section(t("On site"), t("what the builder and the crew said"))
         if not sitio:
             st.caption(t("No questions, issues or commitments yet."))
@@ -246,15 +286,17 @@ def render_obra(pid, grupo) -> None:
             tarjeta(p, grupo, "s%d_%s" % (i, p.get("ItemID", "")))
     msgs = _conversacion(pid, grupo)
     trabajo = {m for p in props for m in str(p.get("MessageIDs", "")).split(",") if m}
-    with st.expander(t("The conversation — {n} messages (the ones about the job, in bold)", n=len(msgs)),
-                     key="exp_wa_conv_%s" % pid):
-        for m in msgs[-60:]:
-            txt = literal_md((m.get("Text") or "").replace("\n", " · ")) or "[%s]" % str(m.get("Kind", "")).replace(
-                "Message", "")
-            linea = "%s · %s: %s" % (_dmy(m.get("Date")), literal_md(m.get("Sender", "")), txt)
-            st.markdown("**%s**" % linea if m.get("MessageID") in trabajo else ":gray[%s]" % linea)
-        if not msgs:
-            st.caption(t("No messages for this job yet."))
+    with st.container(key="wa_job_chat"):
+        PU._bajar_a("wa_job_chat", "_bajar_wa_job_chat", bloque="start")
+        with st.expander(t("The conversation — {n} messages (the ones about the job, in bold)", n=len(msgs)),
+                         key="exp_wa_conv_%s" % pid):
+            for m in msgs[-60:]:
+                txt = literal_md((m.get("Text") or "").replace("\n", " · ")) or "[%s]" % str(m.get("Kind", "")).replace(
+                    "Message", "")
+                linea = "%s · %s: %s" % (_dmy(m.get("Date")), literal_md(m.get("Sender", "")), txt)
+                st.markdown("**%s**" % linea if m.get("MessageID") in trabajo else ":gray[%s]" % linea)
+            if not msgs:
+                st.caption(t("No messages for this job yet."))
 
 
 # ═════════════════════════════════════════════════════════════════
@@ -281,24 +323,29 @@ def _estado_captura(grupo) -> tuple:
 def render_ajustes(grupo) -> None:
     st.markdown(_CSS, unsafe_allow_html=True)
     e, aviso = _estado_captura(grupo)
-    esperan = W.esperan(grupo)
-    sin_obra = [p for p in W.propuestas(grupo) if not p.get("ProjectID") and p.get("Status") in (W.PENDIENTE, W.ABIERTA)]
+    # v723 · «To confirm»: TODO lo que espera a la oficina, de todas las obras (antes, solo lo que no tenía obra, y
+    # el Home caía en Chats); lo sin obra lleva el selector dentro de su tarjeta
+    lista = W.bandeja(grupo)
+    sin_obra = [p for p in lista if not p.get("ProjectID")]
     _capturados = str(e.get("Chats", "") or "")[:60]          # los nombres de los chats: DATO del PC
-    T.kpi_row([(t("Capture"), t("OK") if e and not aviso else (t("Check it") if e else t("Not set up")),
-                t("last signal {x}", x=_dmy(str(e.get("Updated", "")).replace("T", " "))) if e else "",
-                T.VERDE if e and not aviso else T.AMBAR),
-               (t("Chats"), str(len(W.chats(grupo))), _capturados, T.AZUL),
-               (t("Waiting for the office"), str(len(esperan)), t("{n} with no job yet", n=len(sin_obra)), T.AMBAR)])
+    _ok = bool(e) and not aviso
+    _kp = [("capture", t("Capture"), t("OK") if _ok else (t("Check it") if e else t("Not set up")),
+            t("last signal {x}", x=_hora_local(e.get("Updated", ""), grupo)) if e else t("the office PC"),
+            T.VERDE if _ok else T.AMBAR, "chats"),
+           ("chats", t("Chats"), str(len(W.chats(grupo))), _capturados or t("none yet"), T.AZUL, "chats"),
+           ("waiting", t("Waiting for the office"), str(len(lista)), t("{n} with no job yet", n=len(sin_obra)),
+            T.AMBAR if lista else T.GRIS_TXT, "inbox")]
+    _kpis_pulsables("wa", _kp, lambda dest: st.session_state.__setitem__("cpxseg_wa_sec", dest))
     if aviso:
         st.warning(aviso)
     if e.get("Note"):
         st.caption(literal_md(str(e["Note"])))
-    vista = st.radio(t("WhatsApp section"), ["chats", "people", "settings", "nojob"], horizontal=True,
+    vista = st.radio(t("WhatsApp section"), ["inbox", "chats", "people", "settings"], horizontal=True,
                      key="cpxseg_wa_sec", label_visibility="collapsed",
-                     format_func=lambda o: {"chats": t(":material/forum: Chats"),
+                     format_func=lambda o: {"inbox": t(":material/inbox: To confirm"),
+                                            "chats": t(":material/forum: Chats"),
                                             "people": t(":material/group: People"),
-                                            "settings": t(":material/tune: Assistant settings"),
-                                            "nojob": t(":material/help: No job yet")}[o])
+                                            "settings": t(":material/tune: Assistant settings")}[o])
     if vista == "chats":
         _chats(grupo)
     elif vista == "people":
@@ -306,17 +353,29 @@ def render_ajustes(grupo) -> None:
     elif vista == "settings":
         _ajustes_form(grupo)
     else:
-        if not sin_obra:
-            st.caption(t("Everything from WhatsApp has a job."))
+        T.section(t("To confirm"), t("from every job: COPEX proposes, a person confirms"))
+        if not lista:
+            st.caption(t("Nothing waiting. New proposals from WhatsApp show up here and in each job's WhatsApp tab."))
         obras = _obras(grupo)
-        for i, p in enumerate(sin_obra):
-            pid = st.selectbox(t("Job for this one"), [""] + list(obras), key="wa_nj_pid_%s" % p.get("ItemID"),
-                               format_func=lambda x: obras.get(x, t("— choose the job —")))
-            tarjeta(p, grupo, "n%d_%s" % (i, p.get("ItemID", "")), pid_elegido=pid)
+        for i, p in enumerate(lista):
+            tarjeta(p, grupo, "n%d_%s" % (i, p.get("ItemID", "")), obras=obras)
+
+
+def _kpis_pulsables(pre, kp, al_pulsar) -> None:
+    """v723 · Las cifras de arriba se PULSAN (regla de la app: un indicador lleva a lo suyo), con el aspecto de
+    `theme` para `cpxkpi_*`: borde del color y la cifra en su tono de texto (el ámbar se lee mal sobre blanco)."""
+    _txt = {T.AMBAR: T.AMBAR_TXT}
+    st.markdown("<style>" + "".join(
+        ".st-key-cpxkpi_%s_%s button{border-left-color:%s!important;}"
+        ".st-key-cpxkpi_%s_%s button p:nth-child(2){color:%s!important;}" % (pre, k, c, pre, k, _txt.get(c, c))
+        for k, _l, _v, _p, c, _d in kp) + "</style>", unsafe_allow_html=True)
+    for col, (k, lbl, val, pie, _c, dest) in zip(st.columns(len(kp)), kp):
+        col.button("%s\n\n%s\n\n%s" % (lbl, val, pie), key="cpxkpi_%s_%s" % (pre, k), width="stretch",
+                   on_click=al_pulsar, args=(dest,))
 
 
 def _chats(grupo) -> None:
-    T.section(t("Chats"), t("which job each chat belongs to (E1)"))
+    T.section(t("Chats"), t("which job each chat belongs to"))
     obras, usuarios = _obras(grupo), _usuarios(grupo)
     filas = W.chats(grupo)
     if not filas:
@@ -330,16 +389,18 @@ def _chats(grupo) -> None:
                         column_config={
                             "Chat": st.column_config.TextColumn(t("Chat"), disabled=True),
                             "Kind": st.column_config.SelectboxColumn(t("Kind"), options=list(_kind), required=True,
+                                                                     format_func=lambda k: _kind.get(k, k),
                                                                      help=t("A job group goes to its job; a person's "
                                                                             "chat goes to the job that person is on "
                                                                             "that day")),
                             "Job": st.column_config.SelectboxColumn(t("Job"), options=[""] + list(obras),
+                                                                    format_func=lambda p: obras.get(p, p),
                                                                     help=t("For a job group or a test chat")),
                             "Person": st.column_config.SelectboxColumn(t("Person"), options=[""] + list(usuarios),
+                                                                       format_func=lambda u: usuarios.get(u, u),
                                                                        help=t("For a person's chat: whose board says "
                                                                               "the job")),
                             "Active": st.column_config.CheckboxColumn(t("Assistant reads it"))})
-    st.caption(t("Jobs: {x}", x=" · ".join("%s = %s" % (k, v) for k, v in list(obras.items())[:6])) if obras else "")
     if st.button(t(":material/save: Save chats"), key="wa_chats_save", type="primary"):
         try:
             W.guardar_chats(grupo, [{"Chat": r["Chat"], "Kind": r["Kind"], "ProjectID": r["Job"] or "",
@@ -355,6 +416,8 @@ def _chats(grupo) -> None:
 def _personas(grupo) -> None:
     T.section(t("People"), t("who is who in COPEX, by phone number"))
     usuarios = _usuarios(grupo)
+    _roles = {"crew": t("Crew"), "office": t("Office"), "builder": t("Builder"), "client": t("Client"),
+              "other": t("Other")}
     ps = list(W.personas(grupo).values())
     if not ps:
         st.info(t("Nobody yet: people show up here when they write in a captured chat."))
@@ -365,9 +428,11 @@ def _personas(grupo) -> None:
                         column_config={
                             "Name": st.column_config.TextColumn(t("WhatsApp name"), disabled=True),
                             "Phone": st.column_config.TextColumn(t("Phone"), disabled=True),
-                            "Role": st.column_config.SelectboxColumn(t("Role"), options=[""] + list(W.ROLES)),
+                            "Role": st.column_config.SelectboxColumn(t("Role"), options=[""] + list(W.ROLES),
+                                                                     format_func=lambda r: _roles.get(r, r)),
                             "COPEX user": st.column_config.SelectboxColumn(t("COPEX user"),
-                                                                           options=[""] + list(usuarios)),
+                                                                           options=[""] + list(usuarios),
+                                                                           format_func=lambda u: usuarios.get(u, u)),
                             "Note": st.column_config.TextColumn(t("Note"))})
     st.caption(t("Crew and office write the daily logs; builder and client raise issues and questions."))
     if st.button(t(":material/save: Save people"), key="wa_people_save", type="primary"):
@@ -382,23 +447,28 @@ def _personas(grupo) -> None:
 
 
 def _ajustes_form(grupo) -> None:
-    T.section(t("Assistant settings"), t("everything the assistant decides, set here (E5)"))
+    T.section(t("Assistant settings"), t("everything the assistant decides, set here"))
     a = W.ajustes(grupo)
     with st.form("wa_ajustes", enter_to_submit=False, border=False):
+        # v723 · a todo el ancho: en la columna salía cortado («The assistant reads the work c…»)
+        on = st.toggle(t("The assistant reads the work chats"), value=str(a["enabled"]).upper() == "YES")
         c1, c2 = st.columns(2)
-        on = c1.toggle(t("The assistant reads the work chats"), value=str(a["enabled"]).upper() == "YES")
         tipos = c1.multiselect(t("What it proposes"), list(W.TIPOS), default=sorted(W.tipos_activos(a)),
                                format_func=_nombre_tipo)
         h = c1.number_input(t("A builder question goes to Home after (site hours)"), min_value=0.5, max_value=48.0,
                             step=0.5, value=W.num(a["answer_hours"], 2.0))
+        # v723 · una hora de verdad (era texto libre: «25:00» tumbaba las preguntas sin respuesta del Home)
         w1, w2 = c1.columns(2)
-        wf = w1.text_input(t("Site hours from"), value=a["work_from"])
-        wt = w2.text_input(t("to"), value=a["work_to"])
+        wf = w1.time_input(t("Site hours from"), value=W.hora_hhmm(a["work_from"], 6), step=1800)
+        wt = w2.time_input(t("to"), value=W.hora_hhmm(a["work_to"], 18), step=1800)
         # ⚠️ v487: lo guardado SIEMPRE entre las opciones (si no, se mostraría la primera y «Save» la escribiría encima)
         _mods = list(dict.fromkeys(_MODELOS + [a["model"] or _MODELOS[0]]))
         _efs = list(dict.fromkeys(_ESFUERZOS + [a["effort"] or "low"]))
-        mod = c2.selectbox(t("Model"), _mods, index=_mods.index(a["model"] or _MODELOS[0]))
-        ef = c2.selectbox(t("Effort"), _efs, index=_efs.index(a["effort"] or "low"))
+        mod = c2.selectbox(t("Model"), _mods, index=_mods.index(a["model"] or _MODELOS[0]),
+                           format_func=lambda m: _NOMBRE_MODELO.get(m, m))
+        ef = c2.selectbox(t("Effort"), _efs, index=_efs.index(a["effort"] or "low"),
+                          format_func=lambda e: {"low": t("Low (cheapest, enough for chats)"), "medium": t("Medium"),
+                                                 "high": t("High (slower, costs more)")}.get(e, e))
         tope = c2.number_input(t("Daily spending cap (USD)"), min_value=0.0, max_value=50.0, step=0.5,
                                value=W.num(a["daily_budget_usd"], 1.0),
                                help=t("When it reaches it, it stops reading until tomorrow and the bell says so"))
@@ -408,8 +478,8 @@ def _ajustes_form(grupo) -> None:
         if st.form_submit_button(t(":material/save: Save settings"), type="primary"):
             try:
                 W.guardar_ajustes(grupo, {"enabled": "YES" if on else "NO", "types": ",".join(tipos),
-                                          "answer_hours": h, "work_from": wf.strip() or "06:00",
-                                          "work_to": wt.strip() or "18:00", "model": mod, "effort": ef,
+                                          "answer_hours": h, "work_from": wf.strftime("%H:%M"),
+                                          "work_to": wt.strftime("%H:%M"), "model": mod, "effort": ef,
                                           "daily_budget_usd": tope, "log_format": fmt, "glossary": glo,
                                           "instructions": ins}, _yo())
                 flash.exito(t("Settings saved. The office PC uses them from its next pass (5 min)."))
