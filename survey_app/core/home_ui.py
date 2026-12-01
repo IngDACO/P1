@@ -1215,6 +1215,17 @@ def _alertas_items(grupo) -> list:
                 out.append({"texto": _txt, "destino": ("obra", a["id"])})
         except Exception as e:
             logger.warning("campana: no se pudieron leer los urgentes: %s", e)
+        # v718 · una obra con false car y SIN encargado: el checklist se pide a todos hasta que tenga uno, y la alerta
+        # se queda mientras falte (decisión del usuario: crearla así no se bloquea). Lleva a elegirlo.
+        try:
+            from core import falsecar as _FC
+            from core.maps import literal_md as _lmd_fc          # el nombre de la obra es un DATO
+            for _o in _FC.sin_encargado(grupo):
+                out.append({"texto": t(":orange[:material/engineering:] **{p}** — uses a false car and has no head "
+                                       "installer").replace("{p}", _lmd_fc(_o["nombre"])),
+                            "destino": ("obra_datos", _o["id"])})
+        except Exception as e:
+            logger.warning("campana: no se pudieron leer las obras sin encargado: %s", e)
         # v625 · Un survey del campo en una obra que ya tenía uno: decide la oficina, y sin
         # esto nadie sabría que hay algo esperando en Files.
         try:
@@ -1338,6 +1349,11 @@ def _ir_alerta(destino, grupo):
         st.session_state["_prjsel_pending"] = str(destino[1])
         st.session_state["_prj_sec_pending"] = "📎 Archivos"
         st.session_state["_bajar_cpx_arch_espera"] = True    # v633 · al aviso, no arriba de la obra
+        navegar("proyectos", "📊 Proyectos")
+    elif destino[0] == "obra_datos":              # v718 · a elegir el encargado de ESA obra
+        st.session_state["_prjsel_pending"] = str(destino[1])
+        st.session_state["_prj_sec_pending"] = "✏️ Datos"
+        st.session_state["_bajar_cpx_prj_sin_enc"] = True
         navegar("proyectos", "📊 Proyectos")
     elif destino[0] == "ficha":
         _u = str(destino[1])

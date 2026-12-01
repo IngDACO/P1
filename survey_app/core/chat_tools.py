@@ -120,6 +120,9 @@ def _estado_del_dia(prj, pid, ctx) -> dict:
     _toca = FC.pendiente_hoy(prj, g, n, u)
     if _toca:
         fc = "missing" if _toca == FC.HACER else "needs_your_signature"
+    elif FC.activo(prj, clock.today(g)) and not FC.le_toca(prj, u):
+        # v718 · la forma es del encargado (regla del usuario): a un ayudante no se le pide, y «done» sería falso
+        fc = "not_required_for_you: only the job's head installer does and signs it"
     else:
         fc = "done" if FC.activo(prj, clock.today(g)) else "not_required"
     return {"pre_start": ps, "false_car_check": fc}

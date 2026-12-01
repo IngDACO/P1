@@ -225,6 +225,14 @@ def render(prj, grupo, rol, usuario, nombre, dia_pedido=None) -> None:
         st.rerun()
     st.markdown(t("### :material/verified: Daily False Car Checklist"))
     st.caption(t("Daily inspections are to be carried out according to the following schedule."))
+    # v718 · es la forma del ENCARGADO (regla del usuario); sin encargado, de todos, y se dice aquí también
+    if FC.encargados(prj):
+        from core import projects as P
+        st.caption(t(":material/engineering: This is the head installer's form: **{x}**. Helpers only sign the "
+                     "Pre-Start.", x=literal_md(P.head_installers_label(prj, grupo))))
+    else:
+        st.warning(t(":material/engineering: This job has no **head installer**, so everyone on site has to sign "
+                     "this check until the office chooses one."))
     gestor = rol != "field"
     hoy = clock.today(grupo)
     # La oficina puede ponerse al día con un día pasado; el campo registra el de hoy (como el Pre-Start).
@@ -248,10 +256,12 @@ def render(prj, grupo, rol, usuario, nombre, dia_pedido=None) -> None:
     d = FC.del_dia(pid, dia)
     if d:
         _pf = FC.pendiente_de_firma(pid, grupo, nombre, usuario) if dia == hoy else {}
-        if _pf:
+        # v718 · a quien no se le exige (un ayudante, la oficina) no se le pide la firma: ve el registro, y sin
+        # decirle que ya está en él (no lo está)
+        if _pf and FC.le_toca(prj, usuario):
             _bloque_firmar(_pf, pid, grupo, nombre, usuario)
         elif not _r:
-            _tarjeta_hecho(d, pid, firmado=dia == hoy)
+            _tarjeta_hecho(d, pid, firmado=dia == hoy and not _pf)
     elif FC.activo(prj, dia):
         _formulario(prj, pid, grupo, dia, nombre, usuario, gestor)
     else:

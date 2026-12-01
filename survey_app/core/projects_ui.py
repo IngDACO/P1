@@ -1300,6 +1300,12 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
                 key=f"np_ing_{key}", select_all=False,
                 help=(t("Field users of this company.") if campos else
                       t("No field users yet: create them in Planning → Users.")))
+            # v718 · con false car, el encargado es quien hace su checklist (regla del usuario). Sin él se puede crear
+            # (decisión del usuario), pero se dice qué pasa: la pregunta del false car va FUERA del form, así que se sabe
+            if st.session_state.get(_clave_fc(key)):
+                c1.caption(t(":material/engineering: With a false car, the head installer does its daily check. "
+                             "Without one, everyone on site has to sign it, and the office keeps an alert until one "
+                             "is chosen."))
             pres = c2.number_input(t(":material/payments: Budget ($) — 0 = no budget"), min_value=0.0,
                                    step=100.0, key=f"np_pres_{key}")
             mod = st.text_input(t("Lift model"), key=f"np_mod_{key}",
@@ -1429,6 +1435,10 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
                         .replace("{p}", str(res))
                         .replace("{n}", _n_act)
                         + " " + t("The survey and the other tools can now feed it."))
+            # v718 · creada con false car y sin encargado: no se bloquea (decisión del usuario), pero se avisa
+            if _es_inst and st.session_state.get(_clave_fc(key)) and not ing:
+                flash.aviso(t(":material/engineering: It has no head installer: until it has one, everyone on site "
+                              "has to sign the daily false car check, and the bell keeps reminding the office."))
             if asg:
                 _notificar_asignados(asg, {
                     "Name": nom.strip(), "Client": cli, "Location": ubi,
@@ -3280,6 +3290,23 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                 _ir_a_facturar(pid, grupo)
                 st.rerun()
 
+    # v718 · con false car y SIN encargado, el checklist se pide a todos: la alerta se queda arriba mientras falte
+    # (decisión del usuario) y lleva a elegirlo (nada pasivo).
+    _sin_enc = False
+    if _rol_ok and not (P.es_completada(prj) or P.es_cancelada(prj) or est == "Archived"):
+        try:
+            from core import falsecar as _FCe
+            _sin_enc = _FCe.tiene(prj) and not _FCe.encargados(prj)
+        except Exception as e:
+            logger.warning("ficha %s: no se pudo leer el encargado: %s", pid, e)
+    if _sin_enc:
+        st.warning(t(":material/engineering: This job uses a false car and has no **head installer**. Until it has "
+                     "one, everyone on site has to sign the daily false car check to clock out."))
+        if st.button(t(":material/engineering: Choose the head installer"), key=f"prj_enc_{pid}", type="tertiary"):
+            st.session_state["_prj_sec_pending"] = "✏️ Datos"
+            st.session_state["_bajar_cpx_prj_sin_enc"] = True
+            st.rerun()
+
     # ── Sub-navegacion: 11 secciones en un scroll unico era el mismo
     # problema que tenia el Survey antes de v114. Radio, NO st.tabs (v56).
     # v234: format_func muestra iconos Material; las OPCIONES siguen siendo el ID (con
@@ -3412,6 +3439,13 @@ def _detalle_proyecto(pid: str, grupo: str = None):
         _reanudada = st.session_state.get(f"_prj_reanudada_{pid}")
         if _reanudada and not _cierre_pend:
             _aviso_reanudada(pid, _reanudada, grupo)
+        # v718 · a donde baja «Choose the head installer» (la ficha y la campana)
+        if _sin_enc:
+            with st.container(key="cpx_prj_sin_enc"):
+                _bajar_a("cpx_prj_sin_enc", "_bajar_cpx_prj_sin_enc", bloque="start")
+                st.info(t(":material/engineering: Choose the head installer in **Head installer/s** below and save."))
+        else:
+            st.session_state.pop("_bajar_cpx_prj_sin_enc", None)
         with st.form(f"edit_{pid}", enter_to_submit=False):
             st.markdown(t("**Project data**"))
             nombre   = st.text_input(t("Name"), value=prj.get("Name", ""))
@@ -3464,6 +3498,14 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                 select_all=False,
                 help=(t("Field users of this company.") if _cmp_ed else
                       t("No field users yet: create them in Planning → Users.")))
+            try:
+                from core import falsecar as _FCd
+                _con_fc = _FCd.tiene(prj)
+            except Exception:
+                _con_fc = False
+            if _con_fc:               # v718 · lo que hace el encargado en una obra con false car
+                e1.caption(t(":material/engineering: With a false car, the head installer does its daily check. "
+                             "Without one, everyone on site has to sign it."))
             # Calendario, no texto libre: ver `_a_fecha`. El valor se guarda
             # siempre en ISO, que es lo unico que `project_schedule` sabe leer.
             # ⚠️ v559 · el inicio a la IZQUIERDA (salía el fin primero) y en DD/MM/YYYY

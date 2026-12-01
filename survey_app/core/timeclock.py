@@ -621,6 +621,8 @@ def hm(h) -> str:
 # salida de emergencia. R3: lo olvidado de otro día NO se bloquea (se cierra con la hora real y la corrección que
 # revisa la oficina dice qué faltaba). Va AQUÍ, en el motor, por la lección de v621: el menú lateral, la pantalla,
 # cerrar la jornada y cambiar de obra pasan todos por `clock_out`.
+# v718 · el checklist del false car es del ENCARGADO (el head installer de la obra; sin encargado, de todos): a un
+# ayudante solo se le pide el Pre-Start (regla del usuario, `falsecar.le_toca`).
 SAL_OK, SAL_HACER, SAL_FIRMAR = "ok", "do", "sign"
 DOC_PRESTART, DOC_FALSECAR = "prestart", "falsecar"
 
@@ -631,7 +633,7 @@ def requisitos_salida(pid, grupo: str = "", nombre: str = "", usuario: str = "",
 
     - El Pre-Start, en toda OBRA. Una localización interna (oficina, almacén, taller) no es una obra: no lo pide.
     - El checklist del false car, solo los días que la obra lo usa (`falsecar.activo`: de «Install sky climber» a su
-      retirada), igual que sus avisos.
+      retirada), igual que sus avisos. Y solo a su encargado (v718, `falsecar.le_toca`): a un ayudante, no.
     - «Firmado por ti» con el criterio de los avisos: el login manda y el nombre solo cuenta entre quienes no lo
       tienen (`pendiente_de_firma`, v418).
     ⚠️ Si algo no se puede leer, no se bloquea (`[]`) y queda en el registro: un fallo de lectura no puede dejar a
@@ -656,7 +658,7 @@ def requisitos_salida(pid, grupo: str = "", nombre: str = "", usuario: str = "",
                 _pf = PS.pendiente_de_firma(pid, grupo, nombre, usuario, dia=dia)
                 out.append({"doc": DOC_PRESTART, "estado": SAL_FIRMAR if _pf else SAL_OK,
                             "quien": str((_pf or {}).get("facilitador", ""))})
-        if FC.is_configured() and FC.activo(prj, dia):
+        if FC.is_configured() and FC.activo(prj, dia) and FC.le_toca(prj, usuario):
             if not FC.del_dia(pid, dia):
                 _e = SAL_HACER
             else:

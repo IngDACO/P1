@@ -41,7 +41,9 @@ ROTURAS = [
     ("la oficina y el almacén piden Pre-Start", TC,
      [("        if not prj or P.es_interno(prj):\n            return []\n", "        if not prj:\n            return []\n")]),
     ("⚠️ el false car montado no se exige", TC,
-     [("        if FC.is_configured() and FC.activo(prj, dia):\n", "        if FC.is_configured() and not FC.activo(prj, dia):\n")]),
+     # (v718 · re-anclada: la línea lleva ahora el encargado, `FC.le_toca`)
+     [("        if FC.is_configured() and FC.activo(prj, dia) and FC.le_toca(prj, usuario):\n",
+       "        if FC.is_configured() and not FC.activo(prj, dia) and FC.le_toca(prj, usuario):\n")]),
     ("el checklist hecho por otro vale sin mi firma", TC,
      [("                _e = SAL_FIRMAR if FC.pendiente_de_firma(pid, grupo, nombre, usuario, dia=dia) else SAL_OK\n",
        "                _e = SAL_OK\n")]),

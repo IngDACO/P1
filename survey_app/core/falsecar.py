@@ -11,6 +11,10 @@ Decisiones del usuario (02/11/2026), con la foto del formato de CI Liftworx dela
   · Con una X se abre una alarma a la oficina y la pantalla dice que no se use.
   · Igual que el Pre-Start, avisa al fichar y no impide fichar; desde v717 (regla del usuario, 01/12/2026), sin él
     FIRMADO no se sale de la obra (`timeclock.requisitos_salida`).
+  · ⚠️ v718 (regla del usuario, 01/12/2026): es la forma del ENCARGADO, el «Head installer» de la obra (`le_toca`). A un
+    ayudante no se le pide ni se le avisa: él solo firma el Pre-Start. Una obra SIN encargado se lo pide a todos hasta
+    que tenga uno, y la oficina lo ve siempre en la campana y en la ficha (`sin_encargado`); crearla sin él no se
+    bloquea (decisión del usuario).
 
 ## ⚠️ El texto de los puntos es el del FORMATO, y es un documento de seguridad
 No se corrige ni se traduce al guardar: se guarda la CLAVE (`fc09`), como el Pre-Start, y el texto
@@ -240,10 +244,40 @@ def pendiente_de_firma(pid, grupo: str = "", persona: str = "", usuario: str = "
     return reg
 
 
+def encargados(prj) -> list:
+    """Los LOGIN de quienes hacen el checklist de esa obra: sus head installers (v718)."""
+    from core import projects as P
+    return P.head_installers(prj)
+
+
+def le_toca(prj, usuario: str = "") -> bool:
+    """¿A esa persona se le EXIGE el checklist de esa obra? (v718, regla del usuario: «el false car solo requiere una
+    forma y es la del encargado de campo»). Al encargado sí; a un ayudante, no.
+
+    ⚠️ Una obra sin encargado se lo pide a TODOS: la regla no se pierde por un dato sin rellenar (decisión del
+    usuario), y la oficina tiene la alerta mientras falte. Sin login no se sabe quién es: también se pide (R2, estricta).
+    Con dos encargados, cada uno lo firma: una sola forma, que uno hace y el otro firma."""
+    _enc = {str(u).strip().lower() for u in encargados(prj)}
+    u = str(usuario or "").strip().lower()
+    return not _enc or not u or u in _enc
+
+
+def sin_encargado(grupo) -> list:
+    """Las obras con false car y SIN encargado que aún no están cerradas (v718): la alerta de la oficina, que se queda
+    mientras falte (decisión del usuario). `[{id, nombre}]`. Lectura en caché del lote."""
+    from core import projects as P
+    out = []
+    for p in P.list_projects(grupo=grupo):
+        if P.es_completada(p) or P.es_cancelada(p) or not tiene(p) or encargados(p):
+            continue
+        out.append({"id": str(p.get("ID", "")), "nombre": str(p.get("Name") or p.get("ID", ""))})
+    return out
+
+
 def pendiente_hoy(prj, grupo, persona: str = "", usuario: str = "") -> str:
     """Lo que a esa persona le toca HOY con el checklist de esa obra: `HACER`, `FIRMAR` o "". Una
-    sola definición para el diálogo, la banda y el menú lateral."""
-    if not activo(prj, clock.today(grupo)):
+    sola definición para el diálogo, la banda y el menú lateral. v718: a un ayudante, nada (`le_toca`)."""
+    if not activo(prj, clock.today(grupo)) or not le_toca(prj, usuario):
         return ""
     pid = str((prj or {}).get("ID", ""))
     if not hecho_hoy(pid, grupo):
@@ -257,7 +291,10 @@ def dias_sin_registro(grupo, dias=30, pid=None, hoy=None) -> list:
     ⚠️ Hasta AYER: el de hoy puede estar aún por hacer, y para eso están los avisos. Cuenta por obra
     y día, como los propios documentos. `dias=None`: desde siempre (el expediente de entrega).
     Devuelve `[{fecha, pid, nombre, usuarios, falta}]`, lo más reciente primero, con `falta`
-    entre `prestart` y `falsecar`."""
+    entre `prestart` y `falsecar`.
+
+    ⚠️ v718 · el checklist falta solo si ese día fichó ahí alguien a quien se le exige (`le_toca`): un día al que solo
+    fueron ayudantes no es un día sin registro (regla del usuario)."""
     from core import prestart as PS
     from core import projects as P
     hoy = hoy or clock.today(grupo)
@@ -273,8 +310,9 @@ def dias_sin_registro(grupo, dias=30, pid=None, hoy=None) -> list:
         falta = [] if (p, dia) in con_ps else ["prestart"]
         if p not in _per:                  # una vez por obra: 30 días no son 30 consultas
             _prj = P.get_project(p) or {}
-            _per[p] = periodo(_prj) if tiene(_prj) else (None, None)
-        if (p, dia) not in con_fc and _dentro(_per[p], dia):
+            _per[p] = (periodo(_prj) if tiene(_prj) else (None, None), _prj)
+        if ((p, dia) not in con_fc and _dentro(_per[p][0], dia)
+                and any(le_toca(_per[p][1], u) for u in info["usuarios"])):
             falta.append("falsecar")
         if falta:
             out.append({"fecha": dia, "pid": p, "nombre": info["nombre"],

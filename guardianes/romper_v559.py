@@ -96,7 +96,9 @@ ROTURAS = [
      [("'<div class=\"cpx-kpis\" style=\"--cpx-min:110px;margin:0 0 10px\">'",
        "'<div class=\"cpx-kpis\" style=\"margin:0 0 10px\">'")]),
     ("Costs: «Set the budget in Data» deja de llevar a Data", PU,
-     [('            st.session_state["_prj_sec_pending"] = "✏️ Datos"\n', '            pass\n')]),
+     # (v718 · re-anclada con su botón delante: «Choose the head installer» de la ficha escribe la misma línea)
+     [('                     type="tertiary"):\n            st.session_state["_prj_sec_pending"] = "✏️ Datos"\n',
+       '                     type="tertiary"):\n            pass\n')]),
     ("la ficha deja de atender el cambio de pestaña pedido", PU,
      [('        st.session_state["cpxseg_prj_sec"] = _psp\n', '        pass\n')]),
     ("Costs: «Go to Users» deja de llevar a Users", PU,

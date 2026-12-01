@@ -1007,6 +1007,9 @@ def _fila_hist(f) -> dict:
 # «Leave the site» de y=798 a y=485.
 DIAS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 ALTO_TOQUE = 44       # lo que se toca en el reloj: con el dedo, en la obra (manual § 8: 36 como mínimo, 44 lo ideal)
+# v718 · las cifras de «Today» van de una en una solo por debajo de 280 px de caja. Con 340 (v717), en el teléfono
+# (caja de 310 px) salían de una en una y en la maqueta van de dos en dos; la etiqueta más larga mide 105 px y la
+# columna deja 123. Un teléfono de 320 px (caja de 256) sí las apila: ahí no caben.
 
 _CSS_TC = f"""<style>
 .tc-head .tit{{font-size:{theme.FS_H3}px;font-weight:800;color:{theme.MARINO};line-height:1.2}}
@@ -1043,7 +1046,7 @@ _CSS_TC = f"""<style>
   white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}}
 [class*="st-key-tcfig_"] button:hover p:first-child{{color:{theme.AZUL}!important}}
 [class*="st-key-tcz_"] button p:first-child{{color:{theme.GRIS_SUAVE}!important}}
-@container (max-width:340px){{.st-key-tc_figs [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{{flex:0 1 100%!important;
+@container (max-width:280px){{.st-key-tc_figs [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{{flex:0 1 100%!important;
   min-width:100%!important;width:100%!important;border-right:0!important}}}}
 .st-key-tc_req{{background:{theme.FONDO_SUAVE};border:1px solid {theme.BORDE};border-radius:8px;padding:8px 12px;margin:6px 0 2px}}
 .tc-req{{display:flex;align-items:center;gap:8px;font-size:{theme.FS_BASE}px;color:{theme.TXT};line-height:1.3;min-height:{ALTO_TOQUE}px}}

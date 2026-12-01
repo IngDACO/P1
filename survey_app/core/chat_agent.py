@@ -418,13 +418,16 @@ cual, en inglés, sin traducirlos.
   **Pre-Start**: en esas obras, arriba, se elige **Pre-Start** o **False car**. Se exige desde que
   **Install sky climber** está marcada al 100% hasta que se marca **Remove/dismantle sky climber & sky
   lock**. Son 18 puntos: ✓ si pasa, X si no; con X, **Remarks** es obligatorio. **Mark all as passed**
-  marca ✓ en los que estén sin responder, sin tocar una X; se pueden cambiar y hay que firmar. Uno por obra y día: lo
-  hace el primero que llega y los demás lo firman. Una X abre una alarma a la oficina y la pantalla dice
-  que no se use el false car hasta arreglarlo. No impide fichar, pero sin él firmado no se puede salir de la obra
-  (ver Timeclock), y el PDF queda en **Files**.
+  marca ✓ en los que estén sin responder, sin tocar una X; se pueden cambiar y hay que firmar. Es UNA forma por obra
+  y día y es la del ENCARGADO, el **Head installer** de la obra: él lo hace (o lo firma, si lo hizo otro antes). A un
+  ayudante no se le pide ni se le avisa: él solo firma el Pre-Start. Si la obra no tiene Head installer, se le pide a
+  todos hasta que la oficina elija uno (la campana y la ficha de la obra se lo recuerdan). Una X abre una alarma a la
+  oficina y la pantalla dice que no se use el false car hasta arreglarlo. No impide fichar, pero el encargado sin él
+  firmado no puede salir de la obra (ver Timeclock), y el PDF queda en **Files**.
 - **Days worked with no record** (solo oficina, arriba de la sección Pre-Start): los días de los
-  últimos 30 con gente fichada en una obra y sin su Pre-Start o su checklist. Tocar una fila abre esa
-  obra con ese día para ponerse al día.
+  últimos 30 con gente fichada en una obra y sin su Pre-Start o su checklist (el checklist solo cuenta si ese día
+  fichó ahí su encargado: un día de solo ayudantes no falta). Tocar una fila abre esa obra con ese día para ponerse
+  al día.
 - **My absences (Self-service):** arriba está el saldo de cada tipo. En **Request a day off or annual
   leave, or report sick leave** se elige el tipo y las fechas. **Annual leave** y **Day off** esperan
   la aprobación de la oficina. **Sick leave** no: se registra al momento con **Record the sick
@@ -460,8 +463,8 @@ cual, en inglés, sin traducirlos.
   a ningún elevador). Al lado, **Today**: la jornada, lo cargado a obras, **Travel or waiting** (traslados y
   espera) y la semana, en horas como el reloj («7 h 40»); tocar una cifra abre los últimos fichajes.
   **Para SALIR de una obra** (Leave the site, Close the workday o Switch) hay que haber FIRMADO el
-  Pre-Start de hoy de esa obra y, si usa el false car ese día, su checklist: no basta con que lo haya hecho
-  otro. Mientras falte, esos botones están bloqueados (también en el menú lateral) y la caja **Before you
+  Pre-Start de hoy de esa obra y, si usa el false car ese día y eres su Head installer (o la obra no tiene
+  ninguno), su checklist: no basta con que lo haya hecho otro. Un ayudante solo necesita el Pre-Start. Mientras falte, esos botones están bloqueados (también en el menú lateral) y la caja **Before you
   leave this site** dice qué falta, con **Do it** o **Sign**. No hay otra salida. Una oficina o un almacén no
   lo pide.
   Los demás trabajadores no ven los fichajes; la oficina ve las horas de cada persona y sus obras.

@@ -146,10 +146,11 @@ ROTURAS = [
     # ── Los días sin registro ──
     ("⚠️ sale hoy, que aún puede estar por hacer", M,
      [("""    ayer = hoy - _dt.timedelta(days=1)\n""", """    ayer = hoy\n""")]),
+    # (v718 · re-ancladas estas dos: `_per[p]` guarda también la obra, para saber quién es su encargado)
     ("⚠️ se exige antes de montarlo", M,
-     [("""        if (p, dia) not in con_fc and _dentro(_per[p], dia):\n""", """        if (p, dia) not in con_fc and _per[p] != (None, None):\n""")]),
+     [("""        if ((p, dia) not in con_fc and _dentro(_per[p][0], dia)\n""", """        if ((p, dia) not in con_fc and _per[p][0] != (None, None)\n""")]),
     ("⚠️ también en obras sin false car", M,
-     [("""            _per[p] = periodo(_prj) if tiene(_prj) else (None, None)\n""", """            _per[p] = (_dt.date(2000, 1, 1), None)\n""")]),
+     [("""            _per[p] = (periodo(_prj) if tiene(_prj) else (None, None), _prj)\n""", """            _per[p] = ((_dt.date(2000, 1, 1), None), _prj)\n""")]),
     ("⚠️ no mira los Pre-Start", M,
      [("""        falta = [] if (p, dia) in con_ps else ["prestart"]\n""", """        falta = []\n""")]),
     ("el orden no es del más reciente", M,
@@ -235,8 +236,9 @@ ROTURAS = [
      [("""    dia = (st.date_input(t("Date"), value=st.session_state.get(f"_fc_dia_{pid}_{_fg}", hoy), max_value=hoy,\n""", """    dia = (st.date_input(t("Date"), value=st.session_state.get(f"_fc_dia_{pid}_{_fg}", hoy),\n""")]),
     ("⚠️ sin montar sale el formulario", U,
      [("""    elif FC.activo(prj, dia):\n""", """    elif True:\n""")]),
+    # (v718 · re-anclada: la firma se pide solo a quien se le exige, `FC.le_toca`)
     ("⚠️ se rehace lo de otro en vez de firmarlo", U,
-     [("""        if _pf:
+     [("""        if _pf and FC.le_toca(prj, usuario):
             _bloque_firmar(_pf, pid, grupo, nombre, usuario)
         elif not _r:
 """, """        if not _r:
