@@ -58,12 +58,14 @@ ROTURAS = [
     ("⚠️ el botón lleva a otra pantalla", T,
      [("""            navegar("autogestion", "🌴 Ausencias")\n""", """            navegar("autogestion", "💰 Colillas")\n""")]),
     # ── «Switch project» ──
+    # ⚠️ v717 · re-anclada: el selector va en la fila [3, 1] de la caja del reloj
     ("⚠️ el selector vuelve a media columna", T,
-     [("""                _nuevo = ui.elegir(t("Switch project"), _otros, key="tc_switch",\n                                   vacio=t("— switch to… —"))\n""",
-       """                with st.columns(2)[1]:\n                    _nuevo = ui.elegir(t("Switch project"), _otros, key="tc_switch",\n                                       vacio=t("— switch to… —"))\n""")]),
-    ("⚠️ «Leave the project» vuelve a media columna", T,
-     [("""            if st.button(t(":material/cancel: Leave the project"), width="stretch", key="tc_prj_out"):\n""",
-       """            if st.columns(2)[0].button(t(":material/cancel: Leave the project"), width="stretch", key="tc_prj_out"):\n""")]),
+     [("""    c1, c2 = st.columns([3, 1], vertical_alignment="bottom")\n    with c1:\n        _nuevo = ui.elegir(""",
+       """    c1, c2 = st.columns(2, vertical_alignment="bottom")\n    with c1:\n        _nuevo = ui.elegir(""")]),
+    # ⚠️ v717 · RETIRADA con su razón: «Leave the site» va A PROPÓSITO en media fila, al lado de «Close the workday»
+    # (la maqueta aprobada); lo que protegía (que no se estreche) lo hace el reloj a todo el ancho bajo 720 px:
+    ("⚠️ el reloj ya no baja a todo el ancho con poco sitio", T,
+     [("""@container (max-width:720px){{.st-key-tc_main>""", """@container (max-width:72px){{.st-key-tc_main>""")]),
     # ── El anexo ──
     ("⚠️ vuelve «Proyecto»", A,
      [("""Paragraph(f"<b>{d('Project')}</b><br/>" +""", """Paragraph("<b>Proyecto</b><br/>" +""")]),

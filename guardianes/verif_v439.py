@@ -56,8 +56,10 @@ sec("1. Las CLAVES de dato siguen en español (traducirlas rompe en silencio)")
 # misma clave; no es un renombrado)
 # (v677 · `"clock_in"` sube a 7: la barra lateral dice desde cuándo, H8 del ciclo 3. Con el mínimo en 5 y la cuenta en 7,
 # renombrar UNA ya no bajaba del mínimo: romper_v439 lo destapó. El mínimo va a la cuenta REAL)
+# (v717 · otra vez: la pantalla nueva de Timeclock y el menú lateral en ella suben las cuentas —«clock_in» de 7 a 10—, y
+# romper_v439 volvió a quedar ciega. A la cuenta REAL de nuevo; los cuatro mínimos, no solo el que ella rompe)
 CLAVES = {
-    "core/timeclock_ui.py": {'"usuario"': 5, '"proyecto"': 5, '"clock_in"': 7, '"tipo"': 1},
+    "core/timeclock_ui.py": {'"usuario"': 10, '"proyecto"': 12, '"clock_in"': 10, '"tipo"': 4},
     "core/prestart_ui.py":  {'"usuario"': 10, '"User"': 2, '"fecha"': 2, '"nombre"': 5},
     "core/ausencias_ui.py": {"'From'": 5, "'To'": 5, "'Type'": 3, '"User"': 1},
     "core/route_ui.py":     {'"User"': 1, '"Location"': 4},
@@ -199,7 +201,7 @@ chk("...y el barrido no corre en vacío", len(sueltos) >= 10, f"{len(sueltos)}")
 # (v623 · `t("Recorded")` entero: la palabra suelta sale también en «Tap «Recorded»…», y así la rotura
 # que la devuelve al español pasaba por delante — trampa 2. La cazó romper_v439.)
 INGLES = {
-    "core/timeclock_ui.py": ["Close the workday", "On a project", "Day you finished"],
+    "core/timeclock_ui.py": ["Close the workday", "On site", "Day you finished"],      # v717 · «On site»
     "core/prestart_ui.py":  ["Who is attending the talk?", 't("Recorded")', "First and last name"],
     "core/ausencias_ui.py": ["What do you need?", "Include weekends", "No absences recorded."],
     "core/route_ui.py":     ["Open the route in Google Maps", "Previous day",

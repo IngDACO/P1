@@ -607,26 +607,27 @@ import streamlit as st                                            # noqa: E402
 from core import theme, timeclock                                 # noqa: E402
 from core import timeclock_ui as TU                               # noqa: E402
 
+# ⚠️ v717 · CADUCADO a propósito: los dos cronómetros (Timeclock y menú lateral) ya no van en un recuadro
+# (`incrustar.dibujo`, 'Courier New'): cuentan en la página con `st.html` y la letra de la app (§ 3.1 del
+# manual), sin altura fija ni componente que relance la página al montarse. Lo vigila verif_v717 (sección 10).
+# Lo que protegía (que el reloj no se CORTE en una columna estrecha) sigue: sin recuadro no hay alto fijo que se
+# quede corto, y el rótulo va en su propia línea, encima, con «…» si no cabe.
 _cap = []
-_oi, _oe = st.iframe, timeclock.elapsed_seconds
-st.iframe = lambda h, height=None, **k: _cap.append((h, height))
+_oh, _oe = st.html, timeclock.elapsed_seconds
+st.html = lambda body, **k: _cap.append(body)
 timeclock.elapsed_seconds = lambda s: 3725
 try:
-    TU._chronometer("2026-09-30 10:00:00", "On this project", "#1e8449", "chrono_prj")
+    TU._crono("2026-09-30 10:00:00", "#1e8449", "chrono_prj")
     TU._chrono_mini("2026-09-30 10:00:00", "Workday", "#1a3a5c", "sb")
 finally:
-    st.iframe, timeclock.elapsed_seconds = _oi, _oe
-_h, _alto = _cap[0] if _cap else ("", None)
+    st.html, timeclock.elapsed_seconds = _oh, _oe
+_h = _cap[0] if _cap else ""
 chk("el cronómetro grande se pinta (se capturó su HTML)", len(_cap) == 2 and "chrono_prj" in _h)
-chk("⚠️ si no caben en una línea, el reloj BAJA en vez de cortarse (`flex-wrap`), y ni el "
-    "rótulo ni el reloj se parten", "flex-wrap:wrap" in _h and _h.count("white-space:nowrap") == 2,
-    _h[:200])
-chk("...sin los márgenes del documento, para que las dos líneas quepan en los mismos 52 px",
-    _h.startswith('<body style="margin:0">') and _alto == 52, (_h[:40], _alto))
-chk("...el recorte sin barra de v532 sigue dentro del <body>, y el reloj sigue contando",
-    _h.startswith('<body style="margin:0"><style>html,body{overflow:hidden}</style>')
-    and "setInterval" in _h and "var e=3725;" in _h, _h[:90])
-chk("el cronómetro del menú lateral no cambia (44 px)", _cap[1][1] == 44 and "sb" in _cap[1][0])
+chk("⚠️ el reloj no se parte (`nowrap`) y sigue contando", "white-space:nowrap" in _h and "setInterval" in _h
+    and "3725*1000" in _h, _h[:200])
+chk("el del menú lateral: el rótulo encima, en su línea y con «…» si no cabe",
+    len(_cap) == 2 and "text-overflow:ellipsis" in _cap[1] and _cap[1].index("Workday") < _cap[1].index("id='sb'"),
+    _cap[1:][:1])
 
 _css = theme._CSS
 _m = re.search(r'\[data-testid="stMetricValue"\] \[data-testid="stMarkdownContainer"\],\s*'

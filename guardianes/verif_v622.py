@@ -100,7 +100,8 @@ _src = open(os.path.join(RAIZ, "core", "auth_ui.py"), encoding="utf-8").read()
 chk("el borrado en el servidor, que no servía, ya no está", "del st.session_state[k]" not in _src.split("def render_login")[0]
     and "_olvidar_pagina_anterior(" not in _src)
 _tc = open(os.path.join(RAIZ, "core", "timeclock_ui.py"), encoding="utf-8").read()
-chk("el pie de «Unassigned» cabe en la tarjeta", 't("travel or waiting")' in _tc and "a project not clocked in" not in _tc)
+# v717 · al día: la cifra se llama «Travel or waiting» (la etiqueta corta sigue: con «…» si no cabe)
+chk("el pie de «Unassigned» cabe en la tarjeta", 't("Travel or waiting")' in _tc and "a project not clocked in" not in _tc)
 
 print("")
 print("=== %d comprobaciones · %d fallos ===" % (n_ok + len(fallos), len(fallos)))

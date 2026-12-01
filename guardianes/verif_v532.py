@@ -94,8 +94,11 @@ chk("ni una llamada ni un import de `st.components.v1` en %d ficheros" % len(FIC
 chk("la sonda SÍ encuentra una llamada y un import cuando los hay (trampa nº12)",
     len(_viejos("import streamlit.components.v1 as components\n"
                 "components.html('<p>x</p>', height=10)\n")) == 2)
-chk("los 19 dibujos y cronómetros van por `incrustar.dibujo`",
-    sum(_dib.values()) == 19, _dib)
+# ⚠️ v717 · CADUCADO a propósito: los dos cronómetros (Timeclock y menú lateral) ya no van en un recuadro
+# (`incrustar.dibujo`, 'Courier New'): cuentan en la página con `st.html` y la letra de la app (§ 3.1 del
+# manual), sin altura fija ni componente que relance la página al montarse. Lo vigila verif_v717 (sección 10).
+chk("los 17 dibujos van por `incrustar.dibujo` (los 2 cronómetros, desde v717, por `st.html`)",
+    sum(_dib.values()) == 17, _dib)
 # v553 · un 4º, a propósito: llevar la vista a la ficha rápida recién abierta en el Panel
 # (`roster_ui._ficha_rapida`, una vez por apertura). El inventario sigue siendo EXACTO: un
 # script nuevo tiene que entrar aquí con su razón, no colarse.
@@ -191,8 +194,6 @@ sys.path.insert(0, r"%s")
 import streamlit as st
 from core import timeclock, timeclock_ui as TU, home_ui as HU, session_cookie as SC
 timeclock.elapsed_seconds = lambda s: 3723
-TU._chronometer("2026-09-30 08:00:00", key="c_grande")
-TU._chrono_mini("2026-09-30 08:00:00", "On site", "#1e8449", key="c_mini")
 HU._mobile_back_trap()
 SC.save("campo000", "TOKEN-DE-PRUEBA")
 ''' % RAIZ
@@ -203,14 +204,12 @@ try:
 finally:
     st.iframe = _orig_iframe
 chk("sin errores", not at.exception, [e.value for e in at.exception][:1])
-chk("cuatro recuadros", len(_LLAM) == 4, [h for _d, h in _LLAM])
-if len(_LLAM) == 4:
-    (c1, a1), (c2, a2), (b, ab), (k, ak) = _LLAM
-    chk("cronómetro grande: su altura de siempre (52) y recortado sin barra",
-        a1 == 52 and "overflow:hidden" in c1 and "var e=3723" in c1, (a1, c1[:60]))
-    chk("⚠️ cronómetro del sidebar: 44 y recortado — el más justo de todos: sin el estilo, "
-        "`st.iframe` le pondría barra en cuanto el contenido pase de 44",
-        a2 == 44 and "overflow:hidden" in c2, (a2, c2[:60]))
+# ⚠️ v717 · CADUCADO a propósito: los dos cronómetros (Timeclock y menú lateral) ya no van en un recuadro
+# (`incrustar.dibujo`, 'Courier New'): cuentan en la página con `st.html` y la letra de la app (§ 3.1 del
+# manual), sin altura fija ni componente que relance la página al montarse. Lo vigila verif_v717 (sección 10).
+chk("dos recuadros (el «atrás» y la cookie)", len(_LLAM) == 2, [h for _d, h in _LLAM])
+if len(_LLAM) == 2:
+    (b, ab), (k, ak) = _LLAM
     chk("trampa del «atrás»: 1 px y el mismo JS sobre `window.parent`",
         ab == 1 and "P.__copexBack" in b and "window.parent" in b, (ab, b[:80]))
     chk("⚠️ cookie del login: 1 px y la MISMA escritura en `window.parent.document.cookie`",

@@ -116,7 +116,7 @@ chk("el bloque va antes de la confidencialidad, junto a la regla",
 sec("3. La baja: lo que hace el botón y lo que dice la guía")
 _tc = leer("core/timeclock_ui.py")
 _i = _tc.index('key="tc_baja"')
-_bloque = _tc[_i:_tc.index("# ── Las DOS acciones", _i)]
+_bloque = _tc[_i:_tc.index("\ndef ", _i)]            # v717 · el botón cierra `_reloj`
 chk("el botón lleva a Ausencias", 'navegar("autogestion", "🌴 Ausencias")' in _bloque, _bloque)
 chk("⚠️ y no registra nada", not re.search(r"ausencias|solicitar|registrar|append_row|_ws\(", _bloque.replace("🌴 Ausencias", "")), _bloque)
 _sub = dict(H._SUBSECCIONES_CAMPO["autogestion"][1])
@@ -188,9 +188,15 @@ def n_col(ruta):
 at = corre(AppTest.from_string(GUION, default_timeout=120))
 _rs, _rb, _rl = camino(at.main, "tc_switch"), camino(at.main, "tc_switch_btn"), camino(at.main, "tc_prj_out")
 chk("se encontraron los tres", None not in (_rs, _rb, _rl), (_rs, _rb, _rl))
-chk("⚠️ el selector vive en UNA columna, no en una columna dentro de otra", n_col(_rs) == 1, _rs)
-chk("...y su botón", n_col(_rb) == 1, _rb)
-chk("...y «Leave the project»", n_col(_rl) == 1, _rl)
+# ⚠️ v717 · CADUCADO a propósito (diseño visual, parte 4): el selector va en la caja del reloj, que es la columna
+# izquierda (61 %), en una fila [3, 1] (75 % de ella). Lo que v631 protegía —que no midiera 64 px con el menú abierto—
+# lo hace ahora la caja: con menos de 720 px de contenido el reloj baja a todo el ancho (`tc_main`, `@container`).
+_tcs = leer("core/timeclock_ui.py")
+_eo = _tcs[_tcs.index("\ndef _en_obra("):_tcs.index("\ndef _antes_de_salir(")]
+chk("⚠️ el selector: dos columnas como mucho, y la suya es la ancha ([3, 1])", n_col(_rs) <= 2
+    and "c1, c2 = st.columns([3, 1], vertical_alignment=\"bottom\")\n    with c1:\n        _nuevo = ui.elegir(" in _eo, _rs)
+chk("...y con poco ancho el reloj baja a todo el ancho", "@container (max-width:720px){{.st-key-tc_main>" in _tcs)
+chk("...el botón y «Leave the site», también", n_col(_rb) <= 2 and n_col(_rl) <= 2, (_rb, _rl))
 chk("«Leave the project» va encima de «Switch project»",
     _tc.index('key="tc_prj_out"') < _tc.index('key="tc_switch"'))
 _sel = at.selectbox(key="tc_switch")

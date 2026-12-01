@@ -420,7 +420,8 @@ cual, en inglés, sin traducirlos.
   lock**. Son 18 puntos: ✓ si pasa, X si no; con X, **Remarks** es obligatorio. **Mark all as passed**
   marca ✓ en los que estén sin responder, sin tocar una X; se pueden cambiar y hay que firmar. Uno por obra y día: lo
   hace el primero que llega y los demás lo firman. Una X abre una alarma a la oficina y la pantalla dice
-  que no se use el false car hasta arreglarlo. Avisa, no impide fichar, y el PDF queda en **Files**.
+  que no se use el false car hasta arreglarlo. No impide fichar, pero sin él firmado no se puede salir de la obra
+  (ver Timeclock), y el PDF queda en **Files**.
 - **Days worked with no record** (solo oficina, arriba de la sección Pre-Start): los días de los
   últimos 30 con gente fichada en una obra y sin su Pre-Start o su checklist. Tocar una fila abre esa
   obra con ese día para ponerse al día.
@@ -436,7 +437,7 @@ cual, en inglés, sin traducirlos.
   2. En **What do you need?** elige **Sick leave**. **From** y **To** ya vienen con la fecha de hoy.
   3. Pulsa **Record the sick leave**.
   Queda registrada al momento, sin aprobación; sale en la planificación y la oficina recibe el aviso.
-  El atajo **I cannot make it today — report sick leave** es un botón de **Timeclock**, NO de My
+  El atajo **I can't make it today** es un botón de **Timeclock**, NO de My
   absences: sale si aún no ha fichado ni ha trabajado hoy, no registra nada y solo lo lleva a My
   absences, donde sigue por el paso 2.
 - **My credentials (Self-service):** cada usuario ve sus tickets (White Card, Forklift, Dogging/Rigging,
@@ -450,16 +451,24 @@ cual, en inglés, sin traducirlos.
 - **Expenses:** se cargan recibos por proyecto (foto o PDF + valor + categoría). El costo
   total del proyecto = compras + mano de obra (horas × tarifa de cada persona), y se compara contra
   el **presupuesto** del proyecto si se fijó.
-- **Timeclock:** DOS relojes para quien ficha (administrator y field), con cronómetro en vivo en ambos:
-  **Workday** (el tiempo pagado del día) y **Project** (a qué se imputa).
-  Al fichar a un proyecto se abre la jornada sola si no estaba; al cerrar la jornada se cierra
-  también el proyecto. El proyecto SIEMPRE se elige de una lista (nunca se escribe a mano, porque
-  entonces las horas no se atribuirían a ningún elevador). La pestaña muestra el resumen del día
-  (jornada, imputado a proyectos y **sin asignar** = traslados y espera) y los últimos fichajes.
+- **Timeclock:** DOS relojes para quien ficha (administrator y field): la **jornada** (el tiempo pagado del
+  día) y la **obra** (a qué se imputa). Arriba, la caja del reloj: sin fichar, un botón por cada obra que el
+  tablero le pone hoy, **Another site** para otra y **Workday only, no site**; fichado, la obra, su
+  cronómetro y **Leave the site** | **Close the workday**, y debajo **Moving to another site?** + **Switch**.
+  Al fichar a una obra se abre la jornada sola si no estaba; al cerrar la jornada se sale también de la obra.
+  La obra SIEMPRE se elige de una lista (nunca se escribe a mano, porque entonces las horas no se atribuirían
+  a ningún elevador). Al lado, **Today**: la jornada, lo cargado a obras, **Travel or waiting** (traslados y
+  espera) y la semana, en horas como el reloj («7 h 40»); tocar una cifra abre los últimos fichajes.
+  **Para SALIR de una obra** (Leave the site, Close the workday o Switch) hay que haber FIRMADO el
+  Pre-Start de hoy de esa obra y, si usa el false car ese día, su checklist: no basta con que lo haya hecho
+  otro. Mientras falte, esos botones están bloqueados (también en el menú lateral) y la caja **Before you
+  leave this site** dice qué falta, con **Do it** o **Sign**. No hay otra salida. Una oficina o un almacén no
+  lo pide.
   Los demás trabajadores no ven los fichajes; la oficina ve las horas de cada persona y sus obras.
   Si olvidó fichar hoy, **Did you forget to clock in or out?** pone la hora real: se aplica al momento
   y la revisa su supervisor. Una entrada abierta de un día anterior sale como **Entry left open** y
-  solo se cierra con la hora real de salida (**Close forgotten session**).
+  solo se cierra con la hora real de salida (**Close forgotten session**); se cierra aunque ese día faltara
+  la firma del Pre-Start, y la corrección que revisa la oficina lo dice.
 - **Ubicaciones:** cada dirección enlaza a Google Maps.
 - **Documentos:** cada proyecto tiene su carpeta en Drive (plano, informes, fotos, certificados),
   con permisos por rol: el campo solo sube fotos.

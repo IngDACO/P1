@@ -423,9 +423,12 @@ _sps = _src("core/prestart_ui.py")
 chk("prestart_ui.py: sus cifras son botones en la rejilla del tema, sin flex propio",
     'theme.por_fila("cpx_ps_kpis", 4)' in _sps and 'key="cpx_ps_kpis"' in _sps
     and "cpx-kpis" not in _sps)
+# ⚠️ v717 · CADUCADO a propósito (diseño visual, parte 4): las cifras de Timeclock son «cifras sin caja», como las del
+# Home (manual § 6), no tarjetas KPI: su rejilla es la de su caja, 2 por fila y 1 si la caja es estrecha (`@container`).
 _stc = _src("core/timeclock_ui.py")
-chk("timeclock_ui.py: sus cifras son botones en la rejilla del tema, sin flex propio",
-    'theme.por_fila("cpx_tc_kpis", 2)' in _stc and 'key="cpx_tc_kpis"' in _stc
+chk("timeclock_ui.py: sus cifras van 2 por fila por el ancho de SU caja, y 1 si no caben, sin la fila HTML vieja",
+    'key="tc_figs"' in _stc and ".st-key-tc_figs{{container-type:inline-size}}" in _stc
+    and "@container (max-width:340px)" in _stc and "flex:0 1 calc(50% - 1rem)" in _stc
     and "display:flex;gap:10px" not in _stc)
 _spl = _src("core/plumb_ui.py")
 chk("plumb_ui.py: sus cifras son botones en la rejilla del tema (`T.por_fila`), sin flex propio",

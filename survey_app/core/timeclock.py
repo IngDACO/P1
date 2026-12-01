@@ -596,6 +596,94 @@ def _msg_olvido() -> str:
              "finished, in Timeclock.")
 
 
+def _msg_sin_abierta(tipo) -> str:
+    etq = t("workday") if tipo == TIPO_GENERAL else t("project")
+    return f"{t('You have no open clock in for')} {etq}."
+
+
+def hm(h) -> str:
+    """Horas para LEER, como el reloj (v717, D1 del usuario: «igual que el reloj para que la gente lo entienda»):
+    «7 h 40», «7 h», «25 min», «0 h». La nómina y Xero siguen con decimales; esto es solo cómo se DICE."""
+    try:
+        m = int(round(float(h or 0) * 60))
+    except (TypeError, ValueError):
+        return "—"
+    if m <= 0:
+        return "0 h"
+    if m < 60:
+        return f"{m} min"
+    return f"{m // 60} h {m % 60:02d}" if m % 60 else f"{m // 60} h"
+
+
+# ── v717 · Para SALIR de una obra: su Pre-Start y, si usa el false car, su checklist, FIRMADOS por cada uno ─────
+# Regla del usuario (01/12/2026): «para poder hacer clock out es obligatorio el pre start y el false car en los
+# proyectos que tengan false car». R1: firmado por CADA UNO (que la charla esté hecha no basta). R2: obligatorio, sin
+# salida de emergencia. R3: lo olvidado de otro día NO se bloquea (se cierra con la hora real y la corrección que
+# revisa la oficina dice qué faltaba). Va AQUÍ, en el motor, por la lección de v621: el menú lateral, la pantalla,
+# cerrar la jornada y cambiar de obra pasan todos por `clock_out`.
+SAL_OK, SAL_HACER, SAL_FIRMAR = "ok", "do", "sign"
+DOC_PRESTART, DOC_FALSECAR = "prestart", "falsecar"
+
+
+def requisitos_salida(pid, grupo: str = "", nombre: str = "", usuario: str = "", dia=None) -> list:
+    """Los documentos de seguridad que la obra `pid` pide para salir de ella ese día (hoy, por defecto):
+    `[{"doc": prestart|falsecar, "estado": ok|do|sign, "quien": quién registró el Pre-Start}]`, en ese orden.
+
+    - El Pre-Start, en toda OBRA. Una localización interna (oficina, almacén, taller) no es una obra: no lo pide.
+    - El checklist del false car, solo los días que la obra lo usa (`falsecar.activo`: de «Install sky climber» a su
+      retirada), igual que sus avisos.
+    - «Firmado por ti» con el criterio de los avisos: el login manda y el nombre solo cuenta entre quienes no lo
+      tienen (`pendiente_de_firma`, v418).
+    ⚠️ Si algo no se puede leer, no se bloquea (`[]`) y queda en el registro: un fallo de lectura no puede dejar a
+    nadie fichado sin poder salir. Sale de registros cacheados del lote (0 lecturas nuevas).
+    """
+    pid = str(pid or "").strip()
+    if not pid:
+        return []
+    try:
+        from core import falsecar as FC
+        from core import prestart as PS
+        from core import projects as P
+        prj = P.get_project(pid) or {}
+        if not prj or P.es_interno(prj):
+            return []
+        dia = dia or clock.today(grupo)
+        out = []
+        if PS.is_configured():
+            if not PS.hecho_hoy(pid, grupo, dia=dia):
+                out.append({"doc": DOC_PRESTART, "estado": SAL_HACER, "quien": ""})
+            else:
+                _pf = PS.pendiente_de_firma(pid, grupo, nombre, usuario, dia=dia)
+                out.append({"doc": DOC_PRESTART, "estado": SAL_FIRMAR if _pf else SAL_OK,
+                            "quien": str((_pf or {}).get("facilitador", ""))})
+        if FC.is_configured() and FC.activo(prj, dia):
+            if not FC.del_dia(pid, dia):
+                _e = SAL_HACER
+            else:
+                _e = SAL_FIRMAR if FC.pendiente_de_firma(pid, grupo, nombre, usuario, dia=dia) else SAL_OK
+            out.append({"doc": DOC_FALSECAR, "estado": _e, "quien": ""})
+        return out
+    except Exception as e:
+        logger.warning("requisitos_salida %s: %s", pid, e)
+        return []
+
+
+def falta_para_salir(pid, grupo: str = "", nombre: str = "", usuario: str = "", dia=None) -> list:
+    """Lo de `requisitos_salida` que aún no está hecho y firmado por esta persona: `[]` = puede salir."""
+    return [r for r in requisitos_salida(pid, grupo, nombre, usuario, dia) if r["estado"] != SAL_OK]
+
+
+def msg_salida(falta) -> str:
+    """Por qué no se puede salir todavía de la obra (v717)."""
+    _d = {r.get("doc") for r in (falta or [])}
+    if _d >= {DOC_PRESTART, DOC_FALSECAR}:
+        return t("You can't leave this site yet: today's Pre-Start and false car check have to be done and "
+                 "signed by you first.")
+    if DOC_FALSECAR in _d:
+        return t("You can't leave this site yet: today's false car check has to be done and signed by you first.")
+    return t("You can't leave this site yet: today's Pre-Start has to be done and signed by you first.")
+
+
 def clock_in(nombre: str, proyecto: str, ubicacion: str, grupo: str = "",
              tipo: str = TIPO_PROYECTO, usuario: str = "",
              proyecto_id: str = "", in_ts=None) -> tuple:
@@ -711,6 +799,7 @@ def clock_out(nombre: str, grupo: str = "", tipo: str = TIPO_PROYECTO,
     target_row = None
     target_in  = None
     target_prj = ""
+    target_pid = ""
     for idx, r in enumerate(records):
         if (_matches(r, usuario, nombre, grupo)
                 and str(r.get("Status", "")).strip().upper() == "ABIERTO"
@@ -718,10 +807,10 @@ def clock_out(nombre: str, grupo: str = "", tipo: str = TIPO_PROYECTO,
             target_row = idx + 2   # +2: fila 1 = cabecera, records 0-indexado
             target_in  = str(r.get("Clock In", ""))
             target_prj = str(r.get("Project", ""))
+            target_pid = pid_of(r)
 
     if target_row is None:
-        etq = t("workday") if tipo == TIPO_GENERAL else t("project")
-        return False, f"{t('You have no open clock in for')} {etq}."
+        return False, _msg_sin_abierta(tipo)
 
     # ⚠️ v621 · Cerrar «ahora» una entrada de ayer registra la noche como trabajada. Medido en
     # producción: «Close workday and project» sobre una jornada de ayer a las 07:00 apuntó 33,39 h
@@ -729,6 +818,13 @@ def clock_out(nombre: str, grupo: str = "", tipo: str = TIPO_PROYECTO,
     # solo en la pantalla: el menú lateral, cambiar de obra y lo que venga pasan por esta función.
     if out_ts is None and _de_otro_dia(target_in):
         return False, _msg_olvido()
+    # ⚠️ v717 · De una OBRA de HOY no se sale sin su Pre-Start (y su checklist del false car, si lo usa) firmados por
+    # quien sale (regla del usuario, estricta). Mire la hora que se pida: `out_ts` no es una salida de emergencia. Lo de
+    # un día anterior (R3) no se bloquea: lo cierra `_aviso_olvido` con la hora real y la corrección dice qué faltaba.
+    if tipo == TIPO_PROYECTO and not _de_otro_dia(target_in):
+        _falta = falta_para_salir(target_pid, grupo, nombre, usuario)
+        if _falta:
+            return False, msg_salida(_falta)
     if out_ts is None:
         out_ts = _now()
     elif hasattr(out_ts, "strftime"):
@@ -755,10 +851,11 @@ def clock_out(nombre: str, grupo: str = "", tipo: str = TIPO_PROYECTO,
 
     _invalidate_records()
     # v621 · «Clock OUT at 16:18» salía igual al dejar una obra que al cerrar el día.
+    # v717 · las horas como el reloj («7 h 40», D1); la hoja sigue guardando decimales
     if tipo == TIPO_GENERAL:
-        return True, "✅ " + t("Workday closed at {h} · {n} h.", h=_ts_legible(out_ts), n=horas)
-    return True, "✅ " + t("Left {p} at {h} · {n} h.", p=_nombre_md(target_prj),
-                          h=_ts_legible(out_ts), n=horas)
+        return True, "✅ " + t("Workday closed at {h} · {n}.", h=_ts_legible(out_ts), n=hm(horas))
+    return True, "✅ " + t("Left {p} at {h} · {n}.", p=_nombre_md(target_prj),
+                          h=_ts_legible(out_ts), n=hm(horas))
 
 
 def fuera_de_jornada(registros, usuario, nombre, grupo, fila_rec, ci, co, excluir=None) -> str:
@@ -1128,7 +1225,11 @@ def mis_fichajes(nombre: str, grupo: str = "", usuario: str = "", limite: int = 
 def switch_project(nombre: str, grupo: str, new_proyecto: str, ubicacion: str = "",
                    usuario: str = "", new_pid: str = "") -> tuple:
     """Cambia de proyecto en 1 toque: cierra el segmento activo (si hay) y abre el nuevo."""
-    clock_out(nombre, grupo, tipo=TIPO_PROYECTO, usuario=usuario)   # si no hay, se ignora
+    ok, msg = clock_out(nombre, grupo, tipo=TIPO_PROYECTO, usuario=usuario)
+    # ⚠️ v717 · Ignoraba el resultado: con la salida bloqueada (falta el Pre-Start firmado) seguía hasta `clock_in`,
+    # que se negaba por la obra aún abierta con otro motivo. Solo «no había obra abierta» deja seguir.
+    if not ok and msg != _msg_sin_abierta(TIPO_PROYECTO):
+        return False, msg
     return clock_in(nombre, new_proyecto, ubicacion, grupo, tipo=TIPO_PROYECTO,
                     usuario=usuario, proyecto_id=new_pid)
 

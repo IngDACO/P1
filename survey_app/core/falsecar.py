@@ -9,7 +9,8 @@ Decisiones del usuario (02/11/2026), con la foto del formato de CI Liftworx dela
   · Uno por obra y día: lo hace el primero que llega y los demás lo firman, como el Pre-Start.
   · Cada punto ✓ o X, sin respuesta por defecto, y con X las observaciones son obligatorias.
   · Con una X se abre una alarma a la oficina y la pantalla dice que no se use.
-  · Igual que el Pre-Start, avisa y no bloquea.
+  · Igual que el Pre-Start, avisa al fichar y no impide fichar; desde v717 (regla del usuario, 01/12/2026), sin él
+    FIRMADO no se sale de la obra (`timeclock.requisitos_salida`).
 
 ## ⚠️ El texto de los puntos es el del FORMATO, y es un documento de seguridad
 No se corrige ni se traduce al guardar: se guarda la CLAVE (`fc09`), como el Pre-Start, y el texto
@@ -224,10 +225,10 @@ def _norm(s) -> str:
     return _norm_nombre(s)
 
 
-def pendiente_de_firma(pid, grupo: str = "", persona: str = "", usuario: str = "") -> dict:
+def pendiente_de_firma(pid, grupo: str = "", persona: str = "", usuario: str = "", dia=None) -> dict:
     """El de HOY que a esa persona le falta firmar, o {}: el mismo criterio que el Pre-Start. El
-    login manda sobre el nombre, que puede repetirse (v418)."""
-    reg = del_dia(pid, clock.today(grupo))
+    login manda sobre el nombre, que puede repetirse (v418). `dia`: otro día (v717, R3)."""
+    reg = del_dia(pid, dia or clock.today(grupo))
     quien, quien_u = _norm(persona), str(usuario or "").strip().lower()
     if not reg or not (quien or quien_u):
         return {}

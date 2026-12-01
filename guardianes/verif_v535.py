@@ -312,9 +312,11 @@ for _f in sorted(os.listdir(os.path.join(RAIZ, "core"))) + ["../app.py"]:
              else _ajust).append((_f, _n.lineno))
 chk("se leyeron los dibujos de la app (no es un paso en vacío)", len(_ajust) >= 15,
     len(_ajust))
-chk("⚠️ solo van fijos los dos cronómetros y la planta por pisos con scroll",
-    sorted(f for f, _l in _fijos) == ["survey_ui.py", "timeclock_ui.py", "timeclock_ui.py"],
-    _fijos)
+# ⚠️ v717 · CADUCADO a propósito: los dos cronómetros (Timeclock y menú lateral) ya no van en un recuadro
+# (`incrustar.dibujo`, 'Courier New'): cuentan en la página con `st.html` y la letra de la app (§ 3.1 del
+# manual), sin altura fija ni componente que relance la página al montarse. Lo vigila verif_v717 (sección 10).
+chk("⚠️ solo va fija la planta por pisos con scroll (los cronómetros ya no van en recuadro, v717)",
+    sorted(f for f, _l in _fijos) == ["survey_ui.py"], _fijos)
 
 print("\n" + "=" * 70)
 print("%d comprobaciones — %s" % (n_ok + len(fallos),

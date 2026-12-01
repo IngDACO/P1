@@ -34,55 +34,41 @@ logger = logging.getLogger(__name__)
 from core import prestart
 from core import falsecar
 from core import tabla
-from core import incrustar
 from core import theme
 from core.maps import literal_md
 
-_AZUL, _VERDE, _GRIS, _ROJO = "#1a3a5c", "#1e8449", "#6b7280", "#c0392b"
+# v717 · los tokens del manual: estaban escritos a mano (`_AZUL` era `MARINO`, y el gris no era ninguno)
+_AZUL, _VERDE = theme.MARINO, theme.VERDE
 
 
-def _chronometer(clock_in_str, label="In progress", color=_VERDE, key="chrono"):
-    """Cronómetro en vivo (client-side): cuenta desde el Clock In, sin recargar."""
-    e0 = timeclock.elapsed_seconds(clock_in_str)
-    # ⚠️ v534 · `flex-wrap`: en una columna estrecha (204 px: tableta, o PC con el menú
-    # abierto) rótulo + reloj piden 259 px en una línea y el reloj salía CORTADO por la
-    # derecha, sin los segundos (visto en producción). Ahora, si no caben, el reloj baja a
-    # su propia línea. Sin márgenes del documento (8 px por lado), las dos líneas —13 + 37—
-    # caben en los mismos 52 px; con sitio, se ve igual que antes.
-    incrustar.dibujo('<body style="margin:0">'
-        '<div style="display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;'
-        'row-gap:0;line-height:1.1;font-family:Arial,Helvetica,sans-serif;">'
-        f'<span style="font-size:12px;color:#6b7280;white-space:nowrap;">{label}</span>'
-        f'<span id="{key}" style="font-size:34px;font-weight:800;white-space:nowrap;'
-        f'font-family:\'Courier New\',monospace;color:{color};letter-spacing:1px;">'
-        '00:00:00</span></div>'
-        "<script>"
-        f"var e={e0};"
-        "function f(s){var h=Math.floor(s/3600),m=Math.floor((s%3600)/60),x=s%60;"
-        "return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'"
-        "+String(x).padStart(2,'0');}"
-        f"var el=document.getElementById('{key}');el.textContent=f(e);"
-        "setInterval(function(){e++;el.textContent=f(e);},1000);"
-        "</script>", 52, ajustar=False)
+# ⚠️ v717 · El reloj cuenta en la PÁGINA (`st.html` con su script), con la letra de la app: iba en un recuadro
+# (`incrustar.dibujo`) con 'Courier New' y el rótulo en Arial, contra el § 3.1 del manual. Sin recuadro no hay
+# altura fija que se quede corta (v534) ni un componente que, al montarse, relance la página (v375). El script vuelve a
+# correr cada vez que se pinta (lleva los segundos de ESA pasada) y para su reloj anterior: uno por clave, siempre.
+_JS_CRONO = """<script>
+(function(){var k="%(k)s",t0=Date.now()-%(e)d*1000,w=window,n="_cpxcr_"+k;
+function f(){var s=Math.max(0,Math.floor((Date.now()-t0)/1000)),h=Math.floor(s/3600),m=Math.floor(s%%3600/60),x=s%%60;
+return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(x).padStart(2,"0");}
+function p(){var nd=document.getElementById(k);if(!nd){clearInterval(w[n]);w[n]=0;return;}nd.textContent=f();}
+if(w[n])clearInterval(w[n]);p();w[n]=setInterval(p,1000);})();
+</script>"""
+
+
+def _crono(clock_in_str, color, key, size=theme.FS_H1, etiqueta=""):
+    """Cronómetro en vivo (v717): cuenta desde el Clock In sin recargar. Empieza ya con la hora de esta pasada (sin
+    «--:--:--») y cifras de ancho fijo, para que no baile al contar."""
+    e0 = max(0, int(timeclock.elapsed_seconds(clock_in_str) or 0))
+    _lbl = (f"<div style='font-size:{theme.FS_XS}px;color:{theme.GRIS_TXT};white-space:nowrap;overflow:hidden;"
+            f"text-overflow:ellipsis;line-height:1.3'>{html.escape(str(etiqueta))}</div>" if etiqueta else "")
+    st.html(f"{_lbl}<span id='{key}' style='color:{color};font-size:{size}px;font-weight:800;line-height:1.1;"
+            "font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap'>"
+            f"{e0 // 3600:02d}:{e0 % 3600 // 60:02d}:{e0 % 60:02d}</span>" + _JS_CRONO % {"k": key, "e": e0},
+            unsafe_allow_javascript=True)
 
 
 def _chrono_mini(clock_in_str, label, color, key):
-    """Cronómetro compacto para el sidebar (misma técnica JS que _chronometer)."""
-    e0 = timeclock.elapsed_seconds(clock_in_str)
-    incrustar.dibujo('<div style="font-family:Arial,Helvetica,sans-serif;line-height:1.1;">'
-        f'<div style="font-size:11px;color:#6b7280;white-space:nowrap;overflow:hidden;'
-        f'text-overflow:ellipsis;">{label}</div>'
-        f'<span id="{key}" style="font-size:21px;font-weight:800;'
-        f"font-family:'Courier New',monospace;color:{color};letter-spacing:.5px;\">"
-        '00:00:00</span></div>'
-        "<script>"
-        f"var e={e0};"
-        "function f(s){var h=Math.floor(s/3600),m=Math.floor((s%3600)/60),x=s%60;"
-        "return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'"
-        "+String(x).padStart(2,'0');}"
-        f"var el=document.getElementById('{key}');el.textContent=f(e);"
-        "setInterval(function(){e++;el.textContent=f(e);},1000);"
-        "</script>", 44, ajustar=False)
+    """El cronómetro del menú lateral: el mismo `_crono`, más pequeño y con su rótulo encima."""
+    _crono(clock_in_str, color, key, size=theme.FS_H3, etiqueta=label)
 
 
 def _ir_a_prestart(pid=""):
@@ -127,6 +113,7 @@ def _dialogo_prestart(obra: str):
     st.markdown(t("You have just clocked in to **{o}** and there is still **no Pre-Start** "
                   "recorded on that site today.", o=literal_md(obra)))
     st.caption(t("It is the safety talk before starting: one per site per day. If you have already held it, record it so the signed PDF exists."))
+    _nota_salida(st.session_state.get("_ps_aviso"))
     c1, c2 = st.columns(2)
     if c1.button(t(":material/health_and_safety: Do it now"), type="primary",
                  width="stretch", key="ps_dlg_ir"):
@@ -142,8 +129,9 @@ def _pend_firma_de(pid, grupo) -> dict:
     """El Pre-Start de hoy de esa obra que a MÍ me falta firmar, o {} (v403)."""
     a = st.session_state.get("auth", {}) or {}
     try:
-        return prestart.pendiente_de_firma(pid, grupo,
-                                           a.get("nombre") or a.get("usuario", "")) or {}
+        # v717 · con el LOGIN, como `timeclock.requisitos_salida`: sin él, un homónimo que firmó apagaba el aviso
+        return prestart.pendiente_de_firma(pid, grupo, a.get("nombre") or a.get("usuario", ""),
+                                           a.get("usuario", "")) or {}
     except Exception:
         return {}
 
@@ -158,6 +146,7 @@ def _dialogo_firmar(obra: str, quien: str = ""):
                  "signature is added to that same Pre-Start, on an annex sheet with "
                  "its time.")
                + (f" {t('Recorded by')} {quien}." if quien else ""))
+    _nota_salida(st.session_state.get("_ps_aviso"))
     c1, c2 = st.columns(2)
     if c1.button(t(":material/draw: Sign it now"), type="primary",
                  width="stretch", key="ps_dlgf_ir"):
@@ -167,6 +156,17 @@ def _dialogo_firmar(obra: str, quien: str = ""):
     if c2.button(t("Not now"), width="stretch", key="ps_dlgf_no"):
         _ps_descartar()
         st.rerun()
+
+
+def _nota_salida(aviso):
+    """v717 · En la ventana que salta al fichar: que sin firmarlo no se podrá salir de la obra (la regla del motor).
+    Solo si la obra lo pide (una oficina o un almacén, no)."""
+    p = aviso or {}
+    a = st.session_state.get("auth", {}) or {}
+    if timeclock.requisitos_salida(str(p.get("pid", "")), p.get("grupo", "") or a.get("grupo", ""),
+                                   a.get("nombre") or a.get("usuario", ""), a.get("usuario", "")):
+        st.caption(t(":material/lock: You won't be able to clock out of this site until it is done and signed by "
+                     "you."))
 
 
 def en_prestart() -> bool:
@@ -262,6 +262,7 @@ def _dialogo_falsecar(obra: str, toca: str):
     else:
         st.markdown(t("**{o}** still has **no false car check** today. It has to be done before "
                       "using the false car.", o=literal_md(obra)))
+    _nota_salida(st.session_state.get("_fc_aviso"))
     c1, c2 = st.columns(2)
     if c1.button(t(":material/verified: Do it now"), type="primary", width="stretch", key="fc_dlg_ir"):
         _pid = (st.session_state.get("_fc_aviso") or {}).get("pid", "")
@@ -362,13 +363,24 @@ def render_sidebar_chrono():
     gen = sess.get(timeclock.TIPO_GENERAL)
     prj = sess.get(timeclock.TIPO_PROYECTO)
 
-    if timeclock.olvidos(sess):
+    if en_timeclock():
+        _sidebar_estado(gen, prj, bool(timeclock.olvidos(sess)))
+    elif timeclock.olvidos(sess):
         _sidebar_olvido()
     elif gen or prj:
         _sidebar_fichado(nombre, usuario, grupo, gen, prj)
     else:
         _sidebar_sin_fichar(nombre, usuario, grupo, rol)
     st.markdown("---")
+
+
+def en_timeclock() -> bool:
+    """¿Está en la pantalla de Timeclock? (v717) La sección se llama igual para la oficina y para el campo."""
+    try:
+        from core import home_ui as _h
+        return _h._donde(st.session_state.get("_admin_sec", ""))[0] == "fichaje"
+    except Exception:
+        return False
 
 
 def _sidebar_olvido():
@@ -397,13 +409,15 @@ def _sidebar_fichado(nombre, usuario, grupo, gen, prj):
     # donde `:material/...:` no es nada — es sintaxis de markdown de Streamlit. Desde
     # la migración de iconos (v233) se veía el literal «:material/schedule: Jornada»
     # en el sidebar. Se vio mirando la pantalla en producción, no leyendo el código.
+    # ⚠️ v717 · de la obra no se sale sin su Pre-Start (y su checklist) firmados: el motor lo niega igual, aquí se dice
+    _falta = (timeclock.falta_para_salir(str(prj.get("proyecto_id", "") or ""), grupo, nombre, usuario)
+              if prj else [])
     if gen:
         _chrono_mini(gen["clock_in"], t("Workday"), _AZUL, "sb_chrono_gen")
     if prj:
-        _pn = str(prj.get("proyecto") or t("Project")).replace("&", "&amp;").replace("<", "&lt;")
-        _chrono_mini(prj["clock_in"], _pn, _VERDE, "sb_chrono_prj")
+        _chrono_mini(prj["clock_in"], str(prj.get("proyecto") or t("Project")), _VERDE, "sb_chrono_prj")
         if st.button(t(":material/cancel: Leave the project"), width="stretch",
-                     key="sb_tc_prj_out"):
+                     key="sb_tc_prj_out", disabled=bool(_falta)):
             ok, msg = timeclock.clock_out(nombre, grupo,
                                           tipo=timeclock.TIPO_PROYECTO, usuario=usuario)
             (flash.exito if ok else st.error)(msg)
@@ -412,15 +426,33 @@ def _sidebar_fichado(nombre, usuario, grupo, gen, prj):
     if gen:
         _lbl = (t("Close the workday") if not prj else t("Close workday and project"))
         if st.button(f":material/logout: {_lbl}", width="stretch",
-                     key="sb_tc_gen_out"):
+                     key="sb_tc_gen_out", disabled=bool(_falta)):
             ok, msg = timeclock.cerrar_jornada(nombre, grupo, usuario)
             (flash.exito if ok else st.error)(msg)
             if ok:
                 st.rerun()
+    if _falta:
+        st.caption(":material/lock: " + timeclock.msg_salida(_falta))
     if prj:
         _chip_prestart(str(prj.get("proyecto_id", "") or ""),
                        str(prj.get("proyecto", "") or ""), grupo)
         _chip_falsecar(str(prj.get("proyecto_id", "") or ""), grupo)
+
+
+def _sidebar_estado(gen, prj, olvido):
+    """v717 · D2 del usuario: en la PROPIA pantalla de Timeclock el menú lateral solo dice el estado. Repetía los dos
+    cronómetros y las dos salidas que la pantalla enseña al lado (en el escritorio, la misma cosa dos veces)."""
+    st.markdown(t("###### :material/schedule: CLOCKED IN") if (gen or prj) and not olvido
+                else t("###### :material/schedule: TIME CLOCK"))
+    if olvido:
+        st.caption(t(":material/warning: An entry from a previous day is still open: close it on this screen."))
+    elif prj:
+        st.caption(t(":material/apartment: {p} · since {h}", p=literal_md(prj.get("proyecto") or "—"),
+                     h=str(prj["clock_in"])[11:16]))
+    elif gen:
+        st.caption(t(":material/schedule: Workday, no project · since {h}", h=str(gen["clock_in"])[11:16]))
+    else:
+        st.caption(t("Not clocked in"))
 
 
 def _sidebar_sin_fichar(nombre, usuario, grupo, rol):
@@ -603,11 +635,17 @@ def _aviso_olvido(nombre, grupo, usuario, sess) -> bool:
     if not stale:
         return False
     lineas, ci_min, ci_max = [], None, None
+    _sin = {}                       # v717 · R3: {tipo: lo que faltaba firmar ese día en esa obra}
     for tipo, s in stale.items():
         etq = (t("general workday") if tipo == timeclock.TIPO_GENERAL
                else f"{t('project')} «{literal_md(s['proyecto'] or '—')}»")
         # v621 · la fecha DD/MM/YYYY, como en toda la app: salía tal cual se guarda
-        lineas.append(f"- **{etq}** {t('open since')} **{timeclock._ts_legible(s['clock_in'])}**")
+        _ln = f"- **{etq}** {t('open since')} **{timeclock._ts_legible(s['clock_in'])}**"
+        if tipo == timeclock.TIPO_PROYECTO:
+            _sin[tipo] = _falta_ese_dia(s, grupo, nombre, usuario)
+            if _sin[tipo]:
+                _ln += f" · :orange[{_texto_falta(_sin[tipo])}]"
+        lineas.append(_ln)
         try:
             # ⚠️ NO llamar `t` a esta variable: taparía la función de idioma en el
             # ámbito ENTERO de la función y las etiquetas de arriba darían
@@ -620,7 +658,9 @@ def _aviso_olvido(nombre, grupo, usuario, sess) -> bool:
     st.warning(t(":material/warning: You have time entries from a previous day **still open**:\n")
                + "\n".join(lineas)
                + t("\n\nClose them stating **what time you actually finished** — "
-                   "otherwise the overnight hours would count as worked."))
+                   "otherwise the overnight hours would count as worked.")
+               + (t("\n\nThe office will see what was not signed that day when it reviews the time.")
+                  if any(_sin.values()) else ""))
     sugerido = (min(max(ci_min + _td(hours=8), ci_max + _td(minutes=1)), clock.now())
                 if ci_min else clock.now())
     c1, c2 = st.columns(2)
@@ -650,7 +690,8 @@ def _aviso_olvido(nombre, grupo, usuario, sess) -> bool:
                     correcciones.registrar(
                         grupo, usuario, nombre, tipo, _s.get("proyecto", ""),
                         correcciones.CAMPO_OUT, "", fin.strftime(timeclock.FMT),
-                        motivo=t("Forgotten clock out (session left open)"))
+                        motivo=t("Forgotten clock out (session left open)")
+                        + (f" · {_texto_falta(_sin[tipo])}" if _sin.get(tipo) else ""))
                 except Exception as _e:
                     logger.warning("no se pudo anotar la corrección: %s", _e)
         # ⚠️ v621 · El «cerrado» se decía aunque el cierre hubiera fallado.
@@ -660,6 +701,27 @@ def _aviso_olvido(nombre, grupo, usuario, sess) -> bool:
             flash.exito(t("Session closed at the time given. Your supervisor will review it."))
         st.rerun()
     return True
+
+
+def _falta_ese_dia(s, grupo, nombre, usuario) -> list:
+    """v717 · R3: lo que esa persona no firmó EL DÍA de esa entrada de obra olvidada (`timeclock.falta_para_salir` con
+    ese día). El olvido se cierra igual —exigirlo obligaría a hacer al día siguiente un documento de seguridad con fecha
+    de ayer, y quien no pudiera no volvería a fichar—: lo que falta va en la corrección que revisa la oficina."""
+    try:
+        _d = datetime.strptime(str(s.get("clock_in", "")), timeclock.FMT).date()
+    except (TypeError, ValueError):
+        return []
+    return timeclock.falta_para_salir(str(s.get("proyecto_id", "") or ""), grupo, nombre, usuario, dia=_d)
+
+
+def _texto_falta(falta) -> str:
+    """«without that day's Pre-Start signed» y sus variantes: lo que se lee en el aviso y en la corrección."""
+    _d = {r.get("doc") for r in (falta or [])}
+    if _d >= {timeclock.DOC_PRESTART, timeclock.DOC_FALSECAR}:
+        return t("without that day's Pre-Start and false car check signed")
+    if timeclock.DOC_FALSECAR in _d:
+        return t("without that day's false car check signed")
+    return t("without that day's Pre-Start signed")
 
 
 def _sesiones_de_hoy(nombre, grupo, usuario) -> list:
@@ -932,16 +994,78 @@ def _fila_hist(f) -> dict:
     _h = _s[11:16] if _s[:10] == _e[:10] else f"{_s[8:10]}/{_s[5:7]} {_s[11:16]}"
     return {t("Day"): f"{_e[8:10]}/{_e[5:7]}",
             t("Time"): f"{_e[11:16]} → {_h if _s else t('in progress')}",
-            t("Hours"): f"{f['horas']:.2f}" if _s else "—",
+            t("Hours"): timeclock.hm(f["horas"]) if _s else "—",       # v717 · D1: como el reloj
             t("Entry"): f["proyecto"] or t("Workday")}
 
 
+# ═════════════════════════════════════════════════════════════════
+# La pantalla (v717 · diseño visual, parte 4; maqueta aprobada el 01/12/2026)
+# ═════════════════════════════════════════════════════════════════
+# Cabecera · el RELOJ en una caja (el estado y lo que se hace ahora) | HOY (cuatro cifras sin caja, que se pulsan, y lo
+# cargado a cada obra) · abajo, lo de días pasados («Your latest time entries» | «Did you forget…»). Medido en la
+# maqueta, a 375×812 como el campo: sin fichar, de 4 botones azules a 2 y la 1ª asignación de y=605 a y≈250; fichado,
+# «Leave the site» de y=798 a y=485.
+DIAS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+ALTO_TOQUE = 44       # lo que se toca en el reloj: con el dedo, en la obra (manual § 8: 36 como mínimo, 44 lo ideal)
+
+_CSS_TC = f"""<style>
+.tc-head .tit{{font-size:{theme.FS_H3}px;font-weight:800;color:{theme.MARINO};line-height:1.2}}
+.tc-head .sub{{font-size:{theme.FS_MD}px;color:{theme.GRIS_TXT};margin-top:2px}}
+.st-key-tc_top{{border-bottom:1px solid {theme.BORDE};padding-bottom:8px;margin-bottom:4px}}
+.st-key-tc_clock,.st-key-tc_today{{background:#fff;border:1px solid {theme.BORDE};border-radius:10px;padding:12px 16px}}
+.st-key-tc_clock{{border-left:4px solid var(--tc-acc,{theme.GRIS_SUAVE})}}
+.tc-lbl{{font-size:{theme.FS_XS}px;font-weight:700;color:{theme.GRIS_TXT};text-transform:uppercase;letter-spacing:.05em}}
+.tc-lbl b{{color:var(--tc-acc,{theme.GRIS_TXT})}}
+.tc-site{{font-size:{theme.FS_XL}px;font-weight:800;color:{theme.TXT};line-height:1.25;margin-top:2px}}
+.tc-note{{font-size:{theme.FS_SM}px;color:{theme.GRIS_TXT};line-height:1.4}}
+.tc-h{{font-size:{theme.FS_XL}px;font-weight:800;color:{theme.TXT};margin:0}}
+.tc-hrow{{display:flex;justify-content:space-between;align-items:baseline;gap:2px 12px;flex-wrap:wrap;margin-bottom:4px}}
+.tc-cap{{font-size:{theme.FS_SM}px;color:{theme.GRIS_TXT}}}
+.tc-bar{{display:flex;align-items:center;gap:10px;margin:4px 0;font-size:{theme.FS_MD}px}}
+.tc-bar .n{{flex:0 1 46%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:{theme.TXT}}}
+.tc-bar .t{{flex:1;height:8px;background:{theme.PISTA};border-radius:20px}}
+.tc-bar .t div{{height:8px;background:{theme.VERDE};border-radius:20px}}
+.tc-bar .h{{flex:none;width:64px;text-align:right;font-weight:700;color:{theme.TXT}}}
+.st-key-tc_clock [data-testid="stButton"] button{{min-height:{ALTO_TOQUE}px!important}}
+[class*="st-key-tc_roster_in_"] button p,.st-key-tc_prj_solo button p{{font-size:{theme.FS_LG}px!important;font-weight:700!important}}
+.st-key-tc_figs{{container-type:inline-size}}
+.st-key-tc_figs [data-testid="stHorizontalBlock"]{{flex-wrap:wrap!important;row-gap:.3rem!important}}
+.st-key-tc_figs [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{{flex:0 1 calc(50% - 1rem)!important;
+  min-width:calc(50% - 1rem)!important;width:calc(50% - 1rem)!important}}
+.st-key-tc_figs [data-testid="stColumn"]:nth-child(odd){{border-right:1px solid {theme.BORDE}}}
+[class*="st-key-tcfig_"] button{{background:transparent!important;border:0!important;box-shadow:none!important;
+  justify-content:flex-start!important;text-align:left!important;padding:2px 8px!important;min-height:36px!important;width:100%!important}}
+[class*="st-key-tcfig_"] button>div{{justify-content:flex-start!important;width:100%!important}}
+[class*="st-key-tcfig_"] button p{{margin:0!important;text-align:left!important}}
+[class*="st-key-tcfig_"] button p:first-child{{font-size:{theme.FS_H2}px!important;font-weight:800!important;color:{theme.TXT}!important;
+  line-height:1.2!important;font-variant-numeric:tabular-nums;white-space:nowrap!important}}
+[class*="st-key-tcfig_"] button p:last-child{{font-size:{theme.FS_MD}px!important;color:{theme.GRIS_TXT}!important;
+  white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}}
+[class*="st-key-tcfig_"] button:hover p:first-child{{color:{theme.AZUL}!important}}
+[class*="st-key-tcz_"] button p:first-child{{color:{theme.GRIS_SUAVE}!important}}
+@container (max-width:340px){{.st-key-tc_figs [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{{flex:0 1 100%!important;
+  min-width:100%!important;width:100%!important;border-right:0!important}}}}
+.st-key-tc_req{{background:{theme.FONDO_SUAVE};border:1px solid {theme.BORDE};border-radius:8px;padding:8px 12px;margin:6px 0 2px}}
+.tc-req{{display:flex;align-items:center;gap:8px;font-size:{theme.FS_BASE}px;color:{theme.TXT};line-height:1.3;min-height:{ALTO_TOQUE}px}}
+.tc-req .q{{font-size:{theme.FS_SM}px;color:{theme.GRIS_TXT}}}
+.tc-req.ok{{min-height:0;padding:2px 0}}
+.st-key-tc_req [data-testid="stHorizontalBlock"]{{flex-wrap:nowrap!important;gap:8px!important}}
+.st-key-tc_req [data-testid="stColumn"]{{min-width:0!important;width:auto!important;flex:1 1 auto!important}}
+.st-key-tc_req [data-testid="stColumn"]:nth-child(2){{flex:0 0 112px!important}}
+.tc-lock{{font-size:{theme.FS_SM}px;color:{theme.AMBAR_TXT};margin:2px 0 4px;line-height:1.4}}
+.st-key-tc_main{{container-type:inline-size}}
+@container (max-width:720px){{.st-key-tc_main>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]{{flex-wrap:wrap!important}}
+.st-key-tc_main>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{{flex:1 1 100%!important;
+  min-width:100%!important;width:100%!important}}}}
+</style>"""
+
+
 def render_timeclock_tab():
-    st.markdown(t("### :material/schedule: Time clock"))
     if not timeclock.is_configured():
+        st.markdown(t("### :material/schedule: Timeclock"))
         st.warning(t(":material/warning: Time tracking is not connected to Google Sheets yet. Configure the Secrets."))
         return
-
+    st.html(_CSS_TC)
     a       = st.session_state.get("auth", {})
     rol     = a.get("rol", "")
     nombre  = a.get("nombre") or a.get("usuario") or ""
@@ -952,257 +1076,264 @@ def render_timeclock_tab():
     gen  = sess.get(timeclock.TIPO_GENERAL)
     prj  = sess.get(timeclock.TIPO_PROYECTO)
     hoy  = timeclock.resumen_hoy(nombre, grupo, usuario)
-
-    st.caption(f"**{literal_md(nombre)}**" + (f"  ·  {t('group')} **{literal_md(grupo)}**" if grupo else ""))
-    # ⚠️ v621 · Con una entrada de otro día abierta, lo ÚNICO que hay es cerrarla: los botones de
-    # siempre la cerrarían «ahora» y las tarjetas enseñarían 16 h de hoy que nadie trabajó.
-    if _aviso_olvido(nombre, grupo, usuario, sess):
-        _privacidad()
-        return
-    _corregir_horas(nombre, grupo, usuario, sess)
-
-    # ── Estado: una FRANJA, no una tarjeta KPI (v308) ──
-    # "Sin fichar" no es una cifra y competía visualmente con las horas; además, sin
-    # haber fichado, la pantalla eran cuatro tarjetas a 0.00. Ahora el estado es una
-    # banda de color arriba y las tarjetas quedan solo para lo que son números.
-    _est = (t("On a project") if prj else
-            (t("Workday open, no project") if gen else t("Not clocked in")))
-    _col = _VERDE if prj else (_AZUL if gen else _GRIS)
-    # v621 · el nombre va dentro de HTML: un «<» se comería el resto de la franja
-    _det = (f"{html.escape(prj['proyecto'] or '—')} · {t('since')} {prj['clock_in'][11:16]}" if prj else
-            (f"{t('since')} {gen['clock_in'][11:16]}" if gen else
-             t("open the workday or clock straight in to a project")))
-    st.markdown(
-        f'<div style="border-left:4px solid {_col};background:#f8fafc;border-radius:8px;'
-        'padding:9px 14px;margin-bottom:12px;">'
-        f'<span style="font-weight:700;color:{_col};font-size:16px;">{_est}</span>'
-        f'<span style="color:#6b7280;font-size:12px;"> · {_det}</span></div>',
-        unsafe_allow_html=True)
-
-    # ── Atajo: «hoy no puedo ir» (v478) ──────────────────────────────────────
-    # ⚠️ v478 metio las tres pantallas «mias» del campo bajo un nivel, y avisar de una
-    # baja es la UNICA accion urgente de las tres: se usa la mañana que alguien se
-    # levanta enfermo, en el movil. v430 la registra al instante justo por eso, asi que
-    # el toque que perdio en el menu se devuelve AQUI, que es la pantalla que esa
-    # persona abre esa misma mañana.
-    # ⚠️ Solo si NO esta fichado: quien ya ficho no va a avisar de una baja, y el
-    # boton solo seria ruido en la pantalla que mas se usa.
-    # ⚠️ v621 · Ni quien ya ha trabajado hoy: tras cerrar la jornada seguía saliendo.
-    if rol == "field" and not gen and not prj and hoy["general"] <= 0 and hoy["proyecto"] <= 0:
-        if st.button(t(":material/sick: I cannot make it today — report sick leave"),
-                     key="tc_baja", width="stretch"):
-            from core.home_ui import navegar          # perezoso: evita el ciclo
-            navegar("autogestion", "🌴 Ausencias")
-
-    # ── Las DOS acciones, lado a lado (v308) ──────────────────────
-    # Antes iban apiladas y separadas por una línea, con los botones estirados a todo
-    # el ancho. ⚠️ En móvil —donde el campo usa esto— Streamlit apila las columnas
-    # solo, así que no se pierde nada; en PC se acaba el scroll y el botón de 1350 px.
-    # ⚠️ v480 MATIZA esa última frase, con medida: apilarse no cuesta ANCHO, pero sí
-    # ALTO — y el alto era el problema. Con las tarjetas delante, este bloque empezaba
-    # en y=618 de 812 en un teléfono, o sea que fichar (lo primero que hace el campo
-    # cada mañana) quedaba bajo el pliegue. Por eso el resumen se movió DEBAJO. Las dos
-    # columnas se quedan como están: esa parte de v308 sigue siendo cierta.
-    col_jor, col_prj = st.columns(2, gap="large")
-
-    # ── Jornada general ──
-    with col_jor:
-        st.markdown(t("#### :material/schedule: Workday"))
-        if gen:
-            _chronometer(gen["clock_in"], t("Open for"), _AZUL, "chrono_gen")
-            st.caption(f"{t('Since')} {gen['clock_in'][11:16]}."
-                       + (t("  Closing it also closes the project in progress.") if prj else ""))
-            if st.button(t(":material/cancel: Close the workday"), width="stretch", key="tc_gen_out"):
-                ok, msg = timeclock.cerrar_jornada(nombre, grupo, usuario)
-                (flash.exito if ok else st.error)(msg)
-                if ok:
-                    st.rerun()
-        else:
-            st.caption(t("The workday is your working time for the day. It opens by itself when you clock in to a project, or you can open it here."))
-            if st.button(t(":material/check_circle: Open workday"), width="stretch", key="tc_gen_in",
-                         type="primary"):
-                ok, msg = timeclock.clock_in(nombre, "", "", grupo,
-                                             tipo=timeclock.TIPO_GENERAL, usuario=usuario)
-                (flash.exito if ok else st.error)(msg)
-                if ok:
-                    st.rerun()
-
-    # ── Segmento por proyecto ──
-    _prj_ctx = col_prj
-    with _prj_ctx:
-        st.markdown(t("#### :material/apartment: Project"))
-        proys, propios = _proyectos_para(rol, usuario, grupo)
-        # ⚠️ Un dict comprehension por NOMBRE descarta homonimos en silencio y ese
-        # proyecto se volveria imposible de fichar (mismo fallo que en v147). El
-        # nombre puede repetirse: `create_project` solo AVISA de duplicados.
-        # v306: el desempate estaba escrito AQUI a mano y solo marcaba el segundo homonimo
-        # (el primero se quedaba sin ID, asi que seguian sin poder distinguirse). Ahora sale
-        # de `P.etiqueta_proyectos`, la misma que usan Panel/Facturas/Inventario.
-        from core import projects as _P
-        # v667 · con el ID y «location» a la vista, como en la barra lateral (`etiqueta_con_id`)
-        idmap = {_lbl: _pid for _pid, _lbl in _P.etiqueta_con_id(proys).items()}
-        # ⚠️ v308: el NOMBRE limpio, aparte de la etiqueta. La etiqueta puede llevar el ID
-        # detrás (`prueba (PRJ-0007)`) y se estaba pasando como nombre a `fichar_proyecto`,
-        # que lo escribe TAL CUAL en la columna `Proyecto` de la hoja → el fichaje quedaba
-        # con un nombre inventado. No rompía las cuentas (manda el ProyectoID desde v145),
-        # pero el dato guardado tiene que ser el nombre de verdad.
-        _nom_de = {str(p.get("ID", "")): str(p.get("Name", "")) for p in proys}
-
-        if prj:
-            st.markdown(t("You are on **{p}**", p=literal_md(prj['proyecto'] or '—')))
-            _chronometer(prj["clock_in"], t("On this project"), _VERDE, "chrono_prj")
-            if st.button(t(":material/cancel: Leave the project"), width="stretch", key="tc_prj_out"):
-                ok, msg = timeclock.clock_out(nombre, grupo,
-                                              tipo=timeclock.TIPO_PROYECTO, usuario=usuario)
-                (flash.exito if ok else st.error)(msg)
-                if ok:
-                    st.rerun()
-            # ⚠️ v308: se excluye el proyecto actual por **ID**, no comparando la etiqueta
-            # del desplegable contra el nombre guardado en el fichaje. Con homónimos la
-            # etiqueta lleva el ID y el nombre no, así que no coincidían nunca y te ofrecía
-            # "cambiar" al proyecto en el que YA estás. `open_sessions` trae `proyecto_id`
-            # desde v145 justamente para esto.
-            _pid_actual = str(prj.get("proyecto_id", "") or "")
-            _otros = {k: v for k, v in idmap.items()
-                      if (v != _pid_actual if _pid_actual else k != prj["proyecto"])}
-            if _otros:
-                # ⚠️ v631 · En su propia fila. Iba en la mitad derecha de esta columna, que ya es media
-                # pantalla: con el menú abierto a 859 px el selector medía 64 y cortaba los nombres de
-                # las obras. En el móvil no se veía, porque ahí las columnas se apilan.
-                # v546 · decía «— cambiar a… —», en español y sin `t()`
-                _nuevo = ui.elegir(t("Switch project"), _otros, key="tc_switch",
-                                   vacio=t("— switch to… —"))
-                if st.button(t(":material/sync: Switch"), width="stretch", key="tc_switch_btn",
-                             disabled=(_nuevo is None)):
-                    _nom = _nom_de.get(_nuevo, "")
-                    ok, msg = timeclock.switch_project(nombre, grupo, _nom,
-                                                       usuario=usuario, new_pid=_nuevo)
-                    (flash.exito if ok else st.error)(msg)
-                    if ok:
-                        if nota_obra(_nuevo, grupo):                # v677 · H7: también al cambiar de obra
-                            flash.aviso(nota_obra(_nuevo, grupo))
-                        _nc = nota_credenciales(_nuevo, grupo, usuario)   # v694 · H4
-                        if _nc:
-                            flash.aviso(_nc)
-                        st.session_state["_fieldproj_pending"] = str(_nuevo)   # v694 · H5
-                        _armar_aviso_prestart(_nuevo, _nom, grupo)   # otra obra: su charla
-                        st.rerun()
-        elif not idmap:
-            st.info(t("No projects available to clock in to. Ask your administrator to assign you one."))
-        else:
-            if not propios:
-                st.caption(t("You have no projects assigned; your group's projects are shown."))
-            # ── Atajo: tu asignación de hoy (del roster) ──
-            # Accion EXPLICITA (dice a que fichara), no una preseleccion silenciosa (v138).
-            # ⚠️ v480: `_hechos` se crea FUERA del try. Dentro, si el roster no esta
-            # configurado o la llamada revienta, no existiria y el bloque de abajo
-            # petaria con NameError — el fallo latente de v370/v423.
-            _hechos = set()
-            try:
-                from core import roster
-                if roster.is_configured():
-                    _aa = roster.asignaciones_dia(grupo, usuario)   # v274: varias por día
-                    for _a in _aa:
-                        _rpid = (_a or {}).get("proyecto_id", "")
-                        if not _rpid or _rpid in _hechos or _rpid not in idmap.values():
-                            continue
-                        _hechos.add(_rpid)
-                        _rnom = _nom_de.get(_rpid, "")     # v308: el nombre, no la etiqueta
-                        if st.button(f"{t(':material/check_circle: Clock in to')} {_a['etiqueta']} {t('(your assignment for today)')}",
-                                     width="stretch", type="primary",
-                                     key=f"tc_roster_in_{_rpid}"):
-                            _fichar(nombre, _rnom, grupo, usuario, _rpid)   # v546: = lateral
-                    if _hechos:
-                        st.caption(t("Or pick another project below."))
-            except Exception:
-                pass
-            # v480 · Con UNA sola obra propia, el desplegable era elegir de una lista de
-            # uno: dos toques en el movil para algo sin alternativa. ⚠️ NO se
-            # preselecciona —v138 pide aqui una accion EXPLICITA que diga a que se
-            # fichara— sino que se usa el MISMO patron del atajo del roster de arriba: un
-            # boton que lleva el nombre de la obra. Se exige `propios` porque sin ello
-            # «una» puede ser el respaldo del grupo, que no es suya (v422), y `not
-            # _hechos` para no repetir el boton que el roster ya puso.
-            if propios and len(idmap) == 1 and not _hechos:
-                _lbl1 = next(iter(idmap))
-                _pid1 = idmap[_lbl1]
-                if st.button(f"{t(':material/check_circle: Clock in to')} {literal_md(_lbl1)}",
-                             width="stretch", type="primary", key="tc_prj_solo"):
-                    _fichar(nombre, _nom_de.get(_pid1, ""), grupo, usuario, _pid1)   # v546
-            else:
-                _pid = ui.elegir(t("Which project are you working on?"), idmap, key="tc_prj_sel",
-                                 vacio=t("— pick the project —"))
-                if st.button(t(":material/check_circle: Clock in to the project"), width="stretch", type="primary",
-                             key="tc_prj_in", disabled=(_pid is None)):
-                    # v308: el nombre, no la etiqueta · v546: la MISMA acción que el lateral
-                    _fichar(nombre, _nom_de.get(_pid, ""), grupo, usuario, _pid)
-
-    # ⚠️ v480 · MEDIDO a 375x812 con sesion de campo: estas cuatro tarjetas ocupaban
-    # 230 px —el 28% del telefono— enseñando "0.00 h" de un dia que aun no ha empezado, y
-    # empujaban «Workday» a y=618 y «Project» a y=759, o sea la accion de CADA MAÑANA
-    # bajo el pliegue. ⚠️ Esto matiza lo que dejó escrito v308 aqui mismo —«en movil se
-    # apilan solas, asi que no se pierde nada»—: horizontalmente no se pierde nada,
-    # verticalmente se pierde la pantalla entera.
-    # No se quita NI UNA cifra: se baja el resumen a donde estan las otras cifras del
-    # dia (barras por proyecto e historial), que ademas las deja juntas. Criterio de
-    # v408: priorizar, no encoger.
-    # Semana en curso (v308): lo que de verdad quiere saber quien ficha. Sale de los
-    # mismos registros cacheados → 0 lecturas nuevas.
     try:
         sem = timeclock.resumen_semana(nombre, grupo, usuario)
     except Exception:
         sem = {"general": 0.0, "proyecto": 0.0, "dias": 0}
-    # v621 · ACTIVAS (eran HTML): cada una baja a lo que cuenta. Dos por fila a cualquier ancho: a
-    # 800 px con el menú eran 3 + 1 (v581), y con cuatro cifras 2 + 2 no deja ninguna suelta.
-    _K = [("jorn", t("Today's workday"), f"{hoy['general']:.2f} h", t("the paid time")),
-          ("proy", t("Charged to projects"), f"{hoy['proyecto']:.2f} h",
-           f"{len(hoy['por_proyecto'])} {t('project(s)')}"),
-          ("sina", t("Unassigned"), f"{hoy['sin_asignar']:.2f} h",
-           t("travel or waiting")),       # v622 · el largo se cortaba a 375 px («…or a proje…»)
-          ("sem", t("This week"), f"{sem['general']:.2f} h",
-           f"{t('Monday to today')} · {sem['dias']} {t('day(s)')}")]
-    if hoy["sin_asignar"] > 2:
-        st.markdown("<style>.st-key-cpxkpi_tc_sina button p:nth-child(2):not(:last-child)"
-                    "{color:#c0392b!important}</style>", unsafe_allow_html=True)
-    st.markdown(theme.por_fila("cpx_tc_kpis", 2), unsafe_allow_html=True)
-    with st.container(key="cpx_tc_kpis"):
-        for _col, (_s, _l, _v, _pie) in zip(st.columns(len(_K)), _K):
-            if _col.button(f"{_l}\n\n{_v}\n\n{_pie}", key=f"cpxkpi_tc_{_s}", width="stretch"):
-                st.session_state["_tc_hist_gen"] = int(st.session_state.get("_tc_hist_gen", 0)) + 1
-                st.session_state["_tc_bajar"] = True
 
-    with st.container(key="cpx_tc_detalle"):
-        from core import projects_ui as _PU
-        _PU._bajar_a("cpx_tc_detalle", "_tc_bajar", bloque="start")
-        # ── Lo de hoy, por proyecto ──
-        if hoy["por_proyecto"]:
-            st.markdown("---")
-            st.markdown(t("**Charged today**"))
-            _tot = sum(hoy["por_proyecto"].values()) or 1
-            for nom, h in sorted(hoy["por_proyecto"].items(), key=lambda x: -x[1]):
-                st.markdown(
-                    '<div style="display:flex;align-items:center;gap:10px;margin-bottom:5px;">'
-                    f'<div style="width:170px;flex:none;font-size:13px;color:#374151;'
-                    f'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{html.escape(nom)}</div>'
-                    '<div style="flex:1;height:8px;background:#eef1f5;border-radius:20px;">'
-                    f'<div style="height:8px;width:{100*h/_tot:.0f}%;background:{_VERDE};'
-                    'border-radius:20px;"></div></div>'
-                    f'<div style="width:58px;flex:none;text-align:right;font-size:13px;'
-                    f'font-weight:600;color:#1f2937;">{h:.2f} h</div></div>',
-                    unsafe_allow_html=True)
+    _cabecera(grupo)
+    # ⚠️ v621 · Con una entrada de otro día abierta, lo ÚNICO que hay es cerrarla: los botones de siempre la cerrarían
+    # «ahora» y las cifras enseñarían 16 h de hoy que nadie trabajó.
+    if _aviso_olvido(nombre, grupo, usuario, sess):
+        _privacidad()
+        return
+    # ⚠️ Por el ancho de la CAJA (manual § 8): con menos de 720 px de contenido (800 de ventana con el menú abierto)
+    # el reloj medía 280 y «Switch» se partía letra a letra; ahí van uno debajo del otro, como en el móvil.
+    with st.container(key="tc_main"):
+        izq, der = st.columns([1.55, 1], gap="medium")
+        with izq:
+            _reloj(rol, nombre, usuario, grupo, gen, prj, hoy)
+        with der:
+            _hoy_caja(nombre, usuario, grupo, hoy, sem)
 
-        # ── Historial propio ──
-        _mios = timeclock.mis_fichajes(nombre, grupo, usuario, 14)
-        if _mios:
-            # La clave lleva generación: una tarjeta lo vuelve a abrir aunque se haya cerrado a mano
-            _g = int(st.session_state.get("_tc_hist_gen", 0))
-            _abrir = _g > 0
-            with st.expander(t(":material/account_tree: Your latest time entries"), expanded=_abrir,
-                             key=f"tc_exp_hist_{_g}_{_abrir}"):
-                st.dataframe(pd.DataFrame([_fila_hist(f) for f in _mios]), hide_index=True,
-                             width="stretch", column_config=tabla.cfg(extra={
-                                 t("Day"): st.column_config.TextColumn(width=56),
-                                 t("Time"): st.column_config.TextColumn(width=112),
-                                 t("Hours"): st.column_config.TextColumn(width=56)}))
-
+    # ── Lo de días pasados, abajo: el historial y «Did you forget…» (iba LO PRIMERO, antes del estado) ──
+    c1, c2 = st.columns(2, gap="medium")
+    with c1:
+        with st.container(key="tc_hist_box"):
+            from core import projects_ui as _PU
+            _PU._bajar_a("tc_hist_box", "_tc_bajar", bloque="start")
+            _mios = timeclock.mis_fichajes(nombre, grupo, usuario, 14)
+            if _mios:
+                # La clave lleva generación: una cifra lo vuelve a abrir aunque se haya cerrado a mano
+                _g = int(st.session_state.get("_tc_hist_gen", 0))
+                _abrir = _g > 0
+                with st.expander(t(":material/history: Your latest time entries"), expanded=_abrir,
+                                 key=f"exp_tc_hist_{_g}_{_abrir}"):
+                    st.dataframe(pd.DataFrame([_fila_hist(f) for f in _mios]), hide_index=True,
+                                 width="stretch", column_config=tabla.cfg(extra={
+                                     t("Day"): st.column_config.TextColumn(width=56),
+                                     t("Time"): st.column_config.TextColumn(width=112),
+                                     t("Hours"): st.column_config.TextColumn(width=64)}))
+    with c2:
+        _corregir_horas(nombre, grupo, usuario, sess)
     _privacidad()
+
+
+def _cabecera(grupo):
+    """«Timeclock» (21 px, 800, `MARINO`, como la cabecera del Home) con el día y la hora debajo. Decía «Time clock»
+    con el menú en «Timeclock», y un pie con el nombre y el grupo que ya están en el menú lateral."""
+    from core.num import dmy
+    n = clock.now(grupo)
+    with st.container(key="tc_top"):
+        st.html(f"<div class='tc-head'><div class='tit'>{theme.icono('schedule', theme.AZUL, '22px')} "
+                f"{html.escape(t('Timeclock'))}</div><div class='sub'>{html.escape(t(DIAS[n.weekday()]))} "
+                f"{dmy(n)} · {n.strftime('%H:%M')}</div></div>")
+
+
+def _reloj(rol, nombre, usuario, grupo, gen, prj, hoy):
+    """La caja del RELOJ: el estado (acento gris, azul o verde) y lo que se hace ahora."""
+    acc = _VERDE if prj else (theme.AZUL if gen else theme.GRIS_SUAVE)
+    st.html(f"<style>.st-key-tc_clock{{--tc-acc:{acc}}}</style>")
+    proys, propios = _proyectos_para(rol, usuario, grupo)
+    # ⚠️ Un dict por NOMBRE descartaría homónimos (v147): la etiqueta lleva el ID y «location» (v667, `etiqueta_con_id`)
+    idmap = {_lbl: _pid for _pid, _lbl in projects_data.etiqueta_con_id(proys).items()}
+    # ⚠️ v308: el NOMBRE limpio, aparte de la etiqueta: `fichar_proyecto` lo escribe TAL CUAL en la hoja
+    _nom_de = {str(p.get("ID", "")): str(p.get("Name", "")) for p in proys}
+    with st.container(key="tc_clock"):
+        if prj:
+            _en_obra(nombre, usuario, grupo, gen, prj, hoy, idmap, _nom_de)
+            return
+        if gen:
+            st.html(f"<div class='tc-lbl'><b>{html.escape(t('Workday open'))}</b> · {html.escape(t('since'))} "
+                    f"{html.escape(str(gen['clock_in'])[11:16])} · {html.escape(t('no site yet'))}</div>")
+            _crono(gen["clock_in"], theme.AZUL, "tc_crono_gen")
+        else:
+            st.html(f"<div class='tc-lbl'><b>{html.escape(t('Not clocked in'))}</b></div>")
+        _entrar(nombre, usuario, grupo, propios, idmap, _nom_de)
+        c1, c2 = st.columns(2)
+        if gen:
+            if c1.button(t(":material/cancel: Close the workday"), key="tc_gen_close", width="stretch"):
+                ok, msg = timeclock.cerrar_jornada(nombre, grupo, usuario)
+                (flash.exito if ok else st.error)(msg)
+                if ok:
+                    st.rerun()
+        elif c1.button(t(":material/schedule: Workday only, no site"), key="tc_gen_in", width="stretch",
+                       help=t("The workday opens by itself when you clock in to a site.")):
+            ok, msg = timeclock.clock_in(nombre, "", "", grupo, tipo=timeclock.TIPO_GENERAL, usuario=usuario)
+            (flash.exito if ok else st.error)(msg)
+            if ok:
+                st.rerun()
+        # ── «Hoy no puedo ir» (v478): la ÚNICA acción urgente de las pantallas «mías» del campo, en la pantalla que
+        # esa persona abre esa mañana. ⚠️ Solo sin fichar, y v621: ni quien ya ha trabajado hoy.
+        if rol == "field" and not gen and not prj and hoy["general"] <= 0 and hoy["proyecto"] <= 0:
+            if c2.button(t(":material/sick: I can't make it today"), key="tc_baja", width="stretch"):
+                from core.home_ui import navegar          # perezoso: evita el ciclo
+                navegar("autogestion", "🌴 Ausencias")
+
+
+def _entrar(nombre, usuario, grupo, propios, idmap, _nom_de):
+    """Fichar en una obra: un botón azul por asignación del tablero de hoy, la obra única (v480) y el resto en un
+    selector. ⚠️ El proyecto SIEMPRE de una lista y sin preselección silenciosa (v138/v145)."""
+    if not idmap:
+        st.info(t("No projects available to clock in to. Ask your administrator to assign you one."))
+        return
+    if not propios:
+        st.caption(t("You have no projects assigned; your group's projects are shown."))
+    # ⚠️ v480: `_hechos` FUERA del try (el NameError latente de v370/v423)
+    asig = []
+    _hechos = set()
+    try:
+        from core import roster
+        if roster.is_configured():
+            for _a in roster.asignaciones_dia(grupo, usuario):     # v274: varias por día
+                _rpid = (_a or {}).get("proyecto_id", "")
+                if _rpid and _rpid not in _hechos and _rpid in idmap.values():
+                    _hechos.add(_rpid)
+                    asig.append(_a)
+    except Exception:
+        pass
+    if asig:
+        st.html(f"<div class='tc-note' style='margin-top:6px'>{html.escape(t('Your sites today, from the board'))}"
+                "</div>")
+        for _a in asig:
+            _rpid = _a["proyecto_id"]
+            if st.button(f":material/login: {_a['etiqueta']}", key=f"tc_roster_in_{_rpid}", type="primary",
+                         width="stretch"):
+                _fichar(nombre, _nom_de.get(_rpid, ""), grupo, usuario, _rpid)     # v546: = lateral
+    # v480 · Con UNA sola obra propia, un toque: un botón que dice a qué se ficha (no una preselección)
+    if propios and len(idmap) == 1 and not _hechos:
+        _lbl1, _pid1 = next(iter(idmap.items()))
+        if st.button(f"{t(':material/login: Clock in to')} {literal_md(_lbl1)}", key="tc_prj_solo", type="primary",
+                     width="stretch"):
+            _fichar(nombre, _nom_de.get(_pid1, ""), grupo, usuario, _pid1)
+        return
+    _otros = {k: v for k, v in idmap.items() if v not in _hechos}
+    if not _otros:
+        return
+    c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+    with c1:
+        _pid = ui.elegir(t("Another site") if asig else t("Which site are you working on?"), _otros,
+                         key="tc_prj_sel", vacio=t("— pick the site —"))
+    if c2.button(t(":material/login: Clock in"), key="tc_prj_in", width="stretch",
+                 type="secondary" if asig else "primary", disabled=(_pid is None)):
+        _fichar(nombre, _nom_de.get(_pid, ""), grupo, usuario, _pid)
+
+
+def _en_obra(nombre, usuario, grupo, gen, prj, hoy, idmap, _nom_de):
+    """Fichado en una obra: la obra en grande, su cronómetro, la jornada en una línea, «Before you leave this site»
+    y las salidas, bloqueadas mientras falte una firma (regla del usuario, v717; el motor lo niega igual)."""
+    _pid_actual = str(prj.get("proyecto_id", "") or "")
+    st.html(f"<div class='tc-lbl'><b>{html.escape(t('On site'))}</b> · {html.escape(t('since'))} "
+            f"{html.escape(str(prj['clock_in'])[11:16])}</div>"
+            f"<div class='tc-site'>{html.escape(prj.get('proyecto') or '—')}</div>")
+    _crono(prj["clock_in"], _VERDE, "tc_crono_prj")
+    st.html(f"<div class='tc-note'>{html.escape(t('Workday'))} <b>{timeclock.hm(hoy['general'])}</b> · "
+            f"{html.escape(t('open since'))} {html.escape(str(gen['clock_in'])[11:16]) if gen else '—'}. "
+            f"{html.escape(t('Closing the workday also takes you off the site.'))}</div>")
+    libre = _antes_de_salir(_pid_actual, grupo, nombre, usuario)
+    c1, c2 = st.columns(2)
+    if c1.button(t(":material/logout: Leave the site"), key="tc_prj_out", width="stretch", disabled=not libre):
+        ok, msg = timeclock.clock_out(nombre, grupo, tipo=timeclock.TIPO_PROYECTO, usuario=usuario)
+        (flash.exito if ok else st.error)(msg)
+        if ok:
+            st.rerun()
+    if c2.button(t(":material/cancel: Close the workday"), key="tc_gen_out", width="stretch", disabled=not libre):
+        ok, msg = timeclock.cerrar_jornada(nombre, grupo, usuario)
+        (flash.exito if ok else st.error)(msg)
+        if ok:
+            st.rerun()
+    # ⚠️ v308: la obra de ahora fuera por ID, no por la etiqueta (con homónimos no coincidían nunca)
+    _otros = {k: v for k, v in idmap.items()
+              if (v != _pid_actual if _pid_actual else k != prj.get("proyecto"))}
+    if not _otros:
+        return
+    # v631 · el selector en su fila, con sitio para el nombre de la obra (en media columna medía 64 px)
+    c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+    with c1:
+        _nuevo = ui.elegir(t("Moving to another site?"), _otros, key="tc_switch", vacio=t("— pick the site —"))
+    if c2.button(t(":material/sync: Switch"), key="tc_switch_btn", width="stretch",
+                 disabled=(_nuevo is None) or not libre):
+        _nom = _nom_de.get(_nuevo, "")
+        ok, msg = timeclock.switch_project(nombre, grupo, _nom, usuario=usuario, new_pid=_nuevo)
+        (flash.exito if ok else st.error)(msg)
+        if ok:
+            if nota_obra(_nuevo, grupo):                    # v677 · H7: también al cambiar de obra
+                flash.aviso(nota_obra(_nuevo, grupo))
+            _nc = nota_credenciales(_nuevo, grupo, usuario)   # v694 · H4
+            if _nc:
+                flash.aviso(_nc)
+            st.session_state["_fieldproj_pending"] = str(_nuevo)   # v694 · H5
+            _armar_aviso_prestart(_nuevo, _nom, grupo)   # otra obra: su charla
+            st.rerun()
+
+
+def _antes_de_salir(pid, grupo, nombre, usuario) -> bool:
+    """«Before you leave this site» (v717): el Pre-Start y, si la obra usa el false car, su checklist, cada uno con
+    «Do it» o «Sign». True si se puede salir. Lee lo MISMO que niega el motor (`timeclock.requisitos_salida`)."""
+    reqs = timeclock.requisitos_salida(pid, grupo, nombre, usuario)
+    if not reqs:
+        return True
+    _nom = {timeclock.DOC_PRESTART: t("Pre-Start"), timeclock.DOC_FALSECAR: t("False car check")}
+    if all(r["estado"] == timeclock.SAL_OK for r in reqs):
+        st.html(f"<div class='tc-req ok'>{theme.icono('check_circle', _VERDE, '18px')}<span>"
+                + html.escape(" · ".join(_nom[r["doc"]] for r in reqs))
+                + f" <span class='q'>· {html.escape(t('done and signed by you'))}</span></span></div>")
+        return True
+    with st.container(key="tc_req"):
+        st.html(f"<div class='tc-lbl'>{html.escape(t('Before you leave this site'))}</div>")
+        for r in reqs:
+            if r["estado"] == timeclock.SAL_OK:
+                ic, q = theme.icono("check_circle", _VERDE, "18px"), t("done and signed by you")
+            elif r["estado"] == timeclock.SAL_FIRMAR:
+                ic = theme.icono("draw", theme.AMBAR, "18px")
+                q = (t("done by {p}, you have not signed it", p=r["quien"]) if r["quien"]
+                     else t("done, you have not signed it"))
+            else:
+                ic, q = theme.icono("radio_button_unchecked", theme.AMBAR, "18px"), t("not done today")
+            c1, c2 = st.columns([3, 1], vertical_alignment="center")
+            c1.html(f"<div class='tc-req'>{ic}<span><b>{html.escape(_nom[r['doc']])}</b> "
+                    f"<span class='q'>· {html.escape(q)}</span></span></div>")
+            if r["estado"] == timeclock.SAL_OK:
+                continue
+            _firmar = r["estado"] == timeclock.SAL_FIRMAR
+            if c2.button(t(":material/draw: Sign") if _firmar else t(":material/health_and_safety: Do it"),
+                         key=f"tc_req_{r['doc']}", type="primary", width="stretch"):
+                (_ir_a_falsecar if r["doc"] == timeclock.DOC_FALSECAR else _ir_a_prestart)(pid)
+    st.html(f"<div class='tc-lock'>{theme.icono('lock', theme.AMBAR_TXT, '15px')} "
+            + html.escape(t("Leaving the site unlocks once they are done and signed by you.") if len(reqs) > 1
+                          else t("Leaving the site unlocks once it is done and signed by you.")) + "</div>")
+    return False
+
+
+def _hoy_caja(nombre, usuario, grupo, hoy, sem):
+    """HOY: cuatro cifras sin caja que se pulsan (el historial) y lo cargado a cada obra. Las horas como el reloj (D1:
+    «7 h 40»; decía «7.67 h» al lado de un reloj en «07:40:14»)."""
+    with st.container(key="tc_today"):
+        st.html(f"<div class='tc-hrow'><div class='tc-h'>{html.escape(t('Today'))}</div>"
+                f"<div class='tc-cap'>{html.escape(t('Tap a figure for your entries'))}</div></div>")
+        figs = [("jorn", timeclock.hm(hoy["general"]), t("Workday (paid)"), hoy["general"]),
+                ("proy", timeclock.hm(hoy["proyecto"]), t("On sites"), hoy["proyecto"]),
+                ("sina", timeclock.hm(hoy["sin_asignar"]), t("Travel or waiting"), hoy["sin_asignar"]),
+                ("sem", timeclock.hm(sem["general"]), t("This week · {n} day(s)", n=sem["dias"]), sem["general"])]
+        if hoy["sin_asignar"] > 2:            # más de 2 h sin obra: se ve (lo hacía la tarjeta)
+            st.html(f"<style>.st-key-tcfig_sina button p:first-child{{color:{theme.ROJO}!important}}</style>")
+        with st.container(key="tc_figs"):
+            for col, (s, v, e, n) in zip(st.columns(4), figs):
+                with col:
+                    with st.container(key=f"tcz_{s}" if not n else f"tcw_{s}"):
+                        if st.button(f"{v}\n\n{e}", key=f"tcfig_{s}", width="stretch"):
+                            st.session_state["_tc_hist_gen"] = int(st.session_state.get("_tc_hist_gen", 0)) + 1
+                            st.session_state["_tc_bajar"] = True
+        if hoy["por_proyecto"]:
+            tot = sum(hoy["por_proyecto"].values()) or 1
+            st.html(f"<div class='tc-lbl' style='margin-top:8px'>{html.escape(t('On each site today'))}</div>" + "".join(
+                f"<div class='tc-bar'><div class='n'>{html.escape(n)}</div><div class='t'><div style='width:"
+                f"{100 * h / tot:.0f}%'></div></div><div class='h'>{timeclock.hm(h)}</div></div>"
+                for n, h in sorted(hoy["por_proyecto"].items(), key=lambda x: -x[1])))
+        else:
+            ult = timeclock.mis_fichajes(nombre, grupo, usuario, 1)
+            if ult:
+                f = _fila_hist(ult[0])
+                st.html(f"<div class='tc-note' style='margin-top:8px'>"
+                        f"{html.escape(t('Nothing clocked today yet. Last entry'))}: "
+                        + html.escape(" · ".join(str(x) for x in f.values() if str(x).strip())) + "</div>")

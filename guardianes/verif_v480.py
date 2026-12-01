@@ -69,20 +69,23 @@ def funcion(src, nombre):
 
 # ── 1 ────────────────────────────────────────────────────────────────────────
 print("1. Fichaje: la ACCION antes del resumen (medido: 618 -> arriba del pliegue)")
-i_acc = SRC_T.index("col_jor, col_prj = st.columns")
-# v621 · Al día con su razón: las cuatro cifras ya son BOTONES activos (`cpxkpi_tc_*`), no
-# `_tarjeta` en HTML. El principio es el mismo: la acción, delante, y ninguna cifra menos.
-i_kpi = SRC_T.index('_K = [("jorn", t("Today\'s workday")')
+# ⚠️ v717 · CADUCADO a propósito (diseño visual, parte 4): la ACCIÓN es la caja del reloj (`_reloj`) y las cifras,
+# la de HOY (`_hoy_caja`), y `render_timeclock_tab` pinta la primera antes (en el móvil, encima). El principio es el
+# mismo: la acción, delante, y ninguna cifra menos.
+_rt = ast.unparse(funcion(SRC_T, "render_timeclock_tab"))
+i_acc = _rt.index("_reloj(")
+i_kpi = _rt.index("_hoy_caja(")
 (ok if i_acc < i_kpi else fallo)("las dos acciones van antes que las tarjetas")
 # ⚠️ Y no se quito NI UNA cifra: esto es priorizar, no encoger (v408). Si alguien
 # «arregla» el alto borrando tarjetas, salta aqui.
-_cuatro = ['("jorn", t(', '("proy", t(', '("sina", t(', '("sem", t(']
+_cuatro = ['("jorn", timeclock.hm(', '("proy", timeclock.hm(', '("sina", timeclock.hm(',
+           '("sem", timeclock.hm(']                     # v717 · las cifras de «Today», como el reloj
 (ok if all(SRC_T.count(x) == 1 for x in _cuatro) else fallo)(
     "siguen estando las 4 tarjetas", [SRC_T.count(x) for x in _cuatro])
 (ok if "resumen_semana" in SRC_T else fallo)("y el resumen de la semana sigue")
 # `_hechos` tiene que existir aunque el roster falle: dentro del try quedaba
 # indefinido y el bloque nuevo daria NameError (la clase de fallo de v370/v423).
-_fn = funcion(SRC_T, "render_timeclock_tab")
+_fn = funcion(SRC_T, "_entrar")        # v717 · donde se ficha ahora
 _asig = [n.lineno for n in ast.walk(_fn)
          if isinstance(n, ast.Assign) and any(getattr(x, "id", "") == "_hechos"
                                               for x in n.targets)]
@@ -115,7 +118,7 @@ _cond_ps = [ast.unparse(n) for n in ast.walk(ast.parse(SRC_S))
 # tambien los `if` de fuera —el texto del hijo esta dentro del padre— y el primero
 # que salia era el `if prj:` que envuelve todo. La sonda acusaba al codigo por un
 # fallo suyo (trampa n12: una sonda no vale hasta validarla).
-_bot = [n for n in ast.walk(funcion(SRC_T, "render_timeclock_tab"))
+_bot = [n for n in ast.walk(funcion(SRC_T, "_entrar"))            # v717 · ídem
         if isinstance(n, ast.If) and "tc_prj_solo" in ast.unparse(n)
         and "len(idmap)" in ast.unparse(n.test)]
 _cond = ast.unparse(_bot[0].test) if _bot else ""
@@ -196,7 +199,8 @@ finally:
 # la fila en dos y deshace lo que midio v479 — por eso se ata a la banda, no a una
 # lista escrita a mano que se quedaria vieja (v433/v434).
 _src_chip = ast.unparse(funcion(SRC_H, "_chip_fichaje"))
-for _e in ("On a project", "Workday open, no project", "Not clocked in"):
+# ⚠️ v717 · al día: la banda de Fichaje es ahora el rótulo de la caja del reloj («On site», «Workday open»)
+for _e in ("On site", "Workday open", "Not clocked in"):
     (ok if _e in _src_chip and _e in SRC_T else fallo)(
         "«%s» dice lo mismo que la banda de Fichaje" % _e)
 # Y lleva a un destino que EXISTE en la nav del campo (el fallo real de v303).

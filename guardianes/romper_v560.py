@@ -115,8 +115,8 @@ ROTURAS = [
      [("    return d.strftime(\"%H:%M\") if d.date() == hoy else d.strftime(\"%d/%m/%Y %H:%M\")\n",
        "    return str(ts)\n")]),
     ("el aviso de salida vuelve a la marca de la hoja", TC,
-     [('t("Workday closed at {h} · {n} h.", h=_ts_legible(out_ts), n=horas)',
-       't("Workday closed at {h} · {n} h.", h=out_ts, n=horas)')]),
+     [('t("Workday closed at {h} · {n}.", h=_ts_legible(out_ts), n=hm(horas))',        # v717 · re-anclada
+       't("Workday closed at {h} · {n}.", h=out_ts, n=hm(horas))')]),
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo",

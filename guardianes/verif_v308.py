@@ -35,12 +35,17 @@ _src = (BASE / "core" / "timeclock_ui.py").read_text(encoding="utf-8")
 _a = ast.parse(_src)
 _fn = next(n for n in ast.walk(_a) if isinstance(n, ast.FunctionDef)
            and n.name == "render_timeclock_tab")
+# ⚠️ v717 · CADUCADO a propósito (diseño visual, parte 4): la pantalla se partió en funciones (`_reloj`, `_entrar`,
+# `_en_obra`, `_hoy_caja`…). Lo que se afirma de «la pantalla» se mira en TODAS ellas (`_pant`).
+_PANT = ("render_timeclock_tab", "_cabecera", "_reloj", "_entrar", "_en_obra", "_antes_de_salir", "_hoy_caja")
+_fns = [n for n in _a.body if isinstance(n, ast.FunctionDef) and n.name in _PANT]
+_pant = ast.Module(body=_fns, type_ignores=[])
 # ⚠️ v480 · Esto afirmaba la FORMA («0 `next(...)`, 3 `_nom_de.get`») y caducó en
 # cuanto apareció un cuarto sitio donde fichar. El fallo de v306 no era usar `next`:
 # era que el NOMBRE escrito en la hoja saliera de la ETIQUETA del desplegable (que
 # lleva el ID detrás con homónimos), dejando fichajes con un nombre inventado. Ahora
 # se afirma ESO, y sirve para una llamada o para diez.
-_vars_nom = {t.id for n in ast.walk(_fn) if isinstance(n, ast.Assign)
+_vars_nom = {t.id for n in ast.walk(_pant) if isinstance(n, ast.Assign)
              for t in n.targets if isinstance(t, ast.Name)
              if isinstance(n.value, ast.Call)
              and getattr(n.value.func, "attr", "") == "get"
@@ -49,7 +54,7 @@ _vars_nom = {t.id for n in ast.walk(_fn) if isinstance(n, ast.Assign)
 # `_fichar` (la MISMA acción que el menú lateral, para que el modal del Pre-Start salga
 # igual), con el nombre como 2º argumento. Cuentan las dos formas, y el nombre puede
 # llegar en una variable de `_nom_de.get` o como esa llamada directamente.
-_fichadas = [n for n in ast.walk(_fn) if isinstance(n, ast.Call)
+_fichadas = [n for n in ast.walk(_pant) if isinstance(n, ast.Call)
              and (getattr(n.func, "attr", "") == "fichar_proyecto"
                   or getattr(n.func, "id", "") == "_fichar")]
 check("hay al menos un sitio donde se ficha", len(_fichadas) >= 1, True)
@@ -81,9 +86,12 @@ _pm = [n.lineno for n in ast.walk(_pf) if isinstance(n, ast.Call)
                 and n.args[1].id in _pv)]
 check("la sonda VE el fallo de v306 reconstruido (control)", bool(_pm), True)
 check("`_nom_de` se construye con ID->Nombre", "_nom_de = {str(p.get(\"ID\"" in _src)
+check("v717 · …y son las siete funciones de la pantalla", len(_fns), len(_PANT))
 
 print("\n== 2) 'cambiar de proyecto' excluye el actual por ID ==")
 check("usa proyecto_id de la sesion abierta", '_pid_actual = str(prj.get("proyecto_id"' in _src)
+check("v717 · …y el desplegable de «Switch» lo excluye con él",
+      'if (v != _pid_actual if _pid_actual else k != prj.get("proyecto"))' in _src, True)
 # simulacion de la expresion tal cual esta escrita
 def _otros(idmap, pid_actual, nombre_guardado):
     return {k: v for k, v in idmap.items()
@@ -132,41 +140,41 @@ check("un lunes NO arrastra el viernes anterior (ventana movil daria 16+)",
       s["general"] < 16, True)
 
 print("\n== 4) la reindentacion no movio nada de sitio ==")
-_cols = [n for n in ast.walk(_fn) if isinstance(n, ast.Call)
+_cols = [n for n in ast.walk(_pant) if isinstance(n, ast.Call)
          and getattr(n.func, "attr", "") == "columns"]
 check("hay columnas en la pantalla", len(_cols) >= 1, True)
-_withs = {}
-for n in _fn.body:
-    if isinstance(n, ast.With):
-        it = n.items[0].context_expr
-        _withs[getattr(it, "id", getattr(it, "attr", "?"))] = sorted(
-            {k.value.value for x in ast.walk(n) if isinstance(x, ast.Call)
-             for k in x.keywords
-             if k.arg == "key" and isinstance(k.value, ast.Constant)})
-check("la Jornada se queda con SUS botones",
-      _withs.get("col_jor"), ["tc_gen_in", "tc_gen_out"])
-# ⚠️ v480 · Era una lista a mano y caducó al añadir `tc_prj_solo`. Lo que protege es
-# que la reindentación no haya movido un widget de columna, y eso se DERIVA: en la
-# columna del Proyecto solo puede haber keys suyas, y ninguna puede estar en las dos.
-_kp = _withs.get("_prj_ctx") or []
-_kj = _withs.get("col_jor") or []
-check("el Proyecto solo tiene keys suyas",
-      [k for k in _kp if not (k.startswith("tc_prj") or k.startswith("tc_switch"))], [])
-check("y ninguna key está en las dos columnas", sorted(set(_kp) & set(_kj)), [])
-check("la columna del Proyecto no se quedó vacía", len(_kp) >= 4, True)
+# ⚠️ v717 · CADUCADO a propósito: ya no hay columna «Workday» | «Project» (`col_jor`/`_prj_ctx`); todo lo que se
+# hace está en la caja del RELOJ y las cifras, en la de HOY. Lo que protegía —que ningún widget cambie de caja al
+# reordenar— se DERIVA igual: las acciones solo en las funciones del reloj, las cifras solo en la de hoy.
+
+
+def _claves(nombres):
+    return sorted({k.value.value for f in _fns if f.name in nombres for x in ast.walk(f) if isinstance(x, ast.Call)
+                   for k in x.keywords if k.arg == "key" and isinstance(k.value, ast.Constant)})
+
+
+_kr = _claves(("_reloj", "_entrar", "_en_obra"))
+_kh = _claves(("_hoy_caja",))
+check("el reloj tiene las acciones de siempre",
+      sorted({"tc_gen_in", "tc_gen_out", "tc_prj_out", "tc_prj_in", "tc_baja", "tc_switch_btn"} - set(_kr)), [])
+check("ninguna cifra en la caja del reloj, ninguna acción en la de hoy",
+      [k for k in _kr if k.startswith("tcfig_")] + [k for k in _kh if not k.startswith("tc")], [])
+check("y ninguna key está en las dos cajas", sorted(set(_kr) & set(_kh)), [])
 # ninguna key duplicada en toda la pantalla (una reindentacion mala puede duplicar)
-_keys = [k.value.value for x in ast.walk(_fn) if isinstance(x, ast.Call)
+_keys = [k.value.value for x in ast.walk(_pant) if isinstance(x, ast.Call)
          for k in x.keywords if k.arg == "key" and isinstance(k.value, ast.Constant)]
 check("0 keys de widget duplicadas", [k for k in set(_keys) if _keys.count(k) > 1], [])
 
 print("\n== 5) el estado ya no es una tarjeta KPI ==")
 check("las tarjetas son 4 y ninguna es 'Estado'",
       '_tarjeta("Estado"' not in _src)
-check("hay franja de estado", 'border-left:4px solid {_col}' in _src)
+# v717 · ídem: la franja de estado es el acento de la caja del reloj (gris, azul o verde)
+check("hay franja de estado", "border-left:4px solid var(--tc-acc" in _src and "--tc-acc:{acc}" in _src, True)
 # ⚠️ CADUCADO por v439 (i18n F2): la etiqueta pasó al inglés vía t(). Lo que la
 # regla protege es que la tarjeta de la SEMANA exista (resumen_semana, v308).
 # (v621 · ídem: las tarjetas son botones activos, `cpxkpi_tc_*`)
-check("y tarjeta de la semana", '("sem", t("This week")' in _src)
+# v717 · ídem: la semana es la cuarta cifra de «Today», en horas como el reloj
+check("y tarjeta de la semana", '("sem", timeclock.hm(sem["general"]), t("This week' in _src, True)
 
 print("\n== 6) nombres libres + compila + importa ==")
 import builtins
@@ -207,7 +215,8 @@ def libres(fn, conocidos):
     return sorted({u for u in usados if u not in asign and u not in _B})
 
 
-check("render_timeclock_tab sin nombres libres", libres(_fn, _mod_names(_a)), [])
+for _f in _fns:                       # v717 · cada función de la pantalla
+    check("%s sin nombres libres" % _f.name, libres(_f, _mod_names(_a)), [])
 _tc = ast.parse((BASE / "core" / "timeclock.py").read_text(encoding="utf-8"))
 _rs = next(n for n in ast.walk(_tc) if isinstance(n, ast.FunctionDef)
            and n.name == "resumen_semana")

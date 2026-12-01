@@ -101,8 +101,8 @@ ROTURAS = [
     ("⚠️ los dibujos vuelven a un alto fijo (el hueco en blanco en pantalla estrecha)",
      INC, [("        ajustar = not scroll", "        ajustar = False")]),
 
-    ("un cronometro pasa a medir su contenido (el menu lateral cambiaria de alto)",
-     TCU, [('"</script>", 44, ajustar=False)', '"</script>", 44)')]),
+    # ⚠️ v717 · RETIRADA con su razón: el cronómetro ya no va en un recuadro (`incrustar.dibujo`) sino en la página
+    # (`st.html`, la letra de la app); lo que queda de él lo rompe romper_v717 («--:--:--»).
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo",

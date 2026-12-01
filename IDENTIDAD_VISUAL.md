@@ -146,7 +146,8 @@ SVG van aparte (escala de dibujo técnico, para el PDF).
 - **Radio:** 999 px chip; 14 px tarjeta del login y píldora de persona; 12 px tarjeta KPI, `st.metric` y contenedor con
   borde; 10 px caja del Home, desplegable y tabla; 9 px botón; 8 px píldora del resumen y botón-verbo.
 - **Borde:** 1 px `BORDE`. **Acento lateral:** 3 px en la tarjeta KPI (color del estado); 4 px en la obra de
-  «Today's crew» (el color de su trabajo en el tablero).
+  «Today's crew» (el color de su trabajo en el tablero) y en la caja del reloj de Timeclock (gris sin fichar, `AZUL`
+  con la jornada abierta, `VERDE` en una obra).
 - **Sombra:** en reposo `0 1px 2px rgba(16,24,40,.04)`; al pasar por encima, `0 2px 8px rgba(46,109,164,.13)` en la
   tarjeta KPI y `0 2px 8px -2px rgba(46,109,164,.28)` en el botón.
 - **Densidad:** el contenido va a 2 rem de los lados y hasta 1400 px de ancho (el login, 1000); 0.6 rem entre bloques.
@@ -171,6 +172,8 @@ SVG van aparte (escala de dibujo técnico, para el PDF).
 | Cabecera del Home | Home | El NOMBRE DEL CLIENTE (21 px, 800, `MARINO`, con el icono `business`) y la fecha debajo, en la misma fila que las cifras (v716). |
 | Cifras sin caja | Home | Valor de 26 px y etiqueta de 13 px, separadas por una línea fina. |
 | Caja desplegable | Home | Lo largo que no hace falta siempre («Today's crew»): cerrada, su línea dice lo esencial y lo que hay que mirar; con clave `exp_…`. |
+| Caja del reloj | Timeclock (`timeclock_ui._reloj`, v717) | El estado en un rótulo de grupo con su color, la obra a 18 px, el cronómetro a 34 px (la letra de la app, cifras de ancho fijo) y lo que se hace ahora, a 44 px de alto. |
+| «Before you leave this site» | Timeclock (v717) | Fondo `FONDO_SUAVE`: cada documento que falta con su icono (`AMBAR`) y su botón-verbo («Do it», «Sign»), y debajo el candado en `AMBAR_TXT`. Todo hecho: una línea verde. |
 | Bloque de marca | menú lateral, login | Ver § 1. |
 
 ## 7. Texto y formato
@@ -178,6 +181,8 @@ SVG van aparte (escala de dibujo técnico, para el PDF).
 - **Idioma base: inglés** (`t()`), de Australia: *lift*, *quote*, *Pre-Start*. El español es opcional y nunca cambia un
   dato guardado.
 - **Fechas:** DD/MM/YYYY (`num.dmy`); corta, DD/MM. **Horas:** 24 h, HH:MM. Nunca ISO en pantalla.
+- **Horas trabajadas, como el reloj** (decisión del usuario, v717): «7 h 40», «7 h», «25 min» (`timeclock.hm`), en
+  Timeclock y en sus avisos. La nómina, las horas de Finance y Xero siguen con decimales.
 - **Días:** enteros y con el sentido dicho: «18d behind», «2d ahead», «on time».
 - **Personas por su NOMBRE**, nunca por el login. **Obras** con su nombre; en mapas y píldoras, el corto
   («Bondi Junction L2», `operaciones_ui.corto`).
@@ -194,7 +199,8 @@ SVG van aparte (escala de dibujo técnico, para el PDF).
   las cifras de 3 en 3 y el dinero de 2 en 2.
 - **Medir, no estimar:** el límite de un texto es de ancho, no de caracteres. Se mide en el navegador.
 - **Lo que se toca, ≥ 36 px de alto** (v326; 44 es lo ideal para el dedo). El Home lo cumple desde v715
-  (`operaciones_ui.ALTO_TOQUE`): medido, lo más bajo de sus 76 botones mide 36.
+  (`operaciones_ui.ALTO_TOQUE`): medido, lo más bajo de sus 76 botones mide 36. La caja del reloj de Timeclock, 44
+  (`timeclock_ui.ALTO_TOQUE`, v717): se usa con el dedo, en la obra.
 
 ## 9. Lo que no se hace
 

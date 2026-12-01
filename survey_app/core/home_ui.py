@@ -253,8 +253,9 @@ def _chip_fichaje(grupo):
     _prj = _ses.get(timeclock.TIPO_PROYECTO)
     _gen = _ses.get(timeclock.TIPO_GENERAL)
     # v621 · Una entrada de otro día abierta no es «estar en una obra»: la barra lleva a cerrarla
-    _txt = (t("Entry left open") if timeclock.olvidos(_ses) else t("On a project") if _prj else
-            (t("Workday open, no project") if _gen else t("Not clocked in")))
+    # v717 · con las palabras de la caja del reloj de Timeclock: una sola forma de decir cada estado (v480)
+    _txt = (t("Entry left open") if timeclock.olvidos(_ses) else t("On site") if _prj else
+            (t("Workday open") if _gen else t("Not clocked in")))
     if st.button(_txt, key="cpxtop_fichaje", width="stretch",
                  help=t(":material/schedule: Time clock")):
         navegar("fichaje")
@@ -734,7 +735,8 @@ def render_topbar(grupo):
     st.markdown("<hr style='margin:2px 0 14px 0;border:none;border-top:1px solid #e6e9ef;'>",
                 unsafe_allow_html=True)
     # v383: el aviso que no se va hasta que se haga. v636: si faltan los dos, primero la charla.
-    if not _banda_prestart():
+    # v717 · en Timeclock no: la caja del reloj ya dice «Before you leave this site» con sus botones (D2 del usuario)
+    if _donde(st.session_state.get("_admin_sec", ""))[0] != "fichaje" and not _banda_prestart():
         _banda_falsecar()
     _mobile_back_trap()      # el back del móvil hace lo mismo que el botón '←'
 
@@ -771,8 +773,8 @@ def _banda_prestart():
         # de la charla no recibía nada y acababa trabajando sin constar en el
         # documento de seguridad.
         _falta = not prestart.hecho_hoy(pid, a.get("grupo", ""))
-        _porfirmar = {} if _falta else prestart.pendiente_de_firma(
-            pid, a.get("grupo", ""), a.get("nombre") or a.get("usuario", ""))
+        _porfirmar = {} if _falta else prestart.pendiente_de_firma(     # v717 · con el login, como el motor
+            pid, a.get("grupo", ""), a.get("nombre") or a.get("usuario", ""), a.get("usuario", ""))
         if not _falta and not _porfirmar:
             return
     except Exception:

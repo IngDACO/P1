@@ -130,14 +130,17 @@ ROTURAS = [
     ("H7 · avisa también de la que empieza HOY", TU,
      [("    if _ini and _ini > clock.today(grupo):", "    if _ini and _ini >= clock.today(grupo):")]),
     ("H7 · al cambiar de obra no dice nada", TU,
-     [("                        if nota_obra(_nuevo, grupo):                # v677 · H7: también al cambiar de obra\n"
-       "                            flash.aviso(nota_obra(_nuevo, grupo))\n", "")]),
+     [("            if nota_obra(_nuevo, grupo):                    # v677 · H7: también al cambiar de obra\n"
+       "                flash.aviso(nota_obra(_nuevo, grupo))\n", "")]),                        # v717 · re-anclada
     # ── H8 ──
     ("⚠️ H8 · la barra lateral vuelve a no decir dónde", TU,
      [("    if prj:\n        st.caption(t(\":material/apartment: {p} · since {h}\"", "    if False:\n        st.caption(t(\":material/apartment: {p} · since {h}\"")]),
     ("H8 · …ni desde cuándo, con solo la jornada", TU,
-     [("    elif gen:\n        st.caption(t(\":material/schedule: Workday, no project · since {h}\"",
-       "    elif False:\n        st.caption(t(\":material/schedule: Workday, no project · since {h}\"")]),
+     # v717 · re-anclada: la misma línea está también en `_sidebar_estado`; esta es la de `_sidebar_fichado`
+     [("    elif gen:\n        st.caption(t(\":material/schedule: Workday, no project · since {h}\", "
+       "h=str(gen[\"clock_in\"])[11:16]))\n    # ⚠️ v375",
+       "    elif False:\n        st.caption(t(\":material/schedule: Workday, no project · since {h}\", "
+       "h=str(gen[\"clock_in\"])[11:16]))\n    # ⚠️ v375")]),
     # ── lo visto verificando v676 ──
     ("⚠️ v676 · la NOTA de una ausencia vuelve a abrir el fin de semana", RO,
      [("    return bool(str(n[\"nota\"]).strip()) and not n[\"items\"]", "    return bool(str(n[\"nota\"]).strip())")]),

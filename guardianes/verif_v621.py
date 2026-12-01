@@ -133,10 +133,11 @@ ok, m = T.clock_in("installer CI 1", "Bondi *2*", "", "cliente1", tipo=_P, usuar
 chk("fichar dice a qué obra, y el nombre va escapado", r"Clocked in to Bondi \*2\* at" in m, m)
 h = usa([fila(_P, HOY + " 15:00:00", "Bondi")])
 ok, m = T.clock_out(*_A, tipo=_P, usuario="installer")
-chk("dejar una obra NO se dice como cerrar el día", "Left Bondi at" in m and "Clock OUT" not in m and "1.0 h" in m, m)
+# v717 · al día (D1 del usuario): las horas del aviso como el reloj, «1 h» (era «1.0 h»)
+chk("dejar una obra NO se dice como cerrar el día", "Left Bondi at" in m and "Clock OUT" not in m and "· 1 h." in m, m)
 h = usa([fila(_G, HOY + " 15:00:00")])
 ok, m = T.clock_out(*_A, tipo=_G, usuario="installer")
-chk("cerrar el día", "Workday closed at" in m and "1.0 h" in m, m)
+chk("cerrar el día", "Workday closed at" in m and "· 1 h." in m, m)
 
 from streamlit.testing.v1 import AppTest                           # noqa: E402
 
@@ -215,7 +216,8 @@ for k, q in (("tc_gen_out", "«Close the workday»"), ("tc_prj_out", "«Leave th
              ("sb_tc_gen_out", "el cierre del lateral (el de las 33,39 h)"),
              ("sb_tc_prj_out", "«Leave the project» del lateral")):
     chk("⚠️ %s NO está" % q, k not in _c, sorted(_c))
-chk("ni las tarjetas (enseñarían las horas de la noche)", not any(k.startswith("cpxkpi_tc") for k in _c))
+chk("ni las tarjetas (enseñarían las horas de la noche)",
+    not any(k.startswith("cpxkpi_tc") or k.startswith("tcfig_") for k in _c))       # v717 · `tcfig_*`
 chk("el lateral lleva a cerrarlo, sin cronómetro", "sb_tc_olvido" in _c)
 _t = textos(at)
 chk("⚠️ la fecha en DD/MM/YYYY (salía «2026-10-31 07:00:00»)", "31/10/2026 07:00" in _t and "2026-10-31" not in _t, _t[:300])
@@ -246,19 +248,25 @@ at = pinta(_FICHA, hoy=_HOY8, mios=[_M3, _M2, _M1])
 _c = claves(at)
 chk("hoy no hay olvido: los cierres están", {"tc_gen_out", "tc_prj_out", "sb_tc_gen_out"} <= _c, sorted(_c))
 _h = " ".join(m.value for m in at.markdown)
-chk("⚠️ el nombre, escapado en la franja", "Bondi &lt;b&gt;*2*&lt;/b&gt; · since" in _h, _h[:400])
-chk("⚠️ …y en las barras", "text-overflow:ellipsis;\">Bondi &lt;b&gt;" in _h, _h[:400])
+# ⚠️ v717 · CADUCADO a propósito: la franja es la caja del reloj y lo de cada obra va en `st.html` (no en markdown)
+_h = " ".join(str(getattr(e.proto, "body", "")) for e in at.get("html"))
+chk("⚠️ el nombre, escapado en la caja del reloj", "<div class='tc-site'>Bondi &lt;b&gt;*2*&lt;/b&gt;</div>" in _h,
+    _h[:400])
+chk("⚠️ …y en las barras", "<div class='n'>Bondi &lt;b&gt;*2*&lt;/b&gt;</div>" in _h, _h[:400])
 from core.maps import literal_md                                   # noqa: E402
 _esc = literal_md("Bondi <b>*2*</b>")
-chk("«You are on» pasa por `t()` y el nombre va escapado", ("You are on **%s**" % _esc) in _h and r"\*2\*" in _esc,
+# v717 · «You are on» ya no existe (el estado se decía tres veces); el nombre en markdown es el del menú lateral
+_cps = " ".join(c.value for c in at.caption)
+chk("el nombre de la obra en el menú lateral pasa por `t()` y va escapado", ("%s · since" % _esc) in _cps
+    and r"\*2\*" in _esc,
     (_esc, _h[-300:]))
 
 sec("9. Las cifras llevan a lo que cuentan")
 for k in ("jorn", "proy", "sina", "sem"):
-    chk("«%s» es un botón" % k, ("cpxkpi_tc_%s" % k) in _c, sorted(_c))
+    chk("«%s» es un botón" % k, ("tcfig_%s" % k) in _c, sorted(_c))            # v717 · `tcfig_*`
 _exp = [e for e in list(at.expander) + list(at.status) if "latest time entries" in e.label]
 chk("el historial empieza cerrado", _exp and not _exp[0].proto.expanded, [e.label for e in _exp])
-at.button(key="cpxkpi_tc_sem").click().run()
+at.button(key="tcfig_sem").click().run()
 _exp = [e for e in list(at.expander) + list(at.status) if "latest time entries" in e.label]
 chk("⚠️ tocar una cifra abre el historial", _exp and _exp[0].proto.expanded, [e.label for e in _exp])
 

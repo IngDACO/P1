@@ -467,7 +467,7 @@ chk("una que empieza mañana: «This job starts on Mon 16/11/2026»", "This job 
 chk("una en pausa: «This job is on hold»", "This job is on hold" in _nh, _nh)
 chk("una en marcha, o que empieza HOY: nada", _n1 == "" and _n0 == "", (_n1, _n0))
 _n, _fi = funcion("core/timeclock_ui.py", "_fichar")
-_n2, _rt = funcion("core/timeclock_ui.py", "render_timeclock_tab")
+_n2, _rt = funcion("core/timeclock_ui.py", "_en_obra")      # v717 · «Switch» vive en la caja del reloj, fichado
 chk("se dice al fichar (lateral y pantalla: `_fichar`) y al cambiar de obra («Switch»)",
     "_nota = nota_obra(pid, grupo)" in _fi and "flash.aviso(_nota)" in _fi and "flash.aviso(nota_obra(_nuevo, grupo))" in _rt)
 FICH = r'''

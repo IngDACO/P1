@@ -178,8 +178,8 @@ def list_prestarts(pid) -> list:
     return list(reversed(out))
 
 
-def hecho_hoy(pid, grupo: str = "") -> bool:
-    """¿La obra tiene ya el Pre-Start de HOY? (v374)
+def hecho_hoy(pid, grupo: str = "", dia=None) -> bool:
+    """¿La obra tiene ya el Pre-Start de HOY? (v374) · `dia`: el de otro día (v717, R3: el cierre de un olvido).
 
     ⚠️ Por OBRA y DÍA, **no por persona**: el Pre-Start es la charla de seguridad del
     SITIO —una por obra y día, con sus asistentes—, así que si el facilitador ya la
@@ -191,7 +191,7 @@ def hecho_hoy(pid, grupo: str = "") -> bool:
     pid = str(pid or "").strip()
     if not pid:
         return False
-    hoy = clock.today(grupo)
+    hoy = dia or clock.today(grupo)
     for r in _records():
         if str(r.get("ProjectID", "")).strip() != pid:
             continue
@@ -240,8 +240,8 @@ def ya_firmo(asistentes, nombre: str = "", usuario: str = "") -> bool:
     return bool(quien) and any(_norm_nombre(x.get("name")) == quien for x in _sin)
 
 
-def pendiente_de_firma(pid, grupo: str = "", persona: str = "", usuario: str = "") -> dict:
-    """El Pre-Start de HOY de esa obra que a `persona` le falta por firmar, o {}.
+def pendiente_de_firma(pid, grupo: str = "", persona: str = "", usuario: str = "", dia=None) -> dict:
+    """El Pre-Start de HOY de esa obra que a `persona` le falta por firmar, o {}. `dia`: otro día (v717, R3).
 
     ⚠️ Complementa a `hecho_hoy`, no lo sustituye: aquel responde «¿hay que HACER la
     charla?» (por obra y día) y este «¿tengo que FIRMARLA yo?». Son dos preguntas
@@ -262,7 +262,7 @@ def pendiente_de_firma(pid, grupo: str = "", persona: str = "", usuario: str = "
     quien_u = str(usuario or "").strip().lower()
     if not pid or not (quien or quien_u):
         return {}
-    hoy = clock.today(grupo)
+    hoy = dia or clock.today(grupo)
     # ⚠️ v406: se miran TODAS las charlas del día, no la primera. Nada impide dos
     # Pre-Starts de la misma obra el mismo día (dos turnos, dos cuadrillas… o un
     # duplicado), y mirando solo la primera fila pasaba esto: quien firmaba la

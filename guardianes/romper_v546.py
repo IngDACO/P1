@@ -55,12 +55,15 @@ ROTURAS = [
      "core/operaciones_ui.py", [(", width=\"stretch\", key=\"ops_lectura\")", ", width=\"stretch\")")]),
 
     ("⚠️ el selector de la pantalla ficha sin avisar del Pre-Start",
-     TU, [("                    _fichar(nombre, _nom_de.get(_pid, \"\"), grupo, usuario, _pid)\n",
-           "                    timeclock.fichar_proyecto(nombre, _nom_de.get(_pid, \"\"), grupo, usuario, _pid)\n"
-           "                    st.rerun()\n")]),
+     # v717 · re-anclada: el selector de la pantalla está en `_entrar`
+     TU, [("                 type=\"secondary\" if asig else \"primary\", disabled=(_pid is None)):\n"
+           "        _fichar(nombre, _nom_de.get(_pid, \"\"), grupo, usuario, _pid)\n",
+           "                 type=\"secondary\" if asig else \"primary\", disabled=(_pid is None)):\n"
+           "        timeclock.fichar_proyecto(nombre, _nom_de.get(_pid, \"\"), grupo, usuario, _pid)\n"
+           "        st.rerun()\n")]),
 
     ("«Switch» no avisa del Pre-Start de la obra nueva",
-     TU, [("                        _armar_aviso_prestart(_nuevo, _nom, grupo)   # otra obra: su charla\n", "")]),
+     TU, [("            _armar_aviso_prestart(_nuevo, _nom, grupo)   # otra obra: su charla\n", "")]),   # v717
 
     ("volver a fichar no re-arma un aviso descartado",
      TU, [("            st.session_state.pop(f\"_ps_visto_{pid}\", None)\n    except Exception:\n"
@@ -69,7 +72,8 @@ ROTURAS = [
            "        pass                          # sin pre-starts configurados: no se estorba\n")]),
 
     ("vuelve «— cambiar a… —»",
-     TU, [("vacio=t(\"— switch to… —\"))", "vacio=\"— cambiar a… —\")")]),
+     TU, [("key=\"tc_switch\", vacio=t(\"— pick the site —\"))",
+           "key=\"tc_switch\", vacio=\"— cambiar a… —\")")]),                 # v717 · re-anclada
 
     # (v621 · re-anclada: el día va en su propia columna, en `_fila_hist`)
     ("el historial vuelve a mes/día",

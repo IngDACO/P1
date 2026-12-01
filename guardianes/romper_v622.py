@@ -30,7 +30,7 @@ ROTURAS = [
     ("recarga el recuadro y no la app", AUI,
      [("<script>try{var w=window.parent,", "<script>try{var w=window,")]),
     ("el pie vuelve a cortarse", TU,
-     [('t("travel or waiting")', 't("travel, waiting or a project not clocked in")')]),
+     [('t("Travel or waiting")', 't("Travel, waiting or a project not clocked in")')]),         # v717
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", AUI,
            [("# ⚠️ v622 · Una sesión restaurada desde una página VIEJA", "# (control) v622 · Una sesión restaurada desde una página VIEJA")])

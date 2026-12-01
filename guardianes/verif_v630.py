@@ -138,7 +138,7 @@ for _b, _f in (("Assigned project", "projects_ui"), ("Report a problem to the ad
                ("Save all", "stage_progress_ui"), ("Save stage", "stage_progress_ui"),
                ("Request a day off or annual leave, or report sick leave", "ausencias_ui"),
                ("Record the sick leave", "ausencias_ui"), ("Include weekends", "ausencias_ui"),
-               ("My requests", "ausencias_ui"), ("I cannot make it today — report sick leave", "timeclock_ui"),
+               ("My requests", "ausencias_ui"), ("I can't make it today", "timeclock_ui"),
                ("Did you forget to clock in or out?", "timeclock_ui"), ("Close forgotten session", "timeclock_ui"),
                ("Entry left open", "home_ui"), ("Sign the Pre-Start", "prestart_ui"),
                ("Download payslip", "payroll_ui"), ("Show all", "payroll_ui"), ("New project", "projects_ui")):

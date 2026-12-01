@@ -171,7 +171,9 @@ chk("⚠️ al fichar: ni completadas, ni canceladas, ni localizaciones cerradas
     [p["ID"] for p in _pp] == ["PRJ-1", "PRJ-4", "PRJ-6"], [p["ID"] for p in _pp])
 _tu = fuente("core/timeclock_ui.py")
 chk("…la barra lateral y la pantalla de Fichaje lo enseñan con etiqueta_con_id",
-    _tu.count("idmap = {_lbl: _pid for _pid, _lbl in _P.etiqueta_con_id(proys).items()}") == 2
+    # v717 · al día: la pantalla lo llama por el nombre del módulo (`projects_data`), no por un import local `_P`
+    _tu.count("idmap = {_lbl: _pid for _pid, _lbl in _P.etiqueta_con_id(proys).items()}") == 1
+    and _tu.count("idmap = {_lbl: _pid for _pid, _lbl in projects_data.etiqueta_con_id(proys).items()}") == 1
     and "etiqueta_proyectos(proys)" not in _tu)
 from core import inventory_ui as IUI                               # noqa: E402
 _o = P.list_projects

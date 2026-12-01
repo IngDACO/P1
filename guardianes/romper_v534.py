@@ -147,13 +147,12 @@ ROTURAS = [
      RC, [("        p.append(f'<text x=\"18\" y=\"{VH-10}\" font-size=\"8\" fill=\"#5b6472\">'",
            "        p.append(f'<text x=\"250\" y=\"{_yl+8}\" font-size=\"8\" fill=\"#5b6472\">'")]),
 
-    ("⚠️ el cronometro vuelve a una sola linea forzada (cortado en columna estrecha)",
-     TCU, [("'<div style=\"display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;'",
-            "'<div style=\"display:flex;align-items:baseline;column-gap:10px;'")]),
-
-    ("el cronometro recupera los margenes del documento (dos lineas ya no caben en 52 px)",
-     TCU, [("    incrustar.dibujo('<body style=\"margin:0\">'\n        '<div style=\"display:flex;flex-wrap",
-            "    incrustar.dibujo('<body>'\n        '<div style=\"display:flex;flex-wrap")]),
+    # ⚠️ v717 · RETIRADA con su razón: el cronómetro ya no va en un recuadro (`incrustar.dibujo`) sino en la página
+    # (`st.html`, la letra de la app); lo que queda de él lo rompe romper_v717 («--:--:--»).
+    # ⚠️ v717 · re-anclada: el reloj no se parte (`nowrap`), ahora en `_crono`
+    ("⚠️ el cronometro se parte en dos lineas (cortado en columna estrecha)",
+     TCU, [("\"font-variant-numeric:tabular-nums;letter-spacing:.02em;white-space:nowrap'>\"",
+            "\"font-variant-numeric:tabular-nums;letter-spacing:.02em'>\"")]),
 
     ("⚠️ el valor de la metrica vuelve a cortarse con «…»",
      THE, [("  text-overflow: clip !important; line-height: 1.2; overflow-wrap: anywhere;",

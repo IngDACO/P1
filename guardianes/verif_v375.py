@@ -42,7 +42,8 @@ def escenario(nombre, estado, hecho_hoy, pendiente=None):
     st.session_state.update(estado)
     _orig, _origf = PS.hecho_hoy, PS.pendiente_de_firma
     PS.hecho_hoy = lambda pid, grupo="": hecho_hoy
-    PS.pendiente_de_firma = lambda pid, grupo="", persona="": dict(pendiente or {})
+    # v717 · al día: `_pend_firma_de` pasa también el login (como el motor), y el sustituto lo acepta
+    PS.pendiente_de_firma = lambda pid, grupo="", persona="", usuario="", dia=None: dict(pendiente or {})
     try:
         TU.aviso_prestart_pendiente(G)
     finally:

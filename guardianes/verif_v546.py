@@ -216,8 +216,9 @@ _SES = {TC.TIPO_GENERAL: {"proyecto": "", "proyecto_id": "", "clock_in": "2026-1
                            "clock_in": "2026-10-08 18:25:01"}}
 at = pantalla(_fk_ses=_SES)
 _sel = at.selectbox(key="tc_switch")
+# v717 · al día: el selector de cambiar de obra dice «— pick the site —», como el de fichar (la maqueta aprobada)
 chk("⚠️ «Switch project» en inglés (decía «— cambiar a… —»)",
-    _sel.options[0] == "— switch to… —" and all("cambiar" not in o for o in _sel.options),
+    _sel.options[0] == "— pick the site —" and all("cambiar" not in o for o in _sel.options),
     _sel.options)
 chk("...y no ofrece la obra en la que ya estás", "Obra A (PRJ-A)" not in _sel.options and "Obra B (PRJ-B)" in _sel.options,
     _sel.options)
