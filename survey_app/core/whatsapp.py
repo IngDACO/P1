@@ -51,8 +51,9 @@ _URL = re.compile(r"(?i)(?:https?://|www\.)\S+")
 _SECRETO = re.compile(r"(?<![\w-])(?:sk-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
                       r"AIza[0-9A-Za-z_-]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|"
                       r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,})")
-# Una ristra larga de letras Y números (una clave de API sin prefijo conocido).
-_LARGO = re.compile(r"(?<![\w-])(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}(?![\w-])")
+# Una ristra larga de letras Y números (una clave de API sin prefijo conocido). ⚠️ 32, no 24: con 24 se comía códigos
+# largos de obra (planos, pedidos) y, en la 1ª prueba real, el nombre entero de un archivo (`[hidden].jpg`, 01/12).
+_LARGO = re.compile(r"(?<![\w-])(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}(?![\w-])")
 # Con una clave en el mensaje (o justo antes): toda palabra de 4+ caracteres con un número.
 _CON_NUMERO = re.compile(r"(?<!\S)(?=\S*\d)\S{4,}")
 

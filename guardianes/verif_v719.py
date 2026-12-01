@@ -64,11 +64,13 @@ TAPA = [("PIN 4821", "PIN " + H), ("la clave es Copex2026!", "la clave es " + H)
         ("password is hunter2", "password is " + H), ("pass: abc", "pass: " + H),
         ("door code 1234#", "door code " + H), ("el código de acceso es 5566", "el código de acceso es " + H),
         ("key sk-ant-api03-abcdefghijklmnop", "key " + H), ("token ghp_abcdefghijklmnopqrstuvwxyz0123", "token " + H),
-        ("x A1b2C3d4E5f6G7h8I9j0K1l2M3 y", "x %s y" % H)]
+        ("x A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7 y", "x %s y" % H)]
 for a, b in TAPA:
     chk("tapa: %r" % a, W.tachar(a) == b, W.tachar(a))
 DEJA = ["Fault code 0412 on lift 2", "punto clave terminar el 15/12", "I'll pass by at 1400",
         "Install Day 74 Cabin wiring Issues: Nothing", "PRJ-0049 L4 crane Monday 07:00",
+        # ⚠️ 01/12 · con el umbral en 24 esto se tapaba: un código de pedido o de plano NO es una clave (subido a 32)
+        "PO 4500123456-ABCD-EFGH-0001 for the landing doors",
         "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view"]
 for a in DEJA:
     chk("⚠️ deja: %r" % a, W.tachar(a) == a, W.tachar(a))
@@ -256,6 +258,20 @@ c5 = WP.correr(carp2, subir=_subir, marcar=lambda g, v: None, archivo=_archivo)
 chk("⚠️ …y al reintentar no vuelve a subir a Drive lo que ya subió", len(archivos) == _n and subidas
     and [x for x in subidas[0][1] if x["MessageID"] == "M5:media"][0]["File"] == "DRV-foto.jpg", (_n, len(archivos)))
 chk("…y entonces sí avanza", WP.leer_estado(carp2)["seq"] == 9)
+
+
+sec("4b. El nombre en Drive (1ª prueba real, 01/12: salía «[hidden].jpg»)")
+_RUTA = "local/media/Obra/2026-12-01-08-54-04_AC84F898EBAB192E1C3E81CDC2F8475F_2026-12-01-08-54-04.jpg"
+_n1 = WP.nombre_archivo({"time": T0, "sender": "Vic", "extra": "{}"}, _RUTA, "cliente1")
+chk("⚠️ una foto: «WhatsApp fecha quién.jpg», SIN el id del mensaje ni nada tapado",
+    _n1.startswith("WhatsApp 2026-") and _n1.endswith(" Vic.jpg") and "AC84F898" not in _n1 and H not in _n1, _n1)
+_n2 = WP.nombre_archivo({"time": T0, "sender": "Vic", "extra": json.dumps({"fileName": "11870312_L1-2_Rev 4.pdf"})},
+                        "local/media/Obra/x_ACF1F639F36472C6BD2F9D77980A3AF3_y.pdf", "cliente1")
+chk("un PDF lleva su nombre ORIGINAL (un plano), entero", _n2.endswith(" 11870312_L1-2_Rev 4.pdf") and H not in _n2, _n2)
+_n3 = WP.nombre_archivo({"time": T0, "sender": "Vic", "extra": json.dumps({"fileName": "PIN 4821.pdf"})},
+                        "local/media/Obra/z.pdf", "cliente1")
+chk("…y si el nombre original lleva una clave, se tacha (D4) sin perder la extensión", H in _n3 and "4821" not in _n3
+    and _n3.endswith(".pdf"), _n3)
 
 
 sec("5. La alerta (`aviso`)")

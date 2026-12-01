@@ -20,6 +20,7 @@ import json
 import logging
 import mimetypes
 import os
+import re
 import sqlite3
 import sys
 from datetime import datetime, timezone
@@ -81,15 +82,31 @@ def _drive_desde(ruta_toml) -> None:
     _DRIVE_LISTO = True
 
 
+def nombre_archivo(ev, ruta, grupo=None) -> str:
+    """El nombre en Drive y en los documentos de la obra: «WhatsApp AAAA-MM-DD HH-MM <nombre original o quién>.ext».
+    ⚠️ NO el de la ruta local: lleva el id del mensaje (32 letras y números) y, tachado, salía «[hidden].jpg» (1ª prueba
+    real, 01/12). Solo se tacha el nombre ORIGINAL, que es lo que escribe la persona (D4)."""
+    from core import whatsapp as W
+    extra = ev.get("extra") or {}
+    if isinstance(extra, str):
+        extra = json.loads(extra or "{}")
+    ext = os.path.splitext(ruta)[1]
+    cuando = W.fecha_local(ev.get("time") or 0, grupo)[:16].replace(":", "-")
+    original = W.tachar(extra.get("fileName") or "")
+    nombre = re.sub(r'[\\/:*?"<>|]+', "_", "WhatsApp %s %s" % (cuando, original or ev.get("sender") or "photo")).strip()
+    if ext and not nombre.lower().endswith(ext.lower()):
+        nombre += ext
+    return nombre[:150]
+
+
 def subir_archivo(grupo, pid, ruta, ev, gdrive=GDRIVE) -> str:
     """Sube una foto o un PDF a la carpeta de la obra y lo apunta en sus documentos. Devuelve el id de Drive."""
     from core import drive_store as dr, projects as P, tenant
-    from core import whatsapp as W
     _drive_desde(gdrive)
     extra = ev.get("extra") or {}
     if isinstance(extra, str):
         extra = json.loads(extra or "{}")
-    nombre = W.tachar(os.path.basename(ruta))
+    nombre = nombre_archivo(ev, ruta, grupo)
     mime = (extra.get("mimetype") or mimetypes.guess_type(nombre)[0] or "application/octet-stream").split(";")[0]
     with open(ruta, "rb") as fh:
         datos = fh.read()
