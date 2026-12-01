@@ -33,7 +33,28 @@ logging.disable(logging.CRITICAL)
 CARPETA = os.environ.get("COPEX_WHATSAPP", r"D:\CopeX\whatsapp")
 GDRIVE = os.path.join(os.path.expanduser("~"), "gdrive_para_streamlit.toml")
 LOTE = 2000
-CUENTAS = ("eventos", "filas", "archivos", "archivos_pendientes", "sin_grupo", "fallos")
+CUENTAS = ("eventos", "filas", "archivos", "archivos_pendientes", "sin_grupo", "fallos", "ocupado")
+CERROJO_S = 600          # un cerrojo más viejo que esto es de una pasada colgada (o de un corte de luz): se quita
+
+
+def _cerrojo(carpeta):
+    """Una sola pasada a la vez. ⚠️ 01/12: una a mano y la programada leyeron a la vez desde el mismo punto y subieron
+    los mismos 3 eventos (la tarea no se solapa consigo misma, pero sí con una pasada a mano). Devuelve la ruta del
+    cerrojo, o None si ya hay otra pasada."""
+    import time
+    ruta = os.path.join(carpeta, "local", "puente.lock")
+    try:
+        if time.time() - os.path.getmtime(ruta) > CERROJO_S:
+            os.remove(ruta)
+    except OSError:
+        pass
+    try:
+        fd = os.open(ruta, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return None
+    os.write(fd, str(os.getpid()).encode())
+    os.close(fd)
+    return ruta
 
 
 def _iso(ms) -> str:
@@ -118,8 +139,21 @@ def subir_archivo(grupo, pid, ruta, ev, gdrive=GDRIVE) -> str:
 
 
 def correr(carpeta=CARPETA, subir=None, marcar=None, archivo=None, gdrive=GDRIVE) -> dict:
-    """Una pasada. `subir(grupo, filas)`, `marcar(grupo, valores)` y `archivo(grupo, pid, ruta, ev)` se pueden
-    sustituir (el guardián lo hace); por defecto, la hoja y Drive de verdad."""
+    """Una pasada (una sola a la vez: `_cerrojo`). `subir(grupo, filas)`, `marcar(grupo, valores)` y
+    `archivo(grupo, pid, ruta, ev)` se pueden sustituir (el guardián lo hace); por defecto, la hoja y Drive de verdad."""
+    cerrojo = _cerrojo(carpeta)
+    if cerrojo is None:
+        return dict(dict.fromkeys(CUENTAS, 0), ocupado=1)
+    try:
+        return _pasada(carpeta, subir, marcar, archivo, gdrive)
+    finally:
+        try:
+            os.remove(cerrojo)
+        except OSError:
+            pass
+
+
+def _pasada(carpeta, subir, marcar, archivo, gdrive) -> dict:
     from core import whatsapp as W
     subir = subir or W.subir
     marcar = marcar or W.marcar_estado

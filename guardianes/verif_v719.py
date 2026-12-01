@@ -260,6 +260,22 @@ chk("⚠️ …y al reintentar no vuelve a subir a Drive lo que ya subió", len(
 chk("…y entonces sí avanza", WP.leer_estado(carp2)["seq"] == 9)
 
 
+sec("4a. Una sola pasada a la vez (01/12: una a mano y la programada subieron los mismos 3 eventos)")
+carp3 = carpeta_de_prueba(CHATS)
+_lock = os.path.join(carp3, "local", "puente.lock")
+open(_lock, "w").write("1")
+subidas.clear()
+marcas.clear()
+c6 = WP.correr(carp3, subir=_subir, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
+chk("⚠️ con otra pasada en curso, esta no sube NADA (ni la señal) y lo dice", c6["ocupado"] == 1 and subidas == []
+    and marcas == [] and WP.leer_estado(carp3)["seq"] == 0, (c6, len(subidas)))
+os.utime(_lock, (os.path.getmtime(_lock) - 700, os.path.getmtime(_lock) - 700))
+c7 = WP.correr(carp3, subir=_subir, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
+chk("un cerrojo de más de 10 min (una pasada colgada, un corte de luz) se quita y la pasada sigue",
+    c7["ocupado"] == 0 and c7["filas"] == 8, c7)
+chk("al acabar una pasada no queda cerrojo", not os.path.exists(_lock))
+
+
 sec("4b. El nombre en Drive (1ª prueba real, 01/12: salía «[hidden].jpg»)")
 _RUTA = "local/media/Obra/2026-12-01-08-54-04_AC84F898EBAB192E1C3E81CDC2F8475F_2026-12-01-08-54-04.jpg"
 _n1 = WP.nombre_archivo({"time": T0, "sender": "Vic", "extra": "{}"}, _RUTA, "cliente1")
