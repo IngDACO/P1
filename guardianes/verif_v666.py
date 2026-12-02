@@ -114,12 +114,15 @@ at = AppTest.from_string(G2, default_timeout=60).run()
 chk("sin nada que decir, el mensaje de siempre",
     any("No shift clashes and no blocking certificates" in str(s.value) for s in at.success))
 _rp = funcion("core/roster_ui.py", "render_planificacion")
-chk("el Panel lo calcula una vez, lo cuenta en «Radar (n)» y se lo pasa",
+# ⚠️ v725 (CADUCADO, con la razón): «Radar (n)» es ahora «Needs attention», arriba, con «See all n»; la cuenta es la
+# MISMA (choques + certificados + obras sin nadie + jefes + jornadas largas + obras cerradas), escrita en otra forma
+chk("el Panel lo calcula una vez, lo cuenta en «Needs attention» (era «Radar (n)») y se lo pasa",
     "_sp = R.sin_planificar(grupo, lunes)" in _rp
     # v671 · y suma las jornadas de más de 16 h (H27 del ciclo 2)
     # v676 · y las obras cerradas que siguen en el tablero (H4 del ciclo 3)
-    and '_n_rad = (len(_scan[0]) + len(_scan[1]) + len(_sp["obras"]) + len(_sp["jefes"])\n              + len(_jornadas_largas(grupo))' in _rp
-    and "+ len({pid for _u, pid, _d in _en_cerradas(grupo, lunes, tidx)}))" in _rp
+    and '_n_rad = len(_scan[0]) + len(_scan[1]) + len(_sp["obras"]) + len(_sp["jefes"]) + len(_lg) + len(_ce)' in _rp
+    and "_lg = _jornadas_largas(grupo)" in _rp
+    and "_ce = {pid for _u, pid, _d in _en_cerradas(grupo, lunes, tidx)}" in _rp
     and "_radar_personal(grupo, lunes, staff, tidx, scan=_scan, sp=_sp)" in _rp)
 
 # ═══════════════════════════════════════════════════════════════════════════════════════════

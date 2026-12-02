@@ -96,7 +96,9 @@ _lbl_dias = ("Aplicar a estos días" if "Aplicar a estos días" in src
 check("check declarado ANTES del multiselect",
       src.index(_lbl_all) < src.index(_lbl_dias))
 # y sin rerun dentro del popover para el atajo (cerraria el popover)
-_bloque = src[src.index(_lbl_all):src.index('"pvs_{_wk}_{idx}"')]
+# ⚠️ v725 (CADUCADO, con la razón): el editor de la celda es una función compartida con el móvil y sus claves
+# llevan `{pref}` («pvs{pref}_…»): mismo bloque, otra clave
+_bloque = src[src.index(_lbl_all):src.index('"pvs{pref}_{_wk}_{idx}"')]
 check("el atajo NO usa st.rerun (cerraria el popover)", "st.rerun" not in _bloque)
 
 print("\n== 3) eliminar SIN perder el historial ==")

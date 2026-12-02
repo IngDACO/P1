@@ -128,7 +128,9 @@ def boton(at, k):
 at = AppTest.from_string(GUION, default_timeout=90)
 at.run()
 chk("el Panel se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
-boton(at, "ptool_radar").click()
+# ⚠️ v725 (CADUCADO, con la razón): el Radar ya no es una herramienta de abajo («ptool_radar»): es «Needs
+# attention», arriba, y «See all N» / «Hide» (`ros_atn_btn`) lo abre y lo cierra. Las mismas líneas y la misma ficha.
+boton(at, "ros_atn_btn").click()
 at.run()
 chk("con el Radar abierto y sin ficha, no hay script", scripts(at) == [], len(scripts(at)))
 

@@ -456,7 +456,7 @@ if _sub:
 print("\n9. «Select all» en los selectores de PERSONAS (barrido de la app)")
 import glob                                                                 # noqa: E402
 _PERSONAS = ("np_asg_", "np_ing_", "asig_", "nloc_asg", "nloc_resp", "eloc_asg_", "eloc_resp_",
-             "ai_pick", "pva_")
+             "ai_pick", "pva{pref}_")    # v725 · el editor de la celda, compartido con el móvil: su clave lleva `{pref}`
 _vistos, _malos = set(), []
 for f in sorted(glob.glob(os.path.join(RAIZ, "core", "*.py"))):
     for n in ast.walk(ast.parse(io.open(f, encoding="utf-8").read())):

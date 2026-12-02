@@ -154,8 +154,10 @@ chk("H3 · el domingo 15/11 abre en la semana del 16/11 (no en la que acaba)", "
     and at.session_state["ros_lunes"] == "2026-11-16", (at.session_state["ros_lunes"], _md[:300]))
 chk("H3 · y la tarjeta dice «Free on Monday» con los libres del lunes (carl)", "Free on Monday" in _bt.get("cpxkpi_pnl_libres", "")
     and "Carl" in _bt.get("cpxkpi_pnl_libres", ""), _bt.get("cpxkpi_pnl_libres"))
+# ⚠️ v725 (CADUCADO, con la razón): «Radar (n)» es ahora «Needs attention» con «See all n» (la misma cuenta)
 chk("H4 · el Radar cuenta la obra cerrada (sin el certificado «que bloquea» en ella: solo beto en PRJ-1)",
-    any("Radar (2)" in str(b.label) for b in at.button), [str(b.label) for b in at.button if "Radar" in str(b.label)])
+    any(b.key == "ros_atn_btn" and str(b.label) == "See all 2" for b in at.button),
+    [str(b.label) for b in at.button if b.key == "ros_atn_btn"])
 at = AppTest.from_string(GUION, default_timeout=120)
 at.session_state["_TOOL"] = "radar"
 at.run()
@@ -278,8 +280,13 @@ if _b:
 
 print("7. La ruta del día en domingo (H3)")
 _rt = src("core/route_ui.py")
-chk("sin nada planificado ese día de fin de semana, abre en el LUNES (`semana_de_trabajo`)",
-    "if _hoy.weekday() >= 5:" in _rt and "_ini = _R.semana_de_trabajo(_hoy)" in _rt)
+# ⚠️ v725 · los DOS sitios por separado: desde v683 la ruta del campo lleva la misma línea, y con una sola subcadena
+# romper la de la oficina seguía en verde (la batería la dejó escapar en la tanda de v725)
+chk("sin nada planificado ese día de fin de semana, abre en el LUNES (`semana_de_trabajo`): la ruta de la oficina",
+    "if _hoy.weekday() >= 5:" in _rt
+    and "_R.DIAS_TODOS[_hoy.weekday()]):\n                        _ini = _R.semana_de_trabajo(_hoy)" in _rt)
+chk("…y la del campo (v683)",
+    "if not obras_de_mi_dia(usuario, grupo, _hoy):\n                _ini = _R.semana_de_trabajo(_hoy)" in _rt)
 
 print("\n" + ("TODO OK" if not FALLOS else f"{len(FALLOS)} FALLO(S): {FALLOS}"))
 sys.exit(1 if FALLOS else 0)

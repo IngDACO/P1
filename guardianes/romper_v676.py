@@ -63,7 +63,9 @@ ROTURAS = [
        "            if False:\n                st.button(t(\":material/event_busy: Free it on the board from tomorrow\"), key=f\"cierre_lib_{pid}\",")]),
     # ── H11 ──
     ("⚠️ H11 · Compliance vuelve a comparar un día que no ha llegado", RU,
-     [("        if fecha > hoy:\n            _et0 = _etq(staff, grupo)", "        if False:\n            _et0 = _etq(staff, grupo)")]),
+     # v725 · re-anclada: el mismo `if` lleva además lo de antes de la hora del turno
+     [("        if fecha > hoy or _antes_turno:\n            _et0 = _etq(staff, grupo)",
+       "        if _antes_turno:\n            _et0 = _etq(staff, grupo)")]),
     # ── H5 ──
     ("⚠️ H5 · antes de empezar vuelve a «on plan · day -1»", PU,
      [("    _antes = (not _hecha) and (not _quieta) and _ini0 is not None and _ini0 > _hoy0",

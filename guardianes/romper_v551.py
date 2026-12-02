@@ -31,40 +31,45 @@ def corre(g=G):
 
 
 ROTURAS = [
+    # v725 · re-anclada: «Copy previous week» vive en «⋯» de la barra (4 espacios más)
     ("⚠️ «Copy previous week» vuelve a pisar sin preguntar",
-     RU, [('            st.session_state["_ros_copiar"] = lunes.isoformat()\n            st.rerun()',
-           '            R.copiar_semana(grupo, lunes - timedelta(days=7), lunes)\n            st.rerun()')]),
+     RU, [('                st.session_state["_ros_copiar"] = lunes.isoformat()\n                st.rerun()',
+           '                R.copiar_semana(grupo, lunes - timedelta(days=7), lunes)\n                st.rerun()')]),
     ("una semana con SOLO notas no sale en el aviso de copiar",
      RU, [('        return any(R._norm_cell((sem or {}).get(d, {}))["items"]\n'
            '                   or str(R._norm_cell((sem or {}).get(d, {}))["nota"]).strip()\n',
            '        return any(R._norm_cell((sem or {}).get(d, {}))["items"]\n')]),
     ("⚠️ «Select all» vuelve al editor de la celda",
-     RU, [('key=f"pva_{_wk}_{idx}",\n                                      select_all=False)',
-           'key=f"pva_{_wk}_{idx}")')]),
+     # v725 · re-anclada: el editor es `_editor_celda` (12 espacios menos y `{pref}` en la clave)
+     RU, [('key=f"pva{pref}_{_wk}_{idx}",\n                          select_all=False)',
+           'key=f"pva{pref}_{_wk}_{idx}")')]),
     ("⚠️ el popover de la celda sin generación (se queda abierto)",
-     RU, [('key=f"roscel_{_wk}_{_gp}_{idx}", width="stretch"):',
-           'key=f"roscel_{_wk}_{idx}", width="stretch"):')]),
+     # v725 · re-anclada: el popover lleva además el nombre completo en `help`
+     RU, [('key=f"roscel_{_wk}_{_gp}_{idx}", width="stretch", help=_todo or None):',
+           'key=f"roscel_{_wk}_{idx}", width="stretch", help=_todo or None):')]),
     ("el CSS del color de la celda sin generación (la celda pierde su color)",
      RU, [('key = f"roscel_{_wk}_{_gp}_{idx}"      # ⚠️ = la key del popover (v551)',
            'key = f"roscel_{_wk}_{idx}"')]),
     ("«View the day» no sube la generación",
+     # v725 · re-anclada: en `_editor_celda`, 12 espacios menos
      RU, [('"wk": lunes.isoformat()}\n'
-           '                    st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra\n',
+           '        st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra\n',
            '"wk": lunes.isoformat()}\n')]),
     ("«Save» no sube la generación",
-     RU, [('                                    pass\n'
-           '                        st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra\n',
-           '                                    pass\n')]),
+     # v725 · re-anclada: en `_editor_celda`, 12 espacios menos
+     RU, [('                        pass\n'
+           '            st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra\n',
+           '                        pass\n')]),
     ("⚠️ las tarjetas KPI vuelven a ser pasivas (el clic no lleva a ningún sitio)",
      RU, [('            st.session_state["_pnl_ir"] = accion\n', '            pass\n')]),
+    # v725 · re-anclada: el Radar es «Needs attention» (`{"atencion": True}`), en una línea
     ("«Shift clashes» lleva a Compliance en vez de al Radar",
-     RU, [('t("overlapping time slots"), theme.ROJO if choques else theme.GRIS_TXT,\n'
-           '            {"tool": "radar"}),',
-           't("overlapping time slots"), theme.ROJO if choques else theme.GRIS_TXT,\n'
-           '            {"tool": "cumpl"}),')]),
-    ("«Free today» no cambia de vista",
-     RU, [('theme.AZUL, {"vista": "👀 Disponibilidad", "dia": d}),',
-           'theme.AZUL, {"tool": "cumpl"}),')]),
+     RU, [('else t("overlapping time slots"), theme.ROJO if choques else theme.GRIS_TXT, {"atencion": True}),',
+           'else t("overlapping time slots"), theme.ROJO if choques else theme.GRIS_TXT, {"tool": "cumpl"}),')]),
+    # v725 · re-anclada: sin la vista «Free» (D1), «Free today» lleva a Assign
+    ("«Free today» no lleva a Assign",
+     RU, [('theme.VERDE if libres else theme.GRIS_TXT, {"tool": "asignar"}),',
+           'theme.VERDE if libres else theme.GRIS_TXT, {"tool": "cumpl"}),')]),
     ("⚠️ las líneas del Radar no abren la ficha",
      RU, [('                    st.session_state["_panel_ficha"] = _u\n',
            '                    pass\n')]),
@@ -97,9 +102,10 @@ ROTURAS = [
            ':not([data-testid]) {{\n  display: flex !important;')]),
 ]
 
+# v725 · re-anclado: ese comentario se fue con la fila de herramientas de antes
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo",
-           RU, [("    # v551 · «Asignar» salía en español y sin `t()`",
-                 "    # v551 · «Asignar» salía en español y sin `t()` (control)")])
+           RU, [("    # ⚠️ v551 · Copiar PIDE CONFIRMACIÓN (decisión del usuario).",
+                 "    # ⚠️ v551 · Copiar PIDE CONFIRMACIÓN (decisión del usuario). (control)")])
 
 
 def aplica(rel, cambios):

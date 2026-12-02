@@ -299,8 +299,10 @@ for _h in _ths:
 chk(not _ths, f"ninguna cabecera <th> con texto literal ({len(_ths)})")
 # Afirmación POSITIVA: el inglés esperado tiene que ESTAR (lección v438/v439).
 _ru = (CORE / "roster_ui.py").read_text(encoding="utf-8")
-chk(_ru.count("t('Person') + '</th>'") == 2,
-    "las 2 cabeceras del roster se traducen al PINTAR")
+# ⚠️ v725 (CADUCADO, con la razón): eran 2; la de la tabla de «Free» (`_disponibilidad_html`) se fue con esa vista
+# (D1 del usuario). Queda la del tablero del campo (`_grid_html`)
+chk(_ru.count("t('Person') + '</th>'") == 1,
+    "la cabecera del roster (la del campo) se traduce al PINTAR")
 
 print(f"\n{'TODO OK' if not fallos else f'{len(fallos)} FALLOS'}")
 sys.exit(0 if not fallos else 1)

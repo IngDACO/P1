@@ -100,9 +100,9 @@ for n in ast.walk(HO_T):
 _malos = [s for s in _saltos if s[0] not in _secs or (s[1] is not None and s[1] not in _ids.get(s[0], []))]
 chk("hay saltos que revisar (no es un paso en vacío)", len(_saltos) >= 15, len(_saltos))
 chk("TODOS los saltos del Home van a una sección y sub-pestaña que existen", not _malos, _malos)
-chk("…y las vistas del tablero también ('📋 Tablero', '👀 Disponibilidad')",
-    "\"📋 Tablero\"" in HO_SRC and "\"👀 Disponibilidad\"" in HO_SRC and "📋 Tablero" in _fuente("core/roster_ui.py")
-    and "👀 Disponibilidad" in _fuente("core/roster_ui.py"))
+# v725 · la vista «Free» («👀 Disponibilidad») se fue del tablero (D1 del usuario): el Home ya no la abre
+chk("…y la vista del tablero también ('📋 Tablero'; la de «Free» ya no existe, v725)",
+    "\"📋 Tablero\"" in HO_SRC and "Disponibilidad" not in HO_SRC and "📋 Tablero" in _fuente("core/roster_ui.py"))
 _hk = _fuente("core/projects_ui.py")
 chk("«Hours, last 7 days» cuenta lo mismo que Hours → «Last 7 days» (days=6, v577) y abre ESE periodo",
     "TC.group_hours(grupo, days=6)" in HO_SRC and '_gh_per_pending="Week"' in HO_SRC
@@ -393,8 +393,8 @@ chk("⚠️ v544 · «Hours, last 7 days» → Hours EN el periodo que cuenta (�
     _b and ss(at, "_admin_nav_pending") == ("finanzas", "⏱ Horas") and ss(at, "_gh_per_pending") == "Week",
     (ss(at, "_admin_nav_pending"), ss(at, "_gh_per_pending")))
 at, _b = pulsa("opsk_libres")
-chk("«Free today» → el tablero en «Disponibilidad», esta semana",
-    _b and ss(at, "_admin_nav_pending") == ("planificacion", "🎛 Panel") and ss(at, "cpxseg_vista") == "👀 Disponibilidad"
+chk("«Free today» → la SEMANA del tablero, esta semana (v725: sin la vista «Free», los huecos se ven ahí)",
+    _b and ss(at, "_admin_nav_pending") == ("planificacion", "🎛 Panel") and ss(at, "cpxseg_vista") == "📋 Tablero"
     and ss(at, "ros_lunes") == "2026-11-23")
 at, _b = pulsa("opsp_0")
 chk("una fila de la tabla → ESA obra (por `_prjsel_pending`, el camino de siempre)",

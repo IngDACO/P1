@@ -126,7 +126,9 @@ def fichas(sec):
 at = AppTest.from_string(GUION, default_timeout=90)
 at.run()
 chk("el Panel se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
-boton(at, "ptool_radar").click()
+# ⚠️ v725 (CADUCADO, con la razón): el Radar ya no es una herramienta de abajo («ptool_radar»): es «Needs
+# attention», arriba, y «See all N» / «Hide» (`ros_atn_btn`) lo abre y lo cierra. Las mismas líneas y la misma ficha.
+boton(at, "ros_atn_btn").click()
 at.run()
 s = orden(at)
 chk("el Radar está abierto con sus 2 líneas (no es un paso en vacío)",
@@ -166,13 +168,13 @@ chk("el ✕ de la ficha la cierra y olvida de dónde venía",
 
 boton(at, "radar_ce_0").click()
 at.run()
-boton(at, "ptool_radar").click()                    # cerrar el Radar con la ficha abierta
+boton(at, "ros_atn_btn").click()                    # cerrar el Radar con la ficha abierta
 at.run()
 s = orden(at)
 chk("con el Radar cerrado, la ficha vuelve ARRIBA (no se pierde)",
     fichas(s) == ["F:Beto"] and s.index("F:Beto") < s.index("B:ros_copy"), fichas(s))
 
-boton(at, "ptool_radar").click()
+boton(at, "ros_atn_btn").click()
 at.run()
 _pnm = [b for b in at.button if (b.key or "").startswith("pnm_")]
 chk("hay nombres en el tablero", len(_pnm) == 2)
@@ -202,9 +204,11 @@ chk("si la línea ya no existe, también al final del Radar",
 at.session_state["_VACIO"] = True                   # el Radar se queda SIN líneas
 at.run()
 s = orden(at)
-chk("con el Radar vacío («No shift clashes…») no hay líneas (no es un paso en vacío)",
+# ⚠️ v725 (CADUCADO, con la razón): sin nada que avisar, «Needs attention» lo dice en SU línea («all clear this
+# week») y no pinta la lista (antes, el Radar abierto decía «No shift clashes…»)
+chk("con el Radar vacío («all clear this week») no hay líneas (no es un paso en vacío)",
     not any(x.startswith("B:radar_") for x in s)
-    and any("No shift clashes" in m.value for m in at.success), [x for x in s if "radar" in x])
+    and any("all clear this week" in m.value for m in at.markdown), [x for x in s if "radar" in x])
 chk("⚠️ …y la ficha abierta sigue viéndose (no se queda en ninguna parte)",
     fichas(s) == ["F:Beto"], fichas(s))
 at.session_state["_VACIO"] = False

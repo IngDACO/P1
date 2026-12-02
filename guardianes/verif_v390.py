@@ -198,16 +198,20 @@ print("\n== 5) ⚠️ el tablero: color y key con el MISMO índice ==")
 _tb = next(n for n in ast.walk(_arb) if isinstance(n, ast.FunctionDef)
            and n.name == "_tablero_editable")
 _ttxt = ast.get_source_segment(_src, _tb) or ""
+# ⚠️ v725 (CADUCADO, con la razón): el editor de la celda pasó a `_editor_celda` (el mismo en el escritorio y en la
+# lista del móvil); lo que se mira del editor se mira ahí
+_ttxt_ed = ast.get_source_segment(_src, next(n for n in ast.walk(_arb) if isinstance(n, ast.FunctionDef)
+                                             and n.name == "_editor_celda")) or ""
 check("recorre `dias` (parámetro), no R.DIAS", "for d in R.DIAS" not in _ttxt)
 check("el índice se calcula igual en los dos bucles",
       _ttxt.count("idx = pi * len(dias) + di"), 2)
 # ⚠️ CADUCADO por v440 (i18n F3): el texto pasó al inglés a propósito.
 # Lo que protege es que el multiselect reciba `dias` (los VISIBLES), no R.DIAS.
 check("el multiselect de días usa los visibles",
-      '"Aplicar a estos días", dias' in _ttxt
-      or 't("Apply to these days"), dias' in _ttxt)
+      '"Aplicar a estos días", dias' in _ttxt_ed
+      or 't("Apply to these days"), dias' in _ttxt_ed)
 check("la etiqueta del check sigue a los días visibles",
-      "R.DIAS_LABEL[dias[0]]" in _ttxt and "R.DIAS_LABEL[dias[-1]]" in _ttxt)
+      "R.DIAS_LABEL[dias[0]]" in _ttxt_ed and "R.DIAS_LABEL[dias[-1]]" in _ttxt_ed)
 
 print("\n== 6) el fin de semana ya no se corta a ciegas ==")
 # ⚠️ v713 · la agenda de Home pasó a «Today's crew» del Home «Operations» (`operaciones_ui.equipo_hoy`): la regla es la misma
@@ -282,9 +286,11 @@ print("\n== 9) la vista Día en la pantalla ==")
 _rp = next(n for n in ast.walk(_arb) if isinstance(n, ast.FunctionDef)
            and n.name == "render_planificacion")
 _rtxt = ast.get_source_segment(_src, _rp) or ""
-check("3 opciones en el toggle", '["📋 Tablero", "🕐 Día", "👀 Disponibilidad"]' in _rtxt)
-check("los valores viejos NO cambiaron (el radio guarda su estado)",
-      '"📋 Tablero"' in _rtxt and '"👀 Disponibilidad"' in _rtxt)
+# ⚠️ v725 (CADUCADO, con la razón): la vista «Free» («👀 Disponibilidad») se fue (D1 del usuario). Lo que esto
+# defiende sigue: los VALORES que quedan no cambian, y uno guardado que ya no existe se corrige antes del radio
+check("2 opciones en el toggle (v725: sin «Free»)", '_VISTAS = ["📋 Tablero", "🕐 Día"]' in _rtxt)
+check("los valores viejos NO cambiaron (el radio guarda su estado), y uno que ya no existe se corrige",
+      '"📋 Tablero"' in _rtxt and '"🕐 Día"' in _rtxt and 'not in _VISTAS' in _rtxt)
 check("la vista Día se despacha", "_vista_dia_cuadrilla(" in _rtxt)
 check("los días visibles se calculan una vez", "R.dias_con_datos(datos," in _rtxt)
 check("y se pasan al tablero", "dias=dias" in _rtxt)
@@ -320,8 +326,8 @@ for n in _arb.body:
                 if isinstance(s, ast.Name):
                     _mod.add(s.id)
 for _f in ("_vista_dia_cuadrilla", "_control_dias", "_extra_pedidos", "_eje_de",
-           "_ticks_html", "_cobertura_hoy", "_panel_kpis", "render_planificacion",
-           "_tablero_editable", "_grid_html", "_disponibilidad_html", "_cumplimiento",
+           "_ticks_html", "_panel_kpis", "render_planificacion",       # v725 · sin `_cobertura_hoy`
+           "_tablero_editable", "_editor_celda", "_grid_html", "_cumplimiento",   # ni `_disponibilidad_html`
            "_asignacion_inteligente"):
     _node = next(n for n in ast.walk(_arb) if isinstance(n, ast.FunctionDef)
                  and n.name == _f)

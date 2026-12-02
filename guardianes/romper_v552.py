@@ -33,9 +33,9 @@ ROTURAS = [
     ("⚠️ la línea del Radar no apunta dónde se tocó (la ficha vuelve arriba, fuera de la vista)",
      RU, [('                        st.session_state["_panel_ficha_en"] = _kl\n', '')]),
     ("la ficha se pinta arriba Y en el Radar (arriba sin mirar de dónde viene)",
+     # v725 · re-anclada: «el Radar abierto» es `_atn` («Needs attention» abierta y con algo dentro)
      RU, [('    if st.session_state.get("_panel_ficha") and not (\n'
-           '            st.session_state.get("_panel_ficha_en")\n'
-           '            and st.session_state.get("_panel_tool") == "radar"):\n',
+           '            st.session_state.get("_panel_ficha_en") and _atn):\n',
            '    if st.session_state.get("_panel_ficha"):\n')]),
     ("la misma línea otra vez ya no cierra la ficha",
      RU, [('                    if _en == _kl and _fic == _u:          # la misma línea otra vez: cerrar\n',
@@ -47,10 +47,8 @@ ROTURAS = [
      RU, [('        if _fic and _en.startswith("radar_") and not _pintada:\n'
            '            _ficha_rapida(grupo, _fic)         # su línea se movió o desapareció: al final\n',
            '')]),
-    ("con el Radar VACÍO, la ficha abierta no se pinta en ninguna parte",
-     RU, [('            if _fic and _en.startswith("radar_"):\n'
-           '                _ficha_rapida(grupo, _fic)     # su línea ya no está: aquí, no en ninguna parte\n',
-           '')]),
+    # v725 · retirada: el Panel ya no abre el Radar vacío, así que esa línea no se podía alcanzar y se fue. La ficha
+    # sale ARRIBA (`_atn` en `render_planificacion`); esa rotura la lleva romper_v725
     ("un nombre del tablero no olvida la línea del Radar (su ficha no sale arriba)",
      RU, [('            st.session_state.pop("_panel_ficha_en", None)   # v552 · del tablero: arriba\n',
            '')]),

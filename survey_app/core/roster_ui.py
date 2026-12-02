@@ -71,6 +71,17 @@ def _etq(staff=None, grupo=""):
     return auth.etiqueta_usuarios(base or (staff or []))
 
 
+def _corta(asig, tidx) -> str:
+    """v725 · El nombre CORTO de una obra en la celda («Bondi Junction Tower — Lift 2» → «Bondi Junction L2», el de
+    las píldoras del Home); el completo va al pasar el ratón y en el editor. Un trabajo que no es obra y un estado
+    (OFF, Leave), tal cual."""
+    et = R.etiqueta_de(asig, tidx)
+    if asig in R.ESTADOS or not R.proyecto_de(asig, tidx):
+        return et
+    from core.operaciones_ui import corto
+    return corto(et) or et
+
+
 def _texto_sobre(hex_color) -> str:
     """Negro o blanco según la luminancia del fondo, para que el texto se lea."""
     try:
@@ -91,36 +102,6 @@ def _semana_activa() -> date:
     from datetime import date as _d
     y, m, dd = str(st.session_state[k]).split("-")
     return _d(int(y), int(m), int(dd))
-
-
-def _cobertura_hoy(lunes, staff, datos, dias=None):
-    """Cobertura del día en vista (hoy si cae en la semana, si no el lunes): en obra /
-    sin asignar (con nombres) / OFF-Leave — para ver los huecos de un vistazo (v217).
-    `dias` = los días VISIBLES (v390): si hoy es sábado y el sábado está en pantalla,
-    la cobertura es la del sábado, no la del lunes."""
-    dias = dias or R.DIAS
-    off = (clock.today() - lunes).days
-    d = R.DIAS_TODOS[off] if (0 <= off < len(R.DIAS_TODOS)
-                              and R.DIAS_TODOS[off] in dias) else dias[0]
-    fecha = R.fecha_de_dia(lunes, d)
-    en_obra, estado, sin = 0, 0, []
-    for u in staff:
-        asigs = R.celda_asigs(datos, u["User"], d)     # v274: varias por día
-        if any(a not in R.ESTADOS for a in asigs):
-            en_obra += 1
-        elif asigs:                                       # solo estados (OFF/Leave/…)
-            estado += 1
-        else:
-            sin.append(u.get("Name") or u["User"])
-    partes = [f":green[:material/check_circle:] **{en_obra}** on site"]
-    if sin:
-        _n = ", ".join(sin[:4]) + ("…" if len(sin) > 4 else "")
-        partes.append(f":orange[:material/warning:] **{len(sin)}** unassigned ({_esc(_n)})")
-    else:
-        partes.append(":green[:material/check_circle:] nobody unassigned")
-    if estado:
-        partes.append(f":gray[:material/crop_square:] **{estado}** OFF/Leave")
-    st.markdown(f"**{R.DIAS_LABEL[d]} {fecha.strftime('%d/%m')}** · " + " · ".join(partes))
 
 
 def _min(hhmm):
@@ -845,9 +826,9 @@ def _radar_personal(grupo, lunes, staff, tidx, scan=None, sp=None):
     _pintada = False
     with st.container():   # v287: vive en la fila de herramientas del Panel
         if not n:
+            # v725 · desde el Panel ya no se llega aquí con nada que avisar: «Needs attention» vacía no se abre y la
+            # ficha que venía de una de sus líneas sale ARRIBA (`render_planificacion`, `_atn`)
             st.success(t("No shift clashes and no blocking certificates this week."))
-            if _fic and _en.startswith("radar_"):
-                _ficha_rapida(grupo, _fic)     # su línea ya no está: aquí, no en ninguna parte
             return
         # ⚠️ v551 · Cada línea es un BOTÓN que abre la ficha rápida de esa persona (nada
         # pasivo): ahí están sus certificados y «See full record». El 4º elemento del
@@ -968,11 +949,15 @@ def _ficha_rapida(grupo, usuario):
             st.rerun()
 
 
-def _panel_kpis(grupo, lunes, staff, datos, choques, sin_cumplir, dias=None):
+def _panel_kpis(grupo, lunes, staff, datos, choques, sin_cumplir, dias=None, sp=None, quien=None):
     """Fila de KPIs del Panel, con el kit de diseño COPEX (v282/v283).
     `dias` = los visibles: «Libres hoy» solo dice «—» si hoy NO está en pantalla
-    (antes decía «fin de semana» aunque el sábado estuviera planificado, v390)."""
+    (antes decía «fin de semana» aunque el sábado estuviera planificado, v390).
+    v725 (diseño visual 5, decisión D3 del usuario): lo que se mira por la mañana — en obra hoy, libres, choques,
+    obras sin nadie y fichados —; «Blocking certs» pasa a «Needs attention» (sale cuando hay alguno). En el móvil,
+    de dos en dos (como «Today» de Timeclock, v718)."""
     dias = dias or R.DIAS
+    sp = sp or {"obras": [], "jefes": []}
     from core import timeclock
     from core import theme
     ab = timeclock.open_now(grupo) if timeclock.is_configured() else []
@@ -984,41 +969,50 @@ def _panel_kpis(grupo, lunes, staff, datos, choques, sin_cumplir, dias=None):
                                and R.DIAS_TODOS[off] in dias) else None)
     # v676 · en fin de semana, con la semana SIGUIENTE a la vista (H3 del ciclo 3), los libres del LUNES: decía
     # «Free today: — today is not in this view» justo cuando se planifica el lunes
-    _lbl_libres = t("Free today")
+    _lbl_libres, _lbl_obra = t("Free today"), t("On a job today")
     if d is None and clock.today().weekday() >= 5 and lunes == R.semana_de_trabajo():
-        d, _lbl_libres = "lun", t("Free on Monday")
+        d, _lbl_libres, _lbl_obra = "lun", t("Free on Monday"), t("On a job on Monday")
     libres = ([u for u in staff if not R.celda_items(datos, u["User"], d)]
               if d else [])
-    # ⚠️ v551 · Tarjetas ACTIVAS (regla del usuario: nada pasivo). Eran `kpi_row` (HTML
-    # que no se puede tocar) y cada una tiene un sitio natural en el propio Panel:
-    # fichados → Compliance (el estado en vivo), libres → la vista «Free» en HOY,
-    # choques y certificados → el Radar. Mismo kit que las tarjetas del Home (`cpxkpi_`).
-    _kp = [("pnl_fich", ":material/sensors:", t("Clocked in now"), fich,
-            f"{en_prj} on a project", theme.VERDE if fich else theme.GRIS_TXT,
-            {"tool": "cumpl"}),
+    en_obra = ([u for u in staff if any(a not in R.ESTADOS for a in R.celda_asigs(datos, u["User"], d))]
+               if d else [])
+    _et = _etq(staff, grupo)
+    _con_choque = sorted({_et.get(u) or u for u in (quien or {}).get("choques", [])})
+    _antes = bool(d) and clock.now().strftime("%H:%M") < R.TURNO_DEFAULT[0]
+    # ⚠️ v551 · Tarjetas ACTIVAS (regla del usuario: nada pasivo), mismo kit que las del Home (`cpxkpi_`). v725 · en
+    # obra → la vista Día; libres → Assign; choques y obras sin nadie → «Needs attention»; fichados → Compliance.
+    _kp = [("pnl_obra", ":material/engineering:", _lbl_obra, (len(en_obra) if d else "—"),
+            t("of {n} people · see the day", n=len(staff)), theme.AZUL, {"vista": "🕐 Día"}),
            ("pnl_libres", ":material/event_available:", _lbl_libres,
             (len(libres) if d else "—"),
             (", ".join((u.get("Name") or u["User"]) for u in libres[:2]) +
              ("…" if len(libres) > 2 else "")) if libres else
             (t("no gaps") if d else t("today is not in this view")),
-            theme.AZUL, {"vista": "👀 Disponibilidad", "dia": d}),
+            theme.VERDE if libres else theme.GRIS_TXT, {"tool": "asignar"}),
            ("pnl_choques", ":material/error:", t("Shift clashes"), len(choques),
-            t("overlapping time slots"), theme.ROJO if choques else theme.GRIS_TXT,
-            {"tool": "radar"}),
-           ("pnl_certs", ":material/shield:", t("Blocking certs"), len(sin_cumplir),
-            t("assigned without meeting them"), theme.AMBAR if sin_cumplir else theme.GRIS_TXT,
-            {"tool": "radar"})]
+            (", ".join(_con_choque[:2]) + ("…" if len(_con_choque) > 2 else "")) if choques
+            else t("overlapping time slots"), theme.ROJO if choques else theme.GRIS_TXT, {"atencion": True}),
+           ("pnl_sinnadie", ":material/person_off:", t("Jobs with nobody"), len(sp.get("obras", [])),
+            t("running, this week"), theme.AMBAR if sp.get("obras") else theme.GRIS_TXT, {"atencion": True}),
+           ("pnl_fich", ":material/sensors:", t("Clocked in now"), fich,
+            (t("the shift starts at {h}", h=R.TURNO_DEFAULT[0]) if _antes and not fich
+             else t("{n} on a project", n=en_prj)), theme.VERDE if fich else theme.GRIS_TXT,
+            {"tool": "cumpl"})]
     st.markdown("<style>" + "".join(
         f".st-key-cpxkpi_{k} button{{border-left-color:{col}!important;}}"
         # v555 · la CIFRA es texto: el ámbar, en su versión legible (v328)
         f".st-key-cpxkpi_{k} button p:nth-child(2)"
         f"{{color:{ {theme.AMBAR: theme.AMBAR_TXT}.get(col, col)}!important;}}"
-        for k, _i, _l, _v, _p, col, _a in _kp) + "</style>", unsafe_allow_html=True)
-    for _col, (k, ico, lbl, val, pie, _c, accion) in zip(st.columns(len(_kp)), _kp):
-        if _col.button(f"{ico} {lbl}\n\n{val}\n\n{pie}", key=f"cpxkpi_{k}", width="stretch"):
-            st.session_state["_pnl_ir"] = accion
-            st.rerun()
-
+        for k, _i, _l, _v, _p, col, _a in _kp)
+        # v725 · en el MÓVIL, de dos en dos (de una en una ocupaban ~500 px antes de la semana)
+        + "@media (max-width: 640px){.st-key-pnl_kpis [data-testid='stHorizontalBlock']{flex-wrap:wrap!important;"
+          "gap:8px!important}.st-key-pnl_kpis [data-testid='stColumn']{min-width:calc(50% - 4px)!important;"
+          "flex:1 1 calc(50% - 4px)!important}}</style>", unsafe_allow_html=True)
+    with st.container(key="pnl_kpis"):
+        for _col, (k, ico, lbl, val, pie, _c, accion) in zip(st.columns(len(_kp)), _kp):
+            if _col.button(f"{ico} {lbl}\n\n{val}\n\n{pie}", key=f"cpxkpi_{k}", width="stretch"):
+                st.session_state["_pnl_ir"] = accion
+                st.rerun()
 
 def _confirmar_copia(grupo, lunes, staff, datos):
     """Confirmación de «Copy previous week» (v551): quién recibe la semana anterior y a
@@ -1095,93 +1089,140 @@ def render_planificacion(grupo):
     #    cuyas claves toca: regla v111) ──
     _ir = st.session_state.pop("_pnl_ir", None)
     if _ir:
-        if _ir.get("tool"):
+        # v725 · el Radar ya no es una herramienta de abajo: es «Needs attention», arriba (un enlace viejo con
+        # «radar» también la abre)
+        if _ir.get("tool") == "radar" or _ir.get("atencion"):
+            st.session_state["_pnl_atencion"] = True
+        elif _ir.get("tool"):
             st.session_state["_panel_tool"] = _ir["tool"]
         if _ir.get("vista"):
             st.session_state["cpxseg_vista"] = _ir["vista"]
-            if _ir.get("dia") in dias:
-                st.session_state["panel_libredia"] = _ir["dia"]
+    if st.session_state.get("_panel_tool") == "radar":          # v725 · una sesión de antes
+        st.session_state["_panel_tool"] = ""
+        st.session_state["_pnl_atencion"] = True
 
     # ── KPIs + estado en vivo (un solo escaneo del radar, reusado en los KPIs) ──
     _scan = _radar_scan(grupo, lunes, staff, tidx)
-    _panel_kpis(grupo, lunes, staff, datos, _scan[0], _scan[1], dias=dias)
     # v666 · obras en marcha sin nadie y jefes sin días en la suya (aparte: `_radar_scan` no cambia)
     try:
         _sp = R.sin_planificar(grupo, lunes)
     except Exception:
         logger.warning("roster_ui.sin_planificar", exc_info=True)
         _sp = {"obras": [], "jefes": []}
+    _panel_kpis(grupo, lunes, staff, datos, _scan[0], _scan[1], dias=dias, sp=_sp, quien=_scan[3])
+    # v725 · lo que cuenta «Needs attention» (antes «Radar (N)»), ANTES de la ficha: «abierta» es abierta Y con algo
+    # dentro; abierta y vacía no se pinta, y la ficha que se abrió desde una de sus líneas tiene que salir arriba
+    _lg = _jornadas_largas(grupo)                          # v671 · H27
+    _ce = {pid for _u, pid, _d in _en_cerradas(grupo, lunes, tidx)}   # v676 · H4 del ciclo 3
+    _n_rad = len(_scan[0]) + len(_scan[1]) + len(_sp["obras"]) + len(_sp["jefes"]) + len(_lg) + len(_ce)
+    _atn = bool(st.session_state.get("_pnl_atencion")) and _n_rad > 0
 
     # ── Ficha rápida (aparece al tocar un nombre en el tablero) ──
     # ⚠️ v552 · La abierta desde una línea del Radar se pinta DENTRO del Radar, bajo su
     # línea; aquí solo si el Radar ya no está abierto (si no, no se vería en ningún sitio).
+    # v725 · el Radar abierto = «Needs attention» abierta y con algo dentro (`_atn`)
     if st.session_state.get("_panel_ficha") and not (
-            st.session_state.get("_panel_ficha_en")
-            and st.session_state.get("_panel_tool") == "radar"):
+            st.session_state.get("_panel_ficha_en") and _atn):
         _ficha_rapida(grupo, st.session_state["_panel_ficha"])
 
-    # ── BARRA: semana + vista + copiar, en UNA fila (v291) ──────────────────
-    # Antes eran CUATRO bandas apiladas entre los KPIs y el tablero (nav de semana,
-    # cobertura, toggle de vista y un caption). Era lo que quedaba del efecto "lista"
-    # después de v287: el tablero —a lo que se viene— arrancaba media pantalla abajo.
-    # El caption pasó a `help` del toggle: útil el primer día, ruido a partir del segundo.
-    # El radio va DENTRO de una columna = 1 solo nivel (no son columnas anidadas).
-    # ⚠️ v394: el reparto sale de MEDIR la fila en producción a 780 px (media
-    # pantalla), no de repartir a ojo. Ahí la fila mide 406 px y con el `gap` normal
-    # de Streamlit (16 px × 3 = 48) el hueco útil bajaba a 358: no cabían la nav de
-    # semana + el rango + tres vistas, así que el rango se partía en 3 líneas y el
-    # segmentado en 2. Tres recortes medidos: `gap` a 4 px (−36), rango sin año
-    # (−75, ver `rango_label(corto=True)`) y menos padding en el segmentado (−36).
-    # Con eso: 24 (flechas) + ~78 (rango) + ~276 (vistas) = 378 < 394 útiles.
+    # ── BARRA: semana + vista + «⋯», en UNA fila (v291; v725, diseño visual 5) ───────────
+    # Antes eran CUATRO bandas apiladas entre los KPIs y el tablero (v291 las juntó). v725: «Today», el rango con los
+    # DOS meses («30/11 – 04/12»; decía «30 – 04/12») y lo de poco uso —sábado, domingo, copiar la semana— en «⋯»
+    # (era una fila entera). La línea «Wed 02/12 · 4 on site · 6 unassigned» se fue: lo dicen las cifras. Y la vista
+    # «Free» también (D1 del usuario): los huecos se ven en la semana y «Free today» los nombra.
+    # ⚠️ v394: el reparto sale de MEDIR la fila; en el móvil, dos filas (◀ rango ▶ · Week | Day ⋯).
     st.markdown("""
 <style>
-/* Acotado a ESTE segmentado (3 opciones): los de 2 y 4 opciones de otras
-   pantallas conservan el aire del kit. */
+/* Acotado a ESTE segmentado: los de otras pantallas conservan el aire del kit. */
 [class*="st-key-cpxseg_vista"] div[role="radiogroup"] > label {
   padding: 6px 8px !important;
 }
+.st-key-ros_barra [data-testid="stHorizontalBlock"] { align-items: center; }
+@media (max-width: 640px) {
+  .st-key-ros_barra [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; row-gap: 8px !important; }
+  .st-key-ros_barra [data-testid="stColumn"] { min-width: 0 !important; }
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(1),
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(3) { flex: 0 0 48px !important; }
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(2) { flex: 1 1 calc(100% - 120px) !important; }
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(4) { display: none !important; }
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(5) { flex: 1 1 calc(100% - 74px) !important; }
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(6) { flex: 0 0 56px !important; }
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(7) { display: none !important; }
+}
 </style>""", unsafe_allow_html=True)
-    b1, b2, b3, b4 = st.columns([0.6, 2.3, 0.6, 8.5], gap="xxsmall")
-    if b1.button("◀", key="ros_prev", width="stretch"):
-        st.session_state["ros_lunes"] = (lunes - timedelta(days=7)).isoformat()
-        st.rerun()
-    b2.markdown(f"<div style='text-align:center;font-weight:700;font-size:14px;"
-                f"padding-top:9px;white-space:nowrap'>"
-                f"{R.rango_label(lunes, dias, corto=True)}</div>",
-                unsafe_allow_html=True)
-    if b3.button("▶", key="ros_next", width="stretch"):
-        st.session_state["ros_lunes"] = (lunes + timedelta(days=7)).isoformat()
-        st.rerun()
-    # ⚠️ Los VALORES del radio no se tocan al añadir la vista Día: son el estado
-    # guardado en `cpxseg_vista`, y un radio cuyo valor guardado ya no está entre sus
-    # opciones revienta (el fallo que v369 esquivó en Facturas).
-    _vista = b4.radio(
-        t("view"), ["📋 Tablero", "🕐 Día", "👀 Disponibilidad"], horizontal=True,
-        key="cpxseg_vista", label_visibility="collapsed",   # cpxseg_ = segmentado del kit
-        help=t("**Board**: the whole week, assign by tapping a cell.  ·  **Day**: the crew on a clock, to see what time each person is on and where the gaps are.  ·  **Availability**: who is free."),
-        # Etiquetas CORTAS (solo display; el valor es el estado guardado y no se
-        # toca): «Disponibilidad» a secas no cabe con tres opciones y se recortaba.
-        format_func=lambda o: {
-            "📋 Tablero": t(":material/calendar_view_week: Week"),
-            "🕐 Día": t(":material/schedule: Day"),
-            "👀 Disponibilidad": t(":material/event_available: Free")}.get(o, o))
-    # ── Cobertura del día (DATO, se queda) + días extra + copiar semana ──
-    _cc1, _cc2, _cc3 = st.columns([4, 2, 2])
-    with _cc1:
-        _cobertura_hoy(lunes, staff, datos, dias=dias)
-    with _cc2:
-        _control_dias(lunes, datos, dias)
-    with _cc3:
-        if st.button(t(":material/assignment: Copy previous week"), key="ros_copy",
-                     width="stretch"):
-            st.session_state["_ros_copiar"] = lunes.isoformat()
+    _sem_hoy = R.semana_de_trabajo()
+    # Una sesión abierta en «Free» (la vista se fue): en v369 un radio con un valor que ya no está entre sus opciones
+    # reventaba; en 1.67 Streamlit vuelve solo a la primera (medido con AppTest). Se corrige aquí igual, para que el
+    # estado de la sesión diga la vista que se ve.
+    _VISTAS = ["📋 Tablero", "🕐 Día"]
+    if st.session_state.get("cpxseg_vista") not in _VISTAS:
+        st.session_state["cpxseg_vista"] = "📋 Tablero"
+    with st.container(key="ros_barra"):
+        b1, b2, b3, b4, b5, b6, _b7 = st.columns([0.4, 1.3, 0.4, 0.75, 2.1, 0.45, 2.6], gap="xxsmall")
+        if b1.button("◀", key="ros_prev", width="stretch"):
+            st.session_state["ros_lunes"] = (lunes - timedelta(days=7)).isoformat()
             st.rerun()
+        b2.markdown(f"<div style='text-align:center;font-weight:700;font-size:14px;white-space:nowrap'>"
+                    f"{R.fecha_de_dia(lunes, dias[0]).strftime('%d/%m')} – "
+                    f"{R.fecha_de_dia(lunes, dias[-1]).strftime('%d/%m')}</div>", unsafe_allow_html=True)
+        if b3.button("▶", key="ros_next", width="stretch"):
+            st.session_state["ros_lunes"] = (lunes + timedelta(days=7)).isoformat()
+            st.rerun()
+        if b4.button(t("Today"), key="ros_hoy", width="stretch", disabled=(lunes == _sem_hoy),
+                     help=t("Back to this week")):
+            st.session_state["ros_lunes"] = _sem_hoy.isoformat()
+            st.rerun()
+        _vista = b5.radio(
+            t("view"), _VISTAS, horizontal=True,
+            key="cpxseg_vista", label_visibility="collapsed",   # cpxseg_ = segmentado del kit
+            help=t("**Week**: assign by tapping a day (each day is edited on its own).  ·  **Day**: the crew on a "
+                   "clock, to see what time each person is on and where the gaps are."),
+            format_func=lambda o: {
+                "📋 Tablero": t(":material/calendar_view_week: Week"),
+                "🕐 Día": t(":material/schedule: Day")}.get(o, o))
+        with b6.popover("⋯", key="ros_mas", width="stretch",
+                        help=t("Saturday, Sunday and copying the previous week")):
+            _control_dias(lunes, datos, dias)
+            if st.button(t(":material/assignment: Copy previous week"), key="ros_copy",
+                         width="stretch"):
+                st.session_state["_ros_copiar"] = lunes.isoformat()
+                st.rerun()
     # ⚠️ v551 · Copiar PIDE CONFIRMACIÓN (decisión del usuario). `copiar_semana` reescribe
     # la semana ENTERA de cada persona que tenía algo la semana anterior: lo que se haya
     # cambiado esta semana para esa persona se perdía con un clic, sin aviso. Se dice a
     # quién se le pisa algo antes de hacerlo.
     if st.session_state.get("_ros_copiar") == lunes.isoformat():
         _confirmar_copia(grupo, lunes, staff, datos)
+
+    # ── v725 · «Needs attention» ARRIBA: era «Radar (N)», abajo del todo y cerrado (lo que cuenta, arriba) ───
+    with st.container(border=True, key="ros_atn"):
+        a1, a2 = st.columns([5, 1.3], vertical_alignment="center")
+        _et_a = _etq(staff, grupo)
+        _quien = sorted({_et_a.get(u) or u for u in _scan[3].get("choques", [])})
+        _partes = []
+        if _scan[0]:
+            _partes.append(t(":red[:material/error: **{n} shift clashes**]", n=len(_scan[0]))
+                           + " · " + _esc(", ".join(_quien)))
+        if _sp["obras"]:
+            _partes.append(t(":orange[:material/person_off: **{n} running jobs with nobody this week**]",
+                             n=len(_sp["obras"])))
+        if _sp["jefes"]:
+            _partes.append(t(":orange[:material/supervisor_account: **{n} head installers with no day on their job**]",
+                             n=len(_sp["jefes"])))
+        if _scan[1]:
+            _partes.append(t(":orange[:material/shield: **{n} blocking certificates**]", n=len(_scan[1])))
+        if _lg:
+            _partes.append(t(":orange[:material/more_time: **{n} long workdays**]", n=len(_lg)))
+        if _ce:
+            _partes.append(t(":orange[:material/lock: **{n} closed jobs still planned**]", n=len(_ce)))
+        a1.markdown(t("**Needs attention**") + " — " + ("  ·  ".join(_partes) if _partes
+                                                         else t(":green[:material/check_circle: all clear this week]")))
+        if _n_rad and a2.button(t("Hide") if _atn else t("See all {n}", n=_n_rad), key="ros_atn_btn",
+                                width="stretch"):
+            st.session_state["_pnl_atencion"] = not _atn
+            st.rerun()
+        if _atn:
+            _radar_personal(grupo, lunes, staff, tidx, scan=_scan, sp=_sp)
 
     if _vista == "🕐 Día":
         # El día por defecto: hoy si está en la semana visible, si no el primero.
@@ -1190,21 +1231,6 @@ def render_planificacion(grupo):
                          format_func=lambda d: f"{R.DIAS_LABEL[d]} "
                          f"{R.fecha_de_dia(lunes, d).strftime('%d/%m')}")
         _vista_dia_cuadrilla(grupo, lunes, staff, datos, tidx, _dsel)
-    elif _vista == "👀 Disponibilidad":
-        _dd = st.selectbox(t("Who is free on…?"), dias, key="panel_libredia",
-                           index=_idx_hoy(lunes, dias),
-                           format_func=lambda d: f"{R.DIAS_LABEL[d]} "
-                           f"{R.fecha_de_dia(lunes, d).strftime('%d/%m')}")
-        _libres = [(u.get("Name") or u["User"]) for u in staff
-                   if not R.celda_items(datos, u["User"], _dd)]
-        if _libres:
-            st.success(f":material/person_check: **{len(_libres)}** free on "
-                       f"{R.DIAS_LABEL[_dd]}: " + _esc(", ".join(_libres)))
-        else:
-            st.warning(f":material/warning: Nobody free on {R.DIAS_LABEL[_dd]}.")
-        st.caption(t("Green = free · grey = busy (with its time slot)."))
-        st.markdown(_disponibilidad_html(staff, lunes, datos, tidx, dias=dias),
-                    unsafe_allow_html=True)
     else:
         _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=_scan[2], dias=dias)
         # ── El día abierto desde una celda (v387), a ancho completo bajo el tablero ──
@@ -1224,32 +1250,24 @@ def render_planificacion(grupo):
             st.session_state.pop("_dia_abierto", None)
 
     # ── HERRAMIENTAS: una fila, un panel (v287) ─────────────────────────────
-    # Antes eran 5 bloques APILADOS (asignación, radar, en vivo, plan-vs-real, catálogo)
-    # y el Panel se leía como una lista. Ahora es una fila de accesos y solo se abre
-    # el elegido — la pantalla queda: KPIs → vista → tablero → una herramienta.
-    _n_rad = (len(_scan[0]) + len(_scan[1]) + len(_sp["obras"]) + len(_sp["jefes"])
-              + len(_jornadas_largas(grupo))            # v671 · H27
-              + len({pid for _u, pid, _d in _en_cerradas(grupo, lunes, tidx)}))   # v676 · H4 del ciclo 3
-    # v293: «En vivo» y «Plan vs real» eran la misma pregunta a distinta resolución
-    # de tiempo → una sola herramienta «Cumplimiento» (lo vivo va en cada fila).
-    # v551 · «Asignar» salía en español y sin `t()`
+    # Antes eran 5 bloques APILADOS y el Panel se leía como una lista. Ahora es una fila de accesos y solo se abre
+    # el elegido. v293: «En vivo» y «Plan vs real» = «Compliance». v725: el Radar ya está ARRIBA («Needs
+    # attention»), y la abierta se RESALTA (no se distinguía de las cerradas).
     _TOOLS = [("asignar", t(":material/bolt: Assign")),
-              ("radar", t(":material/radar: Radar") + (f" ({_n_rad})" if _n_rad else "")),
               ("cumpl", t(":material/fact_check: Compliance")),
               ("cat", t(":material/palette: Jobs"))]
     st.markdown("")
     _tc = st.columns(len(_TOOLS))
     _cur = st.session_state.get("_panel_tool", "")
     for _i, (_k, _lbl) in enumerate(_TOOLS):
-        if _tc[_i].button(_lbl, key=f"ptool_{_k}", width="stretch"):
+        if _tc[_i].button(_lbl, key=f"ptool_{_k}", width="stretch",
+                          type="primary" if _cur == _k else "secondary"):
             st.session_state["_panel_tool"] = "" if _cur == _k else _k
             st.rerun()
     if _cur:
         with st.container(border=True):
             if _cur == "asignar":
                 _asignacion_inteligente(grupo, lunes, staff, tidx, dias=dias)
-            elif _cur == "radar":
-                _radar_personal(grupo, lunes, staff, tidx, scan=_scan, sp=_sp)
             elif _cur == "cumpl":
                 _cumplimiento(grupo, lunes, staff, tidx, dias=dias)
             else:
@@ -1297,7 +1315,9 @@ def _cumplimiento(grupo, lunes, staff, tidx, dias=None):
         datos = R.get_semana(grupo, lunes)
         # ⚠️ v676 · un día que AÚN NO HA LLEGADO no se compara con el fichaje (H11 del ciclo 3: el domingo, el lunes
         # salía con «7 not clocked in» y siete avisos amarillos): se dice lo planificado, sin avisos
-        if fecha > hoy:
+        # v725 · y HOY antes de la hora del turno (a las 3 de la mañana decía «4 not clocked in»): lo planificado
+        _antes_turno = es_hoy and clock.now().strftime("%H:%M") < R.TURNO_DEFAULT[0]
+        if fecha > hoy or _antes_turno:
             _et0 = _etq(staff, grupo)
             _plan = []
             for u in staff:
@@ -1305,9 +1325,14 @@ def _cumplimiento(grupo, lunes, staff, tidx, dias=None):
                                 if R.proyecto_de(a, tidx))
                 if _lb:
                     _plan.append((_et0.get(u["User"]) or u.get("Name") or u["User"], _lb))
-            st.info(t(":material/event_upcoming: {d} hasn't started yet: {n} planned on a job. Compliance compares "
-                      "the plan with the time clock once the day comes.",
-                      d=f"{R.DIAS_LABEL[_dsel]} {fecha.strftime('%d/%m')}", n=len(_plan)))
+            if _antes_turno:
+                st.info(t(":material/schedule: The shift starts at {h}: {n} planned on a job today. Compliance "
+                          "compares the plan with the time clock once the shift starts.",
+                          h=R.TURNO_DEFAULT[0], n=len(_plan)))
+            else:
+                st.info(t(":material/event_upcoming: {d} hasn't started yet: {n} planned on a job. Compliance compares "
+                          "the plan with the time clock once the day comes.",
+                          d=f"{R.DIAS_LABEL[_dsel]} {fecha.strftime('%d/%m')}", n=len(_plan)))
             for _nm, _lb in _plan:
                 st.markdown(f":gray[:material/event:]  **{_esc(_nm)}** — {_esc(_lb)}")
             return
@@ -1497,6 +1522,116 @@ def _cumplimiento_celda(usuario, pid):
         pass
 
 
+def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _gp, etq, val_by_etq, etq_by_val,
+                  pref=""):
+    """El editor de UNA celda (persona × día): el mismo en el tablero del escritorio y en la lista del móvil
+    (v725). `pref` separa las claves de los dos (los dos se pintan; el CSS enseña el que toca)."""
+    items_cur = R.celda_items(datos, usuario, d)              # v277: con franja
+    asigs = [it["asig"] for it in items_cur]
+    fr_cur = {it["asig"]: (it["ini"], it["fin"]) for it in items_cur}
+    nota = R.celda(datos, usuario, d).get("nota", "")
+    f = R.fecha_de_dia(lunes, d)
+    st.caption(f"**{_esc(nom)}** · {R.DIAS_LABEL[d]} {f.strftime('%d/%m')}")
+    # «Ver el día» → el detalle se pinta DEBAJO del tablero, a ancho
+    # completo. Aquí dentro no: el popover mide ~300 px y una línea de
+    # tiempo con sus horas no se lee (se midieron las tres opciones).
+    # ⚠️ El popover NO se cierra con el rerun (medido en producción: el
+    # estado de apertura vive en el frontend y Streamlit no lo toca).
+    # Hasta v550 quedaba abierto a propósito, tapando el tablero. En el
+    # recorrido del Panel (v551) el usuario decidió cerrarlo: tras «Save»
+    # o «View the day» lo siguiente es MIRAR el tablero o el día, no
+    # seguir en el editor. Se remonta con la generación `_gp` (como la
+    # campana de v545); el CSS del color usa la misma key, así que la
+    # celda no pierde su color al cambiar de generación.
+    # Se ofrece con UNA asignación además de con varias: el motivo del
+    # botón es el día doble, pero esconderlo en las celdas simples haría
+    # que la función solo se descubra por accidente, y con una sola
+    # también dice su horario, su duración y la nota.
+    if items_cur and st.button(t(":material/timeline: View the day"),
+                               key=f"pvd{pref}_{_wk}_{idx}",
+                               width="stretch"):
+        st.session_state["_dia_abierto"] = {"u": usuario, "d": d,
+                                            "wk": lunes.isoformat()}
+        st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra
+        st.rerun()
+    _def = [etq_by_val[a] for a in asigs if a in etq_by_val]
+    # v551 · `select_all=False`: el «Select all» de 1.64 aquí asignaba a la
+    # persona TODAS las obras, trabajos y estados del día a la vez
+    _sel = st.multiselect(t("Assignments for the day (you can pick several)"),
+                          etq, default=_def, key=f"pva{pref}_{_wk}_{idx}",
+                          select_all=False)
+    _selvals = [val_by_etq[e] for e in _sel]
+    # Por cada asignación: si es PROYECTO/TRABAJO → franja horaria (default 7:00–15:30)
+    # + aviso de cumplimiento de certificados. Los estados (OFF/Leave) no llevan franja.
+    _items = []
+    for _v in _selvals:
+        if _v in R.ESTADOS:
+            _items.append({"asig": _v, "ini": "", "fin": ""})
+            continue
+        _pv = R.proyecto_de(_v, tidx)
+        if _pv:
+            _cumplimiento_celda(usuario, _pv)
+        _ci, _cf = fr_cur.get(_v, R.TURNO_DEFAULT)
+        _c1, _c2 = st.columns(2)
+        _ti = _c1.time_input(f"{R.etiqueta_de(_v, tidx)} · start",
+                             value=_to_time(_ci, R.TURNO_DEFAULT[0]),
+                             key=f"pvi{pref}_{_wk}_{idx}_{_v}", step=900)
+        _tf = _c2.time_input(f"{R.etiqueta_de(_v, tidx)} · end",
+                             value=_to_time(_cf, R.TURNO_DEFAULT[1]),
+                             key=f"pvf{pref}_{_wk}_{idx}_{_v}", step=900)
+        _items.append({"asig": _v, "ini": _ti.strftime("%H:%M"),
+                       "fin": _tf.strftime("%H:%M")})
+    _nota = st.text_input(t("Note (for the whole day)"), value=nota, key=f"pvn{pref}_{_wk}_{idx}",
+                          placeholder=t("vehicle, equipment…"))
+    # v301: planificar VARIOS días de una. Antes era un check "toda la
+    # semana" (o uno, o los cinco), así que asignar a alguien 2-3 días
+    # obligaba a abrir una celda por día. Arranca con el día tocado.
+    # v302: el atajo de la semana completa VUELVE como check, no como
+    # botón que rellene el selector: eso exigiría `st.rerun()` para poder
+    # escribir la clave de un widget ya instanciado (regla v111) y el
+    # rerun CIERRA el popover — habría que reabrirlo para guardar. El
+    # check va ANTES para poder deshabilitar el selector cuando manda él.
+    # La etiqueta sigue a los días VISIBLES: con el sábado en pantalla
+    # decir «Lun–Vie» y luego escribir seis días sería mentir.
+    _all = st.checkbox(f"The whole week ({R.DIAS_LABEL[dias[0]]}–"
+                       f"{R.DIAS_LABEL[dias[-1]]})", key=f"pvwa{pref}_{_wk}_{idx}")
+    _dd = st.multiselect(
+        t("Apply to these days"), dias, default=[d], key=f"pvw{pref}_{_wk}_{idx}",
+        disabled=_all,
+        format_func=lambda x: f"{R.DIAS_LABEL[x]} "
+                              f"{R.fecha_de_dia(lunes, x).strftime('%d/%m')}")
+    _destino = list(dias) if _all else _dd
+    if len(_destino) > 1:
+        st.caption(f":material/content_copy: It will be saved the same on "
+                   f"**{len(_destino)} days**.")
+    if st.button(t(":material/save: Save"), key=f"pvs{pref}_{_wk}_{idx}", type="primary",
+                 width="stretch", disabled=not _destino):
+        ok, msg = _guardar_celda(grupo, lunes, usuario, datos, _destino,
+                                 _items, _nota)
+        if ok:
+            # cada PROYECTO agendado mete al usuario como asignado del proyecto
+            # → acceso desde su cuenta (no quita a nadie de otros).
+            for _it in _items:
+                _pv = R.proyecto_de(_it["asig"], tidx)
+                if _pv:
+                    try:
+                        P.add_field_user(_pv, usuario)
+                    except Exception:
+                        pass
+            st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra
+            st.rerun()
+        else:
+            st.error(msg)
+    # Abrir cada proyecto elegido (un botón por proyecto).
+    for _v in _selvals:
+        _pv = R.proyecto_de(_v, tidx)
+        if _pv and st.button(f"→ {R.etiqueta_de(_v, tidx)}",
+                             key=f"pvo{pref}_{_wk}_{idx}_{_v}", width="stretch"):
+            st.session_state["_prjsel_pending"] = _pv
+            st.session_state["_admin_nav_pending"] = ("proyectos", "📊 Proyectos")
+            st.rerun()
+
+
 def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
     """Board del admin EDITABLE EN SITIO (v217): cada celda es un `st.popover`
     coloreado con el color de su trabajo (clase `st-key-<key>` sobre el trigger —
@@ -1531,7 +1666,10 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
 [class*="st-key-roscel_"] button {
   padding: 4px 7px !important; min-height: 0 !important; border-radius: 7px !important;
   line-height: 1.2 !important;
+  /* v725 · 3 px a cada lado: dos días seguidos de la MISMA obra se unen (se quita el de en medio) */
+  margin: 0 3px; width: calc(100% - 6px) !important; justify-content: flex-start !important;
 }
+[class*="st-key-roscel_"] button [data-testid="stIconMaterial"] { display: none !important; }
 [class*="st-key-roscel_"] button p {
   font-size:12px !important; font-weight: 600 !important;
   text-align: left !important; width: 100%; white-space: normal !important;
@@ -1563,6 +1701,16 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
   padding: 4px 8px !important; min-height: 0 !important;
   background: transparent !important; border: none !important;
   border-left: 3px solid #2e6da4 !important; border-radius: 0 !important;
+  justify-content: flex-start !important;
+}
+/* v725 · medido: el botón ya iba a la izquierda, pero su `div` y su `span` CENTRAN el nombre */
+[class*="st-key-pnm_"] button > div, [class*="st-key-pnm_"] button > div > span {
+  justify-content: flex-start !important;
+}
+/* v725 · la línea de sus días y obras, PEGADA al nombre (con el hueco de Streamlit la fila crecía ~25 px) */
+.st-key-rosgrid [data-testid="stColumn"]:first-child [data-testid="stVerticalBlock"] { gap: 0 !important; }
+.st-key-rosgrid [data-testid="stColumn"]:first-child [data-testid="stCaptionContainer"] {
+  padding-left: 11px; margin-top: -2px;
 }
 [class*="st-key-pnm_"] button p {
   font-size:13px !important; font-weight: 700 !important;
@@ -1594,7 +1742,7 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
 }
 .st-key-rosgrid [data-testid="stColumn"],
 .st-key-roshead [data-testid="stColumn"] {
-  border-right: 1px solid #dfe5ec; padding: 0 4px !important;
+  border-right: 1px solid #dfe5ec; padding: 0 !important;
 }
 .st-key-rosgrid [data-testid="stColumn"]:last-child,
 .st-key-roshead [data-testid="stColumn"]:last-child { border-right: none; }
@@ -1620,6 +1768,8 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
     marcas = marcas or {}
     css = []
     for pi, u in enumerate(staff):
+        _prim = [(R.celda_asigs(datos, u["User"], x) or [""])[0] for x in dias]
+        _nn = [len(R.celda_asigs(datos, u["User"], x)) for x in dias]
         for di, d in enumerate(dias):
             idx = pi * len(dias) + di
             _asigs = R.celda_asigs(datos, u["User"], d)
@@ -1635,11 +1785,26 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
             if "cert" in _m:
                 _capas.append(f"0 0 0 {'4px' if 'choque' in _m else '2px'} {theme.AMBAR}")
             _sombra = f"box-shadow:{','.join(_capas)}!important;" if _capas else ""
-            if asig:
+            if len(_asigs) > 1:
+                # v725 · un día PARTIDO entre dos trabajos: los dos colores, en mitades
+                c1, c2 = R.color_de(_asigs[0], tidx), R.color_de(_asigs[1], tidx)
+                css.append(f".st-key-{key} button{{background:linear-gradient(90deg,{c1} 0 50%,{c2} 50% 100%)"
+                           f"!important;color:{_texto_sobre(c1)}!important;border-color:{c1}!important;{_sombra}}}")
+            elif asig:
                 bg = R.color_de(asig, tidx)
+                # v725 · la MISMA obra en días seguidos se lee como una BARRA (sin la esquina ni el hueco de en medio);
+                # el nombre va en CADA día (D2 del usuario) y cada día sigue editándose por su cuenta
+                _izq = di > 0 and _prim[di - 1] == asig and _nn[di - 1] == 1
+                _der = di < len(dias) - 1 and _prim[di + 1] == asig and _nn[di + 1] == 1
                 css.append(f".st-key-{key} button{{background:{bg}!important;"
                            f"color:{_texto_sobre(bg)}!important;border-color:{bg}!important;"
-                           f"{_sombra}}}")
+                           f"{_sombra}"
+                           + ("border-top-left-radius:0!important;border-bottom-left-radius:0!important;"
+                              "margin-left:0!important;" if _izq else "")
+                           + ("border-top-right-radius:0!important;border-bottom-right-radius:0!important;"
+                              "margin-right:0!important;" if _der else "")
+                           + (f"width:calc(100% - {3 * (2 - _izq - _der)}px)!important;" if (_izq or _der) else "")
+                           + "}")
             else:
                 # Celda vacía: fuera el chevron del popover — con solo el ＋ se lee
                 # como un hueco donde asignar, no como un desplegable.
@@ -1696,7 +1861,9 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
                 f"({R.TURNO_DEFAULT[0]}–{R.TURNO_DEFAULT[1]})"]
     if marcas:
         _leyenda.insert(0, ":red[:material/error:] red border = shift clash  ·  :orange[:material/shield:] amber border = a certificate that blocks (a cell can carry **both**)")
-    st.caption("  ·  ".join(_leyenda))
+    # v725 · el escritorio en SU bloque: en el móvil se esconde y va un día cada vez (al final de esta función)
+    _escr = st.container(key="ros_escritorio")
+    _escr.caption("  ·  ".join(_leyenda))
 
     # 2) Cabecera (persona + días)
     anchos = [1.4] + [1] * len(dias)
@@ -1705,7 +1872,7 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
     # clase de cambio que rompió v120 (un error de indentación sacó un bloque de su
     # fase y el fichero seguía compilando) y v148. Verificado en vivo que esta forma
     # produce el mismo DOM que el `with`.
-    _head = st.container(key="roshead")
+    _head = _escr.container(key="roshead")
     h = _head.columns(anchos)
     # Cabecera de la rejilla (v301): 13.5px + seminegrita y TODO centrado — a 12px
     # gris claro apenas se leía, y "Persona" iba alineada a la izquierda mientras los
@@ -1729,7 +1896,7 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
                           unsafe_allow_html=True)
 
     # 3) Filas: nombre + una celda-popover por día
-    _grid = st.container(key="rosgrid")
+    _grid = _escr.container(key="rosgrid")
     _et = _etq(staff, grupo)
     for pi, u in enumerate(staff):
         usuario = u["User"]
@@ -1743,12 +1910,21 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
             st.session_state.pop("_panel_ficha_en", None)   # v552 · del tablero: arriba
             st.session_state["_fp_ir"] = True               # v553 · llevar la vista
             st.rerun()
+        # v725 · bajo el nombre, sus días y TODAS sus obras de la semana («5 day(s) · Bondi Junction L2, Ryde…»)
+        _obras_p = []
+        for _x in dias:
+            for _a in R.celda_asigs(datos, usuario, _x):
+                if _a not in _obras_p:
+                    _obras_p.append(_a)
+        _nd = sum(1 for _x in dias if R.celda_asigs(datos, usuario, _x))
+        cols[0].caption(t("{n} day(s) · {j}", n=_nd, j=", ".join(_corta(a, tidx) for a in _obras_p[:3])
+                          + (f" +{len(_obras_p) - 3}" if len(_obras_p) > 3 else "")) if _nd
+                        else t(":green[free all week]"))
         for di, d in enumerate(dias):
             idx = pi * len(dias) + di
             col = cols[di + 1]
             items_cur = R.celda_items(datos, usuario, d)              # v277: con franja
             asigs = [it["asig"] for it in items_cur]
-            fr_cur = {it["asig"]: (it["ini"], it["fin"]) for it in items_cur}
             nota = R.celda(datos, usuario, d).get("nota", "")
             # Etiqueta del trigger (v295). Antes se pegaban todas las etiquetas CON su
             # franja y la celda desbordaba a 2 líneas ilegibles:
@@ -1764,109 +1940,14 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
                 _fl = R.franja_label(it["ini"], it["fin"])
                 if (it["ini"], it["fin"]) == R.TURNO_DEFAULT:
                     _fl = ""
-                _trig.append(R.etiqueta_de(it["asig"], tidx) + (f" {_fl}" if _fl else ""))
-            et = f"{_trig[0]} +{len(_trig) - 1}" if len(_trig) > 2 else " · ".join(_trig)
-            with col.popover(et or "＋", key=f"roscel_{_wk}_{_gp}_{idx}", width="stretch"):
-                f = R.fecha_de_dia(lunes, d)
-                st.caption(f"**{_esc(nom)}** · {R.DIAS_LABEL[d]} {f.strftime('%d/%m')}")
-                # «Ver el día» → el detalle se pinta DEBAJO del tablero, a ancho
-                # completo. Aquí dentro no: el popover mide ~300 px y una línea de
-                # tiempo con sus horas no se lee (se midieron las tres opciones).
-                # ⚠️ El popover NO se cierra con el rerun (medido en producción: el
-                # estado de apertura vive en el frontend y Streamlit no lo toca).
-                # Hasta v550 quedaba abierto a propósito, tapando el tablero. En el
-                # recorrido del Panel (v551) el usuario decidió cerrarlo: tras «Save»
-                # o «View the day» lo siguiente es MIRAR el tablero o el día, no
-                # seguir en el editor. Se remonta con la generación `_gp` (como la
-                # campana de v545); el CSS del color usa la misma key, así que la
-                # celda no pierde su color al cambiar de generación.
-                # Se ofrece con UNA asignación además de con varias: el motivo del
-                # botón es el día doble, pero esconderlo en las celdas simples haría
-                # que la función solo se descubra por accidente, y con una sola
-                # también dice su horario, su duración y la nota.
-                if items_cur and st.button(t(":material/timeline: View the day"),
-                                           key=f"pvd_{_wk}_{idx}",
-                                           width="stretch"):
-                    st.session_state["_dia_abierto"] = {"u": usuario, "d": d,
-                                                        "wk": lunes.isoformat()}
-                    st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra
-                    st.rerun()
-                _def = [etq_by_val[a] for a in asigs if a in etq_by_val]
-                # v551 · `select_all=False`: el «Select all» de 1.64 aquí asignaba a la
-                # persona TODAS las obras, trabajos y estados del día a la vez
-                _sel = st.multiselect(t("Assignments for the day (you can pick several)"),
-                                      etq, default=_def, key=f"pva_{_wk}_{idx}",
-                                      select_all=False)
-                _selvals = [val_by_etq[e] for e in _sel]
-                # Por cada asignación: si es PROYECTO/TRABAJO → franja horaria (default 7:00–15:30)
-                # + aviso de cumplimiento de certificados. Los estados (OFF/Leave) no llevan franja.
-                _items = []
-                for _v in _selvals:
-                    if _v in R.ESTADOS:
-                        _items.append({"asig": _v, "ini": "", "fin": ""})
-                        continue
-                    _pv = R.proyecto_de(_v, tidx)
-                    if _pv:
-                        _cumplimiento_celda(usuario, _pv)
-                    _ci, _cf = fr_cur.get(_v, R.TURNO_DEFAULT)
-                    _c1, _c2 = st.columns(2)
-                    _ti = _c1.time_input(f"{R.etiqueta_de(_v, tidx)} · start",
-                                         value=_to_time(_ci, R.TURNO_DEFAULT[0]),
-                                         key=f"pvi_{_wk}_{idx}_{_v}", step=900)
-                    _tf = _c2.time_input(f"{R.etiqueta_de(_v, tidx)} · end",
-                                         value=_to_time(_cf, R.TURNO_DEFAULT[1]),
-                                         key=f"pvf_{_wk}_{idx}_{_v}", step=900)
-                    _items.append({"asig": _v, "ini": _ti.strftime("%H:%M"),
-                                   "fin": _tf.strftime("%H:%M")})
-                _nota = st.text_input(t("Note (for the whole day)"), value=nota, key=f"pvn_{_wk}_{idx}",
-                                      placeholder=t("vehicle, equipment…"))
-                # v301: planificar VARIOS días de una. Antes era un check "toda la
-                # semana" (o uno, o los cinco), así que asignar a alguien 2-3 días
-                # obligaba a abrir una celda por día. Arranca con el día tocado.
-                # v302: el atajo de la semana completa VUELVE como check, no como
-                # botón que rellene el selector: eso exigiría `st.rerun()` para poder
-                # escribir la clave de un widget ya instanciado (regla v111) y el
-                # rerun CIERRA el popover — habría que reabrirlo para guardar. El
-                # check va ANTES para poder deshabilitar el selector cuando manda él.
-                # La etiqueta sigue a los días VISIBLES: con el sábado en pantalla
-                # decir «Lun–Vie» y luego escribir seis días sería mentir.
-                _all = st.checkbox(f"The whole week ({R.DIAS_LABEL[dias[0]]}–"
-                                   f"{R.DIAS_LABEL[dias[-1]]})", key=f"pvwa_{_wk}_{idx}")
-                _dd = st.multiselect(
-                    t("Apply to these days"), dias, default=[d], key=f"pvw_{_wk}_{idx}",
-                    disabled=_all,
-                    format_func=lambda x: f"{R.DIAS_LABEL[x]} "
-                                          f"{R.fecha_de_dia(lunes, x).strftime('%d/%m')}")
-                _destino = list(dias) if _all else _dd
-                if len(_destino) > 1:
-                    st.caption(f":material/content_copy: It will be saved the same on "
-                               f"**{len(_destino)} days**.")
-                if st.button(t(":material/save: Save"), key=f"pvs_{_wk}_{idx}", type="primary",
-                             width="stretch", disabled=not _destino):
-                    ok, msg = _guardar_celda(grupo, lunes, usuario, datos, _destino,
-                                             _items, _nota)
-                    if ok:
-                        # cada PROYECTO agendado mete al usuario como asignado del proyecto
-                        # → acceso desde su cuenta (no quita a nadie de otros).
-                        for _it in _items:
-                            _pv = R.proyecto_de(_it["asig"], tidx)
-                            if _pv:
-                                try:
-                                    P.add_field_user(_pv, usuario)
-                                except Exception:
-                                    pass
-                        st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra
-                        st.rerun()
-                    else:
-                        st.error(msg)
-                # Abrir cada proyecto elegido (un botón por proyecto).
-                for _v in _selvals:
-                    _pv = R.proyecto_de(_v, tidx)
-                    if _pv and st.button(f"→ {R.etiqueta_de(_v, tidx)}",
-                                         key=f"pvo_{_wk}_{idx}_{_v}", width="stretch"):
-                        st.session_state["_prjsel_pending"] = _pv
-                        st.session_state["_admin_nav_pending"] = ("proyectos", "📊 Proyectos")
-                        st.rerun()
+                _trig.append(_corta(it["asig"], tidx) + (f" {_fl}" if _fl else ""))
+            # v725 · el nombre CORTO en cada día (el completo, al pasar el ratón y en el editor); dos en un día,
+            # «A + B» (en dos líneas si no caben); con 3+, el primero y un contador (v295)
+            et = f"{_trig[0]} +{len(_trig) - 1}" if len(_trig) > 2 else " + ".join(_trig)
+            _todo = " · ".join(R.etiqueta_de(a, tidx) for a in asigs)
+            with col.popover(et or "＋", key=f"roscel_{_wk}_{_gp}_{idx}", width="stretch", help=_todo or None):
+                _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _gp,
+                              etq, val_by_etq, etq_by_val)
             if nota:
                 # ⚠️ v412: la nota era un `st.caption` y en producción medía **61 px**
                 # frente a los 53 de la propia celda — ocupaba MÁS que el trabajo que
@@ -1896,6 +1977,39 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
                     f'overflow:hidden;padding:0 2px;display:-webkit-box;'
                     f'-webkit-line-clamp:2;-webkit-box-orient:vertical;'
                     f'max-height:29px">{_nt}</div>', unsafe_allow_html=True)
+
+    # ── v725 · en el MÓVIL, UN día cada vez ─────────────────────────────────────
+    # La rejilla de 5 columnas se apilaba en el teléfono sin decir qué día era cada celda (la página medía 3882 px).
+    # Se pintan los dos bloques y el CSS enseña el que toca; cada persona abre el MISMO editor (`_editor_celda`).
+    st.markdown("<style>@media (max-width: 640px){.st-key-ros_escritorio{display:none!important}}"
+                "@media (min-width: 641px){.st-key-ros_movil{display:none!important}}"
+                "[class*='st-key-rosmov_'] button{justify-content:flex-start!important;min-height:0!important}"
+                "[class*='st-key-rosmov_'] button p{text-align:left!important}</style>", unsafe_allow_html=True)
+    from core.maps import literal_md
+    with st.container(key="ros_movil"):
+        _dm = st.radio(t("Day"), dias, index=_idx_hoy(lunes, dias), horizontal=True, key="cpxseg_rosdia_movil",
+                       label_visibility="collapsed",
+                       format_func=lambda x: f"{R.DIAS_LABEL[x]} {R.fecha_de_dia(lunes, x).strftime('%d')}")
+        _dmi = dias.index(_dm)
+        _cssm = []
+        for pi, u in enumerate(staff):
+            usuario = u["User"]
+            nom = _et.get(usuario) or u.get("Name") or usuario
+            _a = R.celda_asigs(datos, usuario, _dm)
+            _k = f"rosmov_{_wk}_{_gp}_{pi}"
+            _sh = (f"box-shadow:0 0 0 2px {theme.ROJO} inset!important;"
+                   if "choque" in (marcas.get((usuario, _dm)) or set()) else "")
+            if _a:
+                _bg = R.color_de(_a[0], tidx)
+                _cssm.append(f".st-key-{_k} button{{background:{_bg}!important;color:{_texto_sobre(_bg)}!important;"
+                             f"border-color:{_bg}!important;{_sh}}}")
+            _lbl = f"**{literal_md(nom)}** · " + (" + ".join(_corta(a, tidx) for a in _a) if _a
+                                                   else t(":green[free]"))
+            with st.popover(_lbl, key=_k, width="stretch"):
+                _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, _dm, pi * len(dias) + _dmi, _wk, _gp,
+                              etq, val_by_etq, etq_by_val, pref="m")
+        if _cssm:
+            st.markdown("<style>" + "".join(_cssm) + "</style>", unsafe_allow_html=True)
 
 
 def _grid_html(staff, lunes, datos, tidx, resaltar="", dias=None) -> str:
@@ -2078,42 +2192,3 @@ def _catalogo(grupo):
 
 def _esc(s) -> str:
     return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
-
-
-def _disponibilidad_html(staff, lunes, datos, tidx, dias=None) -> str:
-    dias = dias or R.DIAS
-    ths = ['<th style="text-align:left;padding:6px 8px;font-size:12px;color:#6b7280;'
-           'position:sticky;left:0;background:#fff;">' + t('Person') + '</th>']
-    for d in dias:
-        f = R.fecha_de_dia(lunes, d)
-        ths.append(f'<th style="padding:6px 8px;font-size:12px;color:#6b7280;'
-                   f'min-width:110px;">{R.DIAS_LABEL[d]} {f.strftime("%d/%m")}</th>')
-    filas = []
-    _et = _etq(staff)
-    for u in staff:
-        usr = u["User"]
-        nom = _et.get(usr) or u.get("Name") or usr
-        celdas = [f'<td style="padding:5px 8px;font-size:13px;font-weight:600;color:#1f2937;'
-                  f'white-space:nowrap;position:sticky;left:0;background:#fff;'
-                  f'border-right:1px solid #eef1f5;">{_esc(nom)}</td>']
-        for d in dias:
-            items = R.celda_items(datos, usr, d)
-            if not items:
-                cont = ('<div style="background:#EAF3DE;color:#3B6D11;border-radius:5px;'
-                        'padding:3px 6px;font-weight:600;text-align:center;">free</div>')
-            else:
-                _cs = []
-                for it in items:
-                    _fl = R.franja_label(it["ini"], it["fin"])
-                    _fh = (f' <span style="opacity:.8;">· {_esc(_fl)}</span>') if _fl else ""
-                    _cs.append(f'<div style="background:#F1EFE8;color:#444441;border-radius:5px;'
-                               f'padding:2px 5px;margin-bottom:2px;">'
-                               f'{_esc(R.etiqueta_de(it["asig"], tidx))}{_fh}</div>')
-                cont = "".join(_cs)
-            celdas.append(f'<td style="padding:4px 5px;background:#fff;font-size:11px;'
-                          f'line-height:1.25;vertical-align:top;">{cont}</td>')
-        filas.append("<tr>" + "".join(celdas) + "</tr>")
-    return ('<div style="overflow-x:auto;margin:10px 0;">'
-            '<table style="border-collapse:separate;border-spacing:3px;width:100%;">'
-            "<thead><tr>" + "".join(ths) + "</tr></thead>"
-            "<tbody>" + "".join(filas) + "</tbody></table></div>")

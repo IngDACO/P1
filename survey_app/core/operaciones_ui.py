@@ -317,7 +317,7 @@ def cifras(grupo, eq) -> list:
         out += [{"slug": "asig", "valor": str(eq["asig"]), "etq": t("On a job today"),
                  "ir": lambda: _al_tablero(eq)},
                 {"slug": "libres", "valor": str(eq["libres"]), "etq": t("Free today"),
-                 "ir": lambda: _al_tablero(eq, "👀 Disponibilidad")}]
+                 "ir": lambda: _al_tablero(eq)}]           # v725 · la vista «Free» se fue: los huecos, en la semana
     return out
 
 
@@ -953,7 +953,7 @@ def _equipo_dentro(grupo, eq, filas, c=None):
                 with st.container(horizontal=True, gap="small", key="opsw_lib"):
                     for k, n in enumerate(eq["libres_l"]):
                         if st.button(n, key=f"opsw_l_{k}", width="content", help=t("See who is free on the board")):
-                            _al_tablero(eq, "👀 Disponibilidad")
+                            _al_tablero(eq)                     # v725 · sin vista «Free»: la semana
             _fuera = [t("{n} (off)", n=n) for n in eq["off_l"]] + [t("{n} (on leave)", n=n) for n in eq["leave_l"]]
             if _fuera:
                 st.caption(t("Not working today: {l}", l=", ".join(_fuera)))

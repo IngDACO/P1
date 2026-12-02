@@ -317,11 +317,14 @@ chk("…y «Save» escribió (1 persona)", len(escrituras(at)) == 1, escrituras(
 at.session_state["_ESCRITURAS"] = []
 
 print("   b) las tarjetas KPI y el Radar")
-for k in ("cpxkpi_pnl_fich", "cpxkpi_pnl_libres", "cpxkpi_pnl_choques", "cpxkpi_pnl_certs"):
+# ⚠️ v725 (CADUCADO, con la razón; D3 del usuario): «Blocking certs» dejó de ser una cifra (va en «Needs attention»,
+# arriba, cuando hay alguno) y entró «Jobs with nobody»; el Radar ya no es una herramienta de abajo: es «Needs
+# attention», y las cifras la ABREN (`_pnl_atencion`). Las líneas siguen siendo botones que abren la ficha.
+for k in ("cpxkpi_pnl_fich", "cpxkpi_pnl_libres", "cpxkpi_pnl_choques", "cpxkpi_pnl_sinnadie"):
     chk("la tarjeta %s es un botón" % k[7:], boton(at, k) is not None)
 boton(at, "cpxkpi_pnl_choques").click()
 at.run()
-chk("«Shift clashes» abre el Radar", at.session_state["_panel_tool"] == "radar")
+chk("«Shift clashes» abre el Radar («Needs attention»)", at.session_state["_pnl_atencion"] is True)
 _rad = [b for b in at.button if (b.key or "").startswith("radar_")]
 chk("las líneas del Radar son BOTONES (1 choque + 1 cert)", len(_rad) == 2, [b.label for b in _rad])
 chk("…en inglés («and» / «overlap»)",
@@ -332,9 +335,8 @@ chk("⚠️ tocar el choque abre la ficha de ANA", "FICHA:ana" in textos(at))
 boton(at, "radar_ce_0").click()
 at.run()
 chk("tocar el cert abre la ficha de BETO", "FICHA:beto" in textos(at))
-boton(at, "cpxkpi_pnl_certs").click()
-at.run()
-chk("«Blocking certs» abre el Radar", at.session_state["_panel_tool"] == "radar")
+chk("el certificado que bloquea va en «Needs attention» (ya no es una cifra)",
+    "blocking certificates" in textos(at) and boton(at, "cpxkpi_pnl_certs") is None)
 boton(at, "cpxkpi_pnl_fich").click()
 at.run()
 chk("«Clocked in now» abre Compliance", at.session_state["_panel_tool"] == "cumpl")
@@ -357,11 +359,13 @@ chk("⚠️ ayer (martes): «no time charged to it», sin «yet»",
 at.session_state["_TC"] = False
 at.session_state["_HOY"] = None
 
-print("   d) «Free today» lleva a la vista de libres")
+# ⚠️ v725 (CADUCADO, con la razón): la vista «Free» se fue (D1 del usuario); «Free today» lleva a ASIGNAR (los huecos
+# ya se ven en la semana)
+print("   d) «Free today» lleva a asignar")
 boton(at, "cpxkpi_pnl_libres").click()
 at.run()
-chk("«Free today» cambia a la vista de disponibilidad",
-    at.session_state["cpxseg_vista"] == "👀 Disponibilidad", at.session_state["cpxseg_vista"])
+chk("«Free today» abre Assign",
+    at.session_state["_panel_tool"] == "asignar", at.session_state["_panel_tool"])
 chk("…sin excepción (la clave se escribe ANTES de crear el selector, regla v111)",
     not at.exception, [e.value for e in at.exception][:1])
 

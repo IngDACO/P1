@@ -157,8 +157,9 @@ if _b1:
     _at2 = AppTest.from_string(_GUION, default_timeout=60).run()
     [b for b in _at2.button if b.key == "opsw_l_0"][0].click().run()
     ss2 = _at2.session_state
-    chk("sin nada hoy → «Free today», que abre el tablero en «Disponibilidad» (v713)",
-        ss2["_nav_visto"] == ("planificacion", "🎛 Panel") and ss2["cpxseg_vista"] == "👀 Disponibilidad"
+    # v725 · la vista «Free» se fue (D1 del usuario): los huecos se ven en la SEMANA, que es a donde lleva ahora
+    chk("sin nada hoy → «Free today», que abre la semana del tablero (v713; v725, sin la vista «Free»)",
+        ss2["_nav_visto"] == ("planificacion", "🎛 Panel") and ss2["cpxseg_vista"] == "📋 Tablero"
         and "_dia_abierto" not in ss2 and str(_b1[0].label) == "Sin Trabajo")
 RU_SRC = _fuente("core/roster_ui.py")
 chk("el día abierto vive en un bloque con clave que baja hasta sí (`_bajar_a` DENTRO del bloque)",

@@ -78,15 +78,20 @@ check("keys de widget sin duplicar", not dups, dups)
 # el tablero no vuelva a ser cuatro bandas apiladas. Siguen siendo DOS filas (barra +
 # cobertura), así que la regla se cumple. El número de columnas se DERIVA ahora de la
 # propia línea, para que reordenar la barra no vuelva a dar un rojo por la forma.
-_asig = re.search(r"\n\s*(b\d(?:\s*,\s*b\d)+)\s*=\s*st\.columns", src)
+# ⚠️ v725 (CADUCADO, con la razón): la barra lleva al final un HUECO, `_b7` (sin usar a propósito: deja «⋯» junto a
+# la vista y en el móvil se esconde). Una columna con `_` delante es un hueco y no cuenta como «usada».
+_asig = re.search(r"\n\s*(_?b\d(?:\s*,\s*_?b\d)+)\s*=\s*st\.columns", src)
 check("la barra sigue siendo UNA fila de columnas", bool(_asig))
 _cols = [c.strip() for c in _asig.group(1).split(",")] if _asig else []
 check("...con al menos 4 columnas", len(_cols) >= 4, True)
-for b in _cols:
+for b in [c for c in _cols if not c.startswith("_")]:
     check(f"columna {b} usada", len(re.findall(rf"\b{b}\.", src)) == 1)
-# y el chrome no se ha vuelto a partir en bandas: la cobertura sigue compartiendo fila
-check("la cobertura comparte fila (no es una banda suelta)",
-      "_cc1, _cc2, _cc3 = st.columns(" in src)
+# y el chrome no se ha vuelto a partir en bandas.
+# ⚠️ v725 (CADUCADO, con la razón): la fila de la cobertura («Wed 02/12 · 4 on site · 6 unassigned» + sábado/domingo
+# + copiar) se FUE: la cobertura la dicen las cifras y lo de poco uso vive en «⋯» de la barra. Lo que v291 defiende
+# sigue: entre las cifras y el tablero, la barra y «Needs attention», no cuatro bandas.
+check("la cobertura ya no es una banda: lo de poco uso, en «⋯» de la barra",
+      "_cc1, _cc2, _cc3 = st.columns(" not in src and 'popover("⋯", key="ros_mas"' in src)
 
 # 5) ya NO hay cabecera propia ni caption huerfano
 # ⚠️ Buscar la STRING pelada da falso positivo: mi propio comentario la menciona.
@@ -103,8 +108,9 @@ check("el hint vive en el help del toggle",
       "help=" in src and ("ficha rápida" in src or "Quick view of this person" in src))
 
 # 6) la vista se lee ANTES del if que la usa
-ln_radio = src.index("_vista = b4.radio")
-ln_if = src.index('if _vista == "👀 Disponibilidad"')
+# v725 · la vista es la 5ª columna y la de «Free» se fue (D1 del usuario): el if es el de «Día»
+ln_radio = src.index("_vista = b5.radio")
+ln_if = src.index('if _vista == "🕐 Día"')
 check("_vista se asigna antes del if", ln_radio < ln_if)
 
 # 7) compila e importa de verdad

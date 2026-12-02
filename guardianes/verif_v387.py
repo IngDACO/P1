@@ -179,8 +179,10 @@ for _nom, _its, _nota in _ESCENARIOS:
         check(f"corre: {_nom}", f"{type(e).__name__}: {e}", True)
 
 print("\n== 7) enganche: botón, estado y cierre por cambio de semana ==")
+# ⚠️ v725 (CADUCADO, con la razón): el editor de la celda pasó a `_editor_celda` (el mismo en el escritorio y en la
+# lista del móvil): «View the day» se busca ahí
 _tab = next(n for n in ast.walk(ARB) if isinstance(n, ast.FunctionDef)
-            and n.name == "_tablero_editable")
+            and n.name == "_editor_celda")
 _ttxt = ast.get_source_segment(SRC, _tab) or ""
 check("el popover ofrece «Ver el día»", "Ver el día" in _ttxt)
 check("...solo si la celda tiene algo", "if items_cur and st.button" in _ttxt)
@@ -228,7 +230,7 @@ _llamadas = [n for n in ast.walk(ARB) if isinstance(n, ast.Call)
              and getattr(n.func, "id", "") == "_vista_dia"]
 check("_vista_dia se llama desde UN solo sitio", len(_llamadas), 1)
 check("las nuevas existen", all(k in SRC for k in (
-    'key=f"pvd_{_wk}_{idx}"',
+    'key=f"pvd{pref}_{_wk}_{idx}"',        # v725 · con `{pref}`: el editor es también el del móvil
     'key=f"vdcl_{lunes:%Y%m%d}_{usuario}_{dia}"')))
 # todas las keys de la vista comparten la tripleta (semana, persona, día)
 _vk = [k for k in _keys if k and ("vdop_" in k or "vdcl_" in k)]
