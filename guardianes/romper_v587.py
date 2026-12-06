@@ -38,8 +38,9 @@ ROTURAS = [
     ("vuelve el NS 0 en la pantalla de la cotización", QU,
      # ⚠️ v664 · re-anclada: el valor inicial sale ahora del plano de la cotización (línea aparte)
      [("min_value=2, max_value=50, step=1,\n", "min_value=0, max_value=50, step=1,\n")]),
-    ("una Delivery desde cotización vuelve a pedir NS y no la fecha de fin", QU,
-     [("        if _con_plan:\n", "        if True:\n")]),
+    # v726 · RETIRADA con su razón: desde la cotización solo se crean obras, todas con cronograma (`P.TIPOS`; una entrega
+    # es un TRABAJO), así que la rama de la fecha de fin quedó muerta y se quitó: «pedir NS» es ya lo único (lo afirma
+    # verif_v587 con cada tipo que se ofrece). La fecha de fin del MOTOR sigue con su rotura (la 4ª).
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", QU,
            [("def _crear_proyecto(grupo, c, _tot):\n", "def _crear_proyecto(grupo, c, _tot):   # (control)\n")])

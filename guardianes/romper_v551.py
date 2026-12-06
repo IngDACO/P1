@@ -79,9 +79,9 @@ ROTURAS = [
      RU, [('                    elif fecha < hoy:\n', '                    elif False:\n')]),
     ("⚠️ «Free» y «Assign» vuelven a abrir en el lunes",
      RU, [('    return dias.index(_hk) if _hk in dias else 0\n', '    return 0\n')]),
-    ("el catálogo vuelve al español («Activar»)",
-     RU, [('t("Activate") if not _act else t("Deactivate")',
-           '"Activar" if not _act else t("Deactivate")')]),
+    # v726 · re-anclada: el catálogo del tablero se RETIRÓ (T2); activar o no vive en los TIPOS de trabajo
+    ("los tipos de trabajo vuelven al español («Activo»)",
+     "core/jobs_ui.py", [('t("Active (offered in new jobs)")', '"Activo (se ofrece)"')]),
     ("⚠️ «←» vuelve a apilar solo la sección",
      HU, [('    cur = _donde(cur)\n', '    cur = (cur, None)\n')]),
     ("`_donde` sin normalizar (primera visita = falso cambio, Atrás que no hace nada)",

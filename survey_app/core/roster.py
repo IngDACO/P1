@@ -328,12 +328,22 @@ def trabajos_idx(grupo) -> dict:
         # nombre y color de un `asig`; sin ellas, asignar el almacén en el tablero
         # pintaría una celda muda — y asignar ahí puntualmente es justo la vía por la
         # que alguien de obra puede fichar en una localización.
-        for p in P.list_projects(grupo=grupo, incluir_archivados=True, incluir_internos=True):
+        # ⚠️ v726 · y con los TRABAJOS (JOB-####): asignar uno en el tablero es como se planifica, y su nombre y su
+        # color (el de su TIPO) se resuelven aquí, también los de semanas pasadas de un trabajo ya cerrado o archivado.
+        for p in P.list_projects(grupo=grupo, incluir_archivados=True, incluir_internos=True,
+                                 incluir_trabajos=True):
             pid = str(p.get("ID", ""))
-            if pid:
-                idx.setdefault(pid, {"ID": pid, "Number": "",
-                                     "Name": str(p.get("Name", "")),
-                                     "Color": _color_proyecto(pid), "ProjectID": pid})
+            if not pid:
+                continue
+            if P.es_trabajo(p):
+                from core import jobs as J
+                _tp = J.tipo_de(p)
+                idx.setdefault(pid, {"ID": pid, "Number": "", "Name": J.etiqueta(p, corta=True),
+                                     "Color": J.color_tipo(_tp, _color_proyecto(pid)), "ProjectID": pid})
+                continue
+            idx.setdefault(pid, {"ID": pid, "Number": "",
+                                 "Name": str(p.get("Name", "")),
+                                 "Color": _color_proyecto(pid), "ProjectID": pid})
     except Exception:
         pass
     return idx
@@ -760,12 +770,15 @@ def en_obras_cerradas(datos, cerradas, tidx) -> list:
 
 
 def _sin_cerradas(celdas, cerradas, tidx) -> dict:
-    """Las celdas de una persona SIN lo que es de una obra cerrada (las notas y los estados se quedan)."""
+    """Las celdas de una persona SIN lo que es de una obra cerrada (las notas y los estados se quedan).
+    v726 · ni los TRABAJOS (JOB-####): un trabajo va en SUS días; copiarlo a la semana siguiente repetiría una entrega
+    que ya se hizo."""
     out = {}
     for dk, cel in (celdas or {}).items():
         c = _norm_cell(cel)
         items = [it for it in c["items"]
-                 if not ((proyecto_de(it["asig"], tidx) or it["asig"]) in cerradas)]
+                 if not ((proyecto_de(it["asig"], tidx) or it["asig"]) in cerradas)
+                 and not str(proyecto_de(it["asig"], tidx) or it["asig"]).startswith("JOB-")]
         if items or str(c["nota"]).strip():
             out[dk] = {"items": [{"a": it["asig"], "i": it["ini"], "f": it["fin"]} for it in items],
                        "nota": c["nota"]}
@@ -780,13 +793,12 @@ def copiar_semana(grupo, lunes_origen, lunes_destino, cerradas=None) -> tuple:
     if not datos:
         return False, t("The source week is empty.")
     cerradas = set(cerradas or ())
-    tidx = trabajos_idx(grupo) if cerradas else {}
+    tidx = trabajos_idx(grupo)
     n = 0
     for usuario, dias in datos.items():
-        if cerradas:
-            dias = _sin_cerradas(dias, cerradas, tidx)
-            if not dias:
-                continue
+        dias = _sin_cerradas(dias, cerradas, tidx)       # v726 · siempre: también quita los trabajos
+        if not dias:
+            continue
         ok, _ = guardar_persona(grupo, lunes_destino, usuario, dias)
         n += 1 if ok else 0
     return True, f"{n} " + t("person(s) copied.")
@@ -926,6 +938,96 @@ def autopoblar_proyecto(grupo, pid, usuarios, fecha_ini, fecha_fin,
     _invalidate()
     return {"llenadas": llenadas, "ocupadas": ocupadas,
             "actualizadas": len(updates), "nuevas": len(nuevas), "semanas": len(semanas)}
+
+
+def anadir_trabajo(grupo, jid, usuarios, fecha_ini, fecha_fin, h_ini="", h_fin="") -> dict:
+    """v726 · Pone un TRABAJO en el tablero de esas personas esos días, con su franja, AÑADIÉNDOLO a lo que ya tengan
+    (una entrega de 13:00 a 16:00 cabe en un día de obra: el día pasa a tener dos asignaciones, como un día doble de
+    v274). Lunes a viernes, y el sábado o el domingo solo si el trabajo empieza o acaba en él. Desde HOY (v644).
+    Lee la hoja UNA vez y escribe en 1 `batch_update` + 1 `append_rows`. → {añadidas, ya, actualizadas, nuevas}."""
+    vacio = {"anadidas": 0, "ya": 0, "actualizadas": 0, "nuevas": 0}
+    w = _ws_roster()
+    ini, fin = _a_date(fecha_ini), _a_date(fecha_fin) or _a_date(fecha_ini)
+    if w is None or not usuarios or not jid or not ini or not fin or fin < ini:
+        return vacio
+    _hoy = clock.today(grupo)
+    if fin < _hoy:
+        return vacio
+    ini0, ini = ini, max(ini, _hoy)
+    usuarios = [str(u) for u in usuarios]
+    try:
+        vals = w.get_all_values()
+    except Exception:
+        return vacio
+    existentes, next_n = {}, 0
+    for i, r in enumerate(vals):
+        if i == 0:
+            continue
+        r = list(r) + [""] * (5 - len(r))
+        if str(r[0]).startswith("ROS-"):
+            try:
+                next_n = max(next_n, int(str(r[0]).split("-")[1]))
+            except Exception:
+                pass
+        if str(r[1]) != str(grupo):
+            continue
+        try:
+            d = json.loads(r[4] or "{}")
+        except Exception:
+            d = {}
+        existentes[(str(r[2]), str(r[3]))] = (i, d)
+    dias = []
+    f = ini
+    while f <= fin and len(dias) < MAX_DIAS_CAMBIO:
+        if f.weekday() < 5 or f in (ini0, fin):
+            dias.append(f)
+        f += timedelta(days=1)
+    anadidas = ya = 0
+    updates, nuevas, tocadas = [], [], {}
+    for u in usuarios:
+        for f in dias:
+            sem = lunes_de(f).isoformat()
+            dk = DIAS_TODOS[f.weekday()]
+            if (sem, u) not in tocadas:
+                idx0, datos = existentes.get((sem, u), (None, {}))
+                tocadas[(sem, u)] = [idx0, dict(datos), False]
+            ent = tocadas[(sem, u)]
+            cell = _norm_cell(ent[1].get(dk))
+            if str(jid) in cell["asigs"]:
+                ya += 1
+                continue
+            items = [{"a": it["asig"], "i": it["ini"], "f": it["fin"]} for it in cell["items"]]
+            items.append({"a": str(jid), "i": str(h_ini or ""), "f": str(h_fin or "")})
+            ent[1][dk] = {"items": items, "nota": cell["nota"]}
+            ent[2] = True
+            anadidas += 1
+    for (sem, u), (idx0, datos, cambiado) in tocadas.items():
+        if not cambiado:
+            continue
+        payload = json.dumps(_compact(datos), ensure_ascii=False)
+        if idx0 is not None:
+            updates.append({"range": _a1(idx0 + 1, 5), "values": [[payload]]})
+        else:
+            nuevas.append(["", str(grupo), sem, u, payload])
+    if nuevas:
+        try:
+            from core import hojas
+            _ids = hojas.siguientes_ids_libres("ROS-", next_n, len(nuevas), propia=ROSTER_SHEET)
+        except Exception as e:
+            logger.warning("roster: no se pudo comprobar IDs referenciados: %s", e)
+            _ids = [f"ROS-{next_n + k:04d}" for k in range(1, len(nuevas) + 1)]
+        for _f, _rid in zip(nuevas, _ids):
+            _f[0] = _rid
+    try:
+        if updates:
+            w.batch_update(updates, value_input_option="RAW")
+        if nuevas:
+            w.append_rows(nuevas, value_input_option="RAW")
+    except Exception as e:
+        logger.warning("anadir_trabajo: %s", e)
+        return vacio
+    _invalidate()
+    return {"anadidas": anadidas, "ya": ya, "actualizadas": len(updates), "nuevas": len(nuevas)}
 
 
 def _dia_de_fila(semana, dk):

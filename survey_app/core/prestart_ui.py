@@ -257,11 +257,12 @@ def _projects_for(rol, usuario, grupo):
     # v422: **con las localizaciones internas**. El pre-start es la charla de seguridad
     # del SITIO, y un almacén es un sitio con sus riesgos (montacargas, estanterías,
     # manipulación) — de hecho es una de las tres cosas que se pidieron para ellas.
+    # v726 · y los TRABAJOS: unas jaulas o un andamio son trabajo en un sitio, con su Pre-Start (lo pide su tipo).
     if rol == "owner":
-        return P.list_projects(incluir_internos=True)
+        return P.list_projects(incluir_internos=True, incluir_trabajos=True)
     if rol == "administrator":
-        return P.list_projects(grupo=grupo, incluir_internos=True)
-    return P.list_projects_for_field(usuario, grupo=grupo, incluir_internos=True)
+        return P.list_projects(grupo=grupo, incluir_internos=True, incluir_trabajos=True)
+    return P.list_projects_for_field(usuario, grupo=grupo, incluir_internos=True, incluir_trabajos=True)
 
 
 def _resumen_para_firmar(info: dict):

@@ -36,9 +36,11 @@ ROTURAS = [
     ("auth_ui.py", "el rol por defecto vuelve a «campo»",
      "            _rcur = str(u.get(\"Role\", \"\") or \"field\")",
      "            _rcur = str(u.get(\"Role\", \"\") or \"campo\")"),
-    ("roster_ui.py", "el guardado del color vuelve a `_colmap[_cn]`",
-     "\"Color\": _colmap.get(_cn, _cn)})",
-     "\"Color\": _colmap[_cn]})"),
+    # v726 · re-anclada: el catálogo de trabajos del tablero (y su `_colmap`) se RETIRÓ (T2 del usuario); el color
+    # de un tipo de trabajo se escribe por `roster.color_seguro`, y quitárselo es la misma rotura en su sitio nuevo
+    ("jobs.py", "el color de un tipo de trabajo se guarda sin `color_seguro`",
+     "R.color_seguro(color), modo,",
+     "str(color), modo,"),
     ("expenses.py", "la compra sin categoria vuelve a «Otros»",
      "        c = str(r.get(\"Category\", \"\")) or SIN_CATEGORIA",
      "        c = str(r.get(\"Category\", \"\")) or \"Otros\""),

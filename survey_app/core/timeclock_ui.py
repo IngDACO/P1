@@ -596,6 +596,11 @@ def _armar_aviso_prestart(pid, nom_obra, grupo):
     sacaba el modal (visto en producción).
     """
     try:
+        # v726 · un TRABAJO cuyo tipo no pide Pre-Start (una entrega) no saca el aviso: tampoco se lo pide al salir
+        if projects_data.es_trabajo(pid):
+            from core import jobs as _JB
+            if not _JB.necesita_prestart(_JB.get(pid)):
+                return
         if not prestart.hecho_hoy(pid, grupo):
             st.session_state["_ps_aviso"] = {"pid": pid, "nombre": nom_obra, "grupo": grupo}
             # Re-armar: si lo descartaste antes y vuelves a fichar aquí, se recuerda.
@@ -937,16 +942,18 @@ def _proyectos_para(rol, usuario, grupo):
     try:
         _hoy = _asignadas_hoy(usuario, grupo)
         if rol == "field":
+            # v726 · y sus TRABAJOS (es de su cuadrilla): fichar en una entrega o en un andamio imputa sus horas a él
             asignados = projects_data.list_projects_for_field(
-                usuario, grupo=grupo, incluir_internos=True)
+                usuario, grupo=grupo, incluir_internos=True, incluir_trabajos=True)
             if asignados or _hoy:
                 return _abiertas(_mezclar(asignados, _hoy)), True
             # Sin nada asignado: las obras del grupo, NUNCA las localizaciones.
             return _abiertas(projects_data.list_projects(grupo=grupo)), False
         # Gestión (administrador/propietario) sí ficha en la oficina.
         if rol == "owner":
-            return _abiertas(projects_data.list_projects(incluir_internos=True)), True
-        return _abiertas(projects_data.list_projects(grupo=grupo, incluir_internos=True)), True
+            return _abiertas(projects_data.list_projects(incluir_internos=True, incluir_trabajos=True)), True
+        return _abiertas(projects_data.list_projects(grupo=grupo, incluir_internos=True,
+                                                     incluir_trabajos=True)), True
     except Exception:
         return [], True
 

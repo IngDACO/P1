@@ -100,6 +100,8 @@ HOJAS_LECTURA = (
     # v722: los chats, las personas, los ajustes del agente y sus propuestas (`whatsapp._registros`), lectores SIN
     # cabeceras: la misma regla. Pequeñas (las propuestas, ~1 por cada 10 mensajes de obra).
     "WhatsAppChats", "WhatsAppPeople", "WhatsAppAgent", "WhatsAppItems",
+    # v726: los TIPOS de trabajo (Delivery, Cages, Scaffolding…; `jobs.list_tipos`), lector SIN cabeceras: la misma regla.
+    "JobTypes",
 )
 
 

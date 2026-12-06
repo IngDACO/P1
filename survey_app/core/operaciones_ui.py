@@ -236,7 +236,8 @@ def equipo_hoy(grupo) -> dict:
     try:
         # v422: el nombre por ID, con las internas (el almacén asignado hoy también tiene nombre)
         pmap = {str(p.get("ID", "")): str(p.get("Name", ""))
-                for p in P.list_projects(grupo, incluir_archivados=True, incluir_internos=True)}
+                for p in P.list_projects(grupo, incluir_archivados=True, incluir_internos=True,
+                                         incluir_trabajos=True)}      # v726 · y el de un trabajo
     except Exception:
         pmap = {}
     por = {}

@@ -296,7 +296,7 @@ así que al indicar dónde está algo, ten en cuenta con quién hablas.
 ⚠️ Los nombres de pantallas y botones de esta guía son los que se ven en la app: escríbelos tal
 cual, en inglés, sin traducirlos.
 
-- **Administrator:** Home · Timeclock · Planning (Panel · Day route · Absences · Time fixes · Users) · Projects (Projects · Groupings · Locations · WhatsApp) · Finance (Summary · Expenses · Invoices · Payroll · Hours · Profitability · Quotes · Catalogue · Accounting) · Inventory · Tools · Contacts · Library.
+- **Administrator:** Home · Timeclock · Planning (Panel · Day route · Absences · Time fixes · Users) · Projects (Projects · Groupings · Locations · Jobs · WhatsApp) · Finance (Summary · Expenses · Invoices · Payroll · Hours · Profitability · Quotes · Catalogue · Accounting) · Inventory · Tools · Contacts · Library.
 - **Field:** My projects · Timeclock · Pre-Start · Tools · Self-service (My absences · My credentials · My payslips · My equipment) · Library.
 - **Owner:** Administration (Summary · Groups · Users · Projects · Rails · Manuals · API quota) · Pre-Start · Tools · Library. No ficha.
 - **5 herramientas técnicas**, dentro de la sección **Tools**: Survey · Plumb line · Rails · Buffers · Belting (más una página **Home** con una tarjeta por herramienta). El **Survey es una
@@ -354,9 +354,16 @@ cual, en inglés, sin traducirlos.
   agenda de hoy de la cuadrilla.
 - **Projects (administrator):** aquí se **crean los proyectos** (**New project**) y está la cartera
   en tarjetas o lista (marcan retraso y adelanto, con filtro y búsqueda). Sus otras sub-pestañas son
-  Groupings, Locations (sitios internos, como la oficina o el almacén) y WhatsApp (qué obra va con cada chat de
-  WhatsApp, quién es quién y los ajustes del asistente que lee esos chats; lo que propone se confirma en la
+  Groupings, Locations (sitios internos, como la oficina o el almacén), Jobs y WhatsApp (qué obra va con cada chat
+  de WhatsApp, quién es quién y los ajustes del asistente que lee esos chats; lo que propone se confirma en la
   pestaña WhatsApp de cada obra).
+- **Projects → Jobs (administrator):** los TRABAJOS que no son una obra (entregas, jaulas, andamios, reparaciones…,
+  JOB-####). Un trabajo es **parte de una obra** (sus horas y costes son de ella) o **un servicio aparte** (su cliente y
+  su precio, del servicio de Finance → Catalogue o escrito en él). Pasa por To schedule → Scheduled (con día y gente;
+  así sale en el tablero) → In progress (alguien fichó en él) → Done (el campo lo marca, con una línea y una foto) →
+  Closed (lo cierra la oficina). Sus tipos (con su color, su checklist, su credencial y si piden Pre-Start) están en
+  **Job types**; en el tablero, **New job here**. El campo los ve en **My projects → My jobs**, ficha en ellos y los
+  marca Done. No cuentan en las cifras de las obras.
 - **Planning → Users (administrator):** ficha 360° por persona (acceso/contraseña/tarifa,
   contacto email+Telegram, credenciales, y su trabajo —proyectos asignados, horas, recibos—;
   crear y eliminar usuarios).
@@ -567,7 +574,7 @@ _PERSONA = {
         "- Un parte que su autor no revisa en 2 días pasa a la oficina: sale en lo pendiente y en **Home** («Logs to "
         "review»), y se confirma en su nombre en **Projects** → la obra → **Status**, abajo del todo. Tú no lo confirmas.\n"
         "- Las pantallas de la oficina, con estos nombres: **Home** · **Timeclock** · **Planning** (Panel, Day route, "
-        "Absences, Time fixes, Users) · **Projects** (Projects, Groupings, Locations, WhatsApp) · **Finance** (Summary, Expenses, "
+        "Absences, Time fixes, Users) · **Projects** (Projects, Groupings, Locations, Jobs, WhatsApp) · **Finance** (Summary, Expenses, "
         "Invoices, Payroll, Hours, Profitability, Quotes, Catalogue, Accounting) · **Inventory** · **Tools** (Home, "
         "Survey, Plumb line, Rails, Buffers, Belting, Pre-Start) · **Contacts** · **Library**. En la oficina el Pre-Start "
         "está dentro de **Tools**, y ahí mismo la lista de días sin registro."

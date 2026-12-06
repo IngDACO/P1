@@ -61,8 +61,9 @@ ROTURAS = [
     ("v710 · el pin sin nombre accesible", HO,
      [('tooltip=_tip, title=p["nombre"],', "tooltip=_tip,")]),
     ("v422 · el nombre de la obra de hoy, sin las internas", HO,
-     [("P.list_projects(grupo, incluir_archivados=True, incluir_internos=True)}",
-       "P.list_projects(grupo, incluir_archivados=True)}")]),
+     # v726 · re-anclada: la llamada pide ahora también los trabajos y va en dos líneas
+     [("P.list_projects(grupo, incluir_archivados=True, incluir_internos=True,\n",
+       "P.list_projects(grupo, incluir_archivados=True,\n")]),
     ("⚠️ v710 · la persona ya no baja hasta su día", HO,
      [('    st.session_state["_ros_dia_bajar"] = True\n', "")]),
     ("la persona abre el día de OTRA semana", HO,

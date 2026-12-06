@@ -82,12 +82,17 @@ chk("no queda ninguna regla `cpxseg … > label` (el DOM de 1.64 ya no la casa)"
 
 # ═════════════════════════════════════════════════════════════════════════════
 print("\n2. Textos de la pantalla inglesa")
-_cat = _func_src(RU_SRC, "_catalogo")
-chk("se encontró `_catalogo` (no es un paso en vacío)", "trab_act_" in _cat)
-chk("«Activate» / «Deactivate» con t()", 't("Activate")' in _cat and 't("Deactivate")' in _cat)
-chk("«inactive» con t()", "t('inactive')" in _cat or 't("inactive")' in _cat)
-chk("ni «Activar», ni «Desactivar», ni «_inactivo_» en el catálogo",
-    not any(x in _cat for x in ('"Activar"', '"Desactivar"', "_inactivo_")))
+# ⚠️ v726 · CADUCADO, re-escrito con su razón: el catálogo de trabajos del tablero (`_catalogo`, TRB) se RETIRÓ a
+# propósito (T2 del usuario: en el tablero se elige un trabajo CONCRETO). Lo que esto protegía —que activar y
+# desactivar se digan en inglés— vive ahora en los TIPOS de trabajo (`jobs_ui._tipos`): el interruptor y la marca.
+chk("el catálogo viejo ya no está en el tablero (`_catalogo`)", not _func_src(RU_SRC, "_catalogo"))
+_ju = io.open(os.path.join("core", "jobs_ui.py"), encoding="utf-8").read()
+_tip = _func_src(_ju, "_tipos")
+chk("se encontró `jobs_ui._tipos` (no es un paso en vacío)", "exp_jobt_ed_" in _tip)
+chk("activar un TIPO de trabajo, con t()", 't("Active (offered in new jobs)")' in _tip)
+chk("«inactive» con t()", 't("inactive")' in _tip)
+chk("ni «Activar», ni «Desactivar», ni «_inactivo_» en los tipos",
+    not any(x in _tip for x in ('"Activar"', '"Desactivar"', "_inactivo_")))
 _asig = _func_src(RU_SRC, "_asignacion_inteligente")
 chk("se encontró `_asignacion_inteligente`", bool(_asig))
 # ⚠️ «Exige» sigue en el COMENTARIO que explica el cambio: se busca como literal (trampa 2)
@@ -390,13 +395,13 @@ at.run()
 chk("«Yes, copy it» copia las 4 personas", len(escrituras(at)) == 4, escrituras(at))
 chk("…y la confirmación desaparece", boton(at, "ros_copy_si") is None)
 
-print("   f) el catálogo en inglés")
+# ⚠️ v726 · CADUCADO con su razón: el catálogo se retiró (arriba). Lo que queda que proteger es una sesión que lo
+# tenía ABIERTO al desplegar: no revienta y vuelve al tablero.
+print("   f) una sesión con el catálogo viejo abierto")
 at.session_state["_panel_tool"] = "cat"
 at.run()
-_b = boton(at, "trab_act_TRB-1")
-chk("el trabajo inactivo ofrece «Activate»", _b is not None and _b.label == "Activate",
-    _b.label if _b else "sin botón")
-chk("…y se marca «inactive»", "_inactive_" in textos(at))
+chk("…no revienta y vuelve al tablero (v726: el catálogo de trabajos se retiró)",
+    not at.exception and at.session_state["_panel_tool"] == "", [e.value for e in at.exception][:1])
 
 print("\n" + "=" * 70)
 print("%d comprobaciones — %s" % (n_ok + len(fallos),

@@ -58,8 +58,15 @@ check("...y siguen juntas y en ese orden",
 # es «hay 4 tipos», es que **el tipo decida el cronograma**: antes de v306 un delivery
 # nacia con 11 actividades falsas que ensuciaban avance, SPI y el radar. Eso se afirma
 # ahora sobre el PRINCIPIO, y el numero se DERIVA del propio codigo.
-check("los tipos de v306 siguen todos ahi",
-      [t for t in ("Installation", "Delivery", "Ripout", "Other") if t not in P.TIPOS], [])
+# ⚠️ v726 · CADUCADO, re-escrito con su razón: «Delivery» y «Other» dejaron de ser tipos de OBRA (T1 del usuario,
+# 02/12/2026): una entrega o una reparación es un TRABAJO (`core/jobs.py`, JOB-####), que no tiene cronograma por
+# construcción. Siguen las obras de instalación y desmontaje; «Delivery» sigue existiendo, como tipo de TRABAJO.
+from core import jobs as _JB                                      # noqa: E402
+check("los tipos de obra de v306 que siguen siendo obra siguen ahi",
+      [t for t in ("Installation", "Ripout") if t not in P.TIPOS], [])
+check("...y «Delivery»/«Other» ya no se ofrecen como obra (son trabajos; Delivery, tipo de trabajo por defecto)",
+      ([t for t in ("Delivery", "Other") if t in P.TIPOS], "Delivery" in [d["Name"] for d in _JB.DEFECTO]),
+      ([], True))
 # ⚠️ v512: la afirmacion se reescribe sobre el PRINCIPIO y el valor se DERIVA, en vez de
 # fijar [True, False, False, False]. La razon de ser de v306 es que el tipo DECIDA el
 # cronograma, no cuales tipos lo tienen: «Ripout» paso a tener cronograma propio cuando
@@ -73,8 +80,10 @@ from core import stages as _S                                     # noqa: E402
 check("el tipo sigue DECIDIENDO el cronograma (la razon de ser de v306)",
       [(t, P.genera_cronograma(t)) for t in P.TIPOS
        if P.genera_cronograma(t) != bool(_S.pistas_de_tipo(t))], [])
-check("...y sigue habiendo tipos SIN cronograma (si no, v306 no protege nada)",
-      any(not P.genera_cronograma(t) for t in P.TIPOS), True)
+# ⚠️ v726 · lo que v306 sigue protegiendo: una obra VIEJA con «Delivery» u «Other» (de antes de v726, la edición
+# conserva su tipo) sigue sin cronograma inventado — 11 actividades falsas ensuciarían avance, SPI y el radar.
+check("...y una obra vieja «Delivery»/«Other» sigue SIN cronograma (si no, v306 no protege nada)",
+      [t for t in ("Delivery", "Other") if P.genera_cronograma(t)], [])
 
 print("\n== 2) NADIE indexa proyectos por NOMBRE (el fallo de v147/v150) ==")
 # Un dict/comprehension cuya CLAVE sea `...get("Nombre")` sobre proyectos.

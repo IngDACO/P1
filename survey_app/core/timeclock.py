@@ -649,6 +649,12 @@ def requisitos_salida(pid, grupo: str = "", nombre: str = "", usuario: str = "",
         prj = P.get_project(pid) or {}
         if not prj or P.es_interno(prj):
             return []
+        # v726 · un TRABAJO lo pide si su TIPO lo pide (Cages, Scaffolding sí; una entrega, no: se decide en Projects →
+        # Jobs → Types). Un tipo que no se encuentra, sí (la regla del usuario ante la duda).
+        if P.es_trabajo(prj):
+            from core import jobs as _J
+            if not _J.necesita_prestart(prj):
+                return []
         dia = dia or clock.today(grupo)
         out = []
         if PS.is_configured():
@@ -751,6 +757,12 @@ def clock_in(nombre: str, proyecto: str, ubicacion: str, grupo: str = "",
     # v621 · Dice DÓNDE: «Clock IN Project at 16:18» no decía a qué obra.
     if tipo == TIPO_GENERAL:
         return True, "✅ " + t("Workday opened at {h}.", h=_ts_legible(in_ts))
+    if str(proyecto_id or "").startswith("JOB-"):      # v726 · un TRABAJO pasa a «In progress» (best-effort)
+        try:
+            from core import jobs as _J
+            _J.al_fichar(str(proyecto_id), usuario or nombre)
+        except Exception as e:
+            logger.warning("clock_in: el estado del trabajo %s: %s", proyecto_id, e)
     return True, "✅ " + t("Clocked in to {p} at {h}.", p=_nombre_md(proyecto), h=_ts_legible(in_ts))
 
 

@@ -890,7 +890,6 @@ def _crear_proyecto(grupo, c, _tot):
     tipo = st.selectbox(t("Type"), list(P.TIPOS), format_func=_etq, key=f"cot_prj_tipo_{_k}")
     _kalta = f"cot_{_k}"
     _pend = _PU._pregunta_etapas(tipo, _kalta)
-    _con_plan = P.genera_cronograma(tipo)
     # ⚠️ v664 · lo que ya se sabe, ya puesto: las paradas del PLANO con que se cotizó y la dirección
     # de la FICHA del cliente (ciclo 1: NS venía a 2 con un plano de 10 y la ubicación vacía).
     from core import quote_from_plan as _QP
@@ -911,23 +910,18 @@ def _crear_proyecto(grupo, c, _tot):
                                      + str(c.get("Number", "")))
         c3, c4 = st.columns(2)
         ini = c3.date_input(t("Start date"), value=clock.today(grupo), format="DD/MM/YYYY")
-        # ⚠️ v587 · NS ≥ 2 en los tipos con plan (con 0 nacían SIN plan y la ayuda decía
-        # «no activities» cuando nacían con una); los demás, su fecha de fin (Manly nació
-        # sin ella).
-        if _con_plan:
-            ns = c4.number_input(t("Stops (NS) *"), min_value=2, max_value=50, step=1,
-                                 value=min(50, _ns_pl) if _ns_pl >= 2 else 2,
-                                 help=t("It sets the schedule: which activities and how long they take."))
-            if _ns_pl >= 2 and _ns_ln >= 2:
-                c4.caption(t(":material/architecture: From the «per stop» lines of the quote."))
-            elif _ns_pl >= 2:
-                c4.caption(t(":material/architecture: From the drawing this quote was priced with."))
-            fin = None
-        else:
-            ns = 0
-            fin = c4.date_input(t("Estimated finish date"), value=clock.today(grupo),
-                                format="DD/MM/YYYY",
-                                help=t("This project type has no standard schedule, so you set the date yourself."))
+        # ⚠️ v587 · NS ≥ 2 (con 0 nacían SIN plan y la ayuda decía «no activities» cuando nacían con una).
+        # ⚠️ v726 · y SIEMPRE: desde aquí solo se crean OBRAS y todas llevan cronograma (`P.TIPOS`); una entrega es un
+        # TRABAJO (Projects → Jobs). La rama de la fecha de fin, para los tipos sin plan, quedó muerta y se quitó (ninguna
+        # prueba podía llegar a ella); el motor (`quotes.aceptar_y_crear_proyecto`) la conserva para quien la pida.
+        ns = c4.number_input(t("Stops (NS) *"), min_value=2, max_value=50, step=1,
+                             value=min(50, _ns_pl) if _ns_pl >= 2 else 2,
+                             help=t("It sets the schedule: which activities and how long they take."))
+        if _ns_pl >= 2 and _ns_ln >= 2:
+            c4.caption(t(":material/architecture: From the «per stop» lines of the quote."))
+        elif _ns_pl >= 2:
+            c4.caption(t(":material/architecture: From the drawing this quote was priced with."))
+        fin = None
         ubic = st.text_input(t("Location (optional)"), value=_dir0,
                              help=t("Taken from the client's record; change it if the site is elsewhere."))
         st.info(t(":material/savings: Project budget: **{a}** — that is your quoted **cost**, "

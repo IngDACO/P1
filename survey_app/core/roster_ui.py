@@ -14,7 +14,6 @@ import streamlit as st
 from core import flash
 
 from core import roster as R
-from core import ui_common as ui
 from core import auth
 from core import projects as P
 from core import clock
@@ -77,6 +76,8 @@ def _corta(asig, tidx) -> str:
     (OFF, Leave), tal cual."""
     et = R.etiqueta_de(asig, tidx)
     if asig in R.ESTADOS or not R.proyecto_de(asig, tidx):
+        return et
+    if P.es_trabajo(R.proyecto_de(asig, tidx)):     # v726 · «Delivery · Deliver rails…», tal cual
         return et
     from core.operaciones_ui import corto
     return corto(et) or et
@@ -1255,14 +1256,19 @@ def render_planificacion(grupo):
     # attention»), y la abierta se RESALTA (no se distinguía de las cerradas).
     _TOOLS = [("asignar", t(":material/bolt: Assign")),
               ("cumpl", t(":material/fact_check: Compliance")),
-              ("cat", t(":material/palette: Jobs"))]
+              ("cat", t(":material/handyman: Jobs"))]
     st.markdown("")
     _tc = st.columns(len(_TOOLS))
+    if st.session_state.get("_panel_tool") == "cat":        # v726 · una sesión de antes (el catálogo viejo)
+        st.session_state["_panel_tool"] = ""
     _cur = st.session_state.get("_panel_tool", "")
     for _i, (_k, _lbl) in enumerate(_TOOLS):
         if _tc[_i].button(_lbl, key=f"ptool_{_k}", width="stretch",
                           type="primary" if _cur == _k else "secondary"):
-            st.session_state["_panel_tool"] = "" if _cur == _k else _k
+            if _k == "cat":          # v726 · los trabajos viven en Projects → Jobs
+                st.session_state["_admin_nav_pending"] = ("proyectos", "🧰 Trabajos")
+            else:
+                st.session_state["_panel_tool"] = "" if _cur == _k else _k
             st.rerun()
     if _cur:
         with st.container(border=True):
@@ -1270,8 +1276,6 @@ def render_planificacion(grupo):
                 _asignacion_inteligente(grupo, lunes, staff, tidx, dias=dias)
             elif _cur == "cumpl":
                 _cumplimiento(grupo, lunes, staff, tidx, dias=dias)
-            else:
-                _catalogo(grupo)
 
 
 def _cumplimiento(grupo, lunes, staff, tidx, dias=None):
@@ -1571,7 +1575,13 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _g
         _pv = R.proyecto_de(_v, tidx)
         if _pv:
             _cumplimiento_celda(usuario, _pv)
-        _ci, _cf = fr_cur.get(_v, R.TURNO_DEFAULT)
+        _fr_def = R.TURNO_DEFAULT
+        if P.es_trabajo(_pv):                     # v726 · un trabajo propone SU franja
+            from core import jobs as _J
+            _fj = _J.franja(_J.get(_pv))
+            if _fj[0] and _fj[1]:
+                _fr_def = _fj
+        _ci, _cf = fr_cur.get(_v, _fr_def)
         _c1, _c2 = st.columns(2)
         _ti = _c1.time_input(f"{R.etiqueta_de(_v, tidx)} · start",
                              value=_to_time(_ci, R.TURNO_DEFAULT[0]),
@@ -1613,7 +1623,16 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _g
             # → acceso desde su cuenta (no quita a nadie de otros).
             for _it in _items:
                 _pv = R.proyecto_de(_it["asig"], tidx)
-                if _pv:
+                if _pv and P.es_trabajo(_pv):
+                    # v726 · un TRABAJO: la persona entra en su cuadrilla, sus días cubren este y, si estaba «To
+                    # schedule», pasa a «Scheduled» (en el tablero es como se planifica)
+                    try:
+                        from core import jobs as _J
+                        _J.desde_tablero(_pv, usuario, [R.fecha_de_dia(lunes, _dk) for _dk in _destino],
+                                         (st.session_state.get("auth") or {}).get("usuario", ""))
+                    except Exception:
+                        pass
+                elif _pv:
                     try:
                         P.add_field_user(_pv, usuario)
                     except Exception:
@@ -1627,8 +1646,52 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _g
         _pv = R.proyecto_de(_v, tidx)
         if _pv and st.button(f"→ {R.etiqueta_de(_v, tidx)}",
                              key=f"pvo{pref}_{_wk}_{idx}_{_v}", width="stretch"):
-            st.session_state["_prjsel_pending"] = _pv
-            st.session_state["_admin_nav_pending"] = ("proyectos", "📊 Proyectos")
+            if P.es_trabajo(_pv):                 # v726 · un trabajo se abre en Projects → Jobs
+                st.session_state["_job_open"] = _pv
+                st.session_state["_admin_nav_pending"] = ("proyectos", "🧰 Trabajos")
+            else:
+                st.session_state["_prjsel_pending"] = _pv
+                st.session_state["_admin_nav_pending"] = ("proyectos", "📊 Proyectos")
+            st.rerun()
+    _nuevo_trabajo_aqui(grupo, usuario, f, pref, _wk, idx, _gp)
+
+
+def _nuevo_trabajo_aqui(grupo, usuario, dia, pref, _wk, idx, _gp):
+    """v726 · T2 del usuario: «si no existe, se crea AHÍ MISMO en una línea» (tipo + qué) y queda «Scheduled» para
+    esta persona y este día, con su franja; la oficina completa lo demás en Projects → Jobs."""
+    from core import jobs as J
+    with st.expander(t(":material/add: New job here"), key=f"exp_pvj{pref}_{_wk}_{idx}"):
+        tipos = J.list_tipos(grupo)
+        if not tipos:
+            st.caption(t("No job types yet (Delivery, Cages, Scaffolding…)."))
+            if st.button(t(":material/playlist_add: Add the usual ones"), key=f"pvjs{pref}_{_wk}_{idx}",
+                         width="stretch"):
+                J.sembrar(grupo, (st.session_state.get("auth") or {}).get("usuario", ""))
+                st.rerun()
+            return
+        _tid = {str(tp.get("ID")): str(tp.get("Name")) for tp in tipos}
+        c1, c2 = st.columns([1, 2])
+        tid = c1.selectbox(t("Type"), list(_tid), format_func=lambda k: _tid.get(k, k),
+                           key=f"pvjt{pref}_{_wk}_{idx}")
+        que = c2.text_input(t("What"), key=f"pvjq{pref}_{_wk}_{idx}", placeholder=t("Old motor to the warehouse"))
+        h1, h2 = st.columns(2)
+        a = h1.time_input(t("From"), value=_to_time(R.TURNO_DEFAULT[0], R.TURNO_DEFAULT[0]),
+                          key=f"pvjh1{pref}_{_wk}_{idx}", step=900)
+        b = h2.time_input(t("To"), value=_to_time(R.TURNO_DEFAULT[1], R.TURNO_DEFAULT[1]),
+                          key=f"pvjh2{pref}_{_wk}_{idx}", step=900)
+        if st.button(t(":material/add_task: Create and put it on this day"), key=f"pvjc{pref}_{_wk}_{idx}",
+                     width="stretch", type="primary"):
+            if dia < clock.today(grupo):
+                st.error(t("That day is already past: plan the job from today on."))
+                return
+            ok, res = J.crear(grupo, tid, que, desde=dia, hasta=dia, h_ini=a.strftime("%H:%M"),
+                              h_fin=b.strftime("%H:%M"), crew=[usuario],
+                              creado_por=(st.session_state.get("auth") or {}).get("usuario", ""))
+            if not ok:
+                st.error(res)
+                return
+            flash.exito(t("Job {j} created and on the board. Fill in the rest in Projects → Jobs.", j=res))
+            st.session_state["_ros_pop_gen"] = _gp + 1     # se cierra, como «Save»
             st.rerun()
 
 
@@ -2076,118 +2139,18 @@ def _opciones(grupo, tidx):
             op.append((str(p.get("Name", "")), str(p.get("ID", ""))))
     except Exception:
         pass
-    for r in R.list_trabajos(grupo):
-        num = str(r.get("Number", "")).strip()
-        op.append((f"{num}. {r.get('Name','')}" if num else f"{r.get('Name','')}",
-                   str(r.get("ID", ""))))
+    # v726 · los TRABAJOS que se pueden planificar (T2 del usuario: en el tablero se elige un trabajo CONCRETO,
+    # «JOB-0001 · Delivery · Deliver rails…»; el catálogo viejo —un nombre y un color— se retiró).
+    try:
+        from core import jobs as J
+        for j in J.list_jobs(grupo):
+            if J.estado(j) in (J.POR_PROGRAMAR, J.PROGRAMADO, J.EN_CURSO):
+                op.append((J.etiqueta(j), str(j.get("ID", ""))))
+    except Exception:
+        pass
     for k, v in R.ESTADOS.items():
         op.append((str(v["nombre"]), k))
     return op
-
-
-def _catalogo(grupo):
-    with st.container():   # v287: vive en la fila de herramientas del Panel
-        st.caption(t("For work that is **not** a project: deliveries, courses, traffic control, transfers… **Projects are assigned directly** on the board (they are a job in themselves), there is no need to create them here."))
-        # incluir_inactivos: los desactivados SÍ se listan (para reactivarlos).
-        # Los ELIMINADOS no: su fila solo existe para que el histórico del tablero
-        # siga resolviendo nombre y color (v301).
-        trabajos = R.list_trabajos(grupo, incluir_inactivos=True)
-        _colmap = {n: h for n, h in R.PALETA}
-        _colinv = {h.lower(): n for n, h in R.PALETA}      # hex → nombre, para precargar
-        _edit = st.session_state.get("_trab_edit", "")
-        if trabajos:
-            for r in trabajos:
-                tid = str(r.get("ID", ""))
-                _act = str(r.get("Active", "SI")).upper() in ("SI", "SÍ", "TRUE", "1")
-                cc = st.columns([0.5, 3.6, 1.6, 1.3])
-                cc[0].markdown(f"<div style='width:20px;height:20px;border-radius:5px;"
-                               f"background:{R.color_seguro(r.get('Color'))};margin-top:4px'></div>",
-                               unsafe_allow_html=True)
-                _prj = str(r.get("ProjectID", "")).strip()
-                cc[1].markdown(f"**{str(r.get('Number','')).strip()}. {r.get('Name','')}**"
-                               + (f"  ·  :material/link: {_prj}" if _prj else "")
-                               + ("" if _act else f"  ·  _{t('inactive')}_"))
-                # v551 · «Activar/Desactivar/inactivo» salían en español en la pantalla inglesa
-                if cc[2].button(t("Activate") if not _act else t("Deactivate"),
-                                key=f"trab_act_{tid}"):
-                    R.set_activo_trabajo(tid, not _act)
-                    st.rerun()
-                if cc[3].button(t(":material/edit: Edit"), key=f"trab_ed_{tid}"):
-                    st.session_state["_trab_edit"] = "" if _edit == tid else tid
-                    st.rerun()
-
-                # Panel de edición en sitio. El BORRADO vive aquí dentro a propósito:
-                # obliga a abrir la ficha antes de poder borrar (dos pasos), en vez de
-                # dejar una papelera al lado de cada fila — es la lección de v139, donde
-                # un clic de más borraba algo que nadie había elegido.
-                if _edit == tid:
-                    with st.container(border=True):
-                        e1, e2, e3 = st.columns([1, 2.5, 1.5])
-                        _n = e1.text_input(t("Number"), value=str(r.get("Number", "")),
-                                           key=f"tedn_{tid}")
-                        _nm = e2.text_input(t("Name"), value=str(r.get("Name", "")),
-                                            key=f"tednm_{tid}")
-                        # ⚠️ v487: un color que no es de la paleta se CONSERVA (antes
-                        # «Save changes» lo cambiaba por el primero de la paleta).
-                        _cur = _colinv.get(str(r.get("Color", "")).lower()) \
-                            or str(r.get("Color", "")).strip()
-                        _nombres, _ci = ui.opciones_con_actual(list(_colmap), _cur)
-                        _cn = e3.selectbox(t("Colour"), _nombres, key=f"tedc_{tid}",
-                                           index=_ci)
-                        g1, g2 = st.columns([1, 1])
-                        if g1.button(t(":material/save: Save changes"), key=f"teds_{tid}",
-                                     type="primary", width="stretch"):
-                            if not _nm.strip():
-                                st.error(t("The name is required."))
-                            else:
-                                ok, msg = R.update_trabajo(tid, {
-                                    "Number": _n.strip(), "Name": _nm.strip(),
-                                    "Color": _colmap.get(_cn, _cn)})
-                                (flash.exito if ok else st.error)(msg)
-                                if ok:
-                                    st.session_state["_trab_edit"] = ""
-                                    st.rerun()
-                        # v301: eliminar SIEMPRE se puede. Si tiene historia, la fila se
-                        # conserva marcada (sale del catálogo y del desplegable, pero el
-                        # tablero sigue resolviendo su nombre y color en las semanas ya
-                        # planificadas). Se dice ANTES de pulsar, no después.
-                        _usos = R.usos_de_trabajo(grupo, tid)
-                        if _usos:
-                            g2.caption(f":material/history: It is used in **{_usos}** "
-                                       f"{'day already planned' if _usos == 1 else 'days already planned'}: "
-                                       f"deleting it takes it out of the catalogue, but **the "
-                                       f"history is kept** as it is.")
-                        _conf = g2.checkbox(t("I confirm I want to delete it"), key=f"tedcf_{tid}")
-                        if g2.button(t(":material/delete: Delete"), key=f"tedd_{tid}",
-                                     disabled=not _conf, width="stretch"):
-                            ok, msg = R.delete_trabajo(grupo, tid)
-                            (flash.exito if ok else st.warning)(msg)
-                            if ok:
-                                st.session_state["_trab_edit"] = ""
-                                st.rerun()
-        else:
-            st.caption(t("No jobs yet. Add the first one below."))
-
-        st.markdown(t("**:material/add: New job** (non-project)"))
-        c1, c2, c3 = st.columns([1, 2.5, 1.5])
-        num = c1.text_input(t("Number"), key="trab_num", placeholder="89")
-        nom = c2.text_input(t("Name"), key="trab_nom", placeholder=t("Delivery / Course / Transfer…"))
-        colnom = c3.selectbox(t("Colour"), list(_colmap.keys()), key="trab_col")   # _colmap: arriba
-        # Muestra del color con el MISMO lenguaje que la lista de arriba (cuadradito
-        # de 20×20). Antes era una franja a todo el ancho que se leía como un
-        # artefacto de renderizado atravesando la tarjeta, no como una muestra.
-        c3.markdown(f"<div style='width:20px;height:20px;border-radius:5px;"
-                    f"background:{_colmap[colnom]};border:1px solid #e3e8ef'></div>",
-                    unsafe_allow_html=True)
-        if st.button(t("Create job"), key="trab_add", width="stretch"):
-            if not nom.strip():
-                st.error(t("The name is required."))
-            else:
-                ok, res = R.add_trabajo(grupo, num, nom, _colmap[colnom], "")
-                (flash.exito if ok else st.error)(
-                    f"Job created ({res})." if ok else res)
-                if ok:
-                    st.rerun()
 
 
 def _esc(s) -> str:

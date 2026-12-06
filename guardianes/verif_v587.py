@@ -168,18 +168,22 @@ _crear(at)
 _k = at.session_state["_LOG"][0] if at.session_state["_LOG"] else {}
 chk("⚠️ contestado: crea con la demolición, el tipo y el NS", _k.get("condicionales") == (TRAC,)
     and _k.get("tipo") == "Ripout + Installation" and _k.get("ns") == 10, _k)
+# ⚠️ v726 · CADUCADO, re-escrito con su razón: «Delivery» dejó de ser un tipo de OBRA (T1 del usuario): una entrega
+# es un TRABAJO (Projects → Jobs). Desde una cotización ya no se crea una obra «Delivery»; lo que se afirma es que el
+# desplegable no la ofrece (y que los tipos que sí ofrece son los de obra, todos con NS y cronograma).
 at = AppTest.from_string(G3, default_timeout=120).run()
-_w(at, "selectbox", "cot_prj_tipo_COT-9").set_value("Delivery")
-at.run()
-chk("Delivery: SIN NS y CON fecha de fin (antes nacía sin ella)", not _nums(at) and _fins(at))
-# ⚠️ v661 · CADUCADO por Streamlit 1.65 («Apply AppTest form values only on submit»): la fecha va DENTRO del
-# formulario y aquí se relanzaba antes de enviar, así que AppTest la ignoraba y llegaba la de hoy. En el
-# navegador sigue en la caja hasta enviar: se pone y se envía en la misma pasada.
-_fins(at)[0].set_value(dt.date.today() + dt.timedelta(days=3))
-_crear(at)
-_k = at.session_state["_LOG"][0] if at.session_state["_LOG"] else {}
-chk("…y la pasa al motor", _k.get("fecha_fin") == dt.date.today() + dt.timedelta(days=3)
-    and _k.get("ns") == 0, _k)
+_op = list(_w(at, "selectbox", "cot_prj_tipo_COT-9").options)
+chk("desde la cotización no se ofrece «Delivery» ni «Other» como obra (son trabajos)",
+    bool(_op) and not [o for o in _op if "Delivery" in str(o) or "Other" in str(o)], _op)
+_sin_ns = []
+for _o in _op:
+    _w(at, "selectbox", "cot_prj_tipo_COT-9").set_value(_o)
+    at.run()
+    _lab = [n.label for n in at.number_input] + [d.label for d in at.date_input]
+    if not any("Stops (NS)" in x for x in _lab) or any("Estimated finish" in x for x in _lab):
+        _sin_ns.append((_o, _lab))
+chk("…y con CADA tipo que ofrece pide NS (el cronograma), nunca una fecha de fin a mano", bool(_op) and not _sin_ns,
+    _sin_ns)
 
 print("\n4. ⚠️ El motor `aceptar_y_crear_proyecto` (la hoja sustituida)")
 import importlib                                                 # noqa: E402

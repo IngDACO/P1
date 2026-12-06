@@ -114,8 +114,11 @@ ui.opciones_con_actual(_L, "z")
 
 print("")
 print("3. Las pantallas editan con el helper")
+# ⚠️ v726 · CADUCADO, re-apuntado con su razón: el uso de `roster_ui` era el color del catálogo de trabajos del
+# tablero (TRB), que se RETIRÓ a propósito (T2 del usuario: en el tablero se elige un trabajo concreto). Los tipos de
+# trabajo se editan ahora en `jobs_ui` (el tipo, la obra, el cliente y el servicio de un trabajo o de un tipo: 5).
 USOS = {"inventory_ui.py": 4, "catalogo_ui.py": 2, "projects_ui.py": 3,
-        "auth_ui.py": 2, "roster_ui.py": 1}
+        "auth_ui.py": 2, "jobs_ui.py": 5}
 for fich, n_min in USOS.items():
     arb = _arbol(Path("core") / fich)
     n = sum(1 for c in ast.walk(arb) if isinstance(c, ast.Call)
@@ -137,12 +140,16 @@ _defs = [v.value for n in ast.walk(_arb) if isinstance(n, ast.BoolOp) and isinst
     "los defectos del rol estan en ROLES: %r" % _defs)
 
 print("")
-print("5. El color de un trabajo fuera de la paleta se CONSERVA al guardar")
-# ⚠️ Anteponerlo al desplegable no basta: el guardado hacia `_colmap[_cn]`, que con un
-# valor que no es un nombre de la paleta lanza KeyError y el formulario no guardaria.
-_r = io.open("core/roster_ui.py", encoding="utf-8").read()
-(ok if '_colmap.get(_cn, _cn)' in _r and '_colmap[_cn]' not in _r else fallo)(
-    "el guardado usa `_colmap.get(_cn, _cn)`")
+print("5. El color de un TIPO de trabajo no se pierde al guardar")
+# ⚠️ v726 · CADUCADO, re-escrito sobre el PRINCIPIO (trampa 16): el catálogo TRB del tablero, con su desplegable de
+# colores con nombre (`_colmap`), se retiró (T2). El color de un tipo de trabajo se elige con `color_picker`
+# —cualquier color, no una lista cerrada: no hay «fuera de la paleta» que se pierda— que NACE con el color
+# guardado, y se escribe por `roster.color_seguro` (lo que no sea un color vale el de defecto, no revienta).
+_r = io.open("core/jobs_ui.py", encoding="utf-8").read()
+_j = io.open("core/jobs.py", encoding="utf-8").read()
+(ok if 'color_picker(t("Colour"), value=J.color_tipo(tp, ' in _r and "R.color_seguro(color)" in _j
+ and "_colmap" not in io.open("core/roster_ui.py", encoding="utf-8").read() else fallo)(
+    "el color del tipo nace con el guardado y se escribe por `color_seguro` (y el `_colmap` viejo ya no está)")
 
 print("")
 if _f:

@@ -1,0 +1,690 @@
+# -*- coding: utf-8 -*-
+"""Trabajos que NO son obra: entregas, jaulas, andamios… (v726).
+
+## Lo que pidió el usuario (02/12/2026)
+- D1 «deliveries, cages, scaffolding, entre otros… pueden ser más» → un CATÁLOGO DE TIPOS por empresa (hoja
+  `JobTypes`): nombre, color, si suele ir aislado o dentro de una obra, la credencial que pide, su checklist, el
+  servicio del catálogo de precios que lo valora y si pide Pre-Start.
+- D2 «que se gestionen de una manera completa, casi como un proyecto» → un trabajo ES una fila de `Projects` con ID
+  `JOB-####` (`projects.es_trabajo`): reutiliza el fichaje, los documentos, el tablero, la ruta y las credenciales sin
+  copiar nada. `projects.list_projects` los OCULTA por defecto (`incluir_trabajos`), como las localizaciones internas
+  (v422): la cartera, el avance, «behind schedule», la curva S y el SPI siguen siendo de obras (T5).
+- D3 unos son AISLADOS («su propia trazabilidad desde que se crea hasta que se cierra, como cualquier servicio») y
+  otros se ANEXAN a una obra («como parte de sus costos») → `ParentID` (vacío = aislado).
+- D4 la constancia del campo, «algo sencillo» → una foto y una línea al marcarlo hecho.
+- T2 en el tablero se elige un trabajo CONCRETO o se crea ahí mismo en una línea; el catálogo viejo (TRB, solo un
+  nombre y un color, vacío en cliente1) se retira. T4 el campo lo marca hecho y la OFICINA lo cierra.
+
+## El ciclo (columna `Status`)
+To schedule → Scheduled (con día y cuadrilla) → In progress (alguien fichó en él) → Done (el campo, con su constancia)
+→ Closed (la oficina). Aparte, como en las obras, `ManualStatus`: On hold · Cancelled · Archived; mientras manda,
+`Status` dice lo mismo (así `list_projects` oculta los archivados) y `JobJSON.antes` guarda dónde estaba.
+"""
+import json
+import logging
+from datetime import date, datetime, timedelta
+
+import streamlit as st
+
+from core import clock, timeclock
+from core import projects as P
+from core.i18n import t
+
+logger = logging.getLogger(__name__)
+
+# ── El catálogo de TIPOS (por empresa) ───────────────────────────────────────
+TIPOS_SHEET = "JobTypes"
+TIPOS_HEADERS = ["ID", "Group", "Name", "Color", "Mode", "Certs", "Checklist", "ServiceID", "PreStart",
+                 "Active", "CreatedBy", "Created"]
+MODO_OBRA, MODO_AISLADO = "project", "standalone"
+
+# Los tres que nombró el usuario, para empezar (se crean con «Add the usual ones»; cada empresa añade los suyos).
+# ⚠️ El color sale de la paleta del tablero (`roster.PALETA`): un tipo se ve con él en el tablero y en las listas.
+# Las credenciales, del catálogo de `credentials` (las mismas que pide una obra).
+DEFECTO = (
+    {"Name": "Delivery", "Color": "#e67e22", "Mode": MODO_OBRA, "Certs": "",
+     "Checklist": "Load list checked\nSite contact called\nUnload area agreed\nDocket signed",
+     "Service": "Delivery & transport", "PreStart": "NO"},
+    {"Name": "Cages", "Color": "#9b59b6", "Mode": MODO_AISLADO, "Certs": "Working at Heights",
+     "Checklist": "Measure the opening\nFix the cage to the structure\nLock and tag\nPhoto of the finished cage",
+     "Service": "", "PreStart": "SI"},
+    {"Name": "Scaffolding", "Color": "#16a085", "Mode": MODO_OBRA, "Certs": "Working at Heights",
+     "Checklist": "Base plates level\nHandrails and toe boards\nScaff tag filled in\nPhoto of the tag",
+     "Service": "", "PreStart": "SI"},
+)
+
+# ── Los estados de un trabajo ────────────────────────────────────────────────
+POR_PROGRAMAR, PROGRAMADO, EN_CURSO, HECHO, CERRADO = "To schedule", "Scheduled", "In progress", "Done", "Closed"
+CICLO = (POR_PROGRAMAR, PROGRAMADO, EN_CURSO, HECHO, CERRADO)
+EN_PAUSA, CANCELADO, ARCHIVADO = "On hold", "Cancelled", "Archived"
+MANUALES = (EN_PAUSA, CANCELADO, ARCHIVADO)
+# Ya no se planifica ni se ficha en él (el tablero no lo ofrece; el fichaje tampoco).
+FUERA = (CERRADO, CANCELADO, ARCHIVADO)
+# Cómo se dice cada uno en pantalla (el dato es el de arriba).
+ETIQUETA_ESTADO = {POR_PROGRAMAR: "To schedule", PROGRAMADO: "Scheduled", EN_CURSO: "In progress",
+                   HECHO: "Done — to close", CERRADO: "Closed", EN_PAUSA: "On hold", CANCELADO: "Cancelled",
+                   ARCHIVADO: "Archived"}
+_SI = ("SI", "SÍ", "YES", "TRUE", "1")
+
+
+def _ahora() -> str:
+    return clock.now().strftime("%Y-%m-%d %H:%M")
+
+
+def _libro_de(_hoja) -> str:
+    try:
+        return timeclock.sheet_id_para(_hoja)
+    except Exception:
+        return ""
+
+
+def is_configured() -> bool:
+    return timeclock._secrets_present()
+
+
+def _ws_tipos():
+    if not timeclock._secrets_present():
+        return None
+    try:
+        return timeclock.get_sheet(TIPOS_SHEET, tuple(TIPOS_HEADERS))
+    except Exception as e:
+        logger.warning("jobs: no se pudo abrir %s: %s", TIPOS_SHEET, e)
+        return None
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def _tipos_cached(libro: str) -> list:
+    """⚠️ SIN cabeceras (regla v145): con ellas `get_sheet` CREA la hoja, y un lector no escribe. La crea el primer
+    alta. `JobTypes` va en `hojas.HOJAS_LECTURA`: fuera del lote leería vacío para siempre (v461/v507)."""
+    from core import hojas
+    return hojas.registros(TIPOS_SHEET) or []
+
+
+def _tipos() -> list:
+    return _tipos_cached(_libro_de(TIPOS_SHEET))
+
+
+def _inval_tipos():
+    from core import hojas
+    hojas.invalidar(TIPOS_SHEET)
+    try:
+        _tipos_cached.clear()
+    except Exception as e:
+        logger.warning("jobs._inval_tipos: %s", e)
+
+
+def list_tipos(grupo, incluir_inactivos: bool = False) -> list:
+    out = [r for r in _tipos() if str(r.get("Group", "")) == str(grupo)]
+    if not incluir_inactivos:
+        out = [r for r in out if str(r.get("Active", "SI")).strip().upper() in _SI]
+    return sorted(out, key=lambda r: str(r.get("Name", "")).casefold())
+
+
+def get_tipo(tid) -> dict:
+    return next((r for r in _tipos() if str(r.get("ID", "")) == str(tid)), {})
+
+
+def tipo_de(job) -> dict:
+    """El tipo de un trabajo: por su ID (JobJSON) y, si no, por el nombre de `Type` en su empresa."""
+    d = datos(job)
+    tp = get_tipo(d.get("tipo_id", "")) if d.get("tipo_id") else {}
+    if tp:
+        return tp
+    nom = str((job or {}).get("Type", "")).strip().casefold()
+    return next((r for r in _tipos() if str(r.get("Group", "")) == str((job or {}).get("Group", ""))
+                 and str(r.get("Name", "")).strip().casefold() == nom), {})
+
+
+def color_tipo(tp, defecto: str = "#2e6da4") -> str:
+    from core import roster as R
+    return R.color_seguro((tp or {}).get("Color", ""), defecto)
+
+
+def checklist_de_tipo(tp) -> list:
+    return [x.strip() for x in str((tp or {}).get("Checklist", "")).replace("\r", "").split("\n") if x.strip()]
+
+
+def pide_prestart(tp) -> bool:
+    """¿Este tipo pide el Pre-Start para salir del sitio (la regla de v717)? Un tipo que no se encuentra, SÍ: ante la
+    duda, la regla del usuario («no se sale de una obra sin su Pre-Start»)."""
+    if not tp:
+        return True
+    return str(tp.get("PreStart", "SI")).strip().upper() in _SI
+
+
+def _next_tipo_id(ws) -> str:
+    mx = 0
+    try:
+        for r in ws.get_all_values()[1:]:
+            _id = str(r[0] if r else "")
+            if _id.startswith("JT-"):
+                try:
+                    mx = max(mx, int(_id.split("-")[1]))
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    try:
+        from core import hojas
+        return hojas.siguiente_id_libre("JT-", mx, propia=TIPOS_SHEET)
+    except Exception:
+        return f"JT-{mx + 1:04d}"
+
+
+def _valida_tipo(grupo, nombre, modo, excluir="") -> str:
+    if not str(nombre or "").strip():
+        return t("The type needs a name.")
+    if modo not in (MODO_OBRA, MODO_AISLADO):
+        return t("Choose whether it is usually part of a project or a standalone service.")
+    _n = str(nombre).strip().casefold()
+    if any(str(r.get("Name", "")).strip().casefold() == _n and str(r.get("ID", "")) != str(excluir)
+           for r in list_tipos(grupo, incluir_inactivos=True)):
+        return t("There is already a type called «{n}».", n=str(nombre).strip())
+    return ""
+
+
+def crear_tipo(grupo, nombre, color="#2e6da4", modo=MODO_OBRA, certs="", checklist="", servicio_id="",
+               prestart=True, creado_por="") -> tuple:
+    err = _valida_tipo(grupo, nombre, modo)
+    if err:
+        return False, err
+    ws = _ws_tipos()
+    if ws is None:
+        return False, t("Google Sheets is not configured.")
+    from core import roster as R
+    tid = _next_tipo_id(ws)
+    fila = [tid, str(grupo), str(nombre).strip(), R.color_seguro(color), modo,
+            ";".join(c for c in (certs if isinstance(certs, (list, tuple)) else str(certs or "").split(";"))
+                     if str(c).strip()),
+            str(checklist or "").strip(), str(servicio_id or ""), "SI" if prestart else "NO", "SI",
+            str(creado_por or ""), _ahora()]
+    try:
+        ws.append_row(fila, value_input_option="RAW")
+    except Exception as e:
+        return False, f"{t('Error saving')}: {e}"
+    _inval_tipos()
+    return True, tid
+
+
+def actualizar_tipo(tid, cambios: dict) -> tuple:
+    tp = get_tipo(tid)
+    if not tp:
+        return False, t("Job type not found.")
+    if "Name" in cambios or "Mode" in cambios:
+        err = _valida_tipo(tp.get("Group"), cambios.get("Name", tp.get("Name")), cambios.get("Mode", tp.get("Mode")),
+                           excluir=tid)
+        if err:
+            return False, err
+    ws = _ws_tipos()
+    if ws is None:
+        return False, t("Google Sheets is not configured.")
+    from core.num import col_letter
+    try:
+        vals = ws.get_all_values()
+        fila = next((i + 1 for i, r in enumerate(vals) if r and str(r[0]) == str(tid)), None)
+        if fila is None:
+            return False, t("Job type not found.")
+        col = {h: i + 1 for i, h in enumerate(TIPOS_HEADERS)}
+        lote = [{"range": f"{col_letter(col[k])}{fila}", "values": [[str(v)]]}
+                for k, v in cambios.items() if k in col and k not in ("ID", "Group")]
+        if lote:
+            ws.batch_update(lote, value_input_option="RAW")
+    except Exception as e:
+        return False, f"{t('Error saving')}: {e}"
+    _inval_tipos()
+    return True, t("Job type saved.")
+
+
+def sembrar(grupo, creado_por="") -> int:
+    """Crea los tipos de `DEFECTO` que la empresa aún no tiene (por nombre). Devuelve cuántos creó. El servicio del
+    catálogo de precios se busca por su nombre en el catálogo de ESA empresa (si no está, el tipo va sin él)."""
+    try:
+        from core import catalogo as CAT
+        _serv = {str(i.get("Name", "")).strip().casefold(): str(i.get("ID", ""))
+                 for i in CAT.list_items(grupo, tipo=CAT.SERVICIO)}
+    except Exception:
+        _serv = {}
+    ya = {str(r.get("Name", "")).strip().casefold() for r in list_tipos(grupo, incluir_inactivos=True)}
+    n = 0
+    for d in DEFECTO:
+        if d["Name"].casefold() in ya:
+            continue
+        ok, _ = crear_tipo(grupo, d["Name"], d["Color"], d["Mode"], d["Certs"], d["Checklist"],
+                           _serv.get(d["Service"].casefold(), "") if d["Service"] else "", d["PreStart"] == "SI",
+                           creado_por)
+        n += 1 if ok else 0
+    return n
+
+
+# ── Los TRABAJOS ─────────────────────────────────────────────────────────────
+def datos(job) -> dict:
+    """Lo propio de un trabajo (`JobJSON`), siempre un dict."""
+    try:
+        d = json.loads(str((job or {}).get("JobJSON", "") or "{}"))
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def list_jobs(grupo, incluir_archivados: bool = False) -> list:
+    out = [p for p in P.list_projects(grupo=grupo, incluir_archivados=incluir_archivados, incluir_trabajos=True)
+           if P.es_trabajo(p)]
+    return sorted(out, key=lambda p: str(p.get("ID", "")), reverse=True)
+
+
+def get(jid) -> dict:
+    p = P.get_project(jid) if P.es_trabajo(jid) else {}
+    return p or {}
+
+
+def de_obra(grupo, pid) -> list:
+    """Los trabajos que forman parte de la obra `pid` (los archivados también: sus horas y costes son de ella)."""
+    return [j for j in list_jobs(grupo, incluir_archivados=True) if str(j.get("ParentID", "")) == str(pid)]
+
+
+def por_alias(pid) -> str:
+    """El trabajo que salió de convertir la obra `pid` (T1), o "": un enlace viejo a esa obra abre el trabajo."""
+    pid = str(pid or "").strip()
+    if not pid:
+        return ""
+    for j in list_jobs(None, incluir_archivados=True):
+        if datos(j).get("desde") == pid:
+            return str(j.get("ID", ""))
+    return ""
+
+
+def estado(job) -> str:
+    m = str((job or {}).get("ManualStatus", "")).strip()
+    return m if m in MANUALES else (str((job or {}).get("Status", "")) or POR_PROGRAMAR)
+
+
+def es_aislado(job) -> bool:
+    return not str((job or {}).get("ParentID", "")).strip()
+
+
+def cuadrilla(job) -> list:
+    return [x.strip() for x in str((job or {}).get("FieldAssigned", "")).split(";") if x.strip()]
+
+
+def franja(job) -> tuple:
+    f = datos(job).get("franja") or ["", ""]
+    return (str(f[0] or ""), str(f[1] or "")) if isinstance(f, (list, tuple)) and len(f) == 2 else ("", "")
+
+
+def etiqueta(job, corta: bool = False) -> str:
+    """«JOB-0001 · Delivery · Deliver rails and brackets» (corta: sin el ID)."""
+    tp = str((job or {}).get("Type", "")).strip()
+    base = " · ".join(x for x in (tp, str((job or {}).get("Name", "")).strip()) if x)
+    return base if corta else f"{(job or {}).get('ID', '')} · {base}"
+
+
+def _hist(d, evento, usuario, nota="") -> dict:
+    d.setdefault("historia", []).append({"e": evento, "f": _ahora(), "u": str(usuario or ""), "n": str(nota or "")})
+    return d
+
+
+def _guardar(jid, d, campos=None) -> tuple:
+    c = dict(campos or {})
+    c["JobJSON"] = json.dumps(d, ensure_ascii=False, default=str)
+    return P.update_project(jid, c)
+
+
+def _iso(x) -> str:
+    if isinstance(x, datetime):
+        return x.date().isoformat()
+    if isinstance(x, date):
+        return x.isoformat()
+    return str(x or "").strip()[:10]
+
+
+def _hhmm(x) -> str:
+    """«HH:MM» (también un `time`) → «HH:MM»; lo que no sea una hora válida («25:00», «6am»), ""."""
+    if hasattr(x, "hour") and hasattr(x, "minute"):
+        return "%02d:%02d" % (x.hour, x.minute)
+    try:
+        h, m = (int(p) for p in str(x or "").strip().split(":")[:2])
+        return "%02d:%02d" % (h, m) if 0 <= h <= 23 and 0 <= m <= 59 else ""
+    except Exception:
+        return ""
+
+
+def valida(grupo, tipo_id, titulo, parent_id="", desde="", hasta="", h_ini="", h_fin="") -> str:
+    """El motivo por el que no se puede guardar, o "" (una definición para el alta, la edición y el tablero)."""
+    tp = get_tipo(tipo_id)
+    if not tp or str(tp.get("Group", "")) != str(grupo):
+        return t("Choose the type of job.")
+    if not str(titulo or "").strip():
+        return t("Say what the job is (one line).")
+    if parent_id:
+        _o = P.get_project(parent_id) or {}
+        if not _o or P.es_trabajo(_o) or P.es_interno(_o) or str(_o.get("Group", "")) != str(grupo):
+            return t("The project it belongs to was not found.")
+    d1, d2 = _iso(desde), _iso(hasta)
+    if d1 and d2 and d2 < d1:
+        return t("The end date is before the start date.")
+    a, b = _hhmm(h_ini), _hhmm(h_fin)
+    if (str(h_ini or "").strip() and not a) or (str(h_fin or "").strip() and not b):
+        return t("The time window is not a time (use HH:MM).")
+    if a and b and b <= a:
+        return t("The time window ends before it starts.")
+    return ""
+
+
+def crear(grupo, tipo_id, titulo, parent_id="", cliente="", cliente_id="", desde="", hasta="", h_ini="", h_fin="",
+          direccion="", lat="", lng="", crew=(), checklist=None, instrucciones="", precio=None, creado_por="",
+          al_tablero: bool = True, desde_obra: str = "", estado_inicial: str = "") -> tuple:
+    """Da de alta un trabajo. (ok, JOB-#### | motivo). Con día y cuadrilla nace «Scheduled» y, si `al_tablero`, se
+    pone en el tablero de esas personas esos días, con su franja (sin pisar lo que ya tengan: se AÑADE)."""
+    err = valida(grupo, tipo_id, titulo, parent_id, desde, hasta, h_ini, h_fin)
+    if err:
+        return False, err
+    tp = get_tipo(tipo_id)
+    crew = [str(u) for u in (crew or []) if str(u).strip()]
+    d1 = _iso(desde)
+    d2 = _iso(hasta) or d1
+    a, b = _hhmm(h_ini), _hhmm(h_fin)
+    obra = P.get_project(parent_id) if parent_id else {}
+    if obra:
+        cliente = cliente or str(obra.get("Client", ""))
+        cliente_id = cliente_id or str(obra.get("ClientID", ""))
+        if not str(direccion or "").strip():
+            direccion, lat, lng = obra.get("Location", ""), obra.get("Lat", ""), obra.get("Lng", "")
+    est = estado_inicial or (PROGRAMADO if (d1 and crew) else POR_PROGRAMAR)
+    d = {"tipo_id": str(tp.get("ID", "")), "franja": [a, b],
+         "checklist": list(checklist) if checklist is not None else checklist_de_tipo(tp)}
+    if precio:
+        d["precio"] = dict(precio)
+    if desde_obra:
+        d["desde"] = str(desde_obra)
+    _hist(d, "Created", creado_por)
+    if est == PROGRAMADO:
+        _hist(d, PROGRAMADO, creado_por)
+    ok, jid = P.create_project(
+        grupo, str(titulo).strip(), cliente=str(cliente or ""), ubicacion=str(direccion or ""),
+        campo_asignados=crew, fecha_inicio=d1, fecha_fin_est=d2, creado_por=creado_por,
+        instrucciones=str(instrucciones or ""), lat=lat, lng=lng, certs_req=str(tp.get("Certs", "")),
+        cliente_id=str(cliente_id or ""), tipo=str(tp.get("Name", "")), parent_id=str(parent_id or ""),
+        job_json=json.dumps(d, ensure_ascii=False, default=str), prefijo_id=P.PREFIJO_TRABAJO, estado=est)
+    if not ok:
+        return False, jid
+    if al_tablero and crew and d1 and est in (PROGRAMADO, EN_CURSO):
+        try:
+            from core import roster as R
+            R.anadir_trabajo(grupo, jid, crew, d1, d2, a, b)
+        except Exception as e:
+            logger.warning("jobs.crear: no se pudo poner %s en el tablero: %s", jid, e)
+    return True, jid
+
+
+def editar(jid, usuario, titulo=None, parent_id=None, cliente=None, cliente_id=None, direccion=None, lat=None,
+           lng=None, instrucciones=None, checklist=None, precio=None, tipo_id=None) -> tuple:
+    """Cambia lo que no es el plan (el plan es `programar`). Lo que llega como None no se toca."""
+    job = get(jid)
+    if not job:
+        return False, t("Job not found.")
+    d = datos(job)
+    campos = {}
+    if tipo_id is not None and tipo_id != d.get("tipo_id"):
+        tp = get_tipo(tipo_id)
+        if not tp or str(tp.get("Group", "")) != str(job.get("Group", "")):
+            return False, t("Choose the type of job.")
+        d["tipo_id"] = tipo_id
+        campos["Type"] = str(tp.get("Name", ""))
+        campos["RequiredCerts"] = str(tp.get("Certs", ""))
+    if titulo is not None:
+        if not str(titulo).strip():
+            return False, t("Say what the job is (one line).")
+        campos["Name"] = str(titulo).strip()
+    if parent_id is not None:
+        err = valida(job.get("Group"), d.get("tipo_id") or tipo_de(job).get("ID"), campos.get("Name", job.get("Name")),
+                     parent_id)
+        if err:
+            return False, err
+        campos["ParentID"] = str(parent_id or "")
+    for k, v in (("Client", cliente), ("ClientID", cliente_id), ("Location", direccion), ("Lat", lat),
+                 ("Lng", lng), ("Instructions", instrucciones)):
+        if v is not None:
+            campos[k] = str(v)
+    if checklist is not None:
+        d["checklist"] = [str(x).strip() for x in checklist if str(x).strip()]
+    if precio is not None:
+        d["precio"] = dict(precio)
+    return _guardar(jid, d, campos)
+
+
+def programar(jid, usuario, desde, hasta="", h_ini="", h_fin="", crew=(), al_tablero: bool = True) -> tuple:
+    """Pone (o cambia) día, franja y cuadrilla. Lo que ya estaba en el tablero de este trabajo desde hoy se quita y
+    se vuelve a poner con lo nuevo (el pasado queda como se planificó, regla v670)."""
+    job = get(jid)
+    if not job:
+        return False, t("Job not found.")
+    d = datos(job)
+    err = valida(job.get("Group"), d.get("tipo_id") or tipo_de(job).get("ID"), job.get("Name"),
+                 str(job.get("ParentID", "")), desde, hasta, h_ini, h_fin)
+    if err:
+        return False, err
+    crew = [str(u) for u in (crew or []) if str(u).strip()]
+    d1 = _iso(desde)
+    d2 = _iso(hasta) or d1
+    a, b = _hhmm(h_ini), _hhmm(h_fin)
+    d["franja"] = [a, b]
+    est = estado(job)
+    nuevo = est
+    if est == POR_PROGRAMAR and d1 and crew:
+        nuevo = PROGRAMADO
+        _hist(d, PROGRAMADO, usuario)
+    elif est == PROGRAMADO and not (d1 and crew):
+        nuevo = POR_PROGRAMAR
+    campos = {"StartDate": d1, "EndDateEst": d2, "FieldAssigned": ";".join(crew)}
+    if nuevo != est and est not in MANUALES:
+        campos["Status"] = nuevo
+    ok, msg = _guardar(jid, d, campos)
+    if not ok:
+        return ok, msg
+    try:
+        from core import roster as R
+        R.limpiar_proyecto(job.get("Group"), jid, desde=clock.today(job.get("Group")))
+        if al_tablero and crew and d1 and nuevo in (PROGRAMADO, EN_CURSO):
+            R.anadir_trabajo(job.get("Group"), jid, crew, d1, d2, a, b)
+    except Exception as e:
+        logger.warning("jobs.programar: el tablero de %s: %s", jid, e)
+    return True, t("Job scheduled.") if nuevo == PROGRAMADO else t("Job saved.")
+
+
+def desde_tablero(jid, usuario_campo, fechas, quien="") -> None:
+    """Se asignó el trabajo en el tablero (T2: es como se planifica): la persona entra en su cuadrilla, sus días
+    cubren los asignados y, si estaba «To schedule», pasa a «Scheduled». Una sola escritura, y nada si no cambia."""
+    job = get(jid)
+    if not job or estado(job) in FUERA:
+        return
+    fs = sorted(x for x in (_iso(f) for f in (fechas or ())) if x)
+    a = _iso(job.get("StartDate"))
+    b = _iso(job.get("EndDateEst")) or a
+    na = min([x for x in [a] + fs if x] or [""])
+    nb = max([x for x in [b] + fs if x] or [""])
+    crew = cuadrilla(job)
+    if usuario_campo and str(usuario_campo) not in crew:
+        crew.append(str(usuario_campo))
+    campos = {}
+    if na != a:
+        campos["StartDate"] = na
+    if nb != b:
+        campos["EndDateEst"] = nb
+    if ";".join(crew) != str(job.get("FieldAssigned", "")):
+        campos["FieldAssigned"] = ";".join(crew)
+    d = datos(job)
+    if estado(job) == POR_PROGRAMAR and na and crew:
+        campos["Status"] = PROGRAMADO
+        _hist(d, PROGRAMADO, quien, "on the board")
+    if campos:
+        _guardar(jid, d, campos)
+
+
+def _cambiar(jid, usuario, nuevo, nota="", campos=None, permitido=None) -> tuple:
+    job = get(jid)
+    if not job:
+        return False, t("Job not found.")
+    est = estado(job)
+    if permitido is not None and est not in permitido:
+        return False, t("This job is «{e}»: that can't be done now.", e=t(ETIQUETA_ESTADO.get(est, est)))
+    d = datos(job)
+    _hist(d, nuevo, usuario, nota)
+    c = dict(campos or {})
+    c["Status"] = nuevo
+    return _guardar(jid, d, c)
+
+
+def al_fichar(jid, usuario) -> None:
+    """Alguien fichó en el trabajo: «In progress» si aún no lo estaba (best-effort: un fallo aquí no puede impedir
+    fichar). Lo llama `timeclock.clock_in`."""
+    try:
+        job = get(jid)
+        if job and estado(job) in (POR_PROGRAMAR, PROGRAMADO):
+            _cambiar(jid, usuario, EN_CURSO, "clocked in")
+    except Exception as e:
+        logger.warning("jobs.al_fichar %s: %s", jid, e)
+
+
+def marcar_hecho(jid, usuario, nota, fotos=(), marcados=None) -> tuple:
+    """El campo (o la oficina) lo da por HECHO con su constancia: una línea y, si se puede, fotos (D4). Las fotos van
+    a los documentos del trabajo en Drive, como las de una obra. `fotos` = [(nombre, bytes, mime)]."""
+    job = get(jid)
+    if not job:
+        return False, t("Job not found.")
+    if estado(job) in FUERA + (EN_PAUSA,):
+        return False, t("This job is «{e}»: that can't be done now.", e=t(ETIQUETA_ESTADO.get(estado(job), "")))
+    if not str(nota or "").strip():
+        return False, t("Write one line about how it went (what was done, who signed).")
+    ids = []
+    if fotos:
+        try:
+            from core import drive_store
+            if drive_store.is_configured():
+                for nom, data, mime in fotos:
+                    _n = P.nombre_libre(jid, f"{clock.now().strftime('%Y-%m-%d %H-%M')} {nom}")
+                    fid = drive_store.upload(jid, _n, data, mime or "image/jpeg")
+                    P.add_document(jid, _n, "foto", fid, usuario)
+                    ids.append(fid)
+        except Exception as e:
+            logger.warning("jobs.marcar_hecho: fotos de %s: %s", jid, e)
+            return False, t("The photo could not be uploaded. Try again, or send it without the photo.")
+    d = datos(job)
+    d["hecho"] = {"u": str(usuario or ""), "f": _ahora(), "nota": str(nota).strip(), "fotos": ids}
+    if marcados is not None:
+        d["hecho"]["checklist"] = [str(x) for x in marcados]
+    _hist(d, HECHO, usuario, str(nota).strip())
+    return _guardar(jid, d, {"Status": HECHO})
+
+
+def reabrir(jid, usuario) -> tuple:
+    return _cambiar(jid, usuario, EN_CURSO, "reopened", permitido=(HECHO,))
+
+
+def cerrar(jid, usuario) -> tuple:
+    """La OFICINA lo cierra (T4). Solo un trabajo hecho: si el campo no lo marcó, la oficina lo marca antes."""
+    return _cambiar(jid, usuario, CERRADO, permitido=(HECHO,))
+
+
+def pausar(jid, usuario) -> tuple:
+    job = get(jid)
+    if not job:
+        return False, t("Job not found.")
+    est = estado(job)
+    if est in FUERA or est == EN_PAUSA:
+        return False, t("This job is «{e}»: that can't be done now.", e=t(ETIQUETA_ESTADO.get(est, est)))
+    d = datos(job)
+    d["antes"] = est
+    _hist(d, EN_PAUSA, usuario)
+    return _guardar(jid, d, {"Status": EN_PAUSA, "ManualStatus": EN_PAUSA})
+
+
+def reanudar(jid, usuario) -> tuple:
+    job = get(jid)
+    if not job:
+        return False, t("Job not found.")
+    if estado(job) != EN_PAUSA:
+        return False, t("This job is not on hold.")
+    d = datos(job)
+    volver = d.pop("antes", "") or (PROGRAMADO if job.get("StartDate") and cuadrilla(job) else POR_PROGRAMAR)
+    _hist(d, volver, usuario, "resumed")
+    return _guardar(jid, d, {"Status": volver, "ManualStatus": ""})
+
+
+def cancelar(jid, usuario, motivo="") -> tuple:
+    job = get(jid)
+    if not job:
+        return False, t("Job not found.")
+    if estado(job) in FUERA:
+        return False, t("This job is «{e}»: that can't be done now.", e=t(ETIQUETA_ESTADO.get(estado(job), "")))
+    d = datos(job)
+    d["antes"] = estado(job)
+    _hist(d, CANCELADO, usuario, motivo)
+    ok, msg = _guardar(jid, d, {"Status": CANCELADO, "ManualStatus": CANCELADO})
+    if ok:
+        try:
+            from core import roster as R
+            R.limpiar_proyecto(job.get("Group"), jid, desde=clock.today(job.get("Group")))
+        except Exception as e:
+            logger.warning("jobs.cancelar: el tablero de %s: %s", jid, e)
+    return ok, msg
+
+
+def archivar(jid, usuario) -> tuple:
+    job = get(jid)
+    if not job:
+        return False, t("Job not found.")
+    if estado(job) not in (CERRADO, CANCELADO):
+        return False, t("Only a closed or cancelled job can be archived.")
+    d = datos(job)
+    d["antes"] = estado(job)
+    _hist(d, ARCHIVADO, usuario)
+    return _guardar(jid, d, {"Status": ARCHIVADO, "ManualStatus": ARCHIVADO})
+
+
+def restaurar(jid, usuario) -> tuple:
+    """Lo archivado o cancelado VUELVE (regla v340: lo que se archiva tiene camino de vuelta). Un archivado vuelve a
+    como estaba (Closed o Cancelled); uno cancelado, a «To schedule»: sus días y su gente se quedan, y programarlo lo
+    vuelve a poner en el tablero (al cancelarlo salió de él)."""
+    job = get(jid)
+    if not job:
+        return False, t("Job not found.")
+    est = estado(job)
+    if est not in (ARCHIVADO, CANCELADO):
+        return False, t("Only an archived or cancelled job can be restored.")
+    d = datos(job)
+    if est == ARCHIVADO:
+        volver = d.pop("antes", "")
+        volver = volver if volver in (CERRADO, CANCELADO) else CERRADO
+    else:
+        d.pop("antes", None)
+        volver = POR_PROGRAMAR
+    _hist(d, volver, usuario, "restored")
+    return _guardar(jid, d, {"Status": volver, "ManualStatus": volver if volver in MANUALES else ""})
+
+
+def necesita_prestart(job) -> bool:
+    return pide_prestart(tipo_de(job))
+
+
+def del_dia(job, dia) -> bool:
+    """¿El trabajo está planificado ese día (entre su inicio y su fin)?"""
+    d = _iso(dia)
+    a, b = _iso(job.get("StartDate")), _iso(job.get("EndDateEst")) or _iso(job.get("StartDate"))
+    return bool(a) and a <= d <= (b or a)
+
+
+def de_persona(grupo, usuario, desde=None, dias: int = 7) -> list:
+    """Los trabajos de esa persona (cuadrilla) que siguen abiertos y caen de `desde` (hoy) a `dias` días más, o no
+    tienen fecha; los de hoy primero. Para su pantalla del campo."""
+    hoy = desde or clock.today(grupo)
+    hasta = (hoy + timedelta(days=dias)).isoformat()
+    out = []
+    for j in list_jobs(grupo):
+        if str(usuario) not in cuadrilla(j) or estado(j) in FUERA:
+            continue
+        a = _iso(j.get("StartDate"))
+        b = _iso(j.get("EndDateEst")) or a
+        if a and (a > hasta or (b and b < hoy.isoformat() and estado(j) != EN_CURSO)):
+            continue
+        out.append(j)
+    return sorted(out, key=lambda j: (not del_dia(j, hoy), _iso(j.get("StartDate")) or "9999", str(j.get("ID"))))

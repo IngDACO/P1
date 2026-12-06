@@ -37,11 +37,13 @@ ROTURAS = [
      [('        if es_completada(p) or es_cancelada(p) or str(p.get("Status", "")) == "Archived":',
        '        if es_completada(p) or es_cancelada(p):')]),
     ("⚠️ H4 · copiar la semana vuelve a arrastrar las obras cerradas", RO,
-     [("        if cerradas:\n            dias = _sin_cerradas(dias, cerradas, tidx)\n",
-       "        if False:\n            dias = _sin_cerradas(dias, cerradas, tidx)\n")]),
+     # v726 · re-anclada: ya no hay `if cerradas:` (se llama siempre, también quita los trabajos); se le quitan las cerradas
+     [("        dias = _sin_cerradas(dias, cerradas, tidx)       # v726",
+       "        dias = _sin_cerradas(dias, set(), tidx)       # v726")]),
     ("H4 · _sin_cerradas deja la obra cerrada", RO,
-     [("                 if not ((proyecto_de(it[\"asig\"], tidx) or it[\"asig\"]) in cerradas)]",
-       "                 ]")]),
+     # v726 · re-anclada: debajo va la condición de los trabajos (JOB-####)
+     [("                 if not ((proyecto_de(it[\"asig\"], tidx) or it[\"asig\"]) in cerradas)\n                 and not",
+       "                 if True\n                 and not")]),
     ("H4 · en_obras_cerradas no ve ninguna", RO,
      [("                if pid and pid in cerradas:\n", "                if False:\n")]),
     ("⚠️ H4 · el Radar no enseña las obras cerradas", RU,

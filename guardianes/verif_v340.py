@@ -29,7 +29,11 @@ ENTIDADES = [
     ("clientes",  "clientes_ui",  "list_clientes",  "incluir_inactivos",  r"restaurar|set_activo\(cid, True\)"),
     ("inventory", "inventory_ui", "list_activos",   "incluir_baja",       r"react|\"Activo\": \"SI\""),
     ("projects",  "projects_ui",  "list_projects",  "incluir_archivados", r"set_archivado"),
-    ("roster",    "roster_ui",    "list_trabajos",  "incluir_inactivos",  r"activar|Activo.*SI|update_trabajo"),
+    # ⚠️ v726 · CADUCADO con su razón: el catálogo de trabajos del tablero (`roster`, TRB) se RETIRÓ a propósito (T2 del
+    # usuario) y ya no se archiva nada en él. Lo archivable nuevo son los TRABAJOS (Archived → «Restore») y sus TIPOS
+    # (Active = NO → el interruptor «Active»), y la regla se les aplica igual.
+    ("jobs",      "jobs_ui",      "list_jobs",      "incluir_archivados", r"restaurar"),
+    ("jobs",      "jobs_ui",      "list_tipos",     "incluir_inactivos",  r'"Active"\] = "SI" if st\.toggle'),
 ]
 
 print("== cada entidad archivable: ¿se pueden VER y VOLVER? ==\n")

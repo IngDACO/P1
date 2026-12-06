@@ -386,18 +386,15 @@ chk("⚠️ el alta vuelve a nacer VACÍA (otra generación)",
     at.session_state["_np_gen_adm"] == 1 and at.text_input(key="np_nom_adm1").value == "",
     at.session_state["_np_gen_adm"] if "_np_gen_adm" in at.session_state else "")
 
-print("\n7. Delivery (no tiene cronograma)")
+# ⚠️ v726 · CADUCADO, re-escrito con su razón: «Delivery» dejó de ser un tipo de OBRA (T1 del usuario, 02/12/2026):
+# una entrega es un TRABAJO (Projects → Jobs, `core/jobs.py`). Lo que v558 protegía aquí —que crear algo sin cronograma
+# no reventara— ya no tiene camino desde el alta de obras; lo que se afirma es que el alta NO lo ofrece.
+print("\n7. Delivery ya no es un tipo de obra (es un trabajo)")
 at = AppTest.from_string(GUION_ALTA, default_timeout=90)
 at.run()
-at.selectbox(key="np_tipo_adm").set_value("Delivery")
-at.run()
-crear(at, [("date_input", "np_fin_adm", __import__("datetime").date(2026, 10, 20)),
-           ("text_input", "np_nom_adm", "Entrega")])
-chk("⚠️ crear un Delivery NO revienta", not at.exception, [e.value for e in at.exception][:1])
-chk("…se escribe con su fecha de fin y 1 actividad",
-    log(at) == [("crear", "Entrega", "Delivery", "2026-10-20", 1)], log(at))
-chk("…y se abre", at.session_state["_admin_open_proj"] == "PRJ-0099"
-    if "_admin_open_proj" in at.session_state else False)
+_op = list(at.selectbox(key="np_tipo_adm").options)
+chk("el alta de obras no ofrece «Delivery» ni «Other» (van a Projects → Jobs)",
+    bool(_op) and not [o for o in _op if "Delivery" in str(o) or "Other" in str(o)], _op)
 
 print("\n8. Alta del propietario")
 at = AppTest.from_string(GUION_ALTA, default_timeout=90)

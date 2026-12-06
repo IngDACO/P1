@@ -321,8 +321,11 @@ st.session_state["auth"] = {"usuario": "Bobo", "nombre": "Bobo",
                             "rol": "administrator", "grupo": "cliente1"}
 from core import projects as P                                    # noqa: E402
 
-ck("«StagePlanJSON» es la ULTIMA columna de Proyectos (v363)",
-   P.PROJECTS_HEADERS[-1], "StagePlanJSON")
+# ⚠️ v726 · CADUCADO, re-escrito sobre el PRINCIPIO (trampa 16): lo que v363 protege es que una columna NUEVA vaya
+# AL FINAL (la migración de `get_sheet` solo añade por la derecha; meterla en medio descolocaría las filas viejas).
+# v726 añadió ParentID y JobJSON (los trabajos) DETRÁS de StagePlanJSON, que sigue en su sitio relativo.
+ck("«StagePlanJSON» sigue DETRÁS de todo lo anterior, y lo de v726 (ParentID, JobJSON) va detrás de ella (v363)",
+   P.PROJECTS_HEADERS[-3:], ["StagePlanJSON", "ParentID", "JobJSON"])
 _tp = ast.parse(_fuente("core/projects.py"))
 _cp = next((n for n in ast.walk(_tp) if isinstance(n, ast.FunctionDef)
             and n.name == "create_project"), None)

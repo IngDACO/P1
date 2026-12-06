@@ -109,8 +109,11 @@ chk("«Hours, last 7 days» cuenta lo mismo que Hours → «Last 7 days» (days=
     and '"Week": "Last 7 days"' in _hk and 'days = {"Week": 6' in _hk)
 chk("v667 · las obras del Home son las de `P.es_activa` (la cifra «Active jobs» cuenta lo mismo)",
     "[p for p in P.list_projects(grupo) if P.es_activa(p)]" in HO_SRC and "k[\"activos\"]" in HO_SRC)
-chk("v422 · el nombre de la obra de hoy, por ID y con las internas",
-    "P.list_projects(grupo, incluir_archivados=True, incluir_internos=True)" in HO_SRC)
+# ⚠️ v726 · CADUCADO con su razón: la misma llamada pide ahora TAMBIÉN los trabajos (JOB-####): quien está hoy en una
+# entrega sale en Today's crew con el nombre del trabajo, no con su ID. Lo de v422 (por ID y con las internas) sigue.
+chk("v422 · el nombre de la obra de hoy, por ID y con las internas (y v726: con los trabajos)",
+    "P.list_projects(grupo, incluir_archivados=True, incluir_internos=True,\n"
+    "                                         incluir_trabajos=True)" in HO_SRC)
 chk("v710 · el pin lleva el nombre de su obra como nombre ACCESIBLE (`title=`)", 'title=p["nombre"]' in HO_SRC)
 
 # ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -153,7 +156,9 @@ PRJS = [
      "Location": "Manly", "EndDateEst": "2027-03-01"},
     {"ID": "P5", "Name": "Pausada — Lift 9", "Status": "On hold", "Progress": "10", "Lat": -33.7, "Lng": 151.0},
 ]
-def _lp(grupo=None, agrupacion_id=None, incluir_archivados=False, incluir_internos=False):
+# ⚠️ v726 · la firma de la de verdad (`incluir_trabajos`): sin ella, la llamada del Home fallaba DENTRO de su try y el
+# nombre de la obra de hoy quedaba vacío sin que nada se rompiera (trampa 42: el sustituto copia la forma real)
+def _lp(grupo=None, agrupacion_id=None, incluir_archivados=False, incluir_internos=False, incluir_trabajos=False):
     st.session_state.setdefault("_fk_lp", []).append((incluir_archivados, incluir_internos))
     return [dict(p) for p in PRJS]
 P.list_projects = _lp

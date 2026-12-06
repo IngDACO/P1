@@ -94,8 +94,11 @@ for n in ast.walk(arbol):
             if kw.arg == "key":
                 ks.append(ast.get_source_segment(src, kw.value) or "?")
 check("keys de widget sin duplicar", sorted({k for k in ks if ks.count(k) > 1}), [])
-check("_colmap definido una sola vez", len(re.findall(r"_colmap = ", src)), 1)
-check("borrado tras confirmacion (disabled=not _conf)", "disabled=not _conf" in src)
+# ⚠️ v726 · CADUCADO, con su razón: `_colmap` y el borrado con confirmación eran del catálogo de trabajos del tablero
+# (`_catalogo`, TRB), que se RETIRÓ a propósito (T2 del usuario). Lo que queda que afirmar es que se fue ENTERO
+# (un trozo suelto sería código muerto que alguien «arreglaría»).
+check("el catálogo viejo se fue entero (ni `_catalogo` ni `_colmap`)",
+      [x for x in ("def _catalogo(", "_colmap = ") if x in src], [])
 # la cabecera de DIAS (la que lleva DIAS_LABEL) debe ir centrada y con aire abajo
 # v384: v301 movió esa cabecera a la constante `_CAB` y v333 normalizó el
 # tamaño a la escala de 9 pasos, así que el literal «font-size:12px» en la
@@ -105,7 +108,9 @@ _cab_bloque = src[src.index("_CAB = ("):src.index("_CAB = (") + 200] if _cab els
 check("cabecera de dias centrada", "text-align:center" in _cab_bloque)
 check("...y con margen abajo", "margin-bottom:" in _cab_bloque)
 
-fn = next(n for n in arbol.body if isinstance(n, ast.FunctionDef) and n.name == "_catalogo")
+# ⚠️ v726 · el chequeo de nombres libres (un NameError escondido) pasa a lo que SUSTITUYE al catálogo en el tablero:
+# «New job here» (`_nuevo_trabajo_aqui`), que crea un trabajo en una línea desde la celda.
+fn = next(n for n in arbol.body if isinstance(n, ast.FunctionDef) and n.name == "_nuevo_trabajo_aqui")
 import builtins
 globales = {n.name for n in arbol.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
 for n in arbol.body:
@@ -117,11 +122,14 @@ for nodo in ast.walk(fn):
         locales |= {a.arg for a in nodo.args.args}
     if isinstance(nodo, ast.Name) and isinstance(nodo.ctx, ast.Store):
         locales.add(nodo.id)
+    # v726 · un `import` DENTRO de la función también define un nombre local (trampa 3: si no, sale como «libre»)
+    if isinstance(nodo, (ast.Import, ast.ImportFrom)):
+        locales |= {(x.asname or x.name.split(".")[0]) for x in nodo.names}
 libres = sorted({n.id for n in ast.walk(fn) if isinstance(n, ast.Name)
                  and not isinstance(n.ctx, ast.Store)
                  and n.id not in locales and n.id not in globales
                  and not hasattr(builtins, n.id)})
-check("_catalogo: 0 nombres libres", libres, [])
+check("_nuevo_trabajo_aqui: 0 nombres libres", libres, [])
 
 print("\n" + ("TODO OK" if ok else "HAY FALLOS"))
 sys.exit(0 if ok else 1)

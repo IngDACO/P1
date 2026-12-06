@@ -69,6 +69,9 @@ _SUBSECCIONES = {
         # excluirlas. ⚠️ El ID conserva el emoji porque ES el identificador que usan los
         # deep-links y el matching de `_seccion_*` (v232); el display es lo único nuevo.
         ("🏢 Localizaciones", ":material/business: Locations"),
+        # v726 · los TRABAJOS que no son obra (Delivery, Cages, Scaffolding…): su lista, su ficha y sus tipos. Junto a
+        # la cartera y no dentro: la cartera es de obras (T5 del usuario: sus cifras no los cuentan).
+        ("🧰 Trabajos", ":material/handyman: Jobs"),
         # v722 · WhatsApp, etapa 2 (E1, E3): qué obra va con cada chat, quién es quién y los ajustes del asistente.
         ("💬 WhatsApp", ":material/forum: WhatsApp")]),
     "finanzas": ("adm_fin_sub", [
@@ -336,6 +339,9 @@ def _url_a_estado():
         # otra empresa no se abre).
         if qp.get("l"):
             st.session_state["_loc_open"] = str(qp.get("l"))
+        # v726 · el trabajo abierto (su ficha pasa el cerrojo de `tenant`)
+        if qp.get("j"):
+            st.session_state["_job_open"] = str(qp.get("j"))
     except Exception as e:
         logger.warning("home_ui: no se pudo leer el estado de la URL: %s", e)
 
@@ -377,9 +383,12 @@ def _estado_a_url(seccion: str):
         loc = st.session_state.get("_loc_open")
         if loc and seccion == "proyectos" and sub == "🏢 Localizaciones":
             quiero["l"] = str(loc)
-        if {k: qp.get(k) for k in ("s", "t", "p", "g", "l") if qp.get(k)} == quiero:
+        job = st.session_state.get("_job_open")          # v726 · el trabajo abierto
+        if job and seccion == "proyectos" and sub == "🧰 Trabajos":
+            quiero["j"] = str(job)
+        if {k: qp.get(k) for k in ("s", "t", "p", "g", "l", "j") if qp.get(k)} == quiero:
             return
-        for k in ("s", "t", "p", "g", "l"):
+        for k in ("s", "t", "p", "g", "l", "j"):
             if k in quiero:
                 qp[k] = quiero[k]
             elif qp.get(k) is not None:
@@ -430,6 +439,7 @@ def _track_history(cur):
 _ABIERTO_EN_SUB = {("proyectos", "📊 Proyectos"): "_admin_open_proj",
                    ("proyectos", "🗂 Agrupaciones"): "_admin_open_agr",
                    ("proyectos", "🏢 Localizaciones"): "_loc_open",      # v564
+                   ("proyectos", "🧰 Trabajos"): ("_job_open", "_job_nuevo", "_jobt_open"),     # v726 (+ los tipos)
                    # v580 · una cotización abierta, o el alta de una nueva
                    ("finanzas", "📄 Cotizaciones"): ("_cot_open", "_cot_nueva"),
                    # v582 · con un artículo abierto, «Catalogue» se quedaba en él
@@ -967,9 +977,24 @@ def buscar(q: str, grupo) -> list:
         logger.warning("buscar: personas falló: %s", e)
 
     try:
+        # v726 · los TRABAJOS (JOB-####: entregas, jaulas, andamios…), con su tipo y su cliente; abren su ficha. El
+        # catálogo viejo (TRB-####, un nombre y un color) se retiró: estaba vacío en todos los libros.
+        from core import jobs as _J
+        for _jb in _J.list_jobs(grupo, incluir_archivados=True):
+            jid = str(_jb.get("ID", ""))
+            r = _rank(jid, _jb.get("Name"), _jb.get("Type"), _jb.get("Client"), _jb.get("Location"))
+            if r is None:
+                continue
+            _pie = " · ".join(x for x in [jid, str(_jb.get("Type", "")).strip(), str(_jb.get("Client", "")).strip(),
+                                          t(_J.ETIQUETA_ESTADO.get(_J.estado(_jb), _J.estado(_jb)))] if x)
+            out.append({"tipo": "trabajo", "icono": ":material/handyman:", "orden": r,
+                        "titulo": str(_jb.get("Name", "")) or jid, "pie": _pie, "id": jid})
+    except Exception as e:
+        logger.warning("buscar: trabajos falló: %s", e)
+
+    try:
         from core import roster as R
-        # Solo el catálogo (TRB-####): los proyectos ya salen arriba y `trabajos_idx`
-        # los mete como entradas sintéticas, así que usarlo aquí los duplicaría.
+        # El catálogo VIEJO del tablero (TRB-####), por si una empresa lo tuviera: se retiró en v726.
         for _trb in R.list_trabajos(grupo, incluir_inactivos=True):
             tid = str(_trb.get("ID", ""))
             r = _rank(tid, _trb.get("Name"), _trb.get("Number"))
@@ -1099,6 +1124,9 @@ def _abrir_resultado(res: dict):
     elif res["tipo"] == "cotizacion":                 # v667
         st.session_state["_cot_open"] = res["id"]
         navegar("finanzas", "📄 Cotizaciones")
+    elif res["tipo"] == "trabajo" and str(res.get("id", "")).startswith("JOB-"):     # v726
+        st.session_state["_job_open"] = res["id"]
+        navegar("proyectos", "🧰 Trabajos")
     else:
         navegar("planificacion", "🎛 Panel")
 
@@ -1561,6 +1589,9 @@ def _seccion_proyectos(grupo):
     if sub == "💬 WhatsApp":
         from core import whatsapp_ui
         whatsapp_ui.render_ajustes(grupo)
+    elif sub == "🧰 Trabajos":
+        from core import jobs_ui
+        jobs_ui.render(grupo)
     elif sub == "🏢 Localizaciones":
         PU.render_localizaciones(grupo)
     elif sub == "🗂 Agrupaciones":

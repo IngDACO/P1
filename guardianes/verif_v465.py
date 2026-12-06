@@ -79,7 +79,10 @@ _YA = {"login", "prestarts", "roster", "sheet1", "library", "librarymodels",
        "xeroconnections", "stageprogress", "dailylogs", "agentmemory", "tasks",
        "falsecarchecks", "chatmemory", "dailysummary", "dailybriefs", "whatsapp", "whatsappstatus",
        # ⚠️ v722 · los chats, las personas, los ajustes del agente y sus propuestas: nacen en inglés el 01/12/2026
-       "whatsappchats", "whatsapppeople", "whatsappagent", "whatsappitems"}
+       "whatsappchats", "whatsapppeople", "whatsappagent", "whatsappitems",
+       # ⚠️ v726 · los TIPOS de trabajo (Delivery, Cages, Scaffolding…): nace en inglés el 02/12/2026 y nunca tuvo
+       # nombre español (las columnas nuevas de Projects, ParentID y JobJSON, también)
+       "jobtypes"}
 huerfanas = [k for k, v in consts.items()
              if v.lower() not in LEGADO and v.lower() not in _YA]
 if huerfanas:

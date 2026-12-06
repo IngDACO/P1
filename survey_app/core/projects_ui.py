@@ -2047,6 +2047,17 @@ def _panel_proyectos(grupo: str):
         st.session_state["_admin_open_proj"] = str(_pp)
     _open = st.session_state.get("_admin_open_proj")
     if _open:
+        # v726 · un trabajo (JOB-####), o una obra que se convirtió en trabajo (T1: PRJ-0028…), se abre en Projects →
+        # Jobs. Un enlace viejo (`&p=PRJ-0028`, una alarma, un correo) no se queda en «not found».
+        _jal = str(_open) if P.es_trabajo(str(_open)) else ""
+        if not _jal and not P.get_project(str(_open)):
+            from core import jobs as _JB
+            _jal = _JB.por_alias(str(_open))
+        if _jal:
+            st.session_state.pop("_admin_open_proj", None)
+            st.session_state["_job_open"] = _jal
+            st.session_state["_admin_nav_pending"] = ("proyectos", "🧰 Trabajos")
+            st.rerun()
         # v315: sin el `---` de debajo. El botón ya iba en su propia fila y el separador
         # metía otros ~35 px entre él y la tarjeta, en una cabecera que ya era la parte
         # más pesada de la pantalla.
@@ -3880,6 +3891,10 @@ def _detalle_proyecto(pid: str, grupo: str = None):
     elif _sec == "💰 Costos":
         # ── Gastos / compras ──
         render_expenses(pid, grupo, can_delete=True, key_prefix="adm", ver_costos=True)
+        # v726 · los TRABAJOS de esta obra (entregas, andamios…): sus horas y costes son de ella (T5)
+        if not P.es_interno(prj):
+            from core import jobs_ui as _JBU
+            _JBU.bloque_obra(pid, grupo)
 
     elif _sec == "✅ Tareas":
         # v615 · la lista de pendientes de la obra (`tareas_ui`): la oficina apunta, marca y
@@ -4648,8 +4663,16 @@ def render_field_projects(usuario: str, grupo: str):
     # recibos y llegar a los archivos. Lo que NO tiene sentido para ella —la tabla de
     # avance— se le quita abajo, en vez de dejarla fuera de la vista entera.
     proys = P.list_projects_for_field(usuario, grupo=grupo, incluir_internos=True)
+    # v726 · sus TRABAJOS (entregas, jaulas, andamios…): fichar, navegar y «Done» con foto y una línea (D4)
+    _n_jobs = 0
+    try:
+        from core import jobs_ui as _JBU
+        _n_jobs = _JBU.tarjetas_campo(usuario, grupo)
+    except Exception as e:
+        logger.warning("render_field_projects: los trabajos de %s: %s", usuario, e)
     if not proys:
-        st.info(t("You have no projects assigned yet. The administrator assigns you to a project."))
+        if not _n_jobs:
+            st.info(t("You have no projects assigned yet. The administrator assigns you to a project."))
         _contexto()                      # v480: sin obra, esto es lo unico que hay
         return
 

@@ -119,8 +119,15 @@ chk("lo que no es un color, no (cae al de siempre)",
 chk("`color_de` devuelve el color validado",
     R.color_de("T1", {"T1": {"Color": "x'><b>"}}) == R._COLOR_DEFECTO
     and R.color_de("T1", {"T1": {"Color": "#abcdef"}}) == "#abcdef")
-chk("el catálogo pinta su muestra con `color_seguro`",
-    "background:{R.color_seguro(r.get('Color'))}" in src("core/roster_ui.py"))
+# ⚠️ v726 · CADUCADO, re-apuntado con su razón: el catálogo de trabajos del tablero (TRB) se RETIRÓ (T2 del usuario).
+# Lo que pinta ahora el color de un trabajo es su TIPO (`jobs.color_tipo`), en las fichas, en las listas y en el
+# tablero: pasa por `color_seguro` en UN sitio, y el texto de la hoja nunca llega crudo a un `style`.
+from core import jobs as _JB                                         # noqa: E402
+chk("el color de un TIPO de trabajo pasa por `color_seguro` (un color trucado cae al de defecto)",
+    _JB.color_tipo({"Color": 'red"><iframe'}, "#2e6da4") == "#2e6da4"
+    and _JB.color_tipo({"Color": "#abcdef"}) == "#abcdef"
+    and "J.color_tipo(J.tipo_de(job))" in src("core/jobs_ui.py")
+    and "J.color_tipo(_tp, _color_proyecto(pid))" in src("core/roster.py"))
 
 # ═════════════════════════════════════════════════════════════════════════════
 sec("4. Los PDF, CONSTRUIDOS con texto trucado en cada campo")

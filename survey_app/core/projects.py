@@ -84,6 +84,11 @@ PROJECTS_HEADERS = [
     # reclama en dinero (v507/v510). Misma razón por la que la línea base se congela
     # (v501) y por la que una reclamación guarda sus propios números.
     "StagePlanJSON",
+    # v726 · los TRABAJOS que no son obra (Delivery, Cages, Scaffolding…, decisión del usuario 02/12/2026: «casi como
+    # un proyecto»). Un trabajo es una fila de esta hoja con ID JOB-#### (`es_trabajo`); `ParentID` = la obra de la que
+    # forma parte (vacío = trabajo AISLADO, con su cliente, su precio y su factura) y `JobJSON` = lo suyo: tipo, franja,
+    # checklist, precio, constancia del campo e historia (`core/jobs.py`). ⚠️ AL FINAL (v363, la fila es posicional).
+    "ParentID", "JobJSON",
 ]
 
 # Tipos de proyecto (v306). Los que tienen etapas en el catálogo nacen con su
@@ -98,7 +103,10 @@ TIPO_RIPOUT_INST = "Ripout + Installation"
 # que el docstring de `genera_cronograma` reprocha unas líneas más abajo. Al pasar a
 # generar cronograma hacía falta nombrarlo en dos sitios más, así que se define aquí.
 TIPO_RIPOUT = "Ripout"
-TIPOS = [TIPO_INSTALACION, TIPO_RIPOUT_INST, "Delivery", TIPO_RIPOUT, "Other"]
+# ⚠️ v726 · «Delivery» y «Other» ya NO son tipos de OBRA (T1 del usuario, 02/12/2026): una entrega, una reparación,
+# unas jaulas o un andamio son TRABAJOS (`core/jobs.py`), con su propio ciclo. Una obra vieja con esos tipos se sigue
+# leyendo (la edición conserva el valor actual, `ui.opciones_con_actual`); las de cliente1 se convirtieron.
+TIPOS = [TIPO_INSTALACION, TIPO_RIPOUT_INST, TIPO_RIPOUT]
 
 
 def genera_cronograma(tipo) -> bool:
@@ -200,6 +208,17 @@ TIPO_ICONO = {TIPO_INSTALACION: ":material/construction:",
               "Ripout": ":material/delete_sweep:", "Other": ":material/category:",
               TIPO_OFICINA: ":material/business:", "Warehouse": ":material/warehouse:",
               "Workshop": ":material/handyman:"}
+
+
+# v726 · Un TRABAJO (no obra) es una fila de Projects con este prefijo. El ID es la identidad (regla de la casa): no
+# hay que mirar el tipo, que es del catálogo de cada empresa y puede llamarse como sea.
+PREFIJO_TRABAJO = "JOB-"
+
+
+def es_trabajo(prj) -> bool:
+    """¿Es un TRABAJO (JOB-####) y no una obra? Acepta el dict o el ID suelto (v726)."""
+    pid = prj.get("ID", "") if isinstance(prj, dict) else prj
+    return str(pid or "").strip().startswith(PREFIJO_TRABAJO)
 
 
 def es_interno(prj) -> bool:
@@ -492,7 +511,7 @@ def derive_estado(avance: float, estado_manual: str = "", tipo: str = "") -> str
     return "In progress"
 
 
-def _next_project_id(pws) -> str:
+def _next_project_id(pws, prefijo: str = "PRJ-") -> str:
     """PRJ-#### incremental, **saltando los que otra hoja aún referencia** (v427).
 
     ⚠️ `max + 1` sobre las filas VIVAS recicla el ID de un proyecto borrado, y con él
@@ -506,18 +525,18 @@ def _next_project_id(pws) -> str:
     mx = 0
     for r in valores.canonizar(columnas.canonizar(pws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET):
         pid = str(r.get("ID", ""))
-        if pid.startswith("PRJ-"):
+        if pid.startswith(prefijo):
             try:
                 mx = max(mx, int(pid.split("-")[1]))
             except Exception:
                 pass
     try:
         from core import hojas
-        return hojas.siguiente_id_libre("PRJ-", mx, propia=PROJECTS_SHEET)
+        return hojas.siguiente_id_libre(prefijo, mx, propia=PROJECTS_SHEET)
     except Exception as e:
         # Un fallo aquí no puede impedir crear: se cae al comportamiento de siempre.
         logger.warning("projects: no se pudo comprobar IDs referenciados: %s", e)
-        return f"PRJ-{mx + 1:04d}"
+        return f"{prefijo}{mx + 1:04d}"
 
 
 def _find_row(ws, header, value):
@@ -599,8 +618,12 @@ def create_project(grupo, nombre, cliente="", ubicacion="", modelo="", ns=0,
                    creado_por="", agrupacion_id="", peso_agrupacion=0,
                    instrucciones="", induccion_links="", presupuesto="",
                    lat="", lng="", certs_req="", cliente_id="",
-                   tipo="", stage_plan="") -> tuple:
-    """Crea un proyecto (fila en Proyectos + filas en Actividades). Devuelve (ok, id|error)."""
+                   tipo="", stage_plan="", parent_id="", job_json="",
+                   prefijo_id: str = "PRJ-", estado: str = "") -> tuple:
+    """Crea un proyecto (fila en Proyectos + filas en Actividades). Devuelve (ok, id|error).
+
+    v726 · `prefijo_id="JOB-"` crea un TRABAJO (`core/jobs.crear`, que pone su `estado`, su `parent_id` y su
+    `job_json`); una obra sigue naciendo exactamente igual."""
     pws, err = _projects_ws()
     if err:
         return False, err
@@ -608,10 +631,10 @@ def create_project(grupo, nombre, cliente="", ubicacion="", modelo="", ns=0,
     if err2:
         return False, err2
 
-    pid = _next_project_id(pws)
+    pid = _next_project_id(pws, prefijo_id)
     campo = ";".join(campo_asignados or [])
     avance = compute_avance(activities or [])
-    estado = derive_estado(avance, "", tipo)      # v422: «Abierta» si es interna
+    estado = estado or derive_estado(avance, "", tipo)      # v422: «Abierta» si es interna; v726: el de un trabajo
 
     row = [
         pid, grupo, nombre, cliente, ubicacion, modelo, str(ns),
@@ -651,6 +674,8 @@ def create_project(grupo, nombre, cliente="", ubicacion="", modelo="", ns=0,
         #                                     ⚠️ Vacío = obra del modelo anterior; se lee
         #                                     con `plan_etapas()`, que devuelve {} y deja
         #                                     que todo siga funcionando como antes.
+        str(parent_id or ""),               # v726: la obra de la que forma parte un trabajo
+        str(job_json or ""),                # v726: lo propio de un trabajo (core/jobs.py)
     ]
     # ⚠️ La fila es POSICIONAL: si no cuadra con la cabecera, cada dato se guarda en la
     # columna de al lado (silencioso y difícil de ver). Se comprueba aquí, no en un test.
@@ -805,7 +830,8 @@ ARCHIVADO = "Archived"
 
 def list_projects(grupo: str = None, agrupacion_id: str = None,
                   incluir_archivados: bool = False,
-                  incluir_internos: bool = False) -> list:
+                  incluir_internos: bool = False,
+                  incluir_trabajos: bool = False) -> list:
     """Proyectos del grupo. **Oculta los archivados salvo que se pidan** (v149)
     y **las localizaciones internas salvo que se pidan** (v422).
 
@@ -835,6 +861,11 @@ def list_projects(grupo: str = None, agrupacion_id: str = None,
 
     Y NO deben pedirlas: nada que hable de dinero de cliente, de cronograma o de la
     cartera de obras. `verif_v422.py` lo comprueba en las DOS direcciones.
+
+    ⚠️ v726 · **`incluir_trabajos`, la MISMA regla para los trabajos (JOB-####)**: el defecto los oculta, así que la
+    cartera, el avance medio, «behind schedule», la curva S, el SPI y el dinero de obra siguen siendo de OBRAS (T5 del
+    usuario). Los piden la resolución por identidad (horas, tablero, Home), dónde se ficha y trabaja (fichaje,
+    Pre-Start, el campo) y `core/jobs.py`. `verif_v726` lo comprueba en las dos direcciones.
     """
     out = []
     for r in _registros_visibles(PROJECTS_SHEET, grupo):
@@ -845,6 +876,8 @@ def list_projects(grupo: str = None, agrupacion_id: str = None,
         if not incluir_archivados and str(r.get("Status", "")) == ARCHIVADO:
             continue
         if not incluir_internos and es_interno(r):
+            continue
+        if not incluir_trabajos and es_trabajo(r):
             continue
         out.append(r)
     return out
@@ -1006,7 +1039,8 @@ def datos_asociados(pid: str) -> dict:
 
 
 def list_projects_for_field(usuario: str, grupo: str = None,
-                            incluir_internos: bool = False) -> list:
+                            incluir_internos: bool = False,
+                            incluir_trabajos: bool = False) -> list:
     """Proyectos donde el usuario de campo está asignado (CampoAsignados).
 
     ⚠️ v422: `CampoAsignados` es también lo que define un «perfil de oficina» — estar
@@ -1016,7 +1050,7 @@ def list_projects_for_field(usuario: str, grupo: str = None,
     Quien las necesita (fichaje, pre-start) pasa `incluir_internos=True`.
     """
     out = []
-    for r in list_projects(grupo=grupo, incluir_internos=incluir_internos):
+    for r in list_projects(grupo=grupo, incluir_internos=incluir_internos, incluir_trabajos=incluir_trabajos):
         asignados = [x.strip() for x in str(r.get("FieldAssigned", "")).split(";") if x.strip()]
         if usuario in asignados:
             out.append(r)
@@ -1512,7 +1546,8 @@ def project_hours_bulk(grupo: str = None) -> dict:
     # ⚠️ v422: e incluye las localizaciones internas por el MISMO motivo — es un mapa
     # de identidad, no una lista de obras. Sin ellas, las horas fichadas al almacén no
     # resolverían su ID y se perderían de la cuenta, en silencio.
-    for p in list_projects(grupo=grupo, incluir_archivados=True, incluir_internos=True):
+    for p in list_projects(grupo=grupo, incluir_archivados=True, incluir_internos=True,
+                           incluir_trabajos=True):      # v726 · las horas de un trabajo son suyas
         n = str(p.get("Name", "")).strip().casefold()
         if n:
             idx[n] = str(p.get("ID", ""))
