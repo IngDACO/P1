@@ -14,6 +14,21 @@ $fallos = 0
 $logs   = "C:\CopeX\copias"
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 Start-Transcript -Path (Join-Path $logs ("copia_{0:yyyy-MM-dd_HHmm}.log" -f (Get-Date))) | Out-Null
+# ⚠️ v728 · la configuración de rclone (con el token de Drive) se creó desde Claude, que es una app MSIX: su %APPDATA%
+# está VIRTUALIZADO y el fichero de verdad vive en el LocalCache del paquete. Desde Claude se ve en %APPDATA%; desde la
+# tarea programada NO («Config file … not found»: la 1ª pasada de la tarea, 07/12, falló en los 7 pasos de Drive).
+# Se busca en los dos sitios y se le dice a rclone cuál es: los dos lados usan el MISMO fichero (el mismo token).
+$conf = Join-Path $env:APPDATA "rclone\rclone.conf"
+if (-not (Test-Path $conf)) {
+    $conf = Resolve-Path "$env:LOCALAPPDATA\Packages\Claude_*\LocalCache\Roaming\rclone\rclone.conf" -ErrorAction SilentlyContinue |
+        Select-Object -First 1 -ExpandProperty Path
+}
+if (-not $conf) {
+    Write-Host "No rclone config found (APPDATA or the Claude package): nothing can go to Drive" -ForegroundColor Red
+    Stop-Transcript | Out-Null; exit 1
+}
+$env:RCLONE_CONFIG = $conf
+Write-Host "rclone config: $conf"
 function Paso($nombre, [scriptblock]$cmd) {
     Write-Host "[ $nombre ]" -ForegroundColor Cyan
     & $cmd
