@@ -165,6 +165,9 @@ for _nm in ("render_pnl", "render_group_profitability", "render_group_expenses")
             # v568 · una función ANIDADA define su nombre (falso positivo: `_estado`)
             if isinstance(n, ast.FunctionDef):
                 asign.add(n.name)
+        # v727 · `except … as _e` DEFINE `_e` (un `ExceptHandler` lleva el nombre como str: trampa 3)
+        elif isinstance(n, ast.ExceptHandler) and n.name:
+            asign.add(n.name)
     # v384: se excluye el `e` de `except ... as e` — falso positivo conocido de este
     # chequeo desde v145 (su ámbito no sigue el orden textual).
     # ⚠️ v568 · DENTRO del bucle: estaba fuera por la sangría y solo se comprobaba la

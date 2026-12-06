@@ -25,8 +25,9 @@ ROTURAS = [
     ("«By end date» vuelve a ordenar por el plan (no por lo que se ve)", HO,
      [('return sorted(filas, key=lambda f: (f["prev"].isoformat()[:10] if f.get("prev") else (f["fin"] or "9999")))',
        'return sorted(filas, key=lambda f: (f["fin"] or "9999"))')]),
-    ("lo siguiente del plan se pierde (la ayuda vuelve a «Open the job»)", HO,
-     [('help=t("{s} — open the job", s=f["sig"]["texto"])):', 'help=t("Open the job")):')]),
+    ("lo siguiente del plan se pierde (la ayuda vuelve a «Open the project»)", HO,
+     # v727 · re-anclada: en el Home la obra es «project»
+     [('help=t("{s} — open the project", s=f["sig"]["texto"])):', 'help=t("Open the project")):')]),
     ("⚠️ Today's crew vuelve a ir siempre abierta (sin desplegable)", HO,
      [('    with st.expander(f"**{_tit}** · {_res}", key="exp_ops_equipo"):', '    with st.container(key="exp_ops_equipo"):')]),
     ("la línea de la cuadrilla cuenta píldoras, no personas", HO,

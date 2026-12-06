@@ -199,8 +199,11 @@ chk("los avisos se pintan tras el subtotal y ANTES de «Issue invoice»",
     _nf.find("Subtotal **{s}**") < _i_av < _nf.find("Issue invoice"), _i_av)
 chk("con una obra sin nada por facturar se dice («Nothing left to invoice» / cancelada)",
     "Nothing left to invoice on **{p}**: its price is" in _nf and "is cancelled: nothing is left to invoice on it" in _nf)
+# v727 · «if _c["certificable"] <= 0.005:» está ahora DOS veces (la rama de un trabajo aislado, con su aviso, y la de
+# una obra) y un `in` pasaba con la de la obra cambiada (trampa 1; lo vio romper_v669): se mira la rama de la OBRA entera
 chk("H23 · el aviso de adelanto mira lo certificable, no el avance",
-    'if _c["certificable"] <= 0.005:' in _nf and 'if _c["avance"] <= 0:' in _nf
+    '\n        if _c["certificable"] <= 0.005:\n            imp = pend\n            if _c["avance"] <= 0:\n' in _nf
+    and _nf.count('if _c["certificable"] <= 0.005:') == 2
     and "what it has earned is already invoiced" in _nf)
 _s_pui = src("core/projects_ui.py")
 chk("la ficha dice lo facturado de más y que una cancelada ya no se factura",

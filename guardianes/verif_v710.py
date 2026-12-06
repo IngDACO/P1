@@ -230,10 +230,17 @@ _h = PU._kpi_card("Purchases", "$120", exacto="Exact: $120.50")
 chk("la tarjeta lleva el exacto al pasar por ella (`title`)", 'title="Exact: $120.50"' in _h, _h[:160])
 chk("…y sin `exacto`, sin `title` (el resto de tarjetas no cambia)", "title=" not in PU._kpi_card("A", "1"))
 chk("debajo, la cuenta exacta SOLO cuando lo redondeado no suma a la vista",
-    "if (int(f\"{cp['compras']:.0f}\") + int(f\"{cp['mano_obra']:.0f}\")) != int(f\"{cp['total']:.0f}\"):" in PU_SRC
-    and "Rounded to whole dollars. Exact: purchases {c} + labour {m} = {tot}." in PU_SRC)
+    # ⚠️ CADUCADO por v727 (a propósito): el coste de la obra suma también sus TRABAJOS, así que la cuenta lleva
+    # los tres sumandos (y con trabajos, la frase los nombra)
+    "if (int(f\"{cp['compras']:.0f}\") + int(f\"{cp['mano_obra']:.0f}\") + int(f\"{_trj:.0f}\")) != int(f\"{cp['total']:.0f}\"):" in PU_SRC
+    and "Rounded to whole dollars. Exact: purchases {c} + labour {m} = {tot}." in PU_SRC
+    and "Rounded to whole dollars. Exact: purchases {c} + labour {m} + jobs {j} = " in PU_SRC)
 chk("…con los importes ESCAPADOS (`_T.dinero`: dos `$` en markdown son LaTeX)",
-    'c=_T.dinero(cp["compras"], 2), m=_T.dinero(cp["mano_obra"], 2), tot=_T.dinero(cp["total"], 2)' in PU_SRC)
+    # v727 · las DOS frases (con trabajos y sin ellos), cada una con sus importes escapados: contar, no `in`
+    # (con `in`, romper una de las dos pasaba: la otra seguía casando)
+    PU_SRC.count('c=_T.dinero(cp["compras"], 2), m=_T.dinero(cp["mano_obra"], 2),\n') == 2
+    and 'j=_T.dinero(_trj, 2), tot=_T.dinero(cp["total"], 2)' in PU_SRC
+    and PU_SRC.count('tot=_T.dinero(cp["total"], 2)))') == 2)
 chk("la cuenta que dispara el aviso: 120.50 + 0.45 → «$120» + «$0» ≠ «$121»",
     (int(f"{120.50:.0f}") + int(f"{0.45:.0f}")) != int(f"{120.95:.0f}"))
 

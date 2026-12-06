@@ -283,8 +283,9 @@ chk("se pinta sin excepción", not at.exception, [e.value for e in at.exception]
 _keys = [b.key for b in at.button]
 _lbl = {b.key: str(b.label) for b in at.button}
 _md = " | ".join(str(m.value) for m in at.markdown) + " | " + " | ".join(str(c.value) for c in at.caption)
-chk("las seis cifras, cada una un botón", [k for k in _keys if k.startswith("opsk_")]
-    == ["opsk_activas", "opsk_avance", "opsk_fichados", "opsk_horas", "opsk_asig", "opsk_libres"],
+# ⚠️ CADUCADO por v727 (a propósito): «Open jobs» (E3 aprobada el 06/12), detrás del avance
+chk("las siete cifras, cada una un botón", [k for k in _keys if k.startswith("opsk_")]
+    == ["opsk_activas", "opsk_avance", "opsk_jobs", "opsk_fichados", "opsk_horas", "opsk_asig", "opsk_libres"],
     [k for k in _keys if k.startswith("opsk_")])
 chk("…con la cuenta de su pantalla: 4 activas, 34 %, 1 fichada, 16 h en 7 días, 3 en obra, 1 libre",
     _lbl.get("opsk_activas", "").startswith("4\n") and _lbl.get("opsk_avance", "").startswith("34%")
@@ -324,11 +325,11 @@ _nec = [_l8[k] for k in _l8 if k.startswith("opsn_t_")]
 chk("«Needs you today»: primero lo rojo (alarmas, pedidos tarde, lo que debía empezar, vencidas)",
     len(_nec) >= 4 and "2 field alarms open" not in _nec[0] and "1 field alarm open" in _nec[0]
     and "1 delivery late" in _nec[1] and "1 activity should have started" in _nec[2]
-    and "1 job past its end date" in _nec[3], _nec)
+    and "1 project past its end date" in _nec[3], _nec)  # v727: en el Home la obra es «project»
 chk("…y lo ámbar después: la credencial con NOMBRE, el parte, la factura y la obra sin gente",
     any("1 credential to renew" in x and "Beto Dos (expired 11 d ago)" in x for x in _nec)
     and any("1 daily log to confirm" in x for x in _nec) and any("1 invoice overdue" in x for x in _nec)
-    and any("1 job with no field staff" in x for x in _nec), _nec)
+    and any("1 project with no field staff" in x for x in _nec), _nec)  # v727
 chk("…con su verbo al lado", [_l8[k] for k in _l8 if k.startswith("opsn_v_")]
     == ["Open", "Chase", "Open", "Open", "Users", "Confirm", "Chase", "Assign"],
     [_l8[k] for k in _l8 if k.startswith("opsn_v_")])
@@ -345,7 +346,7 @@ chk("v584 · el near miss, con la fecha en DD/MM/YYYY («Ryde Shopping L3 · 20/
 _px = [_lbl[k] for k in _keys if k.startswith("opsx_")]
 chk("«Next 7 days» del plan: lo que arranca, lo que debe acabar, lo que llega y la obra que se entrega",
     any("Pit Wiring starts" in x for x in _px) and any("Set Up should finish · 50% done" in x for x in _px)
-    and any("Delivery due: Doors" in x for x in _px) and any("The job is due to finish" in x for x in _px), _px)
+    and any("Delivery due: Doors" in x for x in _px) and any("The project is due to finish" in x for x in _px), _px)  # v727
 chk("…agrupado por día, con hoy primero", "TODAY" not in _md and "Today · " in _md, _md[:200])
 
 # Today's crew

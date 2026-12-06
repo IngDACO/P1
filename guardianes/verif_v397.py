@@ -130,10 +130,15 @@ _ahora = sorted(F.sin_facturar(G))
 # ⚠️ CADUCADO por v669 (H22 del ciclo 2): `sin_facturar` es ahora lo GANADO y sin facturar (`certificable`), no
 # el contrato entero — bajo «Work done and not invoiced» salía Darling Park con la obra al 0 %. Se compara con
 # el cálculo directo de ESA cifra; el contrato por delante va en `contrato_sin_ganar_ids`.
+# ⚠️ CADUCADO por v727 (a propósito): «Work to bill» lleva también los trabajos AISLADOS (JOB-####, E3 aprobada el
+# 06/12): su precio se factura. El de una obra no tiene ingreso propio (su coste va a la obra), así que no entra.
+# Medido con la hoja real: JOB-0004 y JOB-0006 («C8 — Test delivery (v726)», $500) estaban CERRADOS antes de
+# archivarse, así que su precio es trabajo hecho y sin facturar.
 _esperado = sorted(
     (str(p.get("Name", "")), round(I.por_certificar(str(p.get("ID", "")), G, p)["certificable"], 2))
-    for p in P.list_projects(G, incluir_archivados=True)
-    if I.por_certificar(str(p.get("ID", "")), G, p)["certificable"] > 0.005)
+    for p in P.list_projects(G, incluir_archivados=True, incluir_trabajos=True)
+    if not (P.es_trabajo(p) and str(p.get("ParentID", "")).strip())
+    and I.por_certificar(str(p.get("ID", "")), G, p)["certificable"] > 0.005)
 check("mismos nombres e importes que el cálculo directo", _ahora, _esperado)
 check("...y sigue ordenado de mayor a menor",
       [v for _n, v in F.sin_facturar(G)] == sorted(

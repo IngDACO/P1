@@ -221,7 +221,8 @@ with st.form(f"f_{g}", enter_to_submit=False):
     chk("…(la que usa `generar`)", "horas_pagadas_grupo" in _gen)
     _do = seg(fuente("core/projects_ui.py"), "dia_olvidado_section")
     chk("H10: el día olvidado ANTES del inicio de la obra avisa (no bloquea)",
-        "This job starts on {s}: is the day right?" in _do and "if _ini_o and _dia < _ini_o:" in _do)
+        # v727 · el día olvidado también va a un trabajo: el aviso ya no dice «This job»
+        "It starts on {s}: is the day right?" in _do and "if _ini_o and _dia < _ini_o:" in _do)
 
     print("\nE. H14: reanudar una obra en pausa")
     RE = r'''

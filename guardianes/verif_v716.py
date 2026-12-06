@@ -66,7 +66,7 @@ _ord = HO.ordenar([{"fin": "2027-01-01", "prev": date(2027, 2, 1), "n": "A"},
 chk("«By end date» ordena por la fecha que se VE (la prevista si la hay)", [x["n"] for x in _ord] == ["C", "B", "A"],
     [x["n"] for x in _ord])
 chk("⚠️ lo siguiente del plan no se pierde: va en la ayuda del nombre de la obra",
-    'help=t("{s} — open the job", s=f["sig"]["texto"])' in _tb)
+    'help=t("{s} — open the project", s=f["sig"]["texto"])' in _tb)  # v727: en el Home la obra es «project»
 
 print("\n== 2 · «Today's crew», desplegable ==")
 _eq = funcion("_equipo")
@@ -109,8 +109,9 @@ chk("se pinta sin excepción", not at.exception, [e.value for e in at.exception]
 _ex = [e for e in at.expander if "Today's crew" in str(e.label)]
 _lab = str(_ex[0].label) if _ex else ""
 chk("UN desplegable «Today's crew»", len(_ex) == 1, [str(e.label) for e in at.expander])
-chk("⚠️ cerrado, su línea dice lo esencial: «2 on jobs · 0 clocked in now · 1 free»",
-    "2 on jobs · 0 clocked in now · 1 free" in _lab, _lab)
+# ⚠️ CADUCADO por v727 (a propósito): «on jobs» decía obras; ahora «assigned» (asignados hoy)
+chk("⚠️ cerrado, su línea dice lo esencial: «2 assigned · 0 clocked in now · 1 free»",
+    "2 assigned · 0 clocked in now · 1 free" in _lab, _lab)
 chk("…y cuántas PERSONAS mirar (Ana, dos obras el día entero; Beto, credencial vencida: 2, no 3 píldoras)",
     "2 to check" in _lab, _lab)
 chk("dentro, las personas de siempre (que se pulsan)", len([b for b in at.button if str(b.key).startswith("opsw_p_")]) == 3,

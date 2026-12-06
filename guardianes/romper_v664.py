@@ -72,8 +72,9 @@ ROTURAS = [
     ("las notas de la precarga no se pintan", IU,
      [("    for _n in _notas:\n        st.markdown(_n)\n", "")]),
     ("el importe vuelve a ir detrás de Project", IU,
-     [('"Importe": imp, "Project": _lbl.get(str(p.get("ID", "")), "")})',
-       '"Project": _lbl.get(str(p.get("ID", "")), ""), "Importe": imp})')]),
+     # v727 · re-anclada: la línea de un trabajo aislado tiene la misma forma; ésta es la de una obra
+     [('                     "Importe": imp, "Project": _lbl.get(str(p.get("ID", "")), "")})',
+       '                     "Project": _lbl.get(str(p.get("ID", "")), ""), "Importe": imp})')]),
     ("⚠️ sin ABN ya no avisa antes de emitir", IU,
      [("    if _sin_abn:\n        st.warning(", "    if False:\n        st.warning(")]),
     ("el aviso de ABN no mira el ABN", IU,

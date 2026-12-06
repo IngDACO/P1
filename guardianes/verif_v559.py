@@ -181,7 +181,7 @@ print("\n2. Ensayo SOLO LECTURA con la ficha real de PRJ-0015 (la FOTO de antes 
 # incluida, y este ensayo pasó a rojo por falta de datos, no por el código. Se ensaya sobre
 # la FOTO del libro tomada justo antes de borrar (`libro_foto`: solo lectura de verdad; el
 # libro maestro —Login, Groups— sigue siendo el real). Sin la foto, FALLA (trampa nº1).
-FOTO = r"D:\CopeX\respaldos\cliente1_antes_de_borrar_obras_2026-10-19_160320.json"
+FOTO = r"C:\CopeX\respaldos\cliente1_antes_de_borrar_obras_2026-10-19_160320.json"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import libro_foto                                                           # noqa: E402
 if not os.path.isfile(FOTO):

@@ -174,6 +174,10 @@ for n in ast.walk(_fn):
         # v568 · una función ANIDADA define su nombre (falso positivo: `_estado`)
         if isinstance(n, ast.FunctionDef):
             asign.add(n.name)
+    # v727 · `except … as _e` DEFINE `_e` (el nombre de un `ExceptHandler` es un str, no un `ast.Name`, y
+    # salía «libre»: trampa 3). render_group_expenses lo usa al listar los trabajos para asignar una compra.
+    elif isinstance(n, ast.ExceptHandler) and n.name:
+        asign.add(n.name)
 check("render_group_expenses sin nombres libres",
       sorted({u for u in usados if u not in asign}), [])
 

@@ -53,7 +53,7 @@ from core.user_report import generate_user_report                               
 from core.report import generate_report                                               # noqa: E402
 
 COLS = ["WR", "FR", "OR", "WL", "FL", "OL"]
-# La matriz de PRUEBA del ciclo 4 (sintética, `D:\CopeX\ciclos\ciclo4\matriz_c4.py`): el nivel 4 choca con el muro
+# La matriz de PRUEBA del ciclo 4 (sintética, `C:\CopeX\ciclos\ciclo4\matriz_c4.py`): el nivel 4 choca con el muro
 M = [(99, 879, 402, 106, 874, 386), (98, 877, 405, 106, 867, 382), (103, 864, 390, 109, 854, 403),
      (110, 869, 419, 108, 879, 405), (105, 859, 392, 101, 861, 402), (109, 872, 385, 90, 867, 383),
      (103, 871, 396, 111, 855, 387), (102, 844, 403, 83, 865, 409), (93, 880, 379, 101, 853, 393),

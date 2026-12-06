@@ -57,6 +57,8 @@ DEFECTO = (
 POR_PROGRAMAR, PROGRAMADO, EN_CURSO, HECHO, CERRADO = "To schedule", "Scheduled", "In progress", "Done", "Closed"
 CICLO = (POR_PROGRAMAR, PROGRAMADO, EN_CURSO, HECHO, CERRADO)
 EN_PAUSA, CANCELADO, ARCHIVADO = "On hold", "Cancelled", "Archived"
+# v727 · «abierto» (la cifra «Open jobs» del Home): aún espera algo, del campo o de la oficina (cerrarlo)
+ABIERTOS = (POR_PROGRAMAR, PROGRAMADO, EN_CURSO, HECHO)
 MANUALES = (EN_PAUSA, CANCELADO, ARCHIVADO)
 # Ya no se planifica ni se ficha en él (el tablero no lo ofrece; el fichaje tampoco).
 FUERA = (CERRADO, CANCELADO, ARCHIVADO)
@@ -309,6 +311,17 @@ def cuadrilla(job) -> list:
 def franja(job) -> tuple:
     f = datos(job).get("franja") or ["", ""]
     return (str(f[0] or ""), str(f[1] or "")) if isinstance(f, (list, tuple)) and len(f) == 2 else ("", "")
+
+
+def concepto_factura(job) -> str:
+    """La línea de su factura (v727): «Lift delivery — Manly Pacific Hotel (quote 0002)»; del catálogo, el servicio."""
+    pr = datos(job).get("precio") or {}
+    nom = str((job or {}).get("Name", "")).strip()
+    if pr.get("origen") == "quote" and pr.get("numero"):
+        return f"{nom} (quote {pr.get('numero')})"          # texto de la FACTURA, no de la pantalla
+    if pr.get("origen") == "catalogue" and pr.get("concepto") and str(pr.get("concepto")).strip() != nom:
+        return f"{pr.get('concepto')} — {nom}"
+    return nom or str((job or {}).get("ID", ""))
 
 
 def etiqueta(job, corta: bool = False) -> str:

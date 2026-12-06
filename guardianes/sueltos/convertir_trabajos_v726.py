@@ -16,7 +16,7 @@ no se reescriben). El tablero y la cotización se re-apuntan al trabajo; la obra
     py -3.12 sueltos/convertir_trabajos_v726.py --columnas  → SOLO adelanta la migración (trampa 59): las columnas
                                                                ParentID y JobJSON de Projects y la hoja JobTypes, en el
                                                                libro de cliente1 y en el maestro
-    py -3.12 sueltos/convertir_trabajos_v726.py --aplicar   → copia en D:\\CopeX\\migraciones\\v726 y CONVIERTE
+    py -3.12 sueltos/convertir_trabajos_v726.py --aplicar   → copia en C:\\CopeX\\migraciones\\v726 y CONVIERTE
 
 ⚠️ `--aplicar` ESCRIBE en la hoja real de cliente1 (datos de PRUEBA). Se lanza DESPUÉS de desplegar v726: con v725 en
 producción, un JOB-#### saldría en la cartera como una obra.
@@ -41,7 +41,7 @@ G = "cliente1"
 APLICAR = "--aplicar" in sys.argv
 COLUMNAS = "--columnas" in sys.argv
 QUIEN = "migracion-v726"
-COPIA = r"D:\CopeX\migraciones\v726"
+COPIA = r"C:\CopeX\migraciones\v726"
 
 # El tipo de la reparación (PRJ-0029 era «Other»): una empresa de ascensores repara; es un tipo más de su lista.
 REPAIR = {"nombre": "Repair", "color": "#d4537e", "modo": J.MODO_AISLADO, "certs": "",

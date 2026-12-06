@@ -112,7 +112,15 @@ for rel, fn, minimo, por in (("core/timeclock_ui.py", "_proyectos_para", 3, "dó
     chk("los PIDE %s (`%s`: %d)" % (por, fn, n), hay and n >= minimo, (hay, n))
 n, _ = llamadas_con("core/operaciones_ui.py", None)
 chk("el Home los pide UNA vez: el nombre por ID de Today's crew (la cartera del Home, no)", n == 1, n)
-for rel in ("core/projects_ui.py", "core/admin_digest.py", "core/expenses.py", "core/schedule.py"):
+# ⚠️ CADUCADO por v727 (a propósito): Finance → Hours añade un día olvidado también a un trabajo
+# (`dia_olvidado_section`): es la ÚNICA llamada de projects_ui que los pide; la cartera, el avance y el SPI, no.
+_n_pu, _ = llamadas_con("core/projects_ui.py", None)
+_n_do, _hay_do = llamadas_con("core/projects_ui.py", "dia_olvidado_section")
+chk("⚠️ core/projects_ui.py los pide SOLO en el día olvidado de Hours (T5 para la cartera, el avance y el SPI)",
+    _hay_do and _n_pu == 1 and _n_do == 1, (_n_pu, _n_do))
+# v727 · y Finance → Expenses (expenses.py) los pide para el gasto de cada trabajo y para asignarle una compra; la
+# regla T5 (cartera, avance, SPI) la siguen comprobando admin_digest y schedule
+for rel in ("core/admin_digest.py", "core/schedule.py"):
     if os.path.exists(os.path.join(RAIZ, rel)):
         n, _ = llamadas_con(rel, None)
         chk("⚠️ %s NO los pide (la cartera, el avance, el SPI y el dinero son de obras: T5)" % rel, n == 0, n)
@@ -526,7 +534,11 @@ boton(a, "jobs_o_JOB-0002").click().run()
 _t = textos(a)
 chk("«Open» abre la ficha: la constancia del campo y la línea de tiempo con quién y cuándo",
     "Cages locked" in _t and "01/12/2026 15:40" in _t and "Ana Lopez" in _t, _t[:500])
-chk("…el precio del aislado (del catálogo)", "$650" in _t and "catalogue: Delivery & transport" in _t)
+# ⚠️ CADUCADO por v727 (a propósito): el precio va en la cifra «Price ex GST» del bloque «Money» (un botón que se
+# pulsa, E1–E3), con su origen debajo; ya no en un pie de texto
+_bp = boton(a, "cpxkpi_jobm_JOB-0002_precio")
+chk("…el precio del aislado (del catálogo)", _bp is not None and "$650" in str(_bp.label)
+    and "catalogue: Delivery & transport" in html.unescape(str(_bp.label)), _bp.label if _bp else None)
 chk("…«Done»: se puede CERRAR, y no programar", boton(a, "jobd_cerrar_JOB-0002") is not None
     and boton(a, "jobd_prog_JOB-0002") is None)
 boton(a, "jobd_cerrar_JOB-0002").click().run()

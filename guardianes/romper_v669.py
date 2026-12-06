@@ -41,7 +41,8 @@ ROTURAS = [
     ("⚠️ el aviso de facturar de más deja de pintarse", IU,
      [("    for _av in avisos_de_mas(_lineas, grupo, _pend_de, prjs):\n        st.warning(_av)\n", "")]),
     ("H23 · el aviso de adelanto vuelve a mirar el avance", IU,
-     [('        if _c["certificable"] <= 0.005:\n', '        if _c["avance"] <= 0:\n')]),
+     # v727 · re-anclada: la rama de un trabajo aislado repite la condición (con su aviso propio, más arriba)
+     [('            continue\n        if _c["certificable"] <= 0.005:\n', '            continue\n        if _c["avance"] <= 0:\n')]),
     ("⚠️ anular con cobros vuelve a hacerlo sin preguntar", IN,
      [("        if not destino_cobros:\n            return False, t(\"This invoice has {m} collected",
        "        if False:\n            return False, t(\"This invoice has {m} collected")]),

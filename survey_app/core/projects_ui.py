@@ -5254,6 +5254,24 @@ def _ganancia_fija_ui(pid, rev, _fija, _T, _modelo):
             st.rerun()
 
 
+def _rot_sinfac(pid, nombre, importe, grupo) -> str:
+    """v727 · La etiqueta de una fila de «done and not invoiced» (Summary): un trabajo aislado con su icono y «· job»;
+    una obra a la que sus trabajos SUBEN el ingreso (todo modelo salvo el precio pactado), «· incl. $X of jobs»."""
+    from core import theme as T
+    if P.es_trabajo(pid):
+        return f":material/handyman: {nombre} · {T.dinero(importe, 0)} · " + t("job")
+    _txt = f":material/receipt: {nombre} · {T.dinero(importe, 0)}"
+    try:
+        from core import expenses as E
+        from core import finance as F
+        _tr = E.costo_trabajos(pid, grupo)["total"]
+        if _tr > 0.005 and F.project_revenue(pid, grupo).get("modelo") not in ("cotizado", "cancelada"):
+            _txt += " · " + t("incl. {x} of jobs", x=T.dinero(_tr, 0))
+    except Exception as e:
+        logger.warning("_rot_sinfac %s: %s", pid, e)
+    return _txt
+
+
 def _ir_a_facturar(pid, grupo):
     """Abre el alta de factura con este cliente y este proyecto ya elegidos (v357).
 
@@ -5392,6 +5410,11 @@ def _costos_section(pid, grupo, gastos, can_delete, key_prefix):
     tarj = [_kpi_card(t("Total cost"), f"${cp['total']:,.0f}", exacto=_ex(cp["total"])),
             _kpi_card(t("Purchases"), f"${cp['compras']:,.0f}", exacto=_ex(cp["compras"])),
             _kpi_card(t("Labour"), f"${cp['mano_obra']:,.0f}", exacto=_ex(cp["mano_obra"]))]
+    # v727 · lo de sus TRABAJOS (una entrega, un andamio: D3, «como parte de sus costos»), solo si hay
+    if cp.get("trabajos"):
+        _nj = len(cp.get("trabajos_items") or [])
+        tarj.append(_kpi_card(t("Jobs"), f"${cp['trabajos']:,.0f}", "#16a085", exacto=_ex(cp["trabajos"]),
+                              pie=t("{n} job(s) · see below", n=_nj)))
     if not _loc:                       # v429: ninguna de las dos aplica a una localización
         tarj += [_kpi_card(t("Budget"), f"${pres:,.0f}" if pres > 0 else "—"),
                  _kpi_card(t("Cost at completion"), f"${proy:,.0f}" if proy else "—", _c)]
@@ -5409,9 +5432,16 @@ def _costos_section(pid, grupo, gastos, can_delete, key_prefix):
                 + "".join(tarj) + "</div>", unsafe_allow_html=True)
     # ⚠️ v710 · redondeadas a dólares, las tarjetas no siempre suman a la vista ($120 + $0 = «$121»: reportes de uso,
     # COST-01). Solo entonces, la cuenta exacta debajo (con céntimos siempre sería ruido).
-    if (int(f"{cp['compras']:.0f}") + int(f"{cp['mano_obra']:.0f}")) != int(f"{cp['total']:.0f}"):
-        st.caption(t(":material/info: Rounded to whole dollars. Exact: purchases {c} + labour {m} = {tot}.",
-                     c=_T.dinero(cp["compras"], 2), m=_T.dinero(cp["mano_obra"], 2), tot=_T.dinero(cp["total"], 2)))
+    _trj = float(cp.get("trabajos") or 0)                      # v727 · + los trabajos de la obra
+    if (int(f"{cp['compras']:.0f}") + int(f"{cp['mano_obra']:.0f}") + int(f"{_trj:.0f}")) != int(f"{cp['total']:.0f}"):
+        if _trj:
+            st.caption(t(":material/info: Rounded to whole dollars. Exact: purchases {c} + labour {m} + jobs {j} = "
+                         "{tot}.", c=_T.dinero(cp["compras"], 2), m=_T.dinero(cp["mano_obra"], 2),
+                         j=_T.dinero(_trj, 2), tot=_T.dinero(cp["total"], 2)))
+        else:
+            st.caption(t(":material/info: Rounded to whole dollars. Exact: purchases {c} + labour {m} = {tot}.",
+                         c=_T.dinero(cp["compras"], 2), m=_T.dinero(cp["mano_obra"], 2),
+                         tot=_T.dinero(cp["total"], 2)))
     _fn(_t)
     # v701 · H19 del ciclo 7: cómo sale la cifra de cierre (era una regla de tres sobre TODO lo gastado)
     if proy and cp.get("metodo") in ("cotizada", "sin_cotizacion"):
@@ -5485,7 +5515,8 @@ def _costos_section(pid, grupo, gastos, can_delete, key_prefix):
     def _blq_reparto():
         st.markdown(t("**Cost split**"))
         st.markdown(_barras_html([(t("Labour"), cp["mano_obra"]),
-                                  (t("Purchases"), cp["compras"])], cp["total"]),
+                                  (t("Purchases"), cp["compras"])]
+                                 + ([(t("Jobs"), cp["trabajos"])] if cp.get("trabajos") else []), cp["total"]),
                     unsafe_allow_html=True)
 
     def _blq_categorias():
@@ -5820,7 +5851,7 @@ def render_pnl(grupo: str):
         _over = []
 
     def _n_obras(n):
-        return t("1 job") if n == 1 else t("{n} jobs").replace("{n}", str(n))
+        return t("1 project") if n == 1 else t("{n} projects").replace("{n}", str(n))
 
     def _ir_obra(pid, sec=None):
         """Abre la obra (en la sección `sec`) — el mismo camino que «See the full project»
@@ -5847,19 +5878,23 @@ def render_pnl(grupo: str):
         if not _sf:
             st.caption(t("Everything worked has been invoiced."))
         else:
-            st.caption(t("Work done and not invoiced yet. Tap a job to prepare its invoice:"))
+            st.caption(t("Work done and not invoiced yet. Tap a project or a job to prepare its invoice:"))
             for _pid, _nom, _v in _sf[:8]:
-                if st.button(f":material/receipt: {_nom} · {T.dinero(_v, 0)}", key=f"pnlfac_{_pid}",
-                             type="tertiary"):
+                if st.button(_rot_sinfac(_pid, _nom, _v, grupo), key=f"pnlfac_{_pid}", type="tertiary"):
                     _ir_a_facturar(_pid, grupo)
                     st.rerun()
+            if any(P.es_trabajo(_p) for _p, _n, _v in _sf):
+                # v727 · E1–E3: cuándo entra un trabajo aislado en esta lista
+                st.caption(t("A standalone job counts once its crew marks it Done, at its price, minus what is "
+                             "already invoiced. A job of a project counts inside its project."))
         # ⚠️ v669 · el contrato que queda por delante NO es trabajo hecho (ciclo 2, H22): se dice aparte, y
         # facturarlo es pedir un adelanto
         if _sfc:
-            st.caption(t("Contract still ahead, not earned yet: {x} on {n} job(s). Invoicing it now would be "
+            st.caption(t("Contract still ahead, not earned yet: {x} on {n} project(s) or job(s). Invoicing it now would be "
                          "in advance (a deposit):", x=T.dinero(sum(v for _p, _n, v in _sfc), 0), n=len(_sfc)))
             for _pid, _nom, _v in _sfc[:8]:
-                if st.button(f":material/schedule: {_nom} · {T.dinero(_v, 0)}", key=f"pnlcon_{_pid}",
+                if st.button(f":material/schedule: {_nom} · {T.dinero(_v, 0)}"
+                             + ((" · " + t("job")) if P.es_trabajo(_pid) else ""), key=f"pnlcon_{_pid}",
                              type="tertiary"):
                     _ir_a_facturar(_pid, grupo)
                     st.rerun()
@@ -5868,7 +5903,7 @@ def render_pnl(grupo: str):
         st.caption(t("{x} in payslips issued and not marked paid.").replace("{x}", T.dinero(_dt["por_pagar"])))
 
     def _det_sinnom():
-        st.caption(t("Hours charged to a job with NO workday open: they are billed to the client "
+        st.caption(t("Hours charged to a project or job with NO workday open: they are billed to the client "
                      "but do not enter any payslip, so they inflate the margin. Find them in "
                      "Hours and open the workday in Timeclock."))
 
@@ -5890,15 +5925,15 @@ def render_pnl(grupo: str):
 
     def _det_sinmar():
         if not _sinmar:
-            st.caption(t("Every job has its profit set."))
+            st.caption(t("Every project has its profit set."))
             return
         st.caption(t("No profit set: they would be invoiced at cost (estimated profit $0). "
-                     "Tap a job to set it in its Costs:"))
+                     "Tap a project to set it in its Costs:"))
         _obras_botones(_sinmar, "pnlmar", "💰 Costos")
 
     def _det_over():
         if not _over:
-            st.caption(t("No job is over budget."))
+            st.caption(t("No project is over budget."))
             return
         _obras_botones(_over, "pnlover", "💰 Costos")
 
@@ -6136,7 +6171,7 @@ def _pnl_conciliacion(cc: dict, T, periodo_completo: bool = True):
     # cuenta; el importe va en magnitud. Antes la fila restada llevaba el signo en
     # los dos sitios y se leía «− horas cobradas … $-358.80», que parece un error.
     # v566 · las etiquetas con `t()`.
-    _fil = [(t("Charged to jobs (hours booked × rate)"), cc["cargado"], ""),
+    _fil = [(t("Charged to projects and jobs (hours booked × rate)"), cc["cargado"], ""),
             (t("− hours billed that you did NOT pay (charged with no workday)"),
              cc["cobrado_no_pagado"], "#c0392b"),
             (t("+ hours paid that you did NOT charge (travel, waiting)"),
@@ -6181,7 +6216,7 @@ def _pnl_conciliacion(cc: dict, T, periodo_completo: bool = True):
                       "period they close, so they fall in different months. The {x} of "
                       "difference is not a discrepancy — to reconcile properly, look at the "
                       "**All** period.").replace("{x}", T.dinero(abs(cc['sin_explicar']))))
-    st.caption(t("Your margin has to cover the statutory contributions and the hours you pay for without being able to charge them to any job."))
+    st.caption(t("Your margin has to cover the statutory contributions and the hours you pay for without being able to charge them to any project or job."))
 
 
 def _pnl_por_proyecto(grupo: str, T):
@@ -6200,9 +6235,9 @@ def _pnl_por_proyecto(grupo: str, T):
         st.caption(t("It could not be worked out: {e}").replace("{e}", str(e)))
         return
     if not rows:
-        st.caption(t("No job has any invoicing or cost yet."))
+        st.caption(t("No project or job has any invoicing or cost yet."))
         return
-    st.caption(t(":material/info: **From start to finish of each job**, with no period filter: it is what a monthly summary cannot tell you, because the invoice and its costs fall in different months."))
+    st.caption(t(":material/info: **From start to finish of each project and job**, with no period filter: it is what a monthly summary cannot tell you, because the invoice and its costs fall in different months."))
     # ⚠️ La selección de una fila sobrevive en el widget: al volver, la tabla la traería
     # marcada y volvería a saltar. Otra generación de clave tras usarla (trampa 31).
     _gen = st.session_state.get("_pnl_prj_gen", 0)
@@ -6211,7 +6246,8 @@ def _pnl_por_proyecto(grupo: str, T):
     # margen y la tabla pintaba «None» (medido en una mini-app 1.64: `None` y `NaN` salen
     # los dos «None»; «—» a la derecha se lee como una cifra más).
     _ev = st.dataframe(pd.DataFrame([{
-        "Proyecto": r["nombre"],
+        # v727 · un trabajo aislado, con su ID y «job» (el de una obra va dentro de la fila de ella)
+        "Proyecto": (f"{r['nombre']} ({r['id']} · " + t("job") + ")") if r.get("trabajo") else r["nombre"],
         "Resultado": r["resultado"],
         "Margen %": (f"{r['margen']:.1f}%" if r["margen"] is not None else "—"),
         "Facturado": r["facturado"],
@@ -6234,13 +6270,19 @@ def _pnl_por_proyecto(grupo: str, T):
     _filas = [c[0] for c in (getattr(_sel, "cells", None) or [])]         or list(getattr(_sel, "rows", None) or [])
     if _filas and 0 <= _filas[0] < len(rows):
         st.session_state["_pnl_prj_gen"] = _gen + 1
+        if rows[_filas[0]].get("trabajo"):
+            # v727 · un trabajo se abre en SU ficha (Projects → Jobs), donde está su dinero
+            st.session_state["_job_open"] = str(rows[_filas[0]]["id"])
+            _ir_a("proyectos", "🧰 Trabajos")
         st.session_state["_prjsel_pending"] = str(rows[_filas[0]]["id"])
         st.session_state["_prj_sec_pending"] = "💰 Costos"
         _ir_a("proyectos", "📊 Proyectos")
-    st.caption(t("Tap a job to open it in its Costs."))
+    st.caption(t("Tap a project to open it in its Costs, or a job to open its record."))
+    if any(r.get("trabajo") for r in rows):
+        st.caption(t("A project's row includes the hours and purchases of its jobs; a standalone job has its own row."))
     _t = sum(r["resultado"] for r in rows)
-    st.markdown(t("Cumulative result across jobs: **{x}**").replace("{x}", T.dinero(_t, 0)))
-    st.caption(t("Cost = what is CHARGED to the job (hours charged × rate + purchases). Statutory contributions and unallocated hours do not belong to any one job: the margin covers them (see Reconciliation)."))
+    st.markdown(t("Cumulative result across projects and jobs: **{x}**").replace("{x}", T.dinero(_t, 0)))
+    st.caption(t("Cost = what is CHARGED to the project or job (hours charged × rate + purchases). Statutory contributions and unallocated hours do not belong to any one project or job: the margin covers them (see Reconciliation)."))
 
 
 def render_group_profitability(grupo: str):
@@ -6257,16 +6299,16 @@ def render_group_profitability(grupo: str):
     from core import finance as F
     from core import invoices as INV
     from core import theme as T
-    st.caption(t("What each job cost (hours charged × rate + materials) against what you would "
+    st.caption(t("What each project cost (hours charged × rate + materials) against what you would "
                  "charge: the agreed price if it came from a quote, or cost + the profit set on "
                  "each item — per hour for each person, plus any fixed profit. You can also see "
                  "how much of that estimate is already invoiced."))
     # v701 · H11 del ciclo 7: la ganancia de una obra con precio pactado ya no es «precio − lo gastado hasta hoy»
-    st.caption(t("For a job with an agreed price that is not finished, the profit is worked out on what it will "
+    st.caption(t("For a project with an agreed price that is not finished, the profit is worked out on what it will "
                  "cost at completion (the quoted cost until {x}% progress), not on what it has cost so far.",
                  x=AVANCE_MIN_PROYECCION))
     data = F.group_profitability(grupo)
-    if not data["rows"]:
+    if not data["rows"] and not data.get("trabajos"):
         st.info(t(":material/info: No projects with recorded cost yet (hours or purchases)."))
         # v579 · con salida: el costo sale de las horas fichadas y las compras de cada obra
         if st.button(t(":material/folder: Go to Projects"), key="rent_ir_proy"):
@@ -6306,9 +6348,9 @@ def render_group_profitability(grupo: str):
     # el MODELO (`a_costo`), no el % de mano de obra, que vale 0 con una ganancia fija.
     _m0 = [r for r in rows if r.get("a_costo")]
     if _m0:
-        st.warning(t(":material/percent: **{n} job(s) with no profit set**, so their estimated "
+        st.warning(t(":material/percent: **{n} project(s) with no profit set**, so their estimated "
                      "revenue is exactly their cost and the profit comes out at $0. Set it on "
-                     "each job, per hour or as a fixed amount — tap a job to open its Costs:",
+                     "each project, per hour or as a fixed amount — tap a project to open its Costs:",
                      n=len(_m0)))
         _botones_obras([(r["id"], _rot(r)) for r in _m0], "rentmar", "💰 Costos")
     # v579 · con ganancia por hora, quien tiene horas y no la suya se factura a COSTO
@@ -6320,8 +6362,8 @@ def render_group_profitability(grupo: str):
                     for u in _A.list_users(grupo=grupo)}
         except Exception:
             _nom = {}
-        st.warning(t(":material/warning: **Hours invoiced at cost**: on these jobs some people "
-                     "have no profit per hour, so their hours are charged at cost. Tap a job to "
+        st.warning(t(":material/warning: **Hours invoiced at cost**: on these projects some people "
+                     "have no profit per hour, so their hours are charged at cost. Tap a project to "
                      "set it in its Costs:"))
         _botones_obras([(r["id"], _rot(r) + " · "
                          + ", ".join(_nom.get(u, u) for u in r["a_costo_personas"]))
@@ -6338,7 +6380,7 @@ def render_group_profitability(grupo: str):
            t("{p}% of revenue", p=f"{_pct:.1f}") if _pct is not None else t("no revenue yet"),
            "ganancia"),
           ("fac", t("Already invoiced"), T.dinero(_t_fac, 0), t("invoices issued"), "facturado"),
-          ("pdt", t("To invoice"), T.dinero(_t_pdt, 0), t("{n} job(s) pending", n=_npdt), "pdt")]
+          ("pdt", t("To invoice"), T.dinero(_t_pdt, 0), t("{n} project(s) pending", n=_npdt), "pdt")]
     _css = []
     if _tot["ganancia"] != 0:
         _cg = T.ROJO if _tot["ganancia"] < 0 else T.VERDE
@@ -6375,7 +6417,7 @@ def render_group_profitability(grupo: str):
             if not _pend:
                 st.caption(t("Everything estimated has been invoiced."))
             else:
-                st.caption(t("Estimated and not invoiced yet. Tap a job to prepare its invoice:"))
+                st.caption(t("Estimated and not invoiced yet. Tap a project to prepare its invoice:"))
                 for r in _pend[:12]:
                     if st.button(f":material/receipt: {_rot(r)} · {T.dinero(r['por_facturar'], 0)}",
                                  key=f"rentfac_{r['id']}", type="tertiary"):
@@ -6418,7 +6460,7 @@ def render_group_profitability(grupo: str):
                     "Cost":       st.column_config.NumberColumn(t("Cost"), format="dollar"),
                     "AtEnd":      st.column_config.NumberColumn(
                         t("Cost at completion"), format="dollar",
-                        help=t("What the job will cost when finished: labour at the current rate, purchases as "
+                        help=t("What the project will cost when finished: labour at the current rate, purchases as "
                                "bought and ordered (at least what the quote has for materials). Until {x}% progress, "
                                "the quoted cost. Est. profit = Est. revenue − this.", x=AVANCE_MIN_PROYECCION)),
                     "Revenue":    st.column_config.NumberColumn(t("Est. revenue"), format="dollar"),
@@ -6428,7 +6470,7 @@ def render_group_profitability(grupo: str):
                     "To invoice": st.column_config.NumberColumn(t("To invoice"), format="dollar"),
                 }))
             st.caption(t("Sorted by «{c}», highest first.", c=_ord_rot) + " "
-                       + t("Tap a job to open it in its Costs, where its profit is set. Margin % = "
+                       + t("Tap a project to open it in its Costs, where its profit is set. Margin % = "
                            "estimated profit ÷ estimated revenue, as in Summary."))
         _s = getattr(_ev, "selection", None)
         _fs = [c[0] for c in (getattr(_s, "cells", None) or [])] or list(getattr(_s, "rows", None) or [])
@@ -6441,10 +6483,80 @@ def render_group_profitability(grupo: str):
             _ir_a("proyectos", "📊 Proyectos")
 
     if _sin:
-        with st.expander(t(":material/visibility_off: {n} job(s) with no movement (no cost and "
+        with st.expander(t(":material/visibility_off: {n} project(s) with no movement (no cost and "
                            "no invoicing)", n=len(_sin)), key="exp_rent_sin"):
             st.caption(t("They add nothing to profitability yet. Tap one to open it:"))
             _botones_obras([(r["id"], _rot(r)) for r in _sin], "rentsin", None)
+
+    _rent_trabajos(data, grupo)
+
+
+def _rent_trabajos(data: dict, grupo: str) -> None:
+    """v727 · Profitability: los TRABAJOS AISLADOS aparte (T5), su precio contra su costo —la regla de una obra con
+    precio pactado— y las tres cifras: ganancia de las obras, de los trabajos y el total (maqueta E1–E3, 06/12).
+
+    Los de una obra no salen: su costo ya está en la fila de su obra. Cada fila abre el trabajo, donde se pone el
+    precio o se factura. Un trabajo sin precio no suma ganancia: «set its price».
+    """
+    from core import theme as T
+    from core import jobs as J
+    from core import jobs_ui as JU
+    # un archivado sin nada (cancelado antes, sin coste ni ingreso) no se pinta; uno que suma —hecho, cerrado y con
+    # precio— sí: la lista enseña todo lo que suman las cifras de abajo
+    trab = [x for x in (data.get("trabajos") or [])
+            if x.get("estado") != J.ARCHIVADO or x["costo"] > 0 or x["ingreso"] > 0]
+    if not trab:
+        return
+    tt, tot, tg = data["totales_trabajos"], data["totales"], data["total_grupo"]
+    with st.container(key="cpx_rent_trab"):
+        _bajar_a("cpx_rent_trab", "_rent_bajar_trab")
+        T.section(t("Standalone jobs"), t("price against cost, like a project with an agreed price"))
+        _ord = st.session_state.get("_rent_trab_orden") or "costo"
+        try:
+            _jobs = {str(j.get("ID", "")): j for j in J.list_jobs(grupo, incluir_archivados=True)}
+        except Exception as _e:
+            logger.warning("_rent_trabajos: %s", _e)
+            _jobs = {}
+        for x in sorted(trab, key=lambda r: (-(r.get(_ord) or 0), str(r["id"]))):
+            _j = _jobs.get(str(x["id"])) or {"Type": x.get("tipo", ""), "Status": x.get("estado", "")}
+            a, b, c, d, e, f = st.columns([3.2, 1.3, 1.1, 1.1, 1.3, 0.9], vertical_alignment="center")
+            a.markdown(f"{JU._chip_tipo(_j)} **{_esc_html(x['id'])}** · {_esc_html(x['nombre'])}",
+                       unsafe_allow_html=True)
+            b.markdown(T.chip(JU._etq_estado(x.get("estado", "")),
+                              JU._EST_COLOR.get(x.get("estado", ""), T.GRIS_TXT)), unsafe_allow_html=True)
+            c.markdown(t("price {x}", x=T.dinero(x["ingreso"], 0)) if not x["sin_precio"]
+                       else ":orange[" + t("no price") + "]")
+            d.markdown(t("cost {x}", x=T.dinero(x["costo"], 0)))
+            e.markdown(("**" + t("profit {x}", x=T.dinero(x["ganancia"], 0)) + "**") if not x["sin_precio"]
+                       else ":orange[" + t("set its price") + "]")
+            if f.button(t("Open"), key=f"rent_job_{x['id']}", width="stretch"):
+                st.session_state["_job_open"] = str(x["id"])
+                _ir_a("proyectos", "🧰 Trabajos")
+        if tt.get("n_sin_precio"):
+            st.caption(t("{n} job(s) with no price add nothing to the profit until you set it (open the job).",
+                         n=tt["n_sin_precio"]))
+        _k = JU._cifras("rentj", [
+            ("obras", t("Projects' profit"), T.dinero(tot["ganancia"], 0),
+             t("each one includes the cost of its jobs"), T.AZUL),
+            ("jobs", t("Jobs' profit"), T.dinero(tt["ganancia"], 0),
+             t("{n} job(s) with a price", n=tt["n_precio"]), T.ROJO if tt["ganancia"] < 0 else T.VERDE),
+            ("tot", t("Total"), T.dinero(tg["ganancia"], 0), t("projects + standalone jobs"),
+             T.ROJO if tg["ganancia"] < 0 else T.VERDE)])
+        if _k == "obras":
+            st.session_state["_rent_orden"] = "ganancia"
+            st.session_state["_rent_bajar_tabla"] = True
+            st.rerun()
+        elif _k == "jobs":
+            st.session_state["_rent_trab_orden"] = "ganancia"
+            st.session_state["_rent_bajar_trab"] = True
+            st.rerun()
+        elif _k == "tot":
+            st.session_state["_rent_tot_ver"] = not st.session_state.get("_rent_tot_ver")
+            st.rerun()
+        if st.session_state.get("_rent_tot_ver"):
+            st.caption(t("Total = projects {o} + standalone jobs {j}: cost {c}, estimated revenue {i}, estimated "
+                         "profit {g}.", o=T.dinero(tot["ganancia"], 0), j=T.dinero(tt["ganancia"], 0),
+                         c=T.dinero(tg["costo"], 0), i=T.dinero(tg["ingreso"], 0), g=T.dinero(tg["ganancia"], 0)))
 
 
 def _partir_gasto(ge: dict) -> dict:
@@ -6474,7 +6586,9 @@ def _partir_gasto(ge: dict) -> dict:
     obras = [f for f in filas if not f.get("interno")]
     mo_int = round(sum(f.get("mano_obra", 0) for f in internas), 2)
     cmp_int = round(sum(f.get("compras", 0) for f in internas), 2)
-    mo_obra = round(sum(f.get("mano_obra", 0) for f in obras), 2)
+    # v727 · + la mano de obra de los trabajos de cada obra (va en su fila como `trabajos_mo`; sus compras ya están
+    # en `compras_grupo`, que suma por la columna Group)
+    mo_obra = round(sum(f.get("mano_obra", 0) + f.get("trabajos_mo", 0) for f in obras), 2)
     cmp_grupo = ge.get("compras_grupo", sum(f.get("compras", 0) for f in filas))
     cmp_obra = round(cmp_grupo - cmp_int, 2)
     return {
@@ -6573,6 +6687,10 @@ def _botones_obras(items, pref: str, sec: str = "💰 Costos"):
     Gastos nombraban las obras como texto. `items` = [(id, etiqueta)]; hasta 8."""
     for _i, (_pid, _lbl) in enumerate(items[:8]):
         if st.button(f":material/open_in_new: {_lbl}", key=f"{pref}_{_i}_{_pid}", type="tertiary"):
+            if P.es_trabajo(_pid):
+                # v727 · un trabajo (JOB-####) se abre en su ficha: la cartera de obras no lo tiene
+                st.session_state["_job_open"] = str(_pid)
+                _ir_a("proyectos", "🧰 Trabajos")
             st.session_state["_prjsel_pending"] = str(_pid)
             if sec:
                 st.session_state["_prj_sec_pending"] = sec
@@ -6588,6 +6706,9 @@ def _tabla_abre_obra(ev, filas, clave_gen: str, sec: str):
     _f = [c[0] for c in (getattr(_s, "cells", None) or [])] or list(getattr(_s, "rows", None) or [])
     if _f and 0 <= _f[0] < len(filas):
         st.session_state[clave_gen] = st.session_state.get(clave_gen, 0) + 1
+        if P.es_trabajo(filas[_f[0]].get("id", "")):
+            st.session_state["_job_open"] = str(filas[_f[0]].get("id", ""))       # v727 · su ficha
+            _ir_a("proyectos", "🧰 Trabajos")
         st.session_state["_prjsel_pending"] = str(filas[_f[0]].get("id", ""))
         st.session_state["_prj_sec_pending"] = sec
         _ir_a("proyectos", "📊 Proyectos")
@@ -6635,15 +6756,19 @@ def render_group_expenses(grupo: str):
     _huer = _p["huerfanos"]
     tot_pres = sum(f["presupuesto"] for f in filas)
     con_pres = [f for f in filas if f["presupuesto"] > 0]
-    sin_pres = [f for f in filas if f["presupuesto"] <= 0]
+    # v727 · un trabajo AISLADO no tiene presupuesto: va en su bloque («Standalone jobs»), no en «sin presupuesto»
+    _trab_ais = [f for f in filas if f.get("trabajo")]
+    sin_pres = [f for f in filas if f["presupuesto"] <= 0 and not f.get("trabajo")]
+    _hay_trab = any(f.get("trabajos") for f in filas)
     n_over   = sum(1 for f in filas if f["over"])
     n_over_p = sum(1 for f in filas if f["over_proj"] and not f["over"])
     pct_grupo = (100.0 * tot / tot_pres) if tot_pres > 0 else None
     # ⚠️ v568 · la PREVISIÓN solo de las obras que la tienen (necesita avance). Antes se
     # sumaba el coste de HOY de las que no la tienen: con las dos obras al 0 %, «Projected
     # at completion $270» para $87,000 de presupuesto (visto en el recorrido de Expenses).
-    _con_prev = [f for f in filas if f["proyectado"] is not None]
-    _sin_prev = [f for f in filas if f["proyectado"] is None and f["total"] > 0]
+    # v727 · un trabajo aislado no tiene previsión de obra (ni avance): ni suma ni cuenta como «sin previsión»
+    _con_prev = [f for f in filas if f["proyectado"] is not None and not f.get("trabajo")]
+    _sin_prev = [f for f in filas if f["proyectado"] is None and f["total"] > 0 and not f.get("trabajo")]
     tot_proj = round(sum(f["proyectado"] for f in _con_prev), 2)
     _pres_prev = sum(f["presupuesto"] for f in _con_prev)
     _comp_tot = round(sum(f.get("comprometido", 0.0) for f in filas), 2)
@@ -6655,19 +6780,19 @@ def render_group_expenses(grupo: str):
     # ── Tarjetas, ACTIVAS (v568) ──
     # slug, etiqueta, valor, pie, color del acento (o None)
     _rojo = "#c0392b"
-    _K = [("cost", t("Cost charged to jobs"), T.dinero(tot, 0), t("labour + purchases"), None),
+    _K = [("cost", t("Cost charged to projects and jobs"), T.dinero(tot, 0), t("labour + purchases"), None),
           ("pres", t("Budget"), T.dinero(tot_pres, 0) if tot_pres else "—",
-           t("{n} job(s) with a budget").replace("{n}", str(len(con_pres))), None),
+           t("{n} project(s) with a budget").replace("{n}", str(len(con_pres))), None),
           ("pct", t("% used"), _pct_txt(pct_grupo), t("of the budget"),
            _rojo if (pct_grupo or 0) > 100 else None),
           ("prev", t("Forecast"), T.dinero(tot_proj, 0) if _con_prev else "—",
-           (t("{n} job(s) with no forecast yet").replace("{n}", str(len(_sin_prev)))
+           (t("{n} project(s) with no forecast yet").replace("{n}", str(len(_sin_prev)))
             if _sin_prev else t("cost at completion")) if _con_prev else t("no progress yet"),
            _rojo if (_pres_prev and tot_proj > _pres_prev) else None),
           # ⚠️ el identificador NO es una palabra que también se traduzca (verif_v436):
           # «over» coincidía con la etiqueta `t("over")` del estado de la tabla.
           ("sobrep", t("Over budget"), str(n_over),
-           t("1 job") if n_over == 1 else t("{n} jobs").replace("{n}", str(n_over)),
+           t("1 project") if n_over == 1 else t("{n} projects").replace("{n}", str(n_over)),
            _rojo if n_over else None)]
     # v343: lo COMPROMETIDO (pedido y sin recibir) solo si hay algo pedido.
     if _comp_tot:
@@ -6711,18 +6836,18 @@ def render_group_expenses(grupo: str):
                 st.rerun()
     if _sel == "sobrep":
         _ov = [(f["id"], f["nombre"]) for f in filas if f["over"]]
-        st.caption(t("Jobs already over budget — tap one to open its Costs:") if _ov
-                   else t("No job is over budget."))
+        st.caption(t("Projects already over budget — tap one to open its Costs:") if _ov
+                   else t("No project is over budget."))
         _botones_obras(_ov, "geover")
     elif _sel == "comp":
         _cm = [(f["id"], f"{f['nombre']} · {T.dinero(f.get('comprometido', 0.0), 0)}")
                for f in sorted(filas, key=lambda x: -x.get("comprometido", 0.0))
                if f.get("comprometido", 0.0) > 0]
-        st.caption(t("Material ordered and not received yet, by job — tap one to see its orders:"))
+        st.caption(t("Material ordered and not received yet, by project — tap one to see its orders:"))
         _botones_obras(_cm, "gecomp")
     if tot_int > 0:
         st.caption(t(":material/business: **{x}** of overhead ({m} of labour + {c} of purchases) "
-                     "across {n} location(s). **It is not charged to any job and does not count "
+                     "across {n} location(s). **It is not charged to any project or job and does not count "
                      "towards % used**, but it is a company cost and does count in the P&L.")
                    .replace("{x}", T.dinero(tot_int, 0)).replace("{m}", T.dinero(_mo_int, 0))
                    .replace("{c}", T.dinero(_cmp_int, 0)).replace("{n}", str(len(_int_filas))))
@@ -6731,27 +6856,37 @@ def render_group_expenses(grupo: str):
     # ⚠️ v568 · y se puede ARREGLAR: el aviso decía «assign them from the receipt» y no
     # había forma (ni de verlas). Se listan y cada una se asigna a su obra.
     if _huer["n"]:
-        st.warning(t(":material/help: **{x} across {n} purchase(s) with no job** (or from a "
-                     "deleted job). They count towards the company cost, but not towards any "
-                     "job budget — assign each one to its job below.")
+        st.warning(t(":material/help: **{x} across {n} purchase(s) with no project or job** (or from a "
+                     "deleted one). They count towards the company cost, but not towards any "
+                     "budget — assign each one to its project or job below.")
                    .replace("{x}", T.dinero(_huer["total"], 0)).replace("{n}", str(_huer["n"])))
         try:
             _orf = E.huerfanos(grupo)
         except Exception:
             _orf = []
-        with st.expander(t("Purchases with no job ({n})").replace("{n}", str(len(_orf))),
+        with st.expander(t("Purchases with no project or job ({n})").replace("{n}", str(len(_orf))),
                          icon=":material/help:", key="exp_ge_huerf"):
             _opc = P.list_projects(grupo=grupo, incluir_archivados=True, incluir_internos=True)
             _et = P.etiqueta_proyectos(_opc)
             _ids = [str(x.get("ID", "")) for x in _opc]
+            # v727 · y los TRABAJOS, detrás de las obras y marcados; el de una obra dice cuál (cuenta en ella)
+            try:
+                from core import jobs as _J
+                for _j in _J.list_jobs(grupo, incluir_archivados=True):
+                    _jid, _par = str(_j.get("ID", "")), str(_j.get("ParentID", "")).strip()
+                    _ids.append(_jid)
+                    _et[_jid] = (f"{_jid} · {_j.get('Name', '')} · "
+                                 + (t("job of {p}", p=_par) if _par else t("job")))
+            except Exception as _e:
+                logger.warning("render_group_expenses: trabajos para asignar: %s", _e)
             for r in _orf[:30]:
                 _gid = str(r.get("ID", ""))
                 c1, c2, c3 = st.columns([3, 3, 1])
                 c1.markdown(f"**{T.dinero(r.get('Amount'))}** · {_fmt_fecha(r.get('Date'))}  \n"
                             f"{r.get('Supplier') or '—'} · {r.get('Category') or '—'}"
                             + (f" · {r.get('Description')}" if r.get("Description") else ""))
-                _dest = c2.selectbox(t("Job"), [""] + _ids, key=f"ge_huerf_sel_{_gid}",
-                                     format_func=lambda i: _et.get(i, i) if i else t("— choose the job —"),
+                _dest = c2.selectbox(t("Project or job"), [""] + _ids, key=f"ge_huerf_sel_{_gid}",
+                                     format_func=lambda i: _et.get(i, i) if i else t("— choose the project or job —"),
                                      label_visibility="collapsed")
                 if c3.button(t("Assign"), key=f"ge_huerf_asg_{_gid}", disabled=not _dest):
                     st.session_state["_ge_asignar"] = (_gid, _dest)
@@ -6789,7 +6924,7 @@ def render_group_expenses(grupo: str):
     # números que la torta. ⚠️ v425: la torta es el gasto de TODO el grupo; la mano de
     # obra se parte en obra y estructura para que siga sumando el grupo entero.
     _catg = ge["por_categoria"]
-    _rubros = [(t("Labour (jobs)") if _mo_int > 0 else t("Labour"), _mo)]
+    _rubros = [(t("Labour (projects and jobs)") if _mo_int > 0 else t("Labour"), _mo)]
     if _mo_int > 0:
         _rubros.append((t("Labour (overhead)"), _mo_int))
     _rubros += sorted(_catg.items(), key=lambda x: -x[1])
@@ -6799,7 +6934,7 @@ def render_group_expenses(grupo: str):
         st.markdown(_torta_html(_rubros, sum(v for _, v in _rubros)),
                     unsafe_allow_html=True)
         if tot_int > 0:
-            st.caption(t("Overhead included: this chart is the **company's** spend, not only what is charged to jobs."))
+            st.caption(t("Overhead included: this chart is the **company's** spend, not only what is charged to projects and jobs."))
 
     # ── Proyectos CON presupuesto: tocar una celda abre la obra en Costs (v568) ──
     if con_pres:
@@ -6843,7 +6978,7 @@ def render_group_expenses(grupo: str):
                     "Avance %":     st.column_config.NumberColumn(t("Progress %"), format="%.0f%%"),
                 }))
             _tabla_abre_obra(_gev, con_pres, "_ge_tbl_gen", "💰 Costos")
-        st.caption(t(":material/touch_app: Tap a job to open it in its Costs. **Forecast** = cost "
+        st.caption(t(":material/touch_app: Tap a project to open it in its Costs. **Forecast** = cost "
                      "at completion at the current rate (it needs some progress). 🔴 over = "
                      "already over budget · 🟠 ordered = will go over with the material already "
                      "ordered · 🟡 at risk = will go over at the current rate · 🟢 ok = within "
@@ -6855,22 +6990,44 @@ def render_group_expenses(grupo: str):
         _gen2 = st.session_state.get("_ge_sin_gen", 0)
         _ev2 = st.dataframe(pd.DataFrame([{
             "Proyecto": f["nombre"], "Purchases": f["compras"],
-            "Labour": f["mano_obra"], "Total cost": f["total"],
+            "Labour": f["mano_obra"],
+            **({"Jobs": f.get("trabajos", 0.0)} if _hay_trab else {}),       # v727 · sus trabajos
+            "Total cost": f["total"],
         } for f in sin_pres]), hide_index=True, width="stretch", on_select="rerun",
             selection_mode="single-cell", key=f"ge_sin_{_gen2}",
             column_config=tabla.cfg(None, {
                 "Proyecto":   st.column_config.TextColumn(t("Project"), pinned=True),
                 "Purchases":  st.column_config.NumberColumn(t("Purchases"), format="$%,.2f"),
                 "Labour":     st.column_config.NumberColumn(t("Labour"), format="$%,.2f"),
+                "Jobs":       st.column_config.NumberColumn(t("Jobs"), format="$%,.2f",
+                                                            help=t("What its jobs cost (deliveries, scaffolding…).")),
                 "Total cost": st.column_config.NumberColumn(t("Total cost"), format="$%,.2f"),
             }))
         _tabla_abre_obra(_ev2, sin_pres, "_ge_sin_gen", "✏️ Datos")
-        st.caption(t("{n} job(s) with no budget: there is nothing to compare their spend "
-                     "against. Tap a job to set it in its Data.").replace("{n}", str(len(sin_pres))))
+        st.caption(t("{n} project(s) with no budget: there is nothing to compare their spend "
+                     "against. Tap a project to set it in its Data.").replace("{n}", str(len(sin_pres))))
+
+    # ── v727 · Los trabajos AISLADOS: su gasto, con su fila (T5: «en Finance el aislado aparte») ──
+    if _trab_ais:
+        st.markdown(t("**Standalone jobs**"))
+        st.caption(t("Deliveries, cages… sold as a service: what each one cost. Their price and profit are in "
+                     "Profitability."))
+        for f in sorted(_trab_ais, key=lambda x: -x["total"]):
+            _jid = str(f["id"])
+            c1, c2, c3, c4 = st.columns([3.4, 1.4, 1.4, 1], vertical_alignment="center")
+            c1.markdown(f":material/handyman: **{_jid}** · {maps.literal_md(f['nombre'])}")
+            c2.markdown(t("purchases {x}", x=T.dinero(f["compras"], 0)) + "  \n"
+                        + t("labour {x}", x=T.dinero(f["mano_obra"], 0)))
+            c3.markdown("**" + T.dinero(f["total"], 0) + "**")
+            if c4.button(t("Open"), key=f"ge_job_{_jid}", width="stretch"):
+                st.session_state["_job_open"] = _jid
+                _ir_a("proyectos", "🧰 Trabajos")
 
     # ── Export para contabilidad (v568 · cabeceras y nombre en inglés) ──
     _csv = pd.DataFrame([{
-        "Project": f["nombre"], "Purchases": f["compras"], "Labour": f["mano_obra"],
+        "Project": f["nombre"] + (f" ({f['id']} · job)" if f.get("trabajo") else ""),
+        "Purchases": f["compras"], "Labour": f["mano_obra"],
+        "Jobs": f.get("trabajos", 0.0),                                  # v727
         "Total cost": f["total"], "Budget": f["presupuesto"],
         "% used": f["pct"], "Progress %": f["avance"], "Forecast": f["proyectado"],
     } for f in filas])
@@ -6886,6 +7043,9 @@ def _gh_abrir_obra(pid: str, internos: set):
     if pid in internos:
         st.session_state["_loc_open"] = pid
         _ir_a("proyectos", "🏢 Localizaciones")
+    elif P.es_trabajo(pid):
+        st.session_state["_job_open"] = pid            # v727 · un trabajo, a su ficha (su dinero y sus horas)
+        _ir_a("proyectos", "🧰 Trabajos")
     else:
         st.session_state["_prjsel_pending"] = pid
         _ir_a("proyectos", "📊 Proyectos")
@@ -6910,7 +7070,7 @@ def jornadas_largas_section(grupo: str):
     _fdh = _fecha_hora                    # «2026-10-23 06:23:27» → «23/10/2026 06:23»
     with st.container(border=True, key="cpx_gh_largas"):
         st.error(t(":material/error: **{n} closed workday(s) of more than {h} h** — a clock-out forgotten and closed "
-                   "late, so nights or weekends count as work: they inflate the job costs, and payroll leaves those "
+                   "late, so nights or weekends count as work: they inflate the project and job costs, and payroll leaves those "
                    "people out until they are fixed. Put the real end:", n=len(_lg), h=f"{timeclock.JORNADA_MAX_H:g}"))
         _abierta = st.session_state.get("_gh_fix")
         for i, j in enumerate(_lg[:10]):
@@ -6967,7 +7127,7 @@ def dia_olvidado_section(grupo: str):
     from core import ui_common as _ui
     with st.expander(t("Add a missed day"), icon=":material/more_time:", key="exp_gh_dia"):
         st.caption(t("Someone worked a day and clocked nothing, not even the workday. Add it here: it goes to their "
-                     "hours, to payroll and to the job cost, and it stays in Planning → Time fixes as approved by you, "
+                     "hours, to payroll and to the project or job cost, and it stays in Planning → Time fixes as approved by you, "
                      "with the reason."))
         _g = st.session_state.get("_gh_dia_gen", 0)
         try:
@@ -6979,7 +7139,7 @@ def dia_olvidado_section(grupo: str):
         _et = auth.etiqueta_usuarios(_us)
         _nom_de = {str(u.get("User", "")): str(u.get("Name") or u.get("User") or "") for u in _us}
         try:
-            _proys = [p for p in P.list_projects(grupo=grupo, incluir_internos=True)
+            _proys = [p for p in P.list_projects(grupo=grupo, incluir_internos=True, incluir_trabajos=True)
                       if str(p.get("Status", "")) != "Archived"]
         except Exception:
             _proys = []
@@ -6990,8 +7150,8 @@ def dia_olvidado_section(grupo: str):
             _usr = _ui.elegir(t("Person"), {(_et.get(k) or v): k for k, v in _nom_de.items()},
                               key=f"gh_dia_u_{_g}", vacio=t("— pick the person —"))
         with c2:
-            _pid = _ui.elegir(t("Job"), {v: k for k, v in _lbl_p.items()}, key=f"gh_dia_p_{_g}",
-                              vacio=t("— pick the job —"))
+            _pid = _ui.elegir(t("Project or job"), {v: k for k, v in _lbl_p.items()}, key=f"gh_dia_p_{_g}",
+                              vacio=t("— pick the project or job —"))
         _hoy = clock.today(grupo)
         d1, d2, d3 = st.columns(3)
         _dia = d1.date_input(t("Day"), value=_ultimo_laborable(_hoy), max_value=_hoy, key=f"gh_dia_d_{_g}",
@@ -7011,7 +7171,7 @@ def dia_olvidado_section(grupo: str):
         if _no:
             st.warning(_no)
         elif _usr:
-            st.caption(t(":material/schedule: **{h} h** on {d} — the workday and the job, both closed.",
+            st.caption(t(":material/schedule: **{h} h** on {d} — the workday and the project or job, both closed.",
                          h=f"{(_sal - _ent).total_seconds() / 3600.0:.2f}", d=_fmt_fecha(_dia.isoformat())))
             _nom = correcciones.nomina_que_cubre(grupo, _usr, _dia)
             if _nom:
@@ -7023,7 +7183,7 @@ def dia_olvidado_section(grupo: str):
             from core.num import parse_date as _pd_ini
             _ini_o = _pd_ini(next((p.get("StartDate") for p in _proys if str(p.get("ID", "")) == str(_pid)), ""))
             if _ini_o and _dia < _ini_o:
-                st.warning(t(":material/event: This job starts on {s}: is the day right?",
+                st.warning(t(":material/event: It starts on {s}: is the day right?",
                              s=_ini_o.strftime("%d/%m/%Y")))
         if st.button(t(":material/more_time: Add the day"), key=f"gh_dia_ok_{_g}", type="primary",
                      disabled=bool(_no or not _usr or not _pid or not str(_mot or "").strip())):
@@ -7116,14 +7276,14 @@ def render_group_hours(grupo: str):
     # tarifa), no lo que se paga: llamarla «costo» a secas la confundía con el P&L.
     _K = [("pers", t("People"), str(activos), t("with hours in the period"), "tabla"),
           ("jorn", t("Workday"), f"{tot_jorn:.1f} h", t("clocked shifts"), "general"),
-          ("proy", t("On projects"), f"{tot_proy:.1f} h", t("charged to jobs"), "obras")]
+          ("proy", t("On projects"), f"{tot_proy:.1f} h", t("charged to projects and jobs"), "obras")]
     # v425: la tarjeta de estructura solo aparece si hay algo que contar.
     if tot_intn > 0:
         _K.append(("intn", t("On overhead"), f"{tot_intn:.1f} h", t("office, warehouse"), "interno"))
     _K += [("sina", t("Unallocated"), "—" if _dudoso else f"{tot_sina:.1f} h",
             t("cannot be worked out") if _dudoso else t("{p}% of the workday", p=f"{pct_sina:.0f}"),
             "sin_asignar"),
-           ("cost", t("Labour charged to jobs"), theme.dinero(tot_cost, 0),
+           ("cost", t("Labour charged to projects and jobs"), theme.dinero(tot_cost, 0),
             # v577 · el pie decía «+ $X interna», en español y sin `t()`
             t("+ {x} on overhead", x=theme.dinero(tot_cint, 0)) if tot_cint > 0
             else t("hours × each rate"), "costo")]
@@ -7160,7 +7320,7 @@ def render_group_hours(grupo: str):
     # jornada (anterior a v150). Eso hace que «sin asignar» no sea fiable y es el hueco que
     # el resumen financiero llama «horas sin nómina»: se cobran y no se pagan.
     if _dudoso:
-        st.error(t(":material/error: **{d} h**: some people charged MORE hours to jobs than their "
+        st.error(t(":material/error: **{d} h**: some people charged MORE hours to projects and jobs than their "
                    "workday ({n}). They clocked in without opening their workday, so those hours "
                    "**are charged to the client and appear in no payslip**. That is why "
                    "«unallocated» shows «—»: it cannot be worked out.",
@@ -7170,7 +7330,7 @@ def render_group_hours(grupo: str):
         st.caption(t("**{p}%** of the company workday was travel and waiting (unallocated).",
                      p=f"{pct_sina:.0f}")
                    + ((" " + t("Another **{o}%** was **overhead** work (office/store): it is paid "
-                               "and not charged to any job.", o=f"{100 * tot_intn / tot_jorn:.0f}"))
+                               "and not charged to any project or job.", o=f"{100 * tot_intn / tot_jorn:.0f}"))
                       if tot_intn > 0 else "")
                    + " " + t("Labour charged = hours charged × each person rate; it does not "
                              "include statutory contributions (see Summary → Reconciliation)."))
@@ -7184,7 +7344,7 @@ def render_group_hours(grupo: str):
         _bajar_a("cpx_gh_tabla", "_gh_bajar_tabla")
         filas = []
         for d in datos:
-            _f = {"User": _etiqueta(d), "Shift (h)": d["general"], "On jobs (h)": d["proyecto"]}
+            _f = {"User": _etiqueta(d), "Shift (h)": d["general"], "On projects and jobs (h)": d["proyecto"]}
             # v425: la columna solo existe si el grupo tiene estructura.
             if tot_intn > 0:
                 _f["On overhead (h)"] = d.get("interno", 0.0)
@@ -7199,7 +7359,7 @@ def render_group_hours(grupo: str):
         _cc = {
             "User": st.column_config.TextColumn(t("Person"), pinned=True, width=_w_pers),
             "Shift (h)": st.column_config.NumberColumn(t("Shift (h)"), format="%.2f"),
-            "On jobs (h)": st.column_config.NumberColumn(t("On jobs (h)"), format="%.2f"),
+            "On projects and jobs (h)": st.column_config.NumberColumn(t("On projects and jobs (h)"), format="%.2f"),
             "Unassigned (h)": tabla.derecha(t("Unassigned (h)")),
             "Rate/h": tabla.derecha(t("Rate/h")),
             "Labour cost": st.column_config.NumberColumn(t("Labour cost"), format="$%,.2f"),
@@ -7214,7 +7374,7 @@ def render_group_hours(grupo: str):
             on_select="rerun", selection_mode="single-cell", key=f"gh_tbl_{_gen}",
             column_config=tabla.cfg(None, _cc))
         _ord_rot = {"general": t("Workday"), "sin_asignar": t("Unallocated"),
-                    "costo": t("Labour charged to jobs"), "interno": t("On overhead")}.get(_campo)
+                    "costo": t("Labour charged to projects and jobs"), "interno": t("On overhead")}.get(_campo)
         st.caption((t("Sorted by «{c}», highest first.", c=_ord_rot) + " " if _ord_rot else "")
                    + t(":material/touch_app: Tap a person to open their record (rate, hours, payslips)."))
     _s = getattr(_hev, "selection", None)
@@ -7273,7 +7433,9 @@ def render_group_hours(grupo: str):
     _rep = _Counter(_nom_id[k] for k in por)
 
     def _rot(k):
-        """El nombre; con el ID detrás si otra obra se llama igual."""
+        """El nombre; con el ID detrás si otra obra se llama igual. v727 · un trabajo, siempre con su ID y «job»."""
+        if P.es_trabajo(k):
+            return f"{_nom_id[k]} ({k} · " + t("job") + ")"
         return f"{_nom_id[k]} ({k})" if _rep[_nom_id[k]] > 1 and not k.startswith("~") else _nom_id[k]
 
     _internos = set()

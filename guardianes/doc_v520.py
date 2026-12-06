@@ -11,7 +11,7 @@ HIST = "C:/Users/diego/P1/HISTORIAL.md"
 
 SECCION = """## LA BIBLIOTECA SE LLENA: 750 FOTOS DE OBRA Y DOS SECCIONES NUEVAS (v520)
 
-El usuario pasó su carpeta `D:\\CopeX\\Library` —750 fotos ordenadas en nueve carpetas
+El usuario pasó su carpeta `C:\\CopeX\\Library` —750 fotos ordenadas en nueve carpetas
 (CW & Compo, Cabin, Controller, Docs, Doors, False Cabin, Pit, Plumbing, Top & Elec)— para
 la biblioteca que ven TODOS los clientes, con una regla: «ponlas en el lugar que
 corresponde; si no sabes dónde, pregunta».

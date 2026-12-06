@@ -4,10 +4,10 @@ con `stage_progress.migrar_catalogo` (decisión del usuario, 27/10/2026: «Insta
 5 % sacado de «Install motor bedplate» y la etapa renombrada «Shaft Climb, Bedplate & Motor»).
 
     py -3.12 sueltos/migrar_v609_catalogo.py            → EN SECO: qué haría y cuánto se mueve
-    py -3.12 sueltos/migrar_v609_catalogo.py --aplicar  → copia en D: y migra
+    py -3.12 sueltos/migrar_v609_catalogo.py --aplicar  → copia en C:\\CopeX y migra
 
 ⚠️ Con `--aplicar` ESCRIBE en la hoja real (Projects, Activities, AuditTrail). Antes guarda una
-copia de Projects, Activities y StageProgress de cada libro en D:\\CopeX\\respaldos (fuera del
+copia de Projects, Activities y StageProgress de cada libro en C:\\CopeX\\respaldos (fuera del
 repo). Lo leído para el ensayo, en SOLO LECTURA.
 """
 import io
@@ -82,10 +82,10 @@ for x in plan_trabajo:
         print("       etapa #%d «%s»: %s%% → %.1f%%" % (o, n, a, b))
 
 if not APLICAR:
-    print("\n(en seco: nada escrito. Con --aplicar, copia en D: y migra)")
+    print("\n(en seco: nada escrito. Con --aplicar, copia en C:\\CopeX y migra)")
     sys.exit(0)
 
-_dir = r"D:\CopeX\respaldos"
+_dir = r"C:\CopeX\respaldos"
 os.makedirs(_dir, exist_ok=True)
 _f = os.path.join(_dir, "v609_antes_de_migrar_%s.json" % time.strftime("%Y%m%d_%H%M%S"))
 json.dump(copia, io.open(_f, "w", encoding="utf-8"), ensure_ascii=False)

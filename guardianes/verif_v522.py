@@ -241,11 +241,11 @@ chk("LOGISTICAS y los desmontajes existen",
     sorted((set(V.LOGISTICAS) | set(V._RIP_MEC) | set(V._RIP_ELEC)) - CAT))
 
 # ═════════════════════════════════════════════════════════════════
-sec("9. ⚠️ El corpus REAL como suelo (D:\\CopeX\\Logs_simpro, fuera del repo)")
+sec("9. ⚠️ El corpus REAL como suelo (C:\\CopeX\\Logs_simpro, fuera del repo)")
 # ⚠️ Los partes llevan NOMBRES de trabajadores: viven fuera del repo (el despliegue hace
 # `git add` de todo) y aquí solo se imprimen CUENTAS. Si no están, esto FALLA — un corpus
 # que no se encuentra no puede salir en verde (trampa nº1).
-T = r"D:\CopeX\Logs_simpro\_texto"
+T = r"C:\CopeX\Logs_simpro\_texto"
 _pj = os.path.join(T, "partes.json")
 if not os.path.isfile(_pj):
     fallo("no está el corpus real en %s" % _pj)

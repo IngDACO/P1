@@ -14,7 +14,7 @@ BATERIA = sys.argv[2] if len(sys.argv) > 2 else ""
 SECCION = """## EL VOCABULARIO CONTRA 1070 PARTES REALES: PROPONER, NO ASUMIR (v522)
 
 El usuario compartió desde Drive los partes de **Simpro** de 11 obras (capturas del móvil,
-«Work Completed Notes»). Descargados desde su Chrome, organizados en `D:\\CopeX\\Logs_simpro`
+«Work Completed Notes»). Descargados desde su Chrome, organizados en `C:\\CopeX\\Logs_simpro`
 (una carpeta por obra, FUERA del repo: llevan nombres de trabajadores) y leídos con el OCR
 que trae Windows. ⚠️ El conector de Drive no servía: solo da el texto que Drive ya indexó
 (34 de 80 en una obra) y su listado se cortó en 55 de 80 sin avisar. La lectura se validó

@@ -218,9 +218,19 @@ chk("…cada caso por su rama: sin avance, el pendiente con aviso; con avance a 
     and '_c = I.por_certificar(str(p.get("ID", "")), grupo, p)' in _nf)
 chk("…y las notas se PINTAN antes de la tabla", _nf.find("    for _n in _notas:\n        st.markdown(_n)\n") >= 0
     and _nf.find("    for _n in _notas:\n        st.markdown(_n)\n") < _nf.find('key="fac_lineas"'))
+# v727 · «"Importe": imp, "Project":» está ahora DOS veces (la línea de un trabajo aislado y la de una obra) y un `in`
+# pasaba con una de las dos al revés (trampa 1; lo vio romper_v664). Se mira CADA fila que se añade a `_pre` (AST):
+# la tabla toma el orden de columnas de la PRIMERA fila, y cualquiera puede ser la primera.
+_filas_pre = [c.args[0] for c in ast.walk(_n) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+              and c.func.attr == "append" and isinstance(c.func.value, ast.Name) and c.func.value.id == "_pre"
+              and c.args and isinstance(c.args[0], ast.Dict)]
+_claves_pre = [[k.value for k in d.keys if isinstance(k, ast.Constant)] for d in _filas_pre]
 chk("el IMPORTE va de segunda columna (datos y tabla)",
-    '"Importe": imp, "Project":' in _nf
-    and _nf.find('"Importe":  st.column_config.NumberColumn') < _nf.find('"Project": st.column_config.SelectboxColumn'))
+    len(_claves_pre) >= 5
+    and all("Importe" in ks and "Project" in ks and ks.index("Importe") < ks.index("Project") for ks in _claves_pre)
+    and _nf.count('"Importe": imp, "Project":') == 2
+    and _nf.find('"Importe":  st.column_config.NumberColumn') < _nf.find('"Project": st.column_config.SelectboxColumn'),
+    _claves_pre)
 _ia = _nf.find("    if _sin_abn:\n        st.warning(t(\":material/warning: This company has no ABN")
 chk("sin ABN se avisa ANTES de emitir", 0 <= _ia < _nf.find("Issue invoice")
     # v672 · la identidad se lee una vez: de ella salen el aviso del ABN y el de los datos de pago (H24)

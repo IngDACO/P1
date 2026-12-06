@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Projects → Jobs (v726): los trabajos que NO son obra — entregas, jaulas, andamios… (`core/jobs.py`).
 
-Lo que se ve (la maqueta aprobada, `D:\\CopeX\\diseno\\trabajos`):
+Lo que se ve (la maqueta aprobada, `C:\\CopeX\\diseno\\trabajos`):
 - la LISTA: cifras que se pulsan (filtran), el tipo, agrupada por estado, con su cuadrilla y sus horas;
 - el ALTA: tipo, parte de una obra o servicio aislado (T3: precio del catálogo de servicios, editable, o escrito),
   qué, cuándo, franja, dirección, cuadrilla (con los avisos de credenciales y ausencias), checklist y adjuntos;
@@ -154,6 +154,19 @@ def _hacer_pendiente(grupo) -> None:
         if a == "cerrar":
             ok, msg = J.cerrar(jid, yo)
             msg = t("Job {j} closed.", j=jid) if ok else msg
+        elif a == "cerrar_facturar":
+            # v727 · E1: sin precio, se pide AQUÍ (con su coste a la vista) y se guarda antes de cerrar
+            ok, msg = True, ""
+            if p.get("precio"):
+                _pr0 = dict(J.datos(J.get(jid)).get("precio") or {})
+                _pr0.update({"origen": _pr0.get("origen") or "typed", "precio": round(float(p["precio"]), 2)})
+                ok, msg = J.editar(jid, yo, precio=_pr0)
+            if ok:
+                ok, msg = J.cerrar(jid, yo)
+            if ok:
+                from core.projects_ui import _ir_a_facturar
+                _ir_a_facturar(jid, grupo)
+                msg = t("Job {j} closed. Its invoice, ready to check:", j=jid)
         elif a == "reabrir":
             ok, msg = J.reabrir(jid, yo)
             msg = t("Job {j} reopened: back to «In progress».", j=jid) if ok else msg
@@ -189,6 +202,11 @@ def _hacer_pendiente(grupo) -> None:
         elif a == "sembrar":
             n = J.sembrar(grupo, yo)
             ok, msg = True, t("{n} job type(s) added.", n=n)
+        elif a == "facturar":
+            # v727 · un aislado ya cerrado con algo por facturar: la factura nueva, como «Invoice» de una obra
+            from core.projects_ui import _ir_a_facturar
+            _ir_a_facturar(jid, grupo)
+            ok, msg = True, t("The new invoice for {j}, ready to check:", j=jid)
     except Exception as e:
         logger.warning("jobs_ui: la acción %s de %s falló: %s", a, jid, e)
         ok, msg = False, t("That could not be saved: {e}", e=str(e))
@@ -602,6 +620,143 @@ def _constancia(job) -> None:
             st.caption(t("{n} photo(s) in Files.", n=len(fotos)))
 
 
+# ── El dinero de un trabajo (v727, la maqueta aprobada el 06/12) ─────────────
+def _cifras(pref, items) -> str:
+    """Cifras ACTIVAS, como las de la lista: cada una es un botón (`cpxkpi_{pref}_{slug}`). Devuelve la pulsada.
+    items = (slug, etiqueta, valor, pie, color)."""
+    _txt = {T.AMBAR: T.AMBAR_TXT}
+    st.markdown("<style>" + "".join(
+        ".st-key-cpxkpi_%s_%s button{border-left-color:%s!important}"
+        ".st-key-cpxkpi_%s_%s button p:nth-child(2){color:%s!important}" % (pref, k, c, pref, k, _txt.get(c, c))
+        for k, _l, _v, _p, c in items) + "</style>" + T.dos_por_fila("%s_kpis" % pref), unsafe_allow_html=True)
+    out = ""
+    with st.container(key="%s_kpis" % pref):
+        for col, (k, lbl, val, pie, _c) in zip(st.columns(len(items)), items):
+            if col.button("%s\n\n%s\n\n%s" % (lbl, val, pie), key="cpxkpi_%s_%s" % (pref, k), width="stretch"):
+                out = k
+    return out
+
+
+def _facturas_de(jid, grupo) -> list:
+    """Las facturas (no anuladas) con alguna línea de este trabajo, las más nuevas primero."""
+    try:
+        from core import invoices as INV
+        out = [f for f in INV.list_facturas(grupo) if str(f.get("Status", "")).lower() != "anulada"
+               and any(str(ln.get("proyecto_id", "")) == str(jid) for ln in INV.lineas_de(f))]
+        return sorted(out, key=lambda f: str(f.get("Date", "")), reverse=True)
+    except Exception as e:
+        logger.warning("jobs_ui: facturas de %s: %s", jid, e)
+        return []
+
+
+def _abrir_obra_costes(pid) -> None:
+    st.session_state["_prjsel_pending"] = str(pid)
+    st.session_state["_prj_sec_pending"] = "💰 Costos"
+    st.session_state["_admin_nav_pending"] = ("proyectos", "📊 Proyectos")
+    st.rerun()
+
+
+def _dinero(job, grupo, obras) -> None:
+    """Money: lo que costó (horas del fichaje × la tarifa de cada uno + sus recibos) y, si es aislado, su precio, la
+    ganancia y lo facturado (D3: «su propia trazabilidad… como cualquier servicio»). El de una obra no tiene precio:
+    su coste va a ELLA (T5: sin tocar su avance)."""
+    from core import expenses as E
+    from core import finance as F
+    jid = str(job.get("ID", ""))
+    try:
+        c = E.costo_trabajo(jid, grupo)
+    except Exception as e:
+        logger.warning("jobs_ui: el coste de %s: %s", jid, e)
+        st.caption(t("The money could not be loaded right now."))
+        return
+    pr = J.datos(job).get("precio") or {}
+    _est_h = float(pr.get("horas") or 0)
+    par = str(job.get("ParentID", "")).strip()
+    sel = st.session_state.get(f"_jobm_{jid}", "")
+    if par:
+        T.section(t("Money"), t("a job of a project has no price of its own"))
+        k = _cifras(f"jobm_{jid}", [
+            ("h", t("Hours"), _hm(c["horas"]), t("from the time clock"), T.AZUL),
+            ("coste", t("Cost so far"), T.dinero(c["total"], 0),
+             t("labour {m} + purchases {c}", m=T.dinero(c["mo"], 0), c=T.dinero(c["compras"], 0)), T.AMBAR),
+            ("obra", t("Goes to"), par, t("its project's costs"), T.GRIS_TXT)])
+        if k == "obra":
+            _abrir_obra_costes(par)
+        elif k:
+            st.session_state[f"_jobm_{jid}"] = "" if sel == k else k
+            st.rerun()
+    else:
+        precio = F.precio_trabajo(job)
+        rev = F.project_revenue(jid, grupo, job)
+        facs = _facturas_de(jid, grupo)
+        try:
+            from core import invoices as INV
+            fact = round(float(INV.facturado_por_proyecto(grupo).get(jid, 0.0) or 0), 2)
+        except Exception:
+            fact = 0.0
+        _org = (t("accepted quote {n}", n=pr.get("numero", "")) if pr.get("origen") == "quote"
+                else t("catalogue: {s}", s=pr.get("concepto", "")) if pr.get("origen") == "catalogue"
+                else t("typed on this job") if precio else t("no price yet"))
+        gan = rev.get("ganancia", 0.0)
+        T.section(t("Money"), t("price, what it cost and what is left"))
+        items = [("precio", t("Price ex GST"), T.dinero(precio, 0) if precio else "—", _org,
+                  T.AZUL if precio else T.AMBAR),
+                 ("coste", t("Cost so far"), T.dinero(c["total"], 0), t("labour + receipts"), T.AMBAR),
+                 ("gan", t("Profit"), T.dinero(gan, 0) if precio else "—",
+                  (t("{p}% of the price", p=f"{100 * gan / precio:.0f}") if precio else t("set its price")),
+                  (T.ROJO if gan < 0 else T.VERDE) if precio else T.GRIS_TXT),
+                 ("fac", t("Invoiced"), T.dinero(fact, 0),
+                  (t("{x} to invoice", x=T.dinero(max(0.0, precio - fact), 0)) if precio > fact + 0.005
+                   else t("{n} invoice(s)", n=len(facs)) if facs else t("nothing yet")), "#8e44ad")]
+        k = _cifras(f"jobm_{jid}", items)
+        if k == "precio" and pr.get("origen") == "quote" and pr.get("cotizacion"):
+            st.session_state["_cot_open"] = str(pr.get("cotizacion"))
+            st.session_state["_admin_nav_pending"] = ("finanzas", "📄 Cotizaciones")
+            st.rerun()
+        elif k == "fac" and facs and precio <= fact + 0.005:
+            st.session_state["_fac_open"] = str(facs[0].get("ID", ""))
+            st.session_state["_admin_nav_pending"] = ("finanzas", "🧾 Facturas")
+            st.rerun()
+        elif k == "fac" and precio > fact + 0.005 and J.estado(job) in (J.HECHO,):
+            st.session_state[f"_jobm_{jid}"] = "cyf"
+            st.rerun()
+        elif k == "fac" and precio > fact + 0.005:
+            _diferir("facturar", jid)
+        elif k:
+            st.session_state[f"_jobm_{jid}"] = "" if sel == k else k
+            st.rerun()
+        if sel == "precio":
+            st.caption(t(":material/sell: The price is {o}. Change it in «Edit details», below.", o=_org))
+        elif sel == "gan":
+            st.caption(t(":material/calculate: Profit = the price − what it cost. Until it is done, against the "
+                         "larger of what it cost so far and the cost it was priced with ({x}).",
+                         x=T.dinero(rev.get("costo_estimado", c["total"]), 0)))
+    # Las horas, una línea por persona (en columnas el móvil la partía en cuatro renglones)
+    noms = _nombres([str(x.get("usuario", "")) for x in c["personas"]])
+    T.section(t("Labour"), t("{h} · from the time clock × each person's rate", h=_hm(c["horas"]))
+              + (" · " + t("{h} estimated", h=_hm(_est_h)) if _est_h else ""))
+    for x in c["personas"]:
+        _u = str(x.get("usuario", ""))
+        st.markdown(":material/person: %s <span style='color:%s'>· %s × %s/h</span> = **%s**"
+                    % (_esc(noms.get(_u, _u)), T.GRIS_TXT, _esc(_hm(x.get("horas"))),
+                       T.dinero_html(x.get("tarifa"), 0), T.dinero_html(x.get("costo"), 2)), unsafe_allow_html=True)
+    if not c["personas"]:
+        st.caption(t("Nobody has clocked in to it yet."))
+    if c["sin_tarifa"]:
+        st.caption(t(":material/warning: {x} with no hourly rate: their hours add $0 (set it in Planning → Users).",
+                     x=", ".join(noms.get(u, u) for u in c["sin_tarifa"])))
+    if _est_h and c["horas"] > _est_h:
+        st.caption(":orange[" + t(":material/schedule: {x} over the {e} estimated in the price.",
+                                  x=_hm(c["horas"] - _est_h), e=_hm(_est_h)) + "]")
+    T.section(t("Purchases"), T.dinero(c["compras"], 2) + (" · " + t("they count in {p}", p=par) if par else ""))
+    try:
+        from core.projects_ui import render_expenses
+        render_expenses(jid, grupo, can_delete=True, key_prefix=f"jobg_{jid}", ver_costos=False)
+    except Exception as e:
+        logger.warning("jobs_ui: los recibos de %s: %s", jid, e)
+        st.caption(t("The receipts could not be loaded right now."))
+
+
 def _detalle(jid, grupo) -> None:
     job = J.get(jid)
     if not job:
@@ -642,6 +797,7 @@ def _detalle(jid, grupo) -> None:
         st.markdown("%s  \n:material/event: %s  \n:material/groups: %s"
                     % (_donde, _esc(_cuando(job)),
                        _esc(", ".join(noms.get(u, u) for u in J.cuadrilla(job)) or t("nobody yet"))))
+        _dinero(job, grupo, obras)
         _ins = str(job.get("Instructions", "") or "").strip()
         _chk = list(d.get("checklist") or [])
         T.section(t("Instructions"), t("{n} to check", n=len(_chk)) if _chk else "")
@@ -657,23 +813,7 @@ def _detalle(jid, grupo) -> None:
     with der:
         T.section(t("Progress"))
         _timeline(job)
-        T.section(t("Hours"))
-        _h = float(_horas(grupo).get(jid, 0) or 0)
-        _pr = d.get("precio") or {}
-        _cifras = [(t("Hours"), _hm(_h), t("from the time clock"), T.AZUL)]
-        if _pr.get("horas"):
-            _cifras.append((t("Estimated"), _hm(_pr.get("horas")), t("from the price"), T.GRIS_TXT))
-        T.kpi_row(_cifras)
-        if J.es_aislado(job):
-            T.section(t("Price"))
-            if _pr.get("precio"):
-                _org = (t("catalogue: {s}", s=_pr.get("concepto", "")) if _pr.get("origen") == "catalogue"
-                        else t("accepted quote {n}", n=_pr.get("numero", "")) if _pr.get("origen") == "quote"
-                        else t("typed on this job"))
-                _importe = T.dinero(_pr.get("precio"), 0)          # el dato, fuera de la llamada que pinta
-                T.kpi_row([(t("Price ex GST"), _importe, _org, T.VERDE)])
-            else:
-                st.caption(t("No price yet: set it in «Edit details»."))
+        # v727 · las horas y el precio, en «Money» (a la izquierda), con lo que costó y lo facturado
         _acciones(job, grupo)
 
     _editar(job, grupo, obras)
@@ -690,12 +830,44 @@ def _acciones(job, grupo) -> None:
     jid = str(job.get("ID", ""))
     est = J.estado(job)
     T.section(t("Actions"))
+    aislado = J.es_aislado(job)
     if est == J.HECHO:
-        if st.button(t(":material/check_circle: Close"), type="primary", width="stretch", key=f"jobd_cerrar_{jid}",
-                     help=t("The office closes it once the work is done and checked.")):
+        if aislado:
+            # v727 · «Close and invoice»: cierra y abre la factura nueva con su cliente, su línea y su precio. E1: sin
+            # precio, lo pide aquí con su coste a la vista (que nada salga a $0)
+            from core import finance as F
+            _abierto = st.session_state.get(f"_jobm_{jid}") == "cyf"
+            if st.button(t(":material/receipt_long: Close and invoice"), type="primary", width="stretch",
+                         key=f"jobd_cyf_{jid}",
+                         help=t("Closes the job and opens the new invoice with its client, its line and its price.")):
+                if F.precio_trabajo(job) > 0:
+                    _diferir("cerrar_facturar", jid)
+                st.session_state[f"_jobm_{jid}"] = "" if _abierto else "cyf"
+                st.rerun()
+            if _abierto and F.precio_trabajo(job) <= 0:
+                _pedir_precio(job, grupo)
+            elif _abierto:
+                if st.button(t(":material/receipt_long: Close and invoice {x}", x=T.dinero(F.precio_trabajo(job), 0)),
+                             width="stretch", key=f"jobd_cyf2_{jid}"):
+                    _diferir("cerrar_facturar", jid)
+        if st.button(t(":material/check_circle: Close"), type="secondary" if aislado else "primary", width="stretch",
+                     key=f"jobd_cerrar_{jid}",
+                     help=(t("Without invoicing now: it stays in Finance → Summary as «done and not invoiced».")
+                           if aislado else t("The office closes it once the work is done and checked."))):
             _diferir("cerrar", jid)
         if st.button(t(":material/undo: Reopen"), width="stretch", key=f"jobd_reabrir_{jid}"):
             _diferir("reabrir", jid)
+    if aislado and est in (J.CERRADO, J.ARCHIVADO):
+        try:
+            from core import invoices as INV
+            _pend = INV.pendiente_de_facturar(jid, grupo, job)
+        except Exception:
+            _pend = 0.0
+        if _pend > 0:
+            if st.button(t(":material/receipt_long: Invoice {x}", x=T.dinero(_pend, 0)), type="primary",
+                         width="stretch", key=f"jobd_fac_{jid}",
+                         help=t("Opens the new invoice with its client, its line and what is left of its price.")):
+                _diferir("facturar", jid)
     if est in (J.POR_PROGRAMAR, J.PROGRAMADO, J.EN_CURSO):
         _programar(job, grupo, abierto=(est == J.POR_PROGRAMAR))
         _marcar_hecho_oficina(job)
@@ -724,6 +896,24 @@ def _acciones(job, grupo) -> None:
             st.caption(t("It is taken off the board from today. The hours already worked stay on it."))
             if st.button(t(":material/cancel: Cancel the job"), key=f"jobd_cancelar_{jid}", width="stretch"):
                 _diferir("cancelar", jid, motivo=motivo)
+
+
+def _pedir_precio(job, grupo) -> None:
+    """E1 (aprobada el 06/12): un aislado SIN precio no sale a $0. «Close and invoice» lo pide aquí, con lo que costó
+    a la vista; se guarda en el trabajo (tecleado) antes de cerrarlo."""
+    from core import expenses as E
+    jid = str(job.get("ID", ""))
+    try:
+        _c = E.costo_trabajo(jid, grupo)["total"]
+    except Exception:
+        _c = 0.0
+    with st.container(border=True, key=f"jobd_precio_box_{jid}"):
+        st.markdown(t(":material/sell: **This job has no price yet.** It cost {c} so far: what do you charge for it?",
+                      c=T.dinero(_c, 2)))
+        v = st.number_input(t("Price ex GST"), min_value=0.0, value=0.0, step=50.0, key=f"jobd_precio_{jid}")
+        if st.button(t(":material/receipt_long: Save the price, close and invoice"), type="primary", width="stretch",
+                     key=f"jobd_precio_ok_{jid}", disabled=v <= 0):
+            _diferir("cerrar_facturar", jid, precio=float(v))
 
 
 def _programar(job, grupo, abierto=False) -> None:
@@ -986,18 +1176,26 @@ def bloque_obra(pid, grupo) -> None:
     except Exception as e:
         logger.warning("jobs_ui.bloque_obra %s: %s", pid, e)
         return
-    T.section(t("Jobs in this project"), t("deliveries, scaffolding… — their hours are this project's"))
-    horas = _horas(grupo)
+    T.section(t("Jobs in this project"), t("deliveries, scaffolding… — their hours and costs are this project's"))
+    # v727 · y lo que costó cada uno (está en el coste de la obra: la cifra «Jobs» de arriba)
+    try:
+        from core import expenses as E
+        _cj = {x["id"]: x for x in E.costo_trabajos(pid, grupo)["items"]}
+    except Exception as e:
+        logger.warning("jobs_ui.bloque_obra: costes de %s: %s", pid, e)
+        _cj = {}
     for j in jobs:
         jid = str(j.get("ID", ""))
-        a, b, c, d = st.columns([1, 3.4, 1.4, 1.1], vertical_alignment="center")
+        a, b, c, e, d = st.columns([1, 3.2, 1.3, 1.1, 1], vertical_alignment="center")
         a.markdown(_chip_tipo(j), unsafe_allow_html=True)
         b.markdown("**%s** · %s <span style='color:%s;font-size:%dpx'>· %s</span>"
                    % (_esc(jid), _esc(j.get("Name", "")), T.GRIS_TXT, T.FS_MD, _esc(_cuando(j))),
                    unsafe_allow_html=True)
-        _h = float(horas.get(jid, 0) or 0)
+        _x = _cj.get(jid) or {}
+        _h = float(_x.get("horas", 0) or 0)
         c.markdown(_chip_estado(j) + ("<br><span style='color:%s;font-size:%dpx'>%s</span>"
                                       % (T.GRIS_TXT, T.FS_MD, _esc(_hm(_h))) if _h else ""), unsafe_allow_html=True)
+        e.markdown("**%s**" % T.dinero_html(_x.get("total", 0), 0), unsafe_allow_html=True)
         if d.button(t("Open"), key=f"jobo_{pid}_{jid}", width="stretch"):
             st.session_state["_job_open"] = jid
             st.session_state["_admin_nav_pending"] = ("proyectos", "🧰 Trabajos")

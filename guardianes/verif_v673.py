@@ -84,7 +84,8 @@ _CTX = {"grupo": "G", "usuario": "admin2", "nombre": "Bobo", "rol": "administrat
 # ═════════════════════════════════════════════════════════════════════════════
 sec("1. get_money: lo facturado y cobrado, por obra y por cliente (H1)")
 _PRJ = {"ID": "PRJ-39", "Name": "Lift 1", "Group": "G", "Status": "Completed", "Progress": "100"}
-_d = [_sustituir(CT, _obra=lambda e, c: dict(_PRJ), _mis_obras=lambda c: [dict(_PRJ)]),
+# v727 · `_obra` recibe `con_trabajos` (get_money acepta un JOB-#### de la oficina)
+_d = [_sustituir(CT, _obra=lambda e, c, **k: dict(_PRJ), _mis_obras=lambda c: [dict(_PRJ)]),
       _sustituir(INV, list_facturas=lambda *a, **k: [dict(x) for x in _FACS], pendiente_de_facturar=lambda *a, **k: 0.0,
                  pendiente_por_proyecto=lambda *a, **k: {}),
       _sustituir(E, project_cost=lambda *a, **k: {"presupuesto": 0, "total": 2000, "compras": 1500, "mano_obra": 500,

@@ -8,7 +8,7 @@ Varios guardianes ensayan una pantalla con los datos REALES de una obra, en solo
 ensayos se quedaron sin obra: verif_v559 pasó a rojo por falta de datos, no por el código.
 Atarlos a la hoja viva es atarlos a lo que el usuario haga mañana con sus datos.
 
-La foto es la copia que se hizo ANTES de borrar (`D:\\CopeX\\respaldos`, fuera del repo:
+La foto es la copia que se hizo ANTES de borrar (`C:\\CopeX\\respaldos`, fuera del repo:
 lleva nombres de personas). Con ella el ensayo ve exactamente lo que veía, siempre igual.
 
 ## Cómo

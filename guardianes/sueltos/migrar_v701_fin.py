@@ -112,10 +112,10 @@ for g, pid, nom, a, b, por in quedan:
     print("  %s %-42s %s (plan %s) · %s" % (pid, str(nom)[:42], _dmy(a), _dmy(b), por))
 
 if not APLICAR:
-    print("\n(en seco: nada escrito. Con --aplicar, copia en D: y escribe)")
+    print("\n(en seco: nada escrito. Con --aplicar, copia en C:\\CopeX y escribe)")
     sys.exit(0)
 
-_dir = r"D:\CopeX\respaldos"
+_dir = r"C:\CopeX\respaldos"
 os.makedirs(_dir, exist_ok=True)
 _f = os.path.join(_dir, "v701_antes_de_migrar_fin_%s.json" % time.strftime("%Y%m%d_%H%M%S"))
 json.dump(copia, io.open(_f, "w", encoding="utf-8"), ensure_ascii=False)

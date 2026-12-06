@@ -847,7 +847,7 @@ def _ubicar_obra(pid: str, direccion: str) -> None:
     Ciclo 1 (H44): PRJ-0042 nació con la dirección de la ficha del cliente pero SIN punto, así que no
     salía en el mapa de Home ni en la ruta del día. El texto se queda tal cual (H10): solo se añade el
     punto. Best-effort: sin encontrarla, se dice y se pone a mano en Data, como antes."""
-    if not str(direccion or "").strip() or not str(pid or "").startswith("PRJ-"):
+    if not str(direccion or "").strip() or not str(pid or "").startswith(("PRJ-", "JOB-")):     # v727 · y un trabajo
         return
     try:
         from core import location_ui as LU, projects as _P
@@ -875,13 +875,19 @@ def _ns_por_parada(lineas) -> int:
 
 
 def _crear_proyecto(grupo, c, _tot):
-    """Aceptada y sin obra todavía: darla de alta con lo ya pactado."""
+    """Aceptada y sin obra todavía: darla de alta con lo ya pactado. v727 · E2: como OBRA o como TRABAJO aislado."""
     from core import projects as P
     st.markdown("---")
-    st.markdown(t("### :material/construction: Turn it into a project"))
+    st.markdown(t("### :material/construction: Turn it into"))
+    _k = str(c.get("ID"))
+    _que = st.radio(t("Turn it into"), ["obra", "trabajo"], key=f"cot_que_{_k}", label_visibility="collapsed",
+                    format_func=lambda o: (t("A project — a lift installation, with its schedule") if o == "obra"
+                                           else t("A job — a delivery, cages, scaffolding, a repair…")))
+    if _que == "trabajo":
+        _crear_trabajo(grupo, c, _tot)
+        return
     st.caption(t("It starts with the client, the budget and the margin you have just quoted. From there the usual flow follows: costs, hours and invoice."))
     from core import projects_ui as _PU
-    _k = str(c.get("ID"))
     # ⚠️ v580 · los tipos de la APP (los del alta normal): aquí iban los valores viejos
     # «Instalación», «Otro», y una instalación nacía SIN cronograma (PRJ-0024)
     # ⚠️ v587 · El TIPO y la pregunta de desmontaje FUERA del form, como en el alta normal
@@ -948,6 +954,54 @@ def _crear_proyecto(grupo, c, _tot):
                 st.error(msg)
 
 
+def _crear_trabajo(grupo, c, _tot):
+    """v727 · E2: la cotización pasa a un TRABAJO aislado (Projects → Jobs), que se factura solo, a su precio. Lo de
+    más en una obra en curso es una VARIACIÓN de esa obra (la versión nueva), no un trabajo."""
+    from core import jobs as J
+    _k = str(c.get("ID"))
+    tipos = J.list_tipos(grupo)
+    if not tipos:
+        st.info(t(":material/info: There are no job types yet. Add them in Projects → Jobs → Types (or «Add the usual "
+                  "ones») and come back."))
+        if st.button(t(":material/handyman: Go to the job types"), key=f"cot_job_tipos_{_k}"):
+            from core import home_ui
+            st.session_state["_jobt_open"] = True
+            home_ui.navegar("proyectos", "🧰 Trabajos")
+        return
+    st.caption(t("It is invoiced by itself, at this quote's price. Work on top of a running project is a Variation "
+                 "of that project (New version), not a job."))
+    _lineas = Q.lineas_de(c)
+    _hrs = round(sum(_num(li.get("horas")) for li in _lineas), 2)
+    _c0 = str((_lineas[0] if _lineas else {}).get("concepto", "") or "").strip()
+    _cli = str(c.get("ClientName", "") or "")
+    try:
+        _dir0 = str((C.get_cliente(str(c.get("ClientID", ""))) or {}).get("Address", "") or "")
+    except Exception:
+        _dir0 = ""
+    with st.form("cot_job_" + _k, enter_to_submit=False):
+        c1, c2 = st.columns(2)
+        _ids = [str(x.get("ID", "")) for x in tipos]
+        _nom = {str(x.get("ID", "")): str(x.get("Name", "")) for x in tipos}
+        tipo = c1.selectbox(t("Type of job"), _ids, format_func=lambda i: _nom.get(i, i), key=f"cot_job_tipo_{_k}")
+        titulo = c2.text_input(t("What it is (one line)"),
+                               value=(f"{_c0} · {_cli}" if _c0 else f"{_cli} — No. {c.get('Number', '')}"))
+        c1.text_input(t("Client"), value=_cli, disabled=True)
+        ubic = c2.text_input(t("Location (optional)"), value=_dir0,
+                             help=t("Taken from the client's record; change it if the site is elsewhere."))
+        T.kpi_row([(t("Price ex GST"), T.dinero(_tot["subtotal"], 2), t("from this quote"), T.VERDE),
+                   (t("Estimated hours"), f"{_hrs:g} h", t("the quote's labour lines"), T.AZUL),
+                   (t("When"), t("To schedule"), t("set the day and crew in the job"), T.AMBAR)])
+        if st.form_submit_button(t(":material/add_circle: Create the job"), type="primary", width="stretch"):
+            ok, msg = Q.aceptar_y_crear_trabajo(c.get("ID"), tipo_id=tipo, titulo=titulo, ubicacion=ubic,
+                                                creado_por=_creado_por())
+            if ok:
+                flash.exito(t("Job {j} created from this quote.", j=str(msg)))
+                _ubicar_obra(str(msg), ubic)          # que salga en el mapa y en la ruta del día
+                st.rerun()
+            else:
+                st.error(msg)
+
+
 def _comparacion(cid, c):
     """Cotizado contra real: lo que hace que cotizar sirva para gestionar."""
     st.markdown("---")
@@ -973,7 +1027,7 @@ def _comparacion(cid, c):
     # solo se llama «real» cuando el proyecto está al 100%.
     _gc = comp["ganancia_cotizada"]
     if comp["terminado"]:
-        _g, _lbl_g, _pie = comp["ganancia_real"], t("Actual profit"), t("job finished")
+        _g, _lbl_g, _pie = comp["ganancia_real"], t("Actual profit"), t("finished")
     elif comp["ganancia_proyectada"] is not None:
         _g, _lbl_g = comp["ganancia_proyectada"], t("Projected profit")
         _pie = t("at the current rate · you quoted {x}", x=T.dinero(_gc, 0))
@@ -987,7 +1041,7 @@ def _comparacion(cid, c):
         (_lbl_g, T.dinero(_g, 0) if _g is not None else "—", _pie, _cg),
     ])
     if comp["costo_proyectado"] is not None:
-        st.caption(t(":material/trending_up: At the current rate the job will cost {a} "
+        st.caption(t(":material/trending_up: At the current rate it will cost {a} "
                      "against the {b} quoted.")
                    .replace("{a}", T.dinero(comp["costo_proyectado"], 0))
                    .replace("{b}", T.dinero(comp["costo"]["cotizado"], 0)))

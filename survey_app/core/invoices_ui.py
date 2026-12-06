@@ -541,7 +541,7 @@ def _nueva_factura(grupo):
         _cli_obra = st.session_state.get("_fac_cli_sin_ficha")
         st.session_state.pop("_fac_prj_pending", None)
         if _cli_obra and _cli_obra != "—":
-            st.info(t(":material/info: Invoices need a client record, and this company has none yet. This job's client, **{c}**, only exists as text on the job: create its record and come back — the job is matched by name.",
+            st.info(t(":material/info: Invoices need a client record, and this company has none yet. The client **{c}** only exists as text on the project or job: create its record and come back — it is matched by name.",
                       c=_cli_obra))
             if st.button(t(":material/contacts: Create the record for {c}", c=_cli_obra),
                          key="fac_ir_cli", type="primary"):
@@ -570,19 +570,22 @@ def _nueva_factura(grupo):
     cnorm = C._norm(cli.get("Name"))
 
     # Proyectos del cliente (para precargar y para el desplegable de líneas)
-    prjs = [p for p in P.list_projects(grupo=grupo) if C.es_del_cliente(p, cid, cnorm)]
+    # v727 · y sus trabajos AISLADOS (E2: se facturan solos, a su precio); el de una obra se factura con ella
+    prjs = [p for p in P.list_projects(grupo=grupo, incluir_trabajos=True) if C.es_del_cliente(p, cid, cnorm)
+            and not (P.es_trabajo(p) and str(p.get("ParentID", "")).strip())]
     # ⚠️ v369: `list_projects` oculta los ARCHIVADOS (v149) y **archivar no es no-cobrar**:
     # lo normal es archivar al terminar y facturar después. Hasta ahora solo entraban por
     # el atajo desde la ficha del proyecto (v358); desde el alta manual eran inalcanzables.
     # Misma pieza que ya usan la cartera (v149), Contactos e Inventario (v340): casilla +
     # cuántas hay ocultas. Va ANTES del radio porque cambia sus opciones (regla v111).
-    _arch = [p for p in P.list_projects(grupo=grupo, incluir_archivados=True)
+    _arch = [p for p in P.list_projects(grupo=grupo, incluir_archivados=True, incluir_trabajos=True)
              if C.es_del_cliente(p, cid, cnorm)
+             and not (P.es_trabajo(p) and str(p.get("ParentID", "")).strip())
              and str(p.get("ID", "")) not in {str(x.get("ID", "")) for x in prjs}]
     if _arch:
         if st.checkbox(t(":material/archive: Include archived sites ({n})").replace("{n}", str(len(_arch))),
                        key="fac_ver_arch",
-                       help=t("Archiving is not the same as not charging: the usual thing is to archive when the job ends and invoice afterwards.")):
+                       help=t("Archiving is not the same as not charging: the usual thing is to archive when the project ends and invoice afterwards.")):
             prjs = prjs + _arch
 
     # ⚠️ v358: si el atajo desde el proyecto apunta a una obra que no está en la lista, se
@@ -603,6 +606,8 @@ def _nueva_factura(grupo):
     # y no se ve por qué aparece una obra que se creía cerrada.
     _ids_arch = {str(p.get("ID", "")) for p in _arch}
     _lbl = {k: (v + " " + t("· archived") if k in _ids_arch else v) for k, v in _lbl.items()}
+    # v727 · un trabajo se distingue de una obra (en el radio y en la columna «Project» de las líneas)
+    _lbl = {k: (f"{k} · {v} " + t("· job") if P.es_trabajo(k) else v) for k, v in _lbl.items()}
     _pid_by_lbl = {v: k for k, v in _lbl.items()}
     prj_names = [_lbl[str(p.get("ID", ""))] for p in prjs]
 
@@ -638,7 +643,7 @@ def _nueva_factura(grupo):
                           format_func=lambda o: t("The whole client") if o == "__todo__" else o)
     else:
         _scope = "__todo__"
-        st.caption(t(":material/info: This client has no jobs: the invoice lines are free text."))
+        st.caption(t(":material/info: This client has no projects or jobs: the invoice lines are free text."))
     _scope_prjs = (prjs if _scope == "__todo__"
                    else [p for p in prjs if _lbl.get(str(p.get("ID", ""))) == _scope])
 
@@ -719,6 +724,16 @@ def _nueva_factura(grupo):
                          "Importe": round(pend * _dep / 100.0, 2), "Project": _lbl.get(str(p.get("ID", "")), "")})
             _notas.append(t(":material/savings: A deposit of **{p}%** of the {x} still to invoice.",
                             p=f"{_dep:g}", x=_T0.dinero(pend)))
+            continue
+        if P.es_trabajo(p):
+            # v727 · un trabajo aislado: UNA línea con su precio (lo que queda); antes de hecho, es un adelanto
+            imp = pend
+            from core import jobs as _J
+            _prj = _J.concepto_factura(p)
+            if _c["certificable"] <= 0.005:
+                _notas.append(t(":material/warning: **{p}** is not done yet: invoicing it now is **in advance**.",
+                                p=_nom_p))
+            _pre.append({"Concepto": _prj, "Importe": imp, "Project": _lbl.get(str(p.get("ID", "")), "")})
             continue
         if _c["certificable"] <= 0.005:
             imp = pend

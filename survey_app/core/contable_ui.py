@@ -72,7 +72,7 @@ def _editor_cuentas(grupo, perfil, cfg):
                         value=str(cfg.get("categoria_seguimiento", "Project")),
                         key=f"cont_seg_{perfil}",
                         help=t("The project of each line travels in it, so cost and "
-                               "revenue land per job in the accounting."))
+                               "revenue land per project and job in the accounting."))
     dentro = c2.checkbox(t("Receipts already include tax (GST)"),
                          value=bool(cfg.get("gastos_incluyen_impuesto", True)),
                          key=f"cont_dentro_{perfil}",

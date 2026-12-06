@@ -18,7 +18,8 @@ ROTURAS = [
      [('        proy = mo_proj + max(compras + comp, _num(desglose.get("material")))',
        '        proy = total * 100.0 / av')]),
     ("sin cotización, las compras vuelven a extrapolarse", EX,
-     [('    return {"proyectado": round(mo_proj + compras + comp, 2), "metodo": "sin_cotizacion"}',
+     # v727 · re-anclada: la previsión suma también los trabajos de la obra (`trab`)
+     [('    return {"proyectado": round(mo_proj + compras + comp + trab, 2), "metodo": "sin_cotizacion"}',
        '    return {"proyectado": round(total * 100.0 / av, 2), "metodo": "sin_cotizacion"}')]),
     ("la vista del grupo vuelve a su regla de tres", EX,
      [('        proyectado = costo_al_terminar(c, av, desglose_cotizado(p.get("ID")))["proyectado"]',
@@ -28,8 +29,9 @@ ROTURAS = [
     ("por debajo del 10 % ya no cuenta el costo cotizado", FI,
      [('                elif _num(_c.get("presupuesto")) > _ref:', '                elif False:')]),
     ("el total de Profitability vuelve a ser ingreso − gastado", FI,
-     [('                        "ganancia": round(sum(_num(x["ganancia"]) for x in rows), 2)}}',
-       '                        "ganancia": round(t_ing - t_costo, 2)}}')]),
+     # v727 · re-anclada: el dict de totales va en dos líneas (al lado van los de los trabajos)
+     [('           "ganancia": round(sum(_num(x["ganancia"]) for x in rows), 2)}',
+       '           "ganancia": round(t_ing - t_costo, 2)}')]),
     ("la variación vuelve al % sobre una base de $250", FI,
      [("    en_dinero = bool(abs(dif) > 0.005 and (abs(p) < 0.1 * abs(a) or (a * p < 0)))",
        "    en_dinero = False")]),

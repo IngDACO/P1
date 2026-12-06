@@ -42,13 +42,12 @@ ROTURAS = [
     ("⚠️ salen los avisos cerrados", T,
      [("""if str(r.get("Group", "")) == str(g) and str(r.get("Status", "")) == "abierta"]\n""", """if str(r.get("Group", "")) == str(g)]\n""")]),
     ("⚠️ el dinero de una obra no comprueba de quién es", T,
-     [("""        prj = _obra(entrada, ctx)
+     # v727 · re-anclada: `_obra` admite también un trabajo de la oficina (`con_trabajos`)
+     [("""        prj = _obra(entrada, ctx, con_trabajos=True)
         pid = str(prj.get("ID", ""))
-        c, r = E.project_cost(pid, g), F.project_revenue(pid, g, prj)
 """, """        from core import projects as P
         prj = P.get_project(entrada.get("project_id"))
         pid = str(prj.get("ID", ""))
-        c, r = E.project_cost(pid, g), F.project_revenue(pid, g, prj)
 """)]),
     # ── Solo lectura ──
     ("⚠️ la cartera escribe", T,
@@ -121,7 +120,9 @@ ROTURAS = [
     ("⚠️ salen facturas anuladas", T,
      [("""if INV.estado_cobro(f) not in ("cobrada", "anulada")]\n""", """if INV.estado_cobro(f) != "cobrada"]\n""")]),
     ("por facturar incluye los ceros", T,
-     [("""for k, v in INV.pendiente_por_proyecto(g).items() if _num(v) > 0), key=lambda x: -x[1])\n""", """for k, v in INV.pendiente_por_proyecto(g).items()), key=lambda x: -x[1])\n""")]),
+     # v727 · re-anclada: pide también los trabajos aislados
+     [("""INV.pendiente_por_proyecto(g, incluir_trabajos=True).items()\n                   if _num(v) > 0), key=lambda x: -x[1])\n""",
+       """INV.pendiente_por_proyecto(g, incluir_trabajos=True).items()), key=lambda x: -x[1])\n""")]),
     # v647 · el total de lo por facturar va dado (el resumen del día lo sumaba a mano)
     ("⚠️ el total de lo por facturar, solo de lo listado", T,
      [("""            "pending_to_invoice_total": round(sum(v for _, v in _por), 2),\n""",

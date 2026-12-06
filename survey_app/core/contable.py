@@ -366,9 +366,32 @@ def _etiquetas(grupo: str) -> dict:
     try:
         from core import projects as P
         proys = P.list_projects(grupo, incluir_archivados=True, incluir_internos=True)
-        return P.etiqueta_proyectos(proys)
+        etq = P.etiqueta_proyectos(proys)
     except Exception as e:
         logger.warning("contable: no se pudieron leer los proyectos de %s: %s", grupo, e)
+        return {}
+    # ⚠️ v727 · y los TRABAJOS (JOB-####), que `list_projects` oculta: sin esto, su línea salía sin seguimiento. El
+    # aislado lleva su código («JOB-0003 Delivery…», o el ID si no cabe); el de una obra, la opción de SU obra —su
+    # coste es de ella en COPEX, y así lo es también en la contabilidad— y su código va en la descripción.
+    try:
+        from core import jobs as J
+        for j in J.list_jobs(grupo, incluir_archivados=True):
+            jid, par = str(j.get("ID", "")), str(j.get("ParentID", "")).strip()
+            etq[jid] = (_opcion_seguimiento(par, etq.get(par, "")) if par
+                        else f"{jid} {str(j.get('Name', '')).strip()}".strip())
+    except Exception as e:
+        logger.warning("contable: no se pudieron leer los trabajos de %s: %s", grupo, e)
+    return etq
+
+
+def _padres_trabajo(grupo: str) -> dict:
+    """v727 · {JOB-id: PRJ-id} de los trabajos de una obra (su código viaja en la descripción de la línea)."""
+    try:
+        from core import jobs as J
+        return {str(j.get("ID", "")): str(j.get("ParentID", "")).strip()
+                for j in J.list_jobs(grupo, incluir_archivados=True) if str(j.get("ParentID", "")).strip()}
+    except Exception as e:
+        logger.warning("contable: trabajos de %s: %s", grupo, e)
         return {}
 
 
@@ -521,6 +544,7 @@ def csv_compras(grupo: str, perfil: str, desde=None, hasta=None) -> dict:
     gastos = [g for g in (expenses.list_group(grupo) or [])
               if _rango(g.get("Date"), desde, hasta)]
     usadas = set()
+    _padres = _padres_trabajo(grupo)
     for g in sorted(gastos, key=lambda x: str(x.get("ID", ""))):
         bruto = _num(g.get("Amount"))
         if not bruto:
@@ -551,7 +575,9 @@ def csv_compras(grupo: str, perfil: str, desde=None, hasta=None) -> dict:
             "referencia": opcion,
             "fecha": fecha_d.strftime(_FECHA) if fecha_d else "",
             "vence": fecha_d.strftime(_FECHA) if fecha_d else "",
-            "descripcion": str(g.get("Description", "") or cat)[:255],
+            # v727 · el recibo de un trabajo de una obra: la opción es la de la obra, y el trabajo, aquí
+            "descripcion": ((f"{pid} · " if pid in _padres else "")
+                            + str(g.get("Description", "") or cat))[:255],
             "neto": neto, "impuesto": imp,
             "cuenta": cuentas.get(cat, ""),
             "impuesto_nombre": nombre,
@@ -757,8 +783,8 @@ def partes(grupo: str, desde, hasta) -> dict:
         _desc = [str(v.get("nombre") or k) for k, v in jp.items()
                  if _num(v.get("proyecto")) > _num(v.get("jornada")) + 0.05]
         if _desc:
-            avisos.append(t("More job hours than workday hours, so they clocked onto a "
-                            "job without opening their workday and these paid hours "
+            avisos.append(t("More hours on projects and jobs than workday hours, so they clocked onto one "
+                            "without opening their workday and these paid hours "
                             "fall short: {q}", q=", ".join(sorted(set(_desc)))))
     except Exception as e:
         logger.warning("contable: no se pudo contrastar jornada y obra: %s", e)

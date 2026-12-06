@@ -226,7 +226,7 @@ def render_nominas(grupo):
             _falta = []
         if _falta:
             st.error(t(":material/person_alert: No payslip in this period despite having hours: {l}",
-                       l=" · ".join(t("**{n}** ({j} h on shift / {p} h on jobs)", n=n,
+                       l=" · ".join(t("**{n}** ({j} h on shift / {p} h on projects and jobs)", n=n,
                                       j=f"{v['jornada']:.1f}", p=f"{v['proyecto']:.1f}")
                                     for n, v in _falta)))
 

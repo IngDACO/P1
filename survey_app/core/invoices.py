@@ -204,6 +204,11 @@ def por_certificar(pid: str, grupo: str, prj: dict = None) -> dict:
         if modelo == "cotizado":
             # precio CERRADO: se gana con el avance (lo que se factura antes es un adelanto)
             ganado = round(ingreso * avance / 100.0, 2)
+        elif modelo == "trabajo":
+            # v727 · un trabajo AISLADO se gana entero cuando su cuadrilla lo marca hecho (Done, y luego Closed); antes,
+            # facturarlo es un adelanto. No tiene avance por actividades.
+            from core import jobs as _J
+            ganado = ingreso if _J.estado(p) in (_J.HECHO, _J.CERRADO, _J.ARCHIVADO) else 0.0
         else:
             # ⚠️ v669 · obra POR HORAS (sin cotización): su ingreso ES lo ya trabajado (costo + la ganancia de esas
             # horas), así que está ganado al gastarse; solo la ganancia FIJA va por avance. Ciclo 2: PRJ-0040 con
@@ -225,7 +230,10 @@ def dinero_por_proyecto(grupo: str, incluir_archivados: bool = True) -> dict:
     """
     from core import projects as _P
     out = {}
-    for p in _P.list_projects(grupo=grupo, incluir_archivados=incluir_archivados):
+    # v727 · y los trabajos AISLADOS (su precio); el de una obra se factura con ella (D3)
+    for p in _P.list_projects(grupo=grupo, incluir_archivados=incluir_archivados, incluir_trabajos=True):
+        if _P.es_trabajo(p) and str(p.get("ParentID", "")).strip():
+            continue
         pid = str(p.get("ID", ""))
         try:
             d = por_certificar(pid, grupo, p)
@@ -257,7 +265,7 @@ def facturado_de_mas(pid: str, grupo: str, prj: dict = None) -> float:
     return round(max(0.0, ya - ingreso), 2)
 
 
-def pendiente_por_proyecto(grupo: str, incluir_archivados: bool = True) -> dict:
+def pendiente_por_proyecto(grupo: str, incluir_archivados: bool = True, incluir_trabajos: bool = False) -> dict:
     """{ProyectoID: pendiente de facturar} de TODO el grupo, en una pasada (v397).
 
     Existe para poder mostrar el pendiente en la CARTERA sin llamar a
@@ -276,8 +284,11 @@ def pendiente_por_proyecto(grupo: str, incluir_archivados: bool = True) -> dict:
     # Escribirlo como `P.list_projects` sin más habría sido un NameError (v342).
     from core import projects as _P
     out = {}
-    for p in _P.list_projects(grupo=grupo, incluir_archivados=incluir_archivados):
+    # v727 · `incluir_trabajos`: y los trabajos AISLADOS (su precio − lo facturado); el de una obra no se factura solo
+    for p in _P.list_projects(grupo=grupo, incluir_archivados=incluir_archivados, incluir_trabajos=incluir_trabajos):
         pid = str(p.get("ID", ""))
+        if _P.es_trabajo(p) and str(p.get("ParentID", "")).strip():
+            continue
         try:
             v = pendiente_de_facturar(pid, grupo, p)
         except Exception as e:
@@ -742,7 +753,7 @@ def anular(fid: str, destino_cobros: str = None, quien: str = "", _desde_reclama
         for _c in _cids:
             _ok_u, _r = _CL.es_ultima(_c)
             if _r and not _ok_u and str(_r.get("Status", "")) != _CL.ANULADA:
-                return False, t("This invoice belongs to claim #{n}, and only the latest claim of a job can be "
+                return False, t("This invoice belongs to claim #{n}, and only the latest claim of a project can be "
                                 "cancelled: the ones after it were issued on top of it.", n=_r.get("Number", "?"))
     res = _anular_factura(f, fid, destino_cobros, quien)
     if res[0] and _cids:

@@ -30,7 +30,9 @@ ROTURAS = [
      [('    _ok_p, _msg_p = P.update_project(pid, {"Budget": str(_tot["costo"])})',
        '    _ok_p, _msg_p = True, ""')]),
     ("⚠️ se puede crear una SEGUNDA obra para el mismo trato", QM,
-     [("    if _pid_t:\n        return False, t(\"This job already exists", "    if False:\n        return False, t(\"This job already exists")]),
+     # v727 · re-anclada: el aviso dice «project», y aceptar como TRABAJO repite la guarda (la vigila romper_v727)
+     [("una segunda obra para el mismo trabajo no\n    _pid_t = obra_del_trato(c)[0]\n    if _pid_t:\n",
+       "una segunda obra para el mismo trabajo no\n    _pid_t = obra_del_trato(c)[0]\n    if False:\n")]),
     ("la obra vale la PRIMERA versión aceptada, no la más alta", QM,
      [("    return max(_acs, key=_ver) if _acs else {}", "    return _acs[0] if _acs else {}")]),
     ("⚠️ el rechazo no guarda su motivo", QM,

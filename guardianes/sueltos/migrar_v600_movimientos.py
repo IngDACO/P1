@@ -9,7 +9,7 @@ Uso (desde survey_app, como los guardianes):
     py -3.12 ..\\guardianes\\sueltos\\migrar_v600_movimientos.py            → solo enseña
     py -3.12 ..\\guardianes\\sueltos\\migrar_v600_movimientos.py --aplicar  → copia y escribe
 
-⚠️ Antes de escribir guarda una COPIA de cada hoja tocada en D:\\CopeX\\respaldos (FUERA del
+⚠️ Antes de escribir guarda una COPIA de cada hoja tocada en C:\\CopeX\\respaldos (FUERA del
 repo: son datos reales, y el despliegue hace `git add` de todo).
 """
 import datetime
@@ -28,7 +28,7 @@ SEC = tomllib.load(open(os.path.join(".streamlit", "secrets.toml"), "rb"))
 _SC = ["https://www.googleapis.com/auth/spreadsheets"] if APLICAR else \
       ["https://www.googleapis.com/auth/spreadsheets.readonly"]
 gc = gspread.authorize(Credentials.from_service_account_info(dict(SEC["gcp_service_account"]), scopes=_SC))
-RESP = r"D:\CopeX\respaldos"
+RESP = r"C:\CopeX\respaldos"
 
 
 def nuevo(v: str):

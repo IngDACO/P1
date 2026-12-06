@@ -85,10 +85,23 @@ def _mis_obras(ctx) -> list:
     return P.list_projects_for_field(ctx["usuario"], grupo=ctx["grupo"], incluir_internos=True)
 
 
-def _obra(entrada, ctx) -> dict:
-    """La obra pedida, si es de esta persona. ⚠️ Es el único sitio por donde entra un ID del modelo."""
+def _trabajos_de(g) -> list:
+    """v727 · Los trabajos (JOB-####) de la empresa, archivados incluidos: `list_projects` los oculta."""
+    try:
+        from core import jobs as J
+        return J.list_jobs(g, incluir_archivados=True)
+    except Exception as e:
+        logger.warning("chat_tools._trabajos_de: %r", e)
+        return []
+
+
+def _obra(entrada, ctx, con_trabajos: bool = False) -> dict:
+    """La obra pedida, si es de esta persona. ⚠️ Es el único sitio por donde entra un ID del modelo.
+    v727 · `con_trabajos`: para la OFICINA, también un trabajo de su empresa (JOB-####)."""
     pid = str((entrada or {}).get("project_id", "")).strip()
     obras = _mis_obras(ctx)
+    if con_trabajos and ctx.get("rol") == "administrator":
+        obras = obras + _trabajos_de(ctx["grupo"])
     p = next((o for o in obras if str(o.get("ID", "")).strip() == pid), None)
     if p is None:
         raise _Negado("That is not one of this person's jobs. Their jobs: "
@@ -837,12 +850,37 @@ def _whatsapp_bandeja(g, obras) -> dict:
              "job": _obra(p), "project_id": p.get("ProjectID", "")} for p in comp[:MAX_LISTA]]}
 
 
+def _dinero_trabajo(job, g) -> dict:
+    """v727 · El dinero de un TRABAJO: el aislado, su precio contra su coste (la ganancia, como una obra con precio
+    pactado) y lo facturado; el de una obra, solo su coste, que es de ELLA."""
+    from core import expenses as E, finance as F, invoices as INV, jobs as J
+    jid = str(job.get("ID", ""))
+    c, r = E.costo_trabajo(jid, g), F.project_revenue(jid, g, job)
+    par = str(job.get("ParentID", "")).strip()
+    out = {"job_id": jid, "name": job.get("Name", ""), "type": job.get("Type", ""), "status": J.estado(job),
+           "labour": c["mo"], "purchases": c["compras"], "cost_so_far": c["total"], "hours": c["horas"]}
+    if par:
+        return {**out, "part_of_project": par,
+                "note": "Its cost belongs to that project (it is in its costs, at cost, like materials). It is not "
+                        "invoiced on its own."}
+    return {**out, "price_ex_tax": r.get("ingreso") if not r.get("sin_precio") else None,
+            "no_price_yet": bool(r.get("sin_precio")), "estimated_profit": r.get("ganancia"),
+            "profit_is_on": "the cost so far" if J.estado(job) in (J.HECHO, J.CERRADO, J.ARCHIVADO)
+            else "the larger of the cost so far and the cost it was priced with",
+            "invoiced_ex_tax": round(_num(INV.facturado_por_proyecto(g).get(jid, 0.0)), 2),
+            "pending_to_invoice": round(_num(INV.pendiente_de_facturar(jid, g, job)), 2),
+            "where": "Projects → Jobs → the job (Money): «Close and invoice» once it is Done"}
+
+
 def _dinero(entrada, ctx) -> dict:
     from core import expenses as E, finance as F, invoices as INV
+    from core import projects as _P
     g = ctx["grupo"]
     if entrada.get("project_id"):
-        prj = _obra(entrada, ctx)
+        prj = _obra(entrada, ctx, con_trabajos=True)
         pid = str(prj.get("ID", ""))
+        if _P.es_trabajo(pid):
+            return _dinero_trabajo(prj, g)
         c, r = E.project_cost(pid, g), F.project_revenue(pid, g, prj)
         # ⚠️ v673 · lo FACTURADO y lo COBRADO de la obra, no solo lo pendiente (H1 del ciclo 2: con «pending 0» dijo
         # «check whether it has been billed» de una obra facturada entera)
@@ -862,6 +900,10 @@ def _dinero(entrada, ctx) -> dict:
                 "collected_for_this_job": round(sum(x["this_job_collected"] for x in _facs), 2),
                 "pending_to_invoice": round(_num(INV.pendiente_de_facturar(pid, g, prj)), 2),
                 "invoices": _facs[:MAX_LISTA],
+                # v727 · sus trabajos (entregas, andamios…): su coste ya va DENTRO de «spent» (a costo, como los materiales)
+                "jobs_cost_included_in_spent": c.get("trabajos", 0.0),
+                "jobs": [{"job_id": x["id"], "name": x["nombre"], "status": x["estado"], "cost": x["total"]}
+                         for x in (c.get("trabajos_items") or [])[:MAX_LISTA]],
                 "how_to_read": _COMO_LEER_DINERO}
     hoy = clock.today(g)
     d0 = _parse_date(entrada.get("from")) if entrada.get("from") else hoy.replace(day=1)
@@ -872,7 +914,10 @@ def _dinero(entrada, ctx) -> dict:
     rent = F.group_profitability(g)
     _filas = sorted(rent["rows"], key=lambda x: _num(x.get("ganancia")))
     _nombres = {str(o.get("ID", "")): o.get("Name", "") for o in _mis_obras(ctx)}
-    _por = sorted(((k, _num(v)) for k, v in INV.pendiente_por_proyecto(g).items() if _num(v) > 0), key=lambda x: -x[1])
+    # v727 · y los trabajos aislados (JOB-####): su precio también se factura
+    _nombres.update({str(j.get("ID", "")): j.get("Name", "") for j in _trabajos_de(g)})
+    _por = sorted(((k, _num(v)) for k, v in INV.pendiente_por_proyecto(g, incluir_trabajos=True).items()
+                   if _num(v) > 0), key=lambda x: -x[1])
     _abiertas = [f for f in INV.list_facturas(g) if INV.estado_cobro(f) not in ("cobrada", "anulada")]
     return {"period": {"from": dmy(d0), "to": dmy(d1)},
             # ⚠️ Dijo «no hubo horas en octubre» con 180 h en esa obra: un P&L a 0 no es que no se trabajara
@@ -885,6 +930,13 @@ def _dinero(entrada, ctx) -> dict:
                                 "payroll_cost": p["costo_nomina"], "purchases": p["compras"], "total_cost": p["costo_total"],
                                 "profit_ex_tax": p["ganancia"], "payroll_to_pay": p["por_pagar"]},
             "all_time_estimate": rent["totales"],
+            # v727 · los trabajos aislados, aparte (precio contra coste); el total del grupo, obras + ellos
+            "standalone_jobs_estimate": rent.get("totales_trabajos"),
+            "all_time_estimate_incl_standalone_jobs": rent.get("total_grupo"),
+            "standalone_jobs": [{"job_id": x["id"], "name": x["nombre"], "status": x["estado"], "cost": x["costo"],
+                                 "price": None if x["sin_precio"] else x["ingreso"],
+                                 "estimated_profit": None if x["sin_precio"] else x["ganancia"]}
+                                for x in (rent.get("trabajos") or [])[:MAX_LISTA]],
             "jobs_by_estimated_profit_lowest_first": [{"project_id": x.get("id"), "name": x.get("nombre"), "cost": x.get("costo"),
                                                        "estimated_revenue": x.get("ingreso"), "estimated_profit": x.get("ganancia"),
                                                        "margin_pct": x.get("margen_ing")} for x in _filas[:MAX_LISTA]],
@@ -1532,13 +1584,15 @@ LECTURA_OFICINA = [
                     "commitments with a date). Call it for anything about what is pending."},
     {"name": "get_money", "fn": _dinero,
      "input_schema": {"type": "object", "additionalProperties": False,
-                      "properties": {"project_id": {"type": "string", "description": "One job, like PRJ-0027. Without it, the whole company."},
+                      "properties": {"project_id": {"type": "string", "description": "One job, like PRJ-0027, or a delivery/"
+                                                                                    "service job, like JOB-0003. Without it, the whole company."},
                                      "from": {"type": "string", "description": "YYYY-MM-DD. Defaults to the 1st of this month."},
                                      "to": {"type": "string", "description": "YYYY-MM-DD. Defaults to today."}}},
      "description": "The money. For one job: budget, spent, materials, labour, estimated profit, what was invoiced (and each invoice with "
                     "its status and what was collected) and what is pending to invoice. For the company: profit and loss for a period, "
-                    "jobs by profit, over budget, pending to invoice, open invoices, and invoiced, collected, to collect and overdue by "
-                    "client (all time). Call it for anything about costs, budget, invoices, payments or margin."},
+                    "jobs by profit, the standalone service jobs (JOB-####: price, cost, profit) apart, over budget, pending to invoice, "
+                    "open invoices, and invoiced, collected, to collect and overdue by client (all time). A job's cost includes its "
+                    "JOB-#### jobs. Call it for anything about costs, budget, invoices, payments or margin."},
     # v692 · ciclo 5, H20: «I can't see either of those» a cotizaciones e inventario
     {"name": "get_quotes", "fn": _cotizaciones,
      "input_schema": {"type": "object", "additionalProperties": False,

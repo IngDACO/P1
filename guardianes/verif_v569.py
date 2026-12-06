@@ -204,7 +204,8 @@ at = _app(_fac_nueva=True)
 chk("se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
 chk("⚠️ sin obras: ni radio de una sola opción, y se dice",
     not [r for r in at.radio if r.key == "fac_scope"]
-    and any("This client has no jobs" in c.value for c in at.caption))
+    # v727 · una factura puede ir a una obra o a un trabajo aislado
+    and any("This client has no projects or jobs" in c.value for c in at.caption))
 at = _app(_fac_nueva=True, _CON_OBRAS=True)
 _chk = [c for c in at.checkbox if c.key == "fac_ver_arch"]
 chk("la casilla de archivadas por `t()` («Include archived sites (1)»)",

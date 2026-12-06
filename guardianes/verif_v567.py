@@ -143,9 +143,10 @@ chk("⚠️ una CELDA de la 2ª fila abre ESA obra en Costs",
     at.session_state["_prjsel_pending"] if "_prjsel_pending" in at.session_state else "—")
 chk("…con otra generación de clave (al volver no salta sola)",
     at.session_state["_pnl_prj_gen"] == 1 if "_pnl_prj_gen" in at.session_state else False)
-chk("…y el pie dice lo que pasa («Tap a job to open it»)",
-    any("Tap a job to open it in its Costs." in c.value for c in at.caption)
-    or "Tap a job to open it in its Costs." in PUS)
+# ⚠️ CADUCADO por v727 (a propósito): la fila de una obra abre sus Costs; la de un trabajo, su ficha
+_PIE727 = "Tap a project to open it in its Costs, or a job to open its record."
+chk("…y el pie dice lo que pasa («Tap a project to open it»)",
+    any(_PIE727 in c.value for c in at.caption) or _PIE727 in PUS)
 
 print("")
 print("=== %d comprobaciones · %d fallos ===" % (n_ok + len(fallos), len(fallos)))

@@ -197,7 +197,7 @@ chk("se pinta sin excepción", not at.exception, [e.value for e in at.exception]
 _w = [str(x.value) for x in at.warning]
 _w0 = [x for x in _w if "no profit set" in x]
 chk("⚠️ «no profit set» cuenta 2 (la a costo y la vacía), NO la de ganancia fija",
-    _w0 and "**2 job(s) with no profit set**" in _w0[0], _w0)
+    _w0 and "**2 project(s) with no profit set**" in _w0[0], _w0)  # v727: en Finance la obra es «project»
 _b = _kb(at)
 chk("…con un botón por obra, sin la fija (y con el ID: las dos «Torre»)",
     [v for k, v in _b.items() if str(k).startswith("rentmar_")]
@@ -226,7 +226,7 @@ chk("«Cost charged» (el nombre que fijó v313) y los importes",
     _b.get("cpxkpi_rent_ing", "").startswith("Estimated revenue\n\n\\$413"), _b.get("cpxkpi_rent_cost"))
 chk("la ganancia dice qué parte del ingreso es (110 / 413.15 = 26.6 %)",
     _b.get("cpxkpi_rent_gan", "") == "Estimated profit\n\n\\$110\n\n26.6% of revenue", _b.get("cpxkpi_rent_gan"))
-chk("«To invoice» con cuántas obras", _b.get("cpxkpi_rent_pdt", "").endswith("\n\n3 job(s) pending"),
+chk("«To invoice» con cuántas obras", _b.get("cpxkpi_rent_pdt", "").endswith("\n\n3 project(s) pending"),  # v727
     _b.get("cpxkpi_rent_pdt"))
 chk("3 por fila, 2 en estrecho (`theme.por_fila`, v578)",
     "flex:0 1 calc(33.3333% - 0.6667rem)" in _textos(at)
@@ -296,7 +296,7 @@ print("\n8-9. Sin movimiento y vacía")
 at = _app()
 _ex = [e for e in list(at.expander) + list(at.status)]
 chk("⚠️ el desplegable de obras sin movimiento, con clave y traducido",
-    any("1 job(s) with no movement" in str(getattr(e, "label", "")) for e in _ex)
+    any("1 project(s) with no movement" in str(getattr(e, "label", "")) for e in _ex)  # v727: «project»
     and any(isinstance(n, ast.Call) and ast.unparse(n.func) == "st.expander"
             and any(k.arg == "key" for k in n.keywords)
             and isinstance(n.args[0], ast.Call) and ast.unparse(n.args[0].func) == "t"

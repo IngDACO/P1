@@ -431,7 +431,7 @@ chk("«bodega: Store» → «warehouse: Store»; «bodega» → «warehouse»; �
 chk("…y NO toca lo que no es eso (el canónico, ni una obra que se llame «Baja Tower»)",
     _nuevo("warehouse: Store") is None and _nuevo("project: Baja Tower") is None and _nuevo("") is None)
 chk("…por defecto solo ENSEÑA (escribe con `--aplicar`) y guarda copia FUERA del repo",
-    'APLICAR = "--aplicar" in sys.argv' in _mig and "if APLICAR and cambios:" in _mig and r'D:\CopeX\respaldos' in _mig)
+    'APLICAR = "--aplicar" in sys.argv' in _mig and "if APLICAR and cambios:" in _mig and r'C:\CopeX\respaldos' in _mig)
 
 print("\n=== %d ok · %d fallo(s) ===" % (n_ok, len(fallos)))
 for f in fallos:

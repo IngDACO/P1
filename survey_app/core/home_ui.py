@@ -734,7 +734,7 @@ def render_topbar(grupo):
             # v707 · corto: a 375 px la caja mide 175 y se leía «Search projects, people, as» (busca lo mismo que antes:
             # obras, personas, equipos, facturas…)
             st.text_input(t("Search"), key="topbar_search", label_visibility="collapsed",
-                          placeholder=t("Search jobs, people…"))   # v667
+                          placeholder=t("Search projects, jobs…"))   # v667 · v727: «jobs» ya son los trabajos (JOB-####)
     with cver:
         # v297: la versión vivía en la banda azul COPEX de la nav vieja. Esa banda no
         # vuelve (el admin lleva sin ella desde v190 y no se echó en falta), pero la
@@ -982,11 +982,15 @@ def buscar(q: str, grupo) -> list:
         from core import jobs as _J
         for _jb in _J.list_jobs(grupo, incluir_archivados=True):
             jid = str(_jb.get("ID", ""))
-            r = _rank(jid, _jb.get("Name"), _jb.get("Type"), _jb.get("Client"), _jb.get("Location"))
+            # v727 · y por el ID de la obra de la que salió (T1: «PRJ-0033» → JOB-0003): el enlace viejo ya lo abría,
+            # el buscador daba 0 resultados
+            _desde = str(_J.datos(_jb).get("desde", "") or "").strip()
+            r = _rank(jid, _jb.get("Name"), _jb.get("Type"), _jb.get("Client"), _jb.get("Location"), _desde)
             if r is None:
                 continue
             _pie = " · ".join(x for x in [jid, str(_jb.get("Type", "")).strip(), str(_jb.get("Client", "")).strip(),
-                                          t(_J.ETIQUETA_ESTADO.get(_J.estado(_jb), _J.estado(_jb)))] if x)
+                                          t(_J.ETIQUETA_ESTADO.get(_J.estado(_jb), _J.estado(_jb))),
+                                          t("was {p}", p=_desde) if _desde else ""] if x)
             out.append({"tipo": "trabajo", "icono": ":material/handyman:", "orden": r,
                         "titulo": str(_jb.get("Name", "")) or jid, "pie": _pie, "id": jid})
     except Exception as e:

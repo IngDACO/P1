@@ -36,18 +36,68 @@ logger = logging.getLogger(__name__)
 
 
 
+def precio_trabajo(job) -> float:
+    """El precio SIN impuesto de un trabajo aislado (`JobJSON.precio.precio`: del catálogo, de la cotización o
+    tecleado, T3), o 0 si no lo tiene (E1: «Close and invoice» lo pide)."""
+    try:
+        from core import jobs as J
+        return round(_num((J.datos(job).get("precio") or {}).get("precio")), 2)
+    except Exception:
+        return 0.0
+
+
+def _revenue_trabajo(pid: str, grupo: str, job: dict) -> dict:
+    """El dinero de un TRABAJO (v727). La misma forma que `project_revenue`, `modelo` «trabajo».
+
+    - Aislado (D3: «como cualquier servicio»): ingreso = su PRECIO; costo = horas × tarifa + recibos; ganancia =
+      precio − el mayor entre lo gastado y el costo con que se valoró (el del catálogo o la cotización) mientras no
+      esté hecho —la regla de v701 para una obra con precio—, y lo gastado una vez hecho. Sin precio, `sin_precio`.
+    - Cancelado (o archivado tras cancelarse): vale lo FACTURADO, como una obra cancelada (v669).
+    - De una obra: su dinero es de ELLA (`expenses.costo_trabajos`); aquí, ingreso 0 y `modelo` «trabajo_obra».
+    """
+    from core import jobs as J
+    c = E.costo_trabajo(pid, grupo)
+    base = {"costo_mo": c["mo"], "materiales": c["compras"], "costo": c["total"], "mo_facturable": c["mo"],
+            "ganancia_fija": 0.0, "variaciones": 0.0, "por_persona": [], "sin_ganancia": [], "costo_estimado": c["total"],
+            "sin_precio": False, "trabajo": True}
+    if str((job or {}).get("ParentID", "")).strip():
+        return {**base, "margen_pct": 0.0, "ingreso": 0.0, "ganancia": 0.0, "modelo": "trabajo_obra"}
+    est = J.estado(job)
+    if est == J.CANCELADO or (est == J.ARCHIVADO and J.datos(job).get("antes") == J.CANCELADO):
+        from core import invoices as _INV
+        _ing = round(_num(_INV.facturado_por_proyecto(grupo).get(str(pid), 0.0)), 2)
+        return {**base, "ingreso": _ing, "ganancia": round(_ing - c["total"], 2), "modelo": "cancelada",
+                "margen_pct": round(100.0 * (_ing - c["total"]) / c["total"], 2) if c["total"] > 0 else 0.0}
+    precio = precio_trabajo(job)
+    _pr = J.datos(job).get("precio") or {}
+    ref = c["total"]
+    if est not in (J.HECHO, J.CERRADO, J.ARCHIVADO):
+        ref = max(ref, round(_num(_pr.get("costo")), 2))
+    return {**base, "ingreso": precio, "costo_estimado": ref,
+            "ganancia": round(precio - ref, 2) if precio > 0 else 0.0,
+            "margen_pct": round(100.0 * (precio - ref) / ref, 2) if (precio > 0 and ref > 0) else 0.0,
+            "modelo": "trabajo", "sin_precio": precio <= 0}
+
+
 def project_revenue(pid: str, grupo: str, prj: dict = None) -> dict:
     """Costo vs ingreso estimado vs ganancia de un proyecto (si se facturara todo).
 
     {costo_mo, materiales, costo, margen_pct, mo_facturable, ingreso, ganancia}.
+    ⚠️ v727 · un TRABAJO (JOB-####) tiene su propia regla (`_revenue_trabajo`); y el costo de una obra incluye el de
+    sus trabajos (`trabajos`), a costo como los materiales: con precio pactado sale de su ganancia; a costo, su
+    ingreso sube lo mismo.
     """
     from core import projects as P
-    mat = E.project_expenses(pid)["total"]        # los materiales van a COSTO (v360)
+    _p_est = prj if prj is not None else (P.get_project(pid) or {})
+    if P.es_trabajo(pid):
+        return _revenue_trabajo(pid, grupo, _p_est)
+    # v727 · los trabajos de la obra (D3) van a COSTO, como los materiales
+    _trab = E.costo_trabajos(pid, grupo)["total"]
+    mat = round(E.project_expenses(pid)["total"] + _trab, 2)        # los materiales van a COSTO (v360)
     # ── v669 · Una obra CANCELADA ya no se factura: vale lo FACTURADO (sin impuesto). Ciclo 2: PRJ-0043
     # cancelada seguía con «Est. revenue $57,055 · profit +$17,768» y $57,055 «por facturar» en el Resumen,
     # Profitability y el asistente, con $39,286 gastados y $0 de ingreso: la pérdida no se veía en ningún sitio.
     # Lo que se le cobre aún al cliente (un cargo por cancelar) entra como una factura más y sube el ingreso.
-    _p_est = prj if prj is not None else (P.get_project(pid) or {})
     if P.es_cancelada(_p_est):
         from core import invoices as _INV
         _mo = E.labor_cost(pid, grupo)
@@ -203,8 +253,9 @@ def group_profitability(grupo: str) -> dict:
     # UNA sola definición: `project_revenue`. No cuesta llamadas nuevas (lee de las
     # mismas cachés que `group_expenses`).
     prjs = {str(p.get("ID", "")): p
-            for p in P.list_projects(grupo=grupo, incluir_archivados=True)}
+            for p in P.list_projects(grupo=grupo, incluir_archivados=True, incluir_trabajos=True)}
     rows, t_costo, t_ing = [], 0.0, 0.0
+    trabajos = []
     for r in ge["proyectos"]:
         # ⚠️ v422: una localización interna NO tiene rentabilidad — no se le factura a
         # nadie. Sin este corte saldría como una obra a **margen 0%** (con su aviso),
@@ -213,6 +264,24 @@ def group_profitability(grupo: str) -> dict:
         if r.get("interno"):
             continue
         pid = str(r["id"])
+        # v727 · un trabajo AISLADO va en su bloque (T5: «en Finance el aislado aparte»), precio contra costo
+        if r.get("trabajo"):
+            _j = prjs.get(pid) or {}
+            rev = project_revenue(pid, grupo, _j)
+            if rev.get("modelo") == "trabajo_obra":
+                continue                   # el de una obra que ya no está: su costo sí sale en Expenses
+            try:
+                from core import jobs as _J
+                _est = _J.estado(_j)
+            except Exception:
+                _est = str(_j.get("Status", ""))
+            trabajos.append({"id": pid, "nombre": r["nombre"], "tipo": str(_j.get("Type", "")), "estado": _est,
+                             "costo": rev["costo"], "costo_estimado": rev.get("costo_estimado", rev["costo"]),
+                             "ingreso": rev["ingreso"], "ganancia": rev["ganancia"], "modelo": rev.get("modelo"),
+                             "sin_precio": bool(rev.get("sin_precio")),
+                             "margen_ing": (round(100.0 * rev["ganancia"] / rev["ingreso"], 1)
+                                            if rev["ingreso"] > 0 else None)})
+            continue
         rev = project_revenue(pid, grupo, prjs.get(pid))
         costo, ingreso = rev["costo"], rev["ingreso"]
         _mod = rev.get("modelo", "margen")
@@ -247,9 +316,18 @@ def group_profitability(grupo: str) -> dict:
         t_ing += ingreso
     # ⚠️ v701 · H11: la ganancia total es la SUMA de las de cada obra; ya no es ingreso − costo gastado (una obra
     # cotizada sin terminar resta lo que costará al terminar, no lo gastado hasta hoy)
-    return {"rows": rows,
-            "totales": {"costo": round(t_costo, 2), "ingreso": round(t_ing, 2),
-                        "ganancia": round(sum(_num(x["ganancia"]) for x in rows), 2)}}
+    # v727 · los trabajos aislados, aparte: `totales` sigue siendo el de las OBRAS (lo que la tabla suma), y el
+    # del grupo entero va en `total_grupo`. Un trabajo sin precio no suma ganancia (se avisa: «set its price»).
+    _tc = [x for x in trabajos if not x["sin_precio"]]
+    tt = {"costo": round(sum(x["costo"] for x in trabajos), 2), "ingreso": round(sum(x["ingreso"] for x in _tc), 2),
+          "ganancia": round(sum(_num(x["ganancia"]) for x in _tc), 2),
+          # los que tienen precio de verdad (un cancelado vale lo facturado: suma, pero no «tiene precio»)
+          "n_precio": sum(1 for x in _tc if x.get("modelo") == "trabajo"),
+          "n_sin_precio": len(trabajos) - len(_tc)}
+    tot = {"costo": round(t_costo, 2), "ingreso": round(t_ing, 2),
+           "ganancia": round(sum(_num(x["ganancia"]) for x in rows), 2)}
+    return {"rows": rows, "totales": tot, "trabajos": trabajos, "totales_trabajos": tt,
+            "total_grupo": {k: round(tot[k] + tt[k], 2) for k in ("costo", "ingreso", "ganancia")}}
 
 
 def _fecha(txt):
@@ -567,15 +645,23 @@ def resultado_por_proyecto(grupo: str) -> list:
 
     fac = INV.facturado_por_proyecto(grupo)
     out = []
-    for p in P.list_projects(grupo=grupo, incluir_archivados=True):
+    # v727 · con los trabajos: el de una obra suma a la de ella (`costo_trabajos`); el aislado, su fila
+    _todos = P.list_projects(grupo=grupo, incluir_archivados=True, incluir_trabajos=True)
+    _obras = {str(p.get("ID", "")) for p in _todos if not P.es_trabajo(p)}
+    for p in _todos:
         pid = str(p.get("ID", ""))
+        if P.es_trabajo(p) and str(p.get("ParentID", "")).strip() in _obras:
+            continue
         f = _num(fac.get(pid, 0))
         mo = _num(E.labor_cost(pid, grupo))
         co = _num(E.project_expenses(pid).get("total"))
+        if not P.es_trabajo(p):
+            _tr = E.costo_trabajos(pid, grupo)
+            mo, co = round(mo + _tr["mo"], 2), round(co + _tr["compras"], 2)
         if f <= 0 and mo <= 0 and co <= 0:
             continue                       # obra sin movimiento: no aporta nada al cuadro
         costo = round(mo + co, 2)
-        out.append({"id": pid, "nombre": str(p.get("Name", "")),
+        out.append({"id": pid, "nombre": str(p.get("Name", "")), "trabajo": P.es_trabajo(p),
                     "facturado": round(f, 2), "mo": round(mo, 2), "compras": round(co, 2),
                     "costo": costo, "resultado": round(f - costo, 2),
                     "margen": (round(100.0 * (f - costo) / f, 1) if f > 0 else None)})
@@ -611,8 +697,8 @@ def contrato_sin_ganar_ids(grupo: str) -> list:
 def _por_obra(grupo: str, clave: str) -> list:
     from core import invoices as INV
     _din = INV.dinero_por_proyecto(grupo)
-    _nom = {str(p.get("ID", "")): str(p.get("Name", ""))
-            for p in P.list_projects(grupo=grupo, incluir_archivados=True)}
+    _nom = {str(p.get("ID", "")): str(p.get("Name", ""))           # v727 · y los trabajos aislados
+            for p in P.list_projects(grupo=grupo, incluir_archivados=True, incluir_trabajos=True)}
     out = [(pid, _nom.get(pid, pid), round(_num(d.get(clave)), 2)) for pid, d in _din.items()
            if _num(d.get(clave)) > 0.005]
     return sorted(out, key=lambda x: -x[2])

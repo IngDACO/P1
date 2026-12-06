@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """El Home de la oficina, «Operations» (v713 · diseño visual, parte 2).
 
-Lo eligió el usuario el 30/11/2026 sobre una maqueta con los datos reales de cliente1 (`D:\\CopeX\\diseno\\home_operaciones`):
+Lo eligió el usuario el 30/11/2026 sobre una maqueta con los datos reales de cliente1 (`C:\\CopeX\\diseno\\home_operaciones`):
 de la imagen «Operations» que mandó, lo que le propuse aplicar; y del diseño del 24/11, lo que le gustaba —el mapa donde se
 ve el ESTADO de cada obra, el cuadro de lo que requiere atención y el de los próximos 7 días—. Luego, «Today's crew» cruzado
 con el fichaje, el Pre-Start y las credenciales. Él decidió que la tabla y el mapa llevan una caja al lado.
@@ -295,12 +295,21 @@ def cifras(grupo, eq) -> list:
     out = []
     try:
         k = PU._kpis(grupo)
-        out += [{"slug": "activas", "valor": str(k["activos"]), "etq": t("Active jobs"),
+        out += [{"slug": "activas", "valor": str(k["activos"]), "etq": t("Active projects"),
                  "ir": lambda: _ir("proyectos", "📊 Proyectos")},
                 {"slug": "avance", "valor": f"{k['avg']}%", "etq": t("Average progress"),
                  "ir": lambda: _ir("proyectos", "📊 Proyectos")}]
     except Exception as e:
         logger.warning("operaciones_ui.cifras kpis: %s", e)
+    try:
+        # v727 · E3: los trabajos (JOB-####) abiertos —por programar, programados, en curso y hechos sin cerrar—, a
+        # Projects → Jobs. Las obras de arriba no los cuentan (T5).
+        from core import jobs as J
+        _abiertos = [j for j in J.list_jobs(grupo) if J.estado(j) in J.ABIERTOS]
+        out.append({"slug": "jobs", "valor": str(len(_abiertos)), "etq": t("Open jobs"),
+                     "ir": lambda: _ir("proyectos", "🧰 Trabajos", _jobs_f="", _job_open=None)})
+    except Exception as e:
+        logger.warning("operaciones_ui.cifras trabajos: %s", e)
     try:
         _ab = {x["usuario"] or x["nombre"] for x in TC.open_now(grupo) if x["tipo"] == TC.TIPO_GENERAL}
         out.append({"slug": "fichados", "valor": str(len(_ab)), "etq": t("Clocked in now"),
@@ -315,7 +324,7 @@ def cifras(grupo, eq) -> list:
     except Exception as e:
         logger.warning("operaciones_ui.cifras horas: %s", e)
     if not eq["finde"]:
-        out += [{"slug": "asig", "valor": str(eq["asig"]), "etq": t("On a job today"),
+        out += [{"slug": "asig", "valor": str(eq["asig"]), "etq": t("Assigned today"),
                  "ir": lambda: _al_tablero(eq)},
                 {"slug": "libres", "valor": str(eq["libres"]), "etq": t("Free today"),
                  "ir": lambda: _al_tablero(eq)}]           # v725 · la vista «Free» se fue: los huecos, en la semana
@@ -580,7 +589,7 @@ def _tabla_obras(filas):
                 c1, c2, c3, c4 = st.columns(_sp, vertical_alignment="center")
                 # v716 · lo siguiente del plan (la antigua «Next step»), en la ayuda: no se pierde
                 if c1.button(f["nombre"], key=f"opsp_{i}", type="tertiary", wrap=False,
-                             help=t("{s} — open the job", s=f["sig"]["texto"])):
+                             help=t("{s} — open the project", s=f["sig"]["texto"])):
                     _abrir_obra(f["pid"])
                 c2.markdown(_barra(f), unsafe_allow_html=True)
                 c3.markdown(_pildora(f), unsafe_allow_html=True)
@@ -669,7 +678,7 @@ def _mapa(filas, eq):
             sin.append(f["nombre"])
     with st.container(key="ops_mapa"):
         _cap = t("{a} mapped", a=len(pins)) + (" · " + t("{b} without location", b=len(sin)) if sin else "")
-        _titulo(t("Jobs and crew today"), _cap, ", ".join(sin))
+        _titulo(t("Projects and crew today"), _cap, ", ".join(sin))
         if not pins:
             st.info(t("None of the running projects has a location yet. Set it by editing the project → "
                       ":material/map: Location on the map."))
@@ -720,7 +729,7 @@ def _mapa(filas, eq):
             f"<span><span style='{_p};background:{VERDE_TX}'>+3</span> {_esc(t('days ahead'))}</span>"
             f"<span><span style='{_p};background:{T.AZUL_OSC};border-radius:8px'>HU</span> "
             f"{_esc(t('crew there today'))}</span>"
-            f"<span>· {_esc(t('tap a pin to open the job'))}</span></div>", unsafe_allow_html=True)
+            f"<span>· {_esc(t('tap a pin to open the project'))}</span></div>", unsafe_allow_html=True)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -749,9 +758,20 @@ def dinero(grupo, filas) -> list:
             _c = _num(I.por_certificar(f["pid"], grupo, P.get_project(f["pid"]) or {}).get("certificable"))
             _cert += _c
             _n += 1 if _c > 0.005 else 0
+        # v727 · E3: y los trabajos AISLADOS hechos y sin facturar (su precio − lo facturado: la regla del Summary). El
+        # de una obra ya está en la de ella (su coste sube lo ganado, `project_revenue`).
+        from core import jobs as J
+        for j in J.list_jobs(grupo, incluir_archivados=True):
+            if str(j.get("ParentID", "")).strip():
+                continue
+            _c = _num(I.por_certificar(str(j.get("ID", "")), grupo, j).get("certificable"))
+            _cert += _c
+            _n += 1 if _c > 0.005 else 0
         out.append({"slug": "facturar", "valor": T.dinero(_cert, 0), "etq": t("Work to bill"),
-                    "pie": t("done and not invoiced · {n} job(s)", n=_n),
-                    "ir": lambda: _ir("finanzas", "🧾 Facturas")})
+                    "pie": t("done and not invoiced · {n}", n=_n),
+                    # v727 · a la lista que lo suma (Summary → «Earned, not invoiced»): obras y trabajos, cada uno con
+                    # su factura preparada; en Invoices no se veía qué faltaba
+                    "ir": lambda: _ir("finanzas", "📊 Resumen", _pnl_ind="sinfac")})
     except Exception as e:
         logger.warning("operaciones_ui.dinero por facturar: %s", e)
     try:
@@ -837,7 +857,7 @@ def crew(grupo, eq, filas) -> dict:
         elif u in en_obra:
             est, tono = t("clocked in at {j}", j=corto(en_obra[u].get("proyecto", ""))), "ambar"
         elif u in jornada:
-            est, tono = t("on the clock, no job"), "ambar"
+            est, tono = t("on the clock, no project"), "ambar"
         elif hm < ini:
             est, tono = t("starts {h}", h=ini), "gris"
         elif u in fichados:
@@ -878,7 +898,7 @@ def _equipo(grupo, eq, filas):
         _res = t("no field staff")
     else:
         c = crew(grupo, eq, filas)
-        _res = t("{a} on jobs · {i} clocked in now · {l} free", a=eq["asig"], i=c["n_in"], l=eq["libres"])
+        _res = t("{a} assigned · {i} clocked in now · {l} free", a=eq["asig"], i=c["n_in"], l=eq["libres"])
         _mirar = {p["usuario"] for o in c["obras"] for p in o["personas"] if p["aviso"] or p["doble_aviso"]}
         if _mirar:
             _res += " · :orange[:material/warning: " + t("{n} to check", n=len(_mirar)) + "]"
@@ -915,7 +935,7 @@ def _equipo_dentro(grupo, eq, filas, c=None):
                 elif o["prestart"] is False:
                     _pre = " · :orange[:material/assignment_late: " + t("no Pre-Start yet") + "]"
                 if st.button(f"**{o['nombre']}**{_est}{_pre}", key=f"opsw_j_{i}", type="tertiary", width="stretch",
-                             help=t("Open the job")):
+                             help=t("Open the project")):
                     if o["pid"]:
                         _abrir_obra(o["pid"])
                     else:
@@ -935,7 +955,7 @@ def _equipo_dentro(grupo, eq, filas, c=None):
                                      help=t("Open {n}'s day on the board", n=p["nombre"])):
                             _dia_de(eq, p["usuario"])
             if not c["obras"]:
-                st.caption(t("Nobody is on a job today."))
+                st.caption(t("Nobody is assigned today."))
             # las atrasadas sin nadie hoy → «Plan it» (v666: Planning → Assign con ESA obra; es un callback, sin rerun)
             if c["sin_nadie"]:
                 st.markdown(f"<div class='ops-sub'>{_esc(t('Behind and nobody on it today'))} · "
@@ -943,7 +963,7 @@ def _equipo_dentro(grupo, eq, filas, c=None):
                 with st.container(horizontal=True, gap="small", key="opsw_none"):
                     for k, f in enumerate(c["sin_nadie"][:MAX_SIN_NADIE]):
                         st.button(f":red[{t('{n}d', n=f['retraso'])}] {corto(f['nombre'])}", key=f"opsw_s_{k}",
-                                  width="content", help=t("Plan it: Planning → Assign, with this job"),
+                                  width="content", help=t("Plan it: Planning → Assign, with this project"),
                                   on_click=PU._planificar_obra, args=(f["pid"],))
                     if len(c["sin_nadie"]) > MAX_SIN_NADIE:
                         st.caption(t("+{n} more", n=len(c["sin_nadie"]) - MAX_SIN_NADIE))
@@ -1022,7 +1042,7 @@ def necesita(grupo, filas, d) -> tuple:
           t("Open"), "rojo",
           [(f"{f['sig'].get('actividad', '')} ({corto(f['nombre'])})", f["pid"], lambda p=f["pid"]: _abrir_obra(p))
            for f in filas if f["sig"].get("tono") == "rojo"])
-    _tipo(":red[:material/block:]", lambda n: _pl(n, "{n} job past its end date", "{n} jobs past their end date"),
+    _tipo(":red[:material/block:]", lambda n: _pl(n, "{n} project past its end date", "{n} projects past their end date"),
           t("Open"), "rojo",
           [(f"{corto(x['nombre'])} ({x['fin'][8:10]}/{x['fin'][5:7]})", x["id"], lambda p=x["id"]: _abrir_obra(p))
            for x in d.get("vencidos", [])])
@@ -1082,13 +1102,40 @@ def necesita(grupo, filas, d) -> tuple:
           t("Chase"), "ambar", _fs, ir_varios=lambda: _ir("finanzas", "🧾 Facturas"),
           extra=(" · " + T.dinero(_tot, 0)) if _fs else "")
     _tipo(":orange[:material/engineering:]",
-          lambda n: _pl(n, "{n} job with no field staff", "{n} jobs with no field staff"), t("Assign"), "ambar",
+          lambda n: _pl(n, "{n} project with no field staff", "{n} projects with no field staff"), t("Assign"), "ambar",
           [(corto(x["nombre"]), x["id"], lambda p=x["id"]: _abrir_obra(p)) for x in d.get("sin_asignar", [])])
+    # v727 · E3: los TRABAJOS (JOB-####) que esperan a la oficina: hechos por el campo (a cerrar; el aislado, también a
+    # facturar) y por programar. Uno → su ficha; varios → Projects → Jobs con ESE filtro.
+    try:
+        from core import finance as F
+        from core import jobs as J
+        _js = J.list_jobs(grupo)
+        _hechos = [j for j in _js if J.estado(j) == J.HECHO]
+        _aisl = any(not str(j.get("ParentID", "")).strip() for j in _hechos)
+
+        def _det_job(j):
+            _pr = F.precio_trabajo(j) if not str(j.get("ParentID", "")).strip() else 0.0
+            return corto(j.get("Name", "")) + (f" · {T.dinero(_pr, 0)}" if _pr > 0 else "")
+
+        _tipo(":violet[:material/handyman:]",
+              (lambda n: _pl(n, "{n} job done — to close and invoice", "{n} jobs done — to close and invoice"))
+              if _aisl else (lambda n: _pl(n, "{n} job done — to close", "{n} jobs done — to close")),
+              t("Close"), "ambar",
+              [(_det_job(j), None, lambda jid=str(j.get("ID", "")): _ir("proyectos", "🧰 Trabajos", _job_open=jid))
+               for j in _hechos], ir_varios=lambda: _ir("proyectos", "🧰 Trabajos", _jobs_f="done", _job_open=None))
+        _tipo(":orange[:material/handyman:]", lambda n: _pl(n, "{n} job to schedule", "{n} jobs to schedule"),
+              t("Plan"), "ambar",
+              [(corto(j.get("Name", "")), None,
+                lambda jid=str(j.get("ID", "")): _ir("proyectos", "🧰 Trabajos", _job_open=jid))
+               for j in _js if J.estado(j) == J.POR_PROGRAMAR],
+              ir_varios=lambda: _ir("proyectos", "🧰 Trabajos", _jobs_f="toschedule", _job_open=None))
+    except Exception as e:
+        logger.warning("operaciones_ui.necesita trabajos: %s", e)
     # v722 · WhatsApp (etapa 2): lo que el asistente propuso y espera un Confirm (E2), y las preguntas del constructor
     # sin respuesta de la cuadrilla en más de las horas de obra de los ajustes (E4). Cada una lleva a SU obra → WhatsApp.
     try:
         from core import whatsapp as WA
-        _wa = [(f"{corto(nom.get(str(p.get('ProjectID', '')), '') or t('no job yet'))} · "
+        _wa = [(f"{corto(nom.get(str(p.get('ProjectID', '')), '') or t('no project yet'))} · "
                 f"{WA.detalle(p).get('who') or p.get('Sender', '')}: {str(p.get('Summary', ''))[:60]}",
                 str(p.get("ProjectID", "") or "") or None, lambda p=p: abrir_whatsapp(p.get("ProjectID")))
                for p in WA.esperan(grupo)]
@@ -1096,7 +1143,7 @@ def necesita(grupo, filas, d) -> tuple:
               lambda n: _pl(n, "{n} WhatsApp proposal to confirm", "{n} WhatsApp proposals to confirm"), t("Confirm"),
               "ambar", _wa, ir_varios=lambda: _ir("proyectos", "💬 WhatsApp", cpxseg_wa_sec="inbox"),
               vacio=t("WhatsApp"))
-        _sr = [(f"{corto(nom.get(str(p.get('ProjectID', '')), '') or t('no job yet'))} · {p.get('Sender', '')} · "
+        _sr = [(f"{corto(nom.get(str(p.get('ProjectID', '')), '') or t('no project yet'))} · {p.get('Sender', '')} · "
                 f"{p['horas']} h", str(p.get("ProjectID", "") or "") or None,
                 lambda p=p: abrir_whatsapp(p.get("ProjectID"))) for p in WA.sin_respuesta(grupo)]
         _tipo(":red[:material/help:]",
@@ -1154,7 +1201,8 @@ def _necesita(grupo, filas, d):
 # 10 · Next 7 days: lo que arranca, lo que debe acabar, lo que llega y la obra que se entrega
 # ─────────────────────────────────────────────────────────────────────────────
 _ICONO_EV = {"wa": ":green[:material/forum:]", "obra": ":red[:material/sports_score:]", "entrega": ":orange[:material/local_shipping:]",
-             "ini": ":blue[:material/play_circle:]", "fin": ":green[:material/flag:]"}
+             "ini": ":blue[:material/play_circle:]", "fin": ":green[:material/flag:]",
+             "job": ":green[:material/handyman:]"}                  # v727 · un trabajo (JOB-####)
 
 
 def proximos(grupo, filas) -> list:
@@ -1180,7 +1228,7 @@ def proximos(grupo, filas) -> list:
                            "pid": f["pid"], "obra": f["nombre"]})
         fin = parse_date(f["fin"])
         if fin and hoy <= fin <= lim:
-            ev.append({"fecha": fin, "tipo": "obra", "texto": t("The job is due to finish"),
+            ev.append({"fecha": fin, "tipo": "obra", "texto": t("The project is due to finish"),
                        "pid": f["pid"], "obra": f["nombre"]})
     try:
         from core import orders as O
@@ -1200,11 +1248,34 @@ def proximos(grupo, filas) -> list:
         act = {f["pid"]: f["nombre"] for f in filas}
         for p in WA.compromisos(grupo, hoy, lim):
             pid = str(p.get("ProjectID", "") or "")
-            ev.append({"fecha": p["fecha"], "tipo": "wa", "pid": pid, "obra": act.get(pid, "") or t("no job yet"),
+            ev.append({"fecha": p["fecha"], "tipo": "wa", "pid": pid, "obra": act.get(pid, "") or t("no project yet"),
                        "texto": t("{who}: {what} (WhatsApp)", who=p.get("Sender", ""), what=p.get("Summary", ""))})
     except Exception as e:
         logger.warning("operaciones_ui.proximos whatsapp: %s", e)
-    _o = {"obra": 0, "entrega": 1, "ini": 2, "fin": 3, "wa": 4}
+    # v727 · E3: los TRABAJOS: el que está programado y empieza, y el que debe terminar (su fin estimado). Se dice con su
+    # tipo («Scaffolding should finish») y, detrás, su obra (el de una obra) o su nombre (el aislado).
+    try:
+        from core import jobs as J
+        from core import projects as P
+        _nom = {str(p.get("ID", "")): str(p.get("Name", ""))
+                for p in P.list_projects(grupo=grupo, incluir_archivados=True)}
+        for j in J.list_jobs(grupo):
+            _e = J.estado(j)
+            if _e not in (J.PROGRAMADO, J.EN_CURSO):
+                continue
+            jid, par = str(j.get("ID", "")), str(j.get("ParentID", "")).strip()
+            _q = str(j.get("Type", "") or "").strip() or str(j.get("Name", ""))
+            _ob = _nom.get(par, "") if par else str(j.get("Name", ""))
+            fi, ff = parse_date(j.get("StartDate")), parse_date(j.get("EndDateEst"))
+            if _e == J.PROGRAMADO and fi and hoy <= fi <= lim:
+                ev.append({"fecha": fi, "tipo": "job", "texto": t("{a} starts", a=_q), "pid": jid,
+                           "obra": _ob or jid})
+            elif ff and hoy <= ff <= lim and ff != fi:
+                ev.append({"fecha": ff, "tipo": "job", "texto": t("{a} should finish", a=_q), "pid": jid,
+                           "obra": _ob or jid})
+    except Exception as e:
+        logger.warning("operaciones_ui.proximos trabajos: %s", e)
+    _o = {"job": 0, "obra": 1, "entrega": 2, "ini": 3, "fin": 4, "wa": 5}
     return sorted(ev, key=lambda e: (e["fecha"], _o[e["tipo"]], e["obra"]))
 
 
@@ -1232,10 +1303,15 @@ def _proximos(grupo, filas):
                 dia = e["fecha"]
                 st.markdown(f"<div class='ops-day{' today' if dia == hoy else ''}'>{_esc(dia_corto(dia, hoy))}"
                             f" · {sum(1 for x in ev if x['fecha'] == dia)}</div>", unsafe_allow_html=True)
+            _es_job = e["tipo"] == "job"
             if st.button(f"{_ICONO_EV[e['tipo']]} {e['texto']} · **{corto(e['obra'])}**", key=f"opsx_{i}",
-                         type="tertiary", wrap=False, width="stretch", help=f"{e['obra']} — {t('Open the job')}"):
+                         type="tertiary", wrap=False, width="stretch",
+                         help=f"{e['obra']} — " + (t("Open the job {j}", j=e["pid"]) if _es_job
+                                                   else t("Open the project"))):
                 if e["tipo"] == "wa":
                     abrir_whatsapp(e["pid"])
+                elif _es_job:
+                    _ir("proyectos", "🧰 Trabajos", _job_open=e["pid"])
                 else:
                     _abrir_obra(e["pid"])
         if len(ev) > FILAS_PROX:

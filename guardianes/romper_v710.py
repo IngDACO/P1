@@ -76,7 +76,10 @@ ROTURAS = [
     ("B2 · la tarjeta sin el exacto", PU,
      [("""    _tit = f' title="{theme._esc(exacto)}"' if exacto else \"\"""", '    _tit = ""')]),
     ("B2 · la cuenta exacta, sin escapar (LaTeX)", PU,
-     [('c=_T.dinero(cp["compras"], 2)', "c=f\"${cp['compras']:,.2f}\"")]),
+     # v727 · re-anclada: hay dos frases (con trabajos y sin ellos); ésta es la de sin trabajos
+     [('\n                         c=_T.dinero(cp["compras"], 2)', "\n                         c=f\"${cp['compras']:,.2f}\"")]),
+    ("B2 · v727 · la cuenta exacta CON trabajos, sin escapar (LaTeX)", PU,
+     [('"{tot}.", c=_T.dinero(cp["compras"], 2)', "\"{tot}.\", c=f\"${cp['compras']:,.2f}\"")]),
     ("B2 · la cuenta exacta no sale nunca", PU,
      [("""!= int(f"{cp['total']:.0f}"):""", """== -1:""")]),
 ]

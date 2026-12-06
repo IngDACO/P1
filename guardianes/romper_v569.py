@@ -73,8 +73,9 @@ ROTURAS = [
      [('"cobrada":   (":green[:material/check_circle:]", "collected"),',
        '"cobrada":   (":green[:material/check_circle:]", "paid"),')]),
     ("un aviso vuelve sin `t()`", IU,
-     [('st.caption(t(":material/info: This client has no jobs: the invoice lines are free text."))',
-       'st.caption(":material/info: This client has no jobs: the invoice lines are free text.")')]),
+     # v727 · re-anclada: una factura va a una obra o a un trabajo
+     [('st.caption(t(":material/info: This client has no projects or jobs: the invoice lines are free text."))',
+       'st.caption(":material/info: This client has no projects or jobs: the invoice lines are free text.")')]),
     ("el PDF vuelve a «Factura_…»", IU,
      [("file_name=f\"Invoice_{f.get('Number', '')}.pdf\"", "file_name=f\"Factura_{f.get('Number', '')}.pdf\"")]),
     # ── activos y lista ──

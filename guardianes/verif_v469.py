@@ -76,7 +76,10 @@ print("1. Ninguna comparacion queda contra un valor VIEJO")
 # «mantenimiento» se mudó con ella; es el mismo literal interno de `inventory.alertas`.
 SALTAR = {("home_ui.py", "_abrir_resultado", "proyecto"),
           ("home_ui.py", "_alertas_items", "mantenimiento"),
-          ("survey_ui.py", "render_survey_tab", "proyecto")}
+          ("survey_ui.py", "render_survey_tab", "proyecto"),
+          # v727 · «cancelada» aquí es el MODELO de ingreso que devuelve `finance.project_revenue` (literal
+          # interno: lo produce finance.py y lo lee esta función), no el estado viejo de la hoja «Cancelada»
+          ("projects_ui.py", "_rot_sinfac", "cancelada")}
 quedan = []
 for p in sorted(list(Path("core").glob("*.py")) + [Path("app.py")]):
     if p.name in ("valores.py", "i18n.py", "columnas.py"):

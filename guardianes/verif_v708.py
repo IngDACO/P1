@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """v708 · Lo TÉCNICO de la parte 2 del diseño visual (lo estético, el Home nuevo, quedó aparte el 29/11: «la parte de
-estética la vamos a dejar como está en producción»; guardado en D:\\CopeX\\diseno\\home_oficina_v708):
+estética la vamos a dejar como está en producción»; guardado en C:\\CopeX\\diseno\\home_oficina_v708):
 
 1. El resumen del día (`admin_digest.group_digest`) cuenta las obras activas como la lista del Home (`P.es_activa`:
    planificada o en curso): una obra EN PAUSA no sale en «Past due date», «Due soon» ni «No crew yet», ni en «N active»

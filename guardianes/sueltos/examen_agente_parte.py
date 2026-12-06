@@ -7,7 +7,7 @@ permiso del usuario (26/10/2026: A+B con Sonnet 5.5, ≈ US$1,5).
   py -3.12 sueltos/examen_agente_parte.py B     → las 30 notas reservadas de Simpro (v522)
 
 A: etiquetas en `examen_agente_etiquetas.py`, escritas ANTES de la primera vuelta.
-B: las etiquetas de v522 (`D:\\CopeX\\Logs_simpro\\_texto\\analisis\\etiquetas_prueba.py`), y la
+B: las etiquetas de v522 (`C:\\CopeX\\Logs_simpro\\_texto\\analisis\\etiquetas_prueba.py`), y la
    MISMA cuenta que `verif_v522` (acierto por línea; el vocabulario dio 22 de 40, 1 error).
 
 ⚠️ Las notas de Simpro llevan NOMBRES de trabajadores: se tapan aquí, ANTES de mandarlas, con
@@ -38,7 +38,7 @@ from core import stages as S                                        # noqa: E402
 
 SEC = tomllib.load(open(os.path.join(APP, ".streamlit", "secrets.toml"), "rb"))
 KEY = str(SEC.get("ANTHROPIC_API_KEY", "") or "")
-T = r"D:\CopeX\Logs_simpro\_texto"
+T = r"C:\CopeX\Logs_simpro\_texto"
 SALIDA = os.path.join(T, "analisis", "agente")
 
 

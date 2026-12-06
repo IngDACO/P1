@@ -888,7 +888,7 @@ def aceptar_y_crear_proyecto(cid, nombre="", tipo="Installation", fecha_inicio=N
     # ⚠️ v689 · otra versión de este trato ya tiene obra (D1): una segunda obra para el mismo trabajo no
     _pid_t = obra_del_trato(c)[0]
     if _pid_t:
-        return False, t("This job already exists: {p}. Accepting this version updates it instead.", p=_pid_t)
+        return False, t("This project already exists: {p}. Accepting this version updates it instead.", p=_pid_t)
     lineas = lineas_de(c)
     if not lineas:
         return False, t("The quote has no lines.")
@@ -985,6 +985,51 @@ def aceptar_y_crear_proyecto(cid, nombre="", tipo="Installation", fecha_inicio=N
     return True, res
 
 
+def aceptar_y_crear_trabajo(cid, tipo_id, titulo, ubicacion="", creado_por="") -> tuple:
+    """v727 · E2: la cotización aceptada pasa a un TRABAJO (JOB-####) AISLADO, que se factura solo, a su precio.
+
+    El precio, el de la cotización (sin impuesto); el coste cotizado y las horas de sus líneas van con él
+    (`JobJSON.precio`, «origen quote»: lo que ya llevaba JOB-0003, convertido en v726) y la cotización apunta al
+    trabajo. Lo que se haga de más en una obra en curso es una VARIACIÓN de esa obra, no un trabajo. Las mismas
+    protecciones que `aceptar_y_crear_proyecto`: idempotente y una sola obra/trabajo por trato.
+    """
+    c = get_cotizacion(cid)
+    if not c:
+        return False, t("Quote not found.")
+    if str(c.get("ProjectID", "")).strip():
+        return False, (t("This quote already created project") + f" {c.get('ProjectID')}.")
+    _pid_t = obra_del_trato(c)[0]
+    if _pid_t:
+        return False, t("This project already exists: {p}. Accepting this version updates it instead.", p=_pid_t)
+    lineas = lineas_de(c)
+    if not lineas:
+        return False, t("The quote has no lines.")
+    _tot = totales(lineas, _num(c.get("TaxPct")))
+    from core import jobs as J
+    precio = {"origen": "quote", "cotizacion": str(cid), "numero": str(c.get("Number", "")),
+              "precio": round(_num(_tot["subtotal"]), 2), "costo": round(_num(_tot["costo"]), 2),
+              "horas": round(sum(_num(li.get("horas")) for li in lineas), 2)}
+    ok, res = J.crear(str(c.get("Group", "")), tipo_id,
+                      str(titulo).strip() or f"{c.get('ClientName', '')} — No. {c.get('Number', '')}",
+                      cliente=str(c.get("ClientName", "")), cliente_id=str(c.get("ClientID", "")),
+                      direccion=str(ubicacion or ""), precio=precio, creado_por=creado_por)
+    if not ok:
+        return False, res
+    w = _ws()
+    row, _r = _fila(w, cid)
+    if row is None:
+        return False, (t("Job {j} was created, but it could not be linked to the quote. Link it by hand.", j=res))
+    _set(w, row, {"Status": ACEPTADA, "ProjectID": res})
+    _invalidate()
+    try:
+        from core import auditoria
+        auditoria.registrar("cotizacion", cid, {"Status": [estado_de(c), ACEPTADA], "ProjectID": ["", res]},
+                            grupo=str(c.get("Group", "")))
+    except Exception as e:
+        logger.warning("quotes: no se pudo auditar la aceptación de %s (trabajo): %s", cid, e)
+    return True, res
+
+
 def comparacion(cid) -> dict:
     """Cotizado contra real. Lo que convierte el cotizador en herramienta de gestión.
 
@@ -1014,6 +1059,10 @@ def comparacion(cid) -> dict:
                 "pct": round(100.0 * (rl - cot) / cot, 1) if abs(cot) > 0.005 else None}
 
     av = _num(prj.get("Progress"))
+    if P.es_trabajo(pid):
+        # v727 · un trabajo no tiene avance: está hecho (Done, Closed o archivado) o no
+        from core import jobs as _J
+        av = 100.0 if _J.estado(prj) in (_J.HECHO, _J.CERRADO, _J.ARCHIVADO) else 0.0
     # ⚠️ A mitad de obra, `ingreso − costo` NO es la ganancia: es lo que todavía no has
     # gastado. Con el proyecto al 0% y $900 de costo daba $3.499 «de ganancia» contra
     # $893 cotizados, en verde — un número cierto que cuenta una historia falsa (la

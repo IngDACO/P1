@@ -39,8 +39,9 @@ def corre(g=G):
 ROTURAS = [
     # ── el motor ──
     ("⚠️ la compra de la OFICINA sale como «sin obra»", EX,
-     [('incluir_internos=True)}\n    out = [dict(r) for r in _records()',
-       'incluir_internos=False)}\n    out = [dict(r) for r in _records()')]),
+     # v727 · re-anclada: la lista de lo que existe lleva también los trabajos
+     [('incluir_internos=True, incluir_trabajos=True)}\n    out = [dict(r) for r in _records()',
+       'incluir_internos=False, incluir_trabajos=True)}\n    out = [dict(r) for r in _records()')]),
     ("⚠️ se puede asignar a una obra de OTRA empresa", EX,
      [('    if not prj or str(prj.get("Group", "")) != str(grupo):\n'
        '        return False, t("That job is not in this company.")\n', "")]),
@@ -53,8 +54,9 @@ ROTURAS = [
        'return True, f"Recibo agregado ({_num(valor):.2f})."')]),
     # ── las cifras ──
     ("⚠️ «Forecast» vuelve a sumar el coste de HOY de obras sin avance", PU,
-     [('    _con_prev = [f for f in filas if f["proyectado"] is not None]\n',
-       '    _con_prev = [dict(f, proyectado=f["proyectado"] or f["total"]) for f in filas]\n')]),
+     # v727 · re-anclada: un trabajo no tiene previsión (va aparte)
+     [('    _con_prev = [f for f in filas if f["proyectado"] is not None and not f.get("trabajo")]\n',
+       '    _con_prev = [dict(f, proyectado=f["proyectado"] or f["total"]) for f in filas if not f.get("trabajo")]\n')]),
     ("«% used» vuelve a «0%»", PU,
      [('        return "—" if p is None else (f"{p:.1f}%" if p < 10 else f"{p:.0f}%")\n',
        '        return "—" if p is None else f"{p:.0f}%"\n')]),
@@ -93,8 +95,9 @@ ROTURAS = [
      [('        _botones_obras([(f["id"], f["nombre"]) for f in filas if f["over"]], "geerr")\n', "")]),
     # ── CSV, disposición y textos ──
     ("el CSV vuelve a cabeceras en español", PU,
-     [('        "Project": f["nombre"], "Purchases": f["compras"], "Labour": f["mano_obra"],',
-       '        "Proyecto": f["nombre"], "Purchases": f["compras"], "Labour": f["mano_obra"],')]),
+     # v727 · re-anclada: el nombre de un trabajo lleva su ID
+     [('        "Project": f["nombre"] + (f" ({f[\'id\']} · job)" if f.get("trabajo") else ""),',
+       '        "Proyecto": f["nombre"] + (f" ({f[\'id\']} · job)" if f.get("trabajo") else ""),')]),
     ("el CSV vuelve a «gastos_…»", PU,
      [('file_name=f"expenses_{grupo}.csv"', 'file_name=f"gastos_{grupo}.csv"')]),
     ("desaparecen los 2 por fila en estrecho", PU,

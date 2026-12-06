@@ -293,7 +293,8 @@ _b3 = _kb(at3)
 chk("con horas imposibles, «Unallocated —» y «cannot be worked out»",
     _b3.get("cpxkpi_gh_sina", "") == "Unallocated\n\n—\n\ncannot be worked out", _b3.get("cpxkpi_gh_sina"))
 chk("…el aviso, en inglés y con la persona",
-    any("charged MORE hours to jobs than their workday (Ana)" in str(e.value) for e in at3.error),
+    # v727 · las horas se cargan a obras y a trabajos
+    any("charged MORE hours to projects and jobs than their workday (Ana)" in str(e.value) for e in at3.error),
     [str(e.value)[:80] for e in at3.error])
 chk("…y la cifra en rojo", ".st-key-cpxkpi_gh_sina button{border-left-color:#c0392b" in _textos(at3), "")
 _sin_t = []

@@ -70,8 +70,9 @@ ROTURAS = [
      [('"comp" if _s == "cos" else "prj"', '"prj"')]),
     ("⚠️ la obra sin facturar deja de preparar SU factura", PU,
      # v669 · re-anclada: la lista de lo ganado va ahora dentro de un `else` (H22 del ciclo 2)
-     [("key=f\"pnlfac_{_pid}\",\n                             type=\"tertiary\"):\n                    _ir_a_facturar(_pid, grupo)\n",
-       "key=f\"pnlfac_{_pid}\",\n                             type=\"tertiary\"):\n")]),
+     # v727 · re-anclada: el botón va en una sola línea (su rótulo puede ser el de un trabajo)
+     [("key=f\"pnlfac_{_pid}\", type=\"tertiary\"):\n                    _ir_a_facturar(_pid, grupo)\n",
+       "key=f\"pnlfac_{_pid}\", type=\"tertiary\"):\n")]),
     ("⚠️ la persona sin tarifa deja de abrir su ficha", PU,
      [('                        st.session_state["gp_fichasel"] = f"{_nom} ({_cl[_nom]})"\n', "")]),
     ("la obra sin margen deja de abrir sus Costs", PU,
@@ -107,8 +108,9 @@ ROTURAS = [
      [('t("{f} {p}% vs previous").replace("{f}", _f).replace("{p}", f\'{abs(var["pct"]):.0f}\'))',
        't("{f} {p}% vs. periodo anterior").replace("{f}", _f).replace("{p}", f\'{abs(var["pct"]):.0f}\'))')]),
     ("una etiqueta de la conciliación pierde su `t()` (va por una tupla)", PU,
-     [('(t("Charged to jobs (hours booked × rate)"), cc["cargado"], ""),',
-       '("Charged to jobs (hours booked × rate)", cc["cargado"], ""),')]),
+     # v727 · re-anclada: lo cargado es de obras Y trabajos
+     [('(t("Charged to projects and jobs (hours booked × rate)"), cc["cargado"], ""),',
+       '("Charged to projects and jobs (hours booked × rate)", cc["cargado"], ""),')]),
     # v588 · re-anclada: la descripción va dentro de la tarjeta-botón, no en un `st.caption`
     ("las descripciones de Tools pierden su `t()`", HU,
      [('t(_desc.get(_id, "")),', '_desc.get(_id, ""),')]),

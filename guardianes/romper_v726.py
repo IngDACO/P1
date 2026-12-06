@@ -122,8 +122,9 @@ ROTURAS = [
     ("la ficha no sigue el enlace viejo", JU,
      [("        _alias = J.por_alias(jid)", '        _alias = ""')]),
     ("«Close» en uno «To schedule»", JU,
-     [("    if est == J.HECHO:\n        if st.button(t(\":material/check_circle: Close\")",
-       "    if est in (J.HECHO, J.POR_PROGRAMAR):\n        if st.button(t(\":material/check_circle: Close\")")]),
+     # v727 · re-anclada: dentro de «Done» va primero «Close and invoice» (el aislado)
+     [("    if est == J.HECHO:\n        if aislado:\n",
+       "    if est in (J.HECHO, J.POR_PROGRAMAR):\n        if aislado:\n")]),
     ("el plan no se abre en uno «To schedule»", JU,
      [("_programar(job, grupo, abierto=(est == J.POR_PROGRAMAR))", "_programar(job, grupo, abierto=False)")]),
     ("la cifra «Done — to close» no filtra", JU,

@@ -115,7 +115,8 @@ _pnl = []
 F.pnl = lambda g, desde=None, hasta=None: (_pnl.append((g, desde, hasta)) or {"facturado": 5000.0, "cobrado": 3000.0, "por_cobrar": 2000.0, "vencido": 500.0, "costo_nomina": 1500.0, "compras": 300.0, "costo_total": 1800.0, "ganancia": 3200.0, "por_pagar": 100.0, "pagado": 1400.0, "por_cliente": {}})
 F.group_profitability = lambda g: {"rows": [{"id": "PRJ-1", "nombre": "Bondi", "costo": 10, "ingreso": 20, "ganancia": 10, "margen_ing": 50.0}, {"id": "PRJ-2", "nombre": "Hecha", "costo": 90, "ingreso": 80, "ganancia": -10, "margen_ing": -12.5}], "totales": {"costo": 100, "ingreso": 100, "ganancia": 0}}
 E.over_budget = lambda g: [{"id": "PRJ-1", "nombre": "Bondi", "total": 1000.0, "presupuesto": 800.0, "pct": 125}]
-INV.pendiente_por_proyecto = lambda g, incluir_archivados=True: {"PRJ-1": 700.456, "PRJ-2": 0}
+# v727 · el sustituto acepta `incluir_trabajos` (get_money pide también los trabajos aislados)
+INV.pendiente_por_proyecto = lambda g, incluir_archivados=True, **k: {"PRJ-1": 700.456, "PRJ-2": 0}
 INV.list_facturas = lambda g=None, cliente_id=None: [{"Number": "F-1", "ClientName": "Meridian", "Total": "100", "Collected": "0", "ExpiryDate": "2026-10-01", "_e": "vencida"},
                                                      {"Number": "F-2", "ClientName": "X", "Total": "50", "Collected": "50", "ExpiryDate": "2026-10-01", "_e": "cobrada"},
                                                      {"Number": "F-3", "ClientName": "Y", "Total": "9", "Collected": "0", "ExpiryDate": "2026-10-01", "_e": "anulada"}]
@@ -248,7 +249,7 @@ chk("por facturar: solo lo que hay, con nombre", x["pending_to_invoice"] == [{"p
 # v647 · el resumen del día sumaba la lista a mano: el total va dado, y de TODAS (la lista va acotada a MAX_LISTA)
 chk("por facturar, con su total dado", x.get("pending_to_invoice_total") == 700.46, x.get("pending_to_invoice_total"))
 _o2 = (INV.pendiente_por_proyecto, CT.MAX_LISTA)
-INV.pendiente_por_proyecto, CT.MAX_LISTA = (lambda g: {"PRJ-1": 100.0, "PRJ-2": 50.25, "PRJ-3": 0}), 1
+INV.pendiente_por_proyecto, CT.MAX_LISTA = (lambda g, **k: {"PRJ-1": 100.0, "PRJ-2": 50.25, "PRJ-3": 0}), 1  # v727
 # ⚠️ con su PROPIA variable: reusar `x` (la lista acotada a 1) dejaba ciega la comprobación de facturas de abajo
 _x2, m = ej("get_money")
 chk("⚠️ el total cuenta también lo que no cabe en la lista", len(_x2["pending_to_invoice"]) == 1 and _x2["pending_to_invoice_total"] == 150.25,

@@ -176,8 +176,9 @@ _kb = {b.key: b.label for b in at.button}
 chk("⚠️ «Forecast —» con «no progress yet» (antes «Projected at completion $270»)",
     _kb.get("cpxkpi_ge_prev", "") == "Forecast\n\n—\n\nno progress yet", _kb.get("cpxkpi_ge_prev"))
 chk("⚠️ «% used 0.3%» (antes «0%»)", "\n\n0.3%\n\n" in _kb.get("cpxkpi_ge_pct", ""), _kb.get("cpxkpi_ge_pct"))
-chk("el nombre de la cifra por lo que es («Cost charged to jobs», v313)",
-    _kb.get("cpxkpi_ge_cost", "").startswith("Cost charged to jobs\n\n\\$270"), _kb.get("cpxkpi_ge_cost"))
+# ⚠️ CADUCADO por v727 (a propósito): lo cargado es de obras Y trabajos
+chk("el nombre de la cifra por lo que es («Cost charged to projects and jobs», v313)",
+    _kb.get("cpxkpi_ge_cost", "").startswith("Cost charged to projects and jobs\n\n\\$270"), _kb.get("cpxkpi_ge_cost"))
 chk("sin pedidos ni estructura, ni «Committed» ni «Overhead spend»",
     "cpxkpi_ge_comp" not in _kb and "cpxkpi_ge_int" not in _kb)
 
@@ -190,7 +191,7 @@ chk("las 7 tarjetas, con «Committed» SEGUNDA",
     ["cpxkpi_ge_cost", "cpxkpi_ge_comp", "cpxkpi_ge_pres", "cpxkpi_ge_pct", "cpxkpi_ge_prev",
      "cpxkpi_ge_sobrep", "cpxkpi_ge_int"], [k for k in _kb if str(k).startswith("cpxkpi_ge_")])
 chk("⚠️ «Forecast» suma SOLO las obras con previsión y dice cuántas faltan",
-    _kb.get("cpxkpi_ge_prev", "") == "Forecast\n\n\\$81,750\n\n3 job(s) with no forecast yet",
+    _kb.get("cpxkpi_ge_prev", "") == "Forecast\n\n\\$81,750\n\n3 project(s) with no forecast yet",  # v727: «project»
     _kb.get("cpxkpi_ge_prev"))
 chk("⚠️ filas FIJAS de 4 columnas (2 filas para 7 tarjetas)",
     len([c for c in at.columns]) >= 8)
@@ -230,7 +231,8 @@ chk("…y no en la pasada siguiente", len([x for x in at.session_state["_LL"] if
 print("\n3. ⚠️ Las compras sin obra se ven y se asignan")
 at = _app()
 chk("el aviso en inglés y sin prometer lo imposible",
-    any("2 purchase(s) with no job" in w.value and "assign each one to its job below" in w.value
+    # v727 · una compra se asigna a una obra O a un trabajo
+    any("2 purchase(s) with no project or job" in w.value and "assign each one to its project or job below" in w.value
         for w in at.warning), [w.value for w in at.warning][:1])
 _sel = at.selectbox(key="ge_huerf_sel_G-41")
 _asg = [b for b in at.button if b.key == "ge_huerf_asg_G-41"][0]
@@ -289,7 +291,8 @@ _dfcsv = [n for n in ast.walk(_rge) if isinstance(n, ast.Assign)
 _claves = [k.value for d in ast.walk(_dfcsv[0]) if isinstance(d, ast.Dict) for k in d.keys
            if isinstance(k, ast.Constant)] if _dfcsv else []
 chk("…con cabeceras en INGLÉS (no «Proyecto/Presupuesto/Avance %/Proyeccion»)",
-    _claves == ["Project", "Purchases", "Labour", "Total cost", "Budget", "% used", "Progress %", "Forecast"],
+    # v727 · y la columna «Jobs»: lo que cuestan los trabajos de la obra (ya va dentro de «Total cost»)
+    _claves == ["Project", "Purchases", "Labour", "Jobs", "Total cost", "Budget", "% used", "Progress %", "Forecast"],
     _claves)
 _lit = []
 for n in ast.walk(_rge):

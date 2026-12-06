@@ -297,15 +297,18 @@ def costo_al_terminar(c: dict, av, desglose=None) -> dict:
     av = _num(av)
     total, mo = _num(c.get("total")), _num(c.get("mano_obra"))
     compras, comp = _num(c.get("compras")), _num(c.get("comprometido"))
+    # v727 · lo de los trabajos de la obra (un andamio, una entrega) va TAL CUAL, como una compra: no crece con el
+    # avance de la instalación (T5)
+    trab = _num(c.get("trabajos"))
     if av >= 100:
         return {"proyectado": round(total, 2), "metodo": "real"}
     if av <= 0 or total <= 0:
         return {"proyectado": None, "metodo": None}
     mo_proj = mo * 100.0 / av
     if desglose:
-        proy = mo_proj + max(compras + comp, _num(desglose.get("material")))
+        proy = mo_proj + max(compras + comp, _num(desglose.get("material"))) + trab
         return {"proyectado": round(proy, 2), "metodo": "cotizada"}
-    return {"proyectado": round(mo_proj + compras + comp, 2), "metodo": "sin_cotizacion"}
+    return {"proyectado": round(mo_proj + compras + comp + trab, 2), "metodo": "sin_cotizacion"}
 
 
 def spend_curve(pid, grupo) -> dict:
@@ -362,13 +365,53 @@ def spend_curve(pid, grupo) -> dict:
 
 
 
-def project_cost(pid, grupo, comprometido=None) -> dict:
-    """{compras, mano_obra, total, presupuesto, pct, over} + lo COMPROMETIDO (v343).
+def costo_trabajo(jid, grupo) -> dict:
+    """Lo que ha costado UN trabajo (v727): sus horas del fichaje × la tarifa de cada uno + sus recibos.
+    {mo, compras, total, horas, personas[], sin_tarifa[]} — la misma regla que una obra (`labor_breakdown`,
+    `project_expenses`), sin copiarla."""
+    lb = labor_breakdown(jid, grupo)
+    co = project_expenses(jid)["total"]
+    return {"mo": lb["total"], "compras": co, "total": round(lb["total"] + co, 2), "horas": lb["horas"],
+            "personas": lb["items"], "sin_tarifa": lb["sin_tarifa"]}
 
-    ⚠️ `total` NO cambia: sigue siendo lo GASTADO (compras con recibo + mano de obra),
+
+def costo_trabajos(pid, grupo) -> dict:
+    """Lo que han costado los TRABAJOS que forman parte de la obra `pid` (v727; D3 del 02/12: «como parte de sus
+    costos»). {total, mo, compras, horas, items:[{id, nombre, tipo, estado, mo, compras, total, horas}]}.
+
+    ⚠️ Van en el COSTE de la obra (Costs, Expenses, Profitability, el P&L por obra), y NO en su avance, su «behind» ni
+    su curva S (T5: un trabajo no es instalación). Los archivados y cancelados también: sus horas ya se trabajaron."""
+    from core import projects as P
+    vacio = {"total": 0.0, "mo": 0.0, "compras": 0.0, "horas": 0.0, "items": []}
+    if not pid or P.es_trabajo(pid):
+        return vacio
+    try:
+        from core import jobs as J
+        jobs = J.de_obra(grupo, pid)
+    except Exception as e:
+        logger.warning("costo_trabajos(%s): %s", pid, e)
+        return vacio
+    items = []
+    for j in jobs:
+        jid = str(j.get("ID", ""))
+        c = costo_trabajo(jid, grupo)
+        items.append({"id": jid, "nombre": str(j.get("Name", "")), "tipo": str(j.get("Type", "")),
+                      "estado": J.estado(j), "mo": c["mo"], "compras": c["compras"], "total": c["total"],
+                      "horas": c["horas"]})
+    return {"total": round(sum(x["total"] for x in items), 2), "mo": round(sum(x["mo"] for x in items), 2),
+            "compras": round(sum(x["compras"] for x in items), 2), "horas": round(sum(x["horas"] for x in items), 2),
+            "items": items}
+
+
+def project_cost(pid, grupo, comprometido=None) -> dict:
+    """{compras, mano_obra, trabajos, total, presupuesto, pct, over} + lo COMPROMETIDO (v343).
+
+    ⚠️ `total` es lo GASTADO (compras con recibo + mano de obra + los trabajos de la obra),
     que es lo que leen la conciliación, el P&L y todas las pantallas. Lo pedido y aún
     no recibido se añade aparte (`comprometido` / `total_comp` / `over_comp`) para que
     el sobrecosto se vea ANTES de que llegue la factura, no después.
+    ⚠️ v727 · `compras` y `mano_obra` son los PROPIOS de la obra; lo de sus trabajos (D3) va en `trabajos`
+    (`trabajos_mo`, `trabajos_compras`, `trabajos_items`) y SÍ en `total`: total = compras + mano_obra + trabajos.
 
     `comprometido=` permite pasarlo ya calculado (las vistas de grupo lo sacan de una
     sola pasada con `orders.comprometido_por_proyecto`).
@@ -376,7 +419,8 @@ def project_cost(pid, grupo, comprometido=None) -> dict:
     from core import projects as P
     compras = project_expenses(pid)["total"]
     mo = labor_cost(pid, grupo)
-    total = round(compras + mo, 2)
+    tr = costo_trabajos(pid, grupo)
+    total = round(compras + mo + tr["total"], 2)
     pres = _num(P.get_project(pid).get("Budget"))
     pct = round(100 * total / pres) if pres > 0 else None
     if comprometido is None:
@@ -388,6 +432,8 @@ def project_cost(pid, grupo, comprometido=None) -> dict:
     comp = round(_num(comprometido), 2)
     total_comp = round(total + comp, 2)
     return {"compras": compras, "mano_obra": mo, "total": total,
+            "trabajos": tr["total"], "trabajos_mo": tr["mo"], "trabajos_compras": tr["compras"],
+            "trabajos_items": tr["items"],
             "presupuesto": pres, "pct": pct, "over": bool(pres > 0 and total > pres),
             "comprometido": comp, "total_comp": total_comp,
             "pct_comp": round(100 * total_comp / pres) if pres > 0 else None,
@@ -436,6 +482,13 @@ def group_expenses(grupo) -> dict:
     # (`group_profitability`) las descarta.
     proys, por_cat, filas = P.list_projects(grupo=grupo, incluir_archivados=True,
                                             incluir_internos=True), {}, []
+    # ⚠️ v727 · los TRABAJOS (JOB-####). Desde v726 `list_projects` los oculta, así que sus horas y recibos se
+    # quedaban fuera de todas las cifras y sus compras salían como «sin obra». El de una obra suma a SU fila
+    # (`project_cost` → `trabajos`); el AISLADO —o el de una obra que ya no está— tiene su fila, marcada `trabajo`.
+    _todos_trab = [j for j in P.list_projects(grupo=grupo, incluir_archivados=True, incluir_trabajos=True)
+                   if P.es_trabajo(j)]
+    _ids_obra = {str(p.get("ID", "")) for p in proys}
+    proys = proys + [j for j in _todos_trab if str(j.get("ParentID", "")).strip() not in _ids_obra]
     # v343: UNA pasada por las órdenes para todo el grupo, en vez de una consulta por
     # proyecto dentro del bucle (el patrón de `project_hours_bulk`).
     try:
@@ -459,6 +512,9 @@ def group_expenses(grupo) -> dict:
                       # fila para que cada consumidor decida, en vez de que cada uno
                       # se invente su forma de reconocerlas.
                       "interno": P.es_interno(p),
+                      # v727 · un trabajo aislado (su fila); lo de los trabajos de una obra, en la de ella
+                      "trabajo": P.es_trabajo(p), "trabajos": c.get("trabajos", 0.0),
+                      "trabajos_mo": c.get("trabajos_mo", 0.0), "trabajos_compras": c.get("trabajos_compras", 0.0),
                       # se saldra del presupuesto al ritmo actual (aunque hoy aun no)
                       "over_proj": bool(c["presupuesto"] > 0 and proyectado
                                         and proyectado > c["presupuesto"])})
@@ -467,7 +523,8 @@ def group_expenses(grupo) -> dict:
     # aparecían en ninguna fila, así que el total por proyectos y el de la torta no
     # cuadraban y nadie podía ver por qué. Ahora se DEVUELVEN para poder mostrarlos:
     # dinero registrado no se descarta en silencio.
-    _ids = {str(p.get("ID", "")) for p in proys}
+    # v727 · TODOS los trabajos cuentan como «de una obra» (el de una obra, en ella): sus compras no son huérfanas
+    _ids = {str(p.get("ID", "")) for p in proys} | {str(j.get("ID", "")) for j in _todos_trab}
     huerf_n, huerf_tot = 0, 0.0
     for r in _records():
         if str(r.get("Group", "")) == str(grupo):
@@ -552,8 +609,9 @@ def huerfanos(grupo) -> list:
     v422 ya evitó en el recuento. Las más recientes primero.
     """
     from core import projects as P
+    # v727 · con los trabajos: una compra de un trabajo es suya (y, si es de una obra, de ella)
     _ids = {str(p.get("ID", "")) for p in P.list_projects(grupo=grupo, incluir_archivados=True,
-                                                          incluir_internos=True)}
+                                                          incluir_internos=True, incluir_trabajos=True)}
     out = [dict(r) for r in _records()
            if str(r.get("Group", "")) == str(grupo) and str(r.get("ProjectID", "")) not in _ids]
     return sorted(out, key=lambda r: str(r.get("Date", "")), reverse=True)
@@ -576,8 +634,9 @@ def asignar_proyecto(gid, pid, grupo) -> tuple:
     prj = P.get_project(pid) or {}
     if not prj or str(prj.get("Group", "")) != str(grupo):
         return False, t("That job is not in this company.")
+    # v727 · también a un TRABAJO (JOB-####): el mismo conjunto que `huerfanos`
     _ids = {str(p.get("ID", "")) for p in P.list_projects(grupo=grupo, incluir_archivados=True,
-                                                          incluir_internos=True)}
+                                                          incluir_internos=True, incluir_trabajos=True)}
     try:
         recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
     except Exception as e:

@@ -213,9 +213,10 @@ _kb = {b.key: b.label for b in at.button}
 # —etiqueta arriba y cifra debajo— es la misma
 chk("⚠️ etiqueta ARRIBA y cifra DEBAJO («Earned, not invoiced\\n\\n$267»)",
     _kb.get("pnlind_sinfac", "").endswith("Earned, not invoiced\n\n\\$267"), _kb.get("pnlind_sinfac"))
-chk("«Over budget» y «0 jobs» (no «Sobre ppto.»)", _kb.get("pnlind_over", "").endswith("Over budget\n\n0 jobs"),
+# ⚠️ CADUCADO por v727 (a propósito): en Finance una obra es «project» («job» es un JOB-####)
+chk("«Over budget» y «0 projects» (no «Sobre ppto.»)", _kb.get("pnlind_over", "").endswith("Over budget\n\n0 projects"),
     _kb.get("pnlind_over"))
-chk("«No margin · 1 job» en singular", _kb.get("pnlind_sinmar", "").endswith("No margin\n\n1 job"),
+chk("«No margin · 1 project» en singular", _kb.get("pnlind_sinmar", "").endswith("No margin\n\n1 project"),
     _kb.get("pnlind_sinmar"))
 chk("⚠️ «Charged with no workday» (no «Hours with no payslip»)",
     "Charged with no workday" in _kb.get("pnlind_sinnom", "") and "payslip" not in _kb.get("pnlind_sinnom", ""))
@@ -276,7 +277,8 @@ if _df is not None:
     chk("la obra FIJADA", re.search(r'"Proyecto":\{[^}]*"pinned":true', _cfg) is not None, _cfg[:200])
     chk("⚠️ dinero con el signo delante (formato «dollar», no «$%,.0f»)",
         _cfg.count('"format":"dollar"') == 4, _cfg[:400])
-chk("el acumulado «-\\$134»", any("Cumulative result across jobs: **-\\$134**" in m.value for m in at.markdown))
+# ⚠️ CADUCADO por v727 (a propósito): el P&L por obra lleva obras Y trabajos
+chk("el acumulado «-\\$134»", any("Cumulative result across projects and jobs: **-\\$134**" in m.value for m in at.markdown))
 _pp = _fn("_pnl_por_proyecto")
 _dfc = [n for n in ast.walk(_pp) if isinstance(n, ast.Call) and ast.unparse(n.func) == "st.dataframe"][0]
 _kw = {k.arg: ast.unparse(k.value) for k in _dfc.keywords}
