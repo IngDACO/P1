@@ -49,7 +49,7 @@ ROTURAS = [
     ("⚠️ vuelve el pie que se recorta («assigned on a regular basis»)", PU,
      [('t("assigned here"))):', 't("assigned on a regular basis"))):')]),
     ("vuelve el pie al borde («not charged to any job»)", PU,
-     [('_horas_txt(_h), t("not charged to jobs")),', '_horas_txt(_h), t("not charged to any job")),')]),
+     [('_horas_txt(_h), t("not on any project")),', '_horas_txt(_h), t("not charged to any job")),')]),
     ("⚠️ la cabecera vuelve a no contar las archivadas a la vista", PU,
      [('        _cab += " · " + t("{n} archived").replace("{n}", str(len(_arch)))\n', "")]),
     ("cero horas vuelve a «0.0 h»", PU,

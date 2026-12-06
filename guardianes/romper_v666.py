@@ -58,7 +58,7 @@ ROTURAS = [
     ("«Plan it» no lleva a Planning", PU,
      [('    st.session_state["_admin_nav_pending"] = ("planificacion", "🎛 Panel")\n', "")]),
     ("el alta vuelve a callarse que la obra queda sin nadie", PU,
-     [('"overwritten, so **nobody is planned on this job yet**. Use «Plan it» in its Status tab "', '"overwritten. "')]),
+     [('"overwritten, so **nobody is planned on this project yet**. Use «Plan it» in its Status tab "', '"overwritten. "')]),
     # ── H37 ──
     ("⚠️ vuelve «(2 day(s))» para 1 día con 2 obras", AUI,
      [('_nd = len({c["fecha"] for c in ch})', "_nd = len(ch)")]),

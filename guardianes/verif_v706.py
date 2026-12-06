@@ -62,8 +62,8 @@ def reanuda(tab, prev="On hold"):
     return a, (list(a.session_state["_AV"]) if "_AV" in a.session_state else [])
 
 
-QUEDAN = "This job has restarted. You are back on it: your days on the board stay as they were."
-PONDRA = "This job has restarted. You are back on it: the office will put your days on the board."
+QUEDAN = "This project has restarted. You are back on it: your days on the board stay as they were."
+PONDRA = "This project has restarted. You are back on it: the office will put your days on the board."
 try:
     print("A. V4: lo que le llega al campo al reanudar")
     a, av = reanuda({"campo000": 8})

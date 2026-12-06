@@ -305,7 +305,7 @@ _t = textos(at)
 chk("⚠️ al ayudante NO se le pide firmar (ni el botón ni el lienzo)", boton(at, "fc_tarde_ok_PRJ-AY") is None
     and "sign it**" not in _t, _t[:300])
 chk("…ve el registro, sin decirle que ya está en él (no lo está)",
-    "This job already has the checklist for that day." in _t and "you are already on it" not in _t, _t[:300])
+    "This project already has the checklist for that day." in _t and "you are already on it" not in _t, _t[:300])
 chk("dice de quién es la forma, con el nombre ESCAPADO",
     "This is the head installer's form:" in _t and "Ana <b>López</b>" not in _t and "López" in _t, _t[:400])
 at = pinta_fc(PRJS["PRJ-FC"], "installer", "installer CI 1", [fc("PRJ-FC", HOY, ANA)])
@@ -314,7 +314,7 @@ at = pinta_fc(PRJS["PRJ-FC"], "installer", "installer CI 1", [fc("PRJ-FC", HOY, 
 chk("…y firmado, «you are already on it»", "you are already on it" in textos(at))
 at = pinta_fc(PRJS["PRJ-SIN"], "installer", "installer CI 1", [fc("PRJ-SIN", HOY, ANA)])
 _t = textos(at)
-chk("sin encargado: lo dice, y se le pide firmar a cualquiera", "This job has no **head installer**" in _t
+chk("sin encargado: lo dice, y se le pide firmar a cualquiera", "This project has no **head installer**" in _t
     and boton(at, "fc_tarde_ok_PRJ-SIN") is not None, _t[:300])
 at = pinta_fc(PRJS["PRJ-AY"], "installer", "installer CI 1", [])
 chk("sin hacer, el ayudante PUEDE hacerlo (no se le exige, pero no se le prohíbe)",
@@ -363,7 +363,7 @@ chk("tocarla lleva a la obra, a «Data» y baja a elegir el encargado (nada pasi
 sec("8. La ficha y el alta de la obra (la alerta se queda; crearla sin encargado NO se bloquea)")
 _dp = ast.unparse(func("core/projects_ui.py", "_detalle_proyecto"))
 chk("la ficha avisa arriba, solo a gestión y no en una obra cerrada",
-    "This job uses a false car and has no **head installer**" in _dp and "_rol_ok and (not (P.es_completada(prj) "
+    "This project uses a false car and has no **head installer**" in _dp and "_rol_ok and (not (P.es_completada(prj) "
     "or P.es_cancelada(prj) or est == 'Archived'))" in _dp, "")
 chk("…con «Choose the head installer», que lleva a Data y baja", "Choose the head installer" in _dp
     and "f'prj_enc_{pid}'" in _dp and "st.session_state['_prj_sec_pending'] = '✏️ Datos'" in _dp)

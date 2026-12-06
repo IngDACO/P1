@@ -314,13 +314,13 @@ def acreditar(pid, grupo, prj, creditos_nuevos, quien="", origen=MANUAL, fecha=N
         return False, timeclock.motivo_sin_hoja()
     _plan = plan_de_obra(prj)
     if not _plan:
-        return False, t("This job has no stage plan, so there is nothing to credit "
+        return False, t("This project has no stage plan, so there is nothing to credit "
                         "against. It was created before the stage catalogue existed.")
     # ⚠️ Si el catálogo cambió desde que nació la obra, su menú de hoy NO es el suyo:
     # los órdenes se desplazan y el crédito se colgaría de otra etapa, sin error.
     _vieja = version_desfasada(prj)
     if _vieja:
-        return False, t("This job was planned with stage catalogue {a}, and the current "
+        return False, t("This project was planned with stage catalogue {a}, and the current "
                         "one is {b}. Crediting against a different catalogue would put "
                         "the work on the wrong stage.", a=_vieja, b=_ver_actual())
     # ⚠️ Lo que no está en el catálogo de ESTA obra no se acredita: sería avance que no
@@ -336,7 +336,7 @@ def acreditar(pid, grupo, prj, creditos_nuevos, quien="", origen=MANUAL, fecha=N
               if (int(_num(c.get("etapa"))), str(c.get("actividad", "")))
               not in (_validas | _info)]
     if _malos:
-        return False, t("Not in this job's plan: {x}",
+        return False, t("Not in this project's plan: {x}",
                         x=", ".join(str(c.get("actividad", "?")) for c in _malos[:3]))
 
     from core import hojas
@@ -513,7 +513,7 @@ def migrar_catalogo(pid, grupo, prj, quien="") -> tuple:
     _pl = P.plan_etapas(prj)
     _v = str(_pl.get("version", "") or "")
     if not _pl:
-        return False, t("This job has no stage plan.")
+        return False, t("This project has no stage plan.")
     if _v == S.VERSION:
         return True, t("Already on the current catalogue.")
     _mig = S.MIGRABLES.get(_v)

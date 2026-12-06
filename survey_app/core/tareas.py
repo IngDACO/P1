@@ -208,7 +208,7 @@ def crear(pid, grupo, texto, autor) -> tuple:
         return False, t("That is too long for a task ({n} of {max} characters). Keep it to one line.",
                         n=len(_txt), max=MAX_TEXTO)
     if not str(pid or "").strip():
-        return False, t("The task has to belong to a job.")
+        return False, t("The task has to belong to a project.")
     w = _ws()
     if w is None:
         return False, timeclock.motivo_sin_hoja()

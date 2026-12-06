@@ -106,7 +106,7 @@ _ESQUEMA = {
 
 _INSTRUCCIONES = """\
 You read daily logs written by lift installers (Schindler installs and rip-outs) and map them \
-onto the job's stage plan, so the author can confirm what advanced. The author ticks what is \
+onto the project's stage plan, so the author can confirm what advanced. The author ticks what is \
 true and nothing is credited from your reading alone — so when you are not sure, ask instead \
 of guessing.
 
@@ -141,7 +141,7 @@ only when the log covers each of them. When the log names only some ("installed 
 for "Install/trim buffers (car + CW)"), class question with that one activity in `codes`, and ask \
 whether the rest is done too ("Is the car buffer done too?"). This is only about the parts the \
 name lists: "finished the rails" still finishes a rails activity.
-- Read the log against where the job is (the PROGRESS block): it tells you which of two \
+- Read the log against where the project is (the PROGRESS block): it tells you which of two \
 similar activities is plausible now.
 - `line` is the number of the log line the fragment comes from. `lift` is the lift the \
 fragment names, as written ("L2", "lift 3"), or "".
@@ -229,7 +229,7 @@ def _avance(plan, mapa) -> str:
         except (TypeError, ValueError):
             continue
     if not por:
-        return "Nothing credited yet on this job."
+        return "Nothing credited yet on this project."
     return "\n".join("Stage %d · %s: %s done (%s)" % (o, et, len(cs), ", ".join(cs))
                      for (o, et), cs in sorted(por.items()))
 

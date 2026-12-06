@@ -1,5 +1,8 @@
 # copia_copex.ps1 — TODO lo de COPEX con copia en Google Drive Y en disco local (regla del usuario, 06/12/2026).
 # Uso: .\copia_copex.ps1        (solo AÑADE y actualiza: `copy`, nunca borra en el destino)
+# v728: se lanza SOLA — la tarea «COPEX copia» (\COPEX\ en el Programador de tareas) cada noche a las 02:30 y, si el
+# PC estaba apagado, al encenderlo; y `backup_survey.ps1` la arranca tras cada despliegue. Lo que dice queda en
+# C:\CopeX\copias\copia_AAAA-MM-DD_HHMM.log.
 # Decidido el 06/12: a Drive va C:\CopeX SIN Library ni Lifts (4.4 GB, no caben en Drive: solo en local hasta nuevo
 # aviso); lo que solo vive en Drive se copia a C:\CopeX_copia_drive. El disco D: ya NO se usa (06/12): todo vive en C:.
 # ⚠️ NUNCA a la nube: la llave de WhatsApp (whatsapp\local\session), secrets.toml, node_modules.
@@ -8,6 +11,9 @@ $rclone = "C:\Users\diego\AppData\Local\Microsoft\WinGet\Packages\Rclone.Rclone_
 $nube   = "gdrive:COPEX Copia"
 $local  = "C:\CopeX_copia_drive"
 $fallos = 0
+$logs   = "C:\CopeX\copias"
+New-Item -ItemType Directory -Force -Path $logs | Out-Null
+Start-Transcript -Path (Join-Path $logs ("copia_{0:yyyy-MM-dd_HHmm}.log" -f (Get-Date))) | Out-Null
 function Paso($nombre, [scriptblock]$cmd) {
     Write-Host "[ $nombre ]" -ForegroundColor Cyan
     & $cmd
@@ -19,8 +25,8 @@ function Paso($nombre, [scriptblock]$cmd) {
 Paso "C:\CopeX -> Drive" { & $rclone copy "C:\CopeX" "$nube/CopeX" `
     --filter "- /Library/**" --filter "- /Lifts/**" --filter "- /whatsapp/**" `
     --filter "- __pycache__/**" --filter "- secrets.toml" }
-# La captura de WhatsApp: en C:\CopeX\whatsapp en cuanto se mude (hasta entonces sigue viva en D:)
-$wa = if (Test-Path "C:\CopeX\whatsapp\live.mjs") { "C:\CopeX\whatsapp" } else { "D:\CopeX\whatsapp" }
+# La captura de WhatsApp vive en C:\CopeX\whatsapp desde el 07/12 (v728); la de D: quedó parada, sin borrar
+$wa = "C:\CopeX\whatsapp"
 Paso "WhatsApp ($wa) -> Drive" { & $rclone copy $wa "$nube/CopeX/whatsapp" `
     --filter "- /local/session/**" --filter "- /node_modules/**" }
 Paso "P1 -> Drive" { & $rclone copy "C:\Users\diego\P1" "$nube/P1" `
@@ -33,8 +39,11 @@ Paso "memoria -> Drive" { & $rclone copy "C:\Users\diego\.claude\projects\C--Use
 # 2. Drive -> local
 Paso "COPEX Projects -> local" { & $rclone copy "gdrive:COPEX Projects" "$local\COPEX Projects" }
 Paso "versiones -> local" { & $rclone copy "gdrive:" "$local\versiones" --drive-root-folder-id "1PK7znRaCGWcycDJ6neUJPy72TqwgSxQW" }
-Paso "hojas de Google -> local (xlsx)" { & $rclone copy "gdrive:" "$local\hojas" --max-depth 1 `
-    --filter "+ /COPEX*" --filter "+ /Fichajes COPEX*" --filter "- **" --drive-export-formats xlsx }
+# v728 · por ID, no por nombre: el maestro y el libro de CADA empresa (`Groups.SheetID`), con la cuenta de servicio
+# de la app en solo lectura. Antes se buscaban «COPEX*» y «Fichajes COPEX*» en la raíz del Drive: el libro de un
+# cliente nuevo con otro nombre, o en otra carpeta, no se habría copiado nunca.
+Paso "hojas de Google -> local (xlsx, por ID)" { & py -3.12 (Join-Path $PSScriptRoot "exportar_hojas.py") "$local\hojas" }
 
-if ($fallos) { Write-Host "Copia con $fallos fallo(s)" -ForegroundColor Red; exit 1 }
+if ($fallos) { Write-Host "Copia con $fallos fallo(s)" -ForegroundColor Red; Stop-Transcript | Out-Null; exit 1 }
 Write-Host "Copia completa: Drive ($nube) y local ($local)" -ForegroundColor Green
+Stop-Transcript | Out-Null

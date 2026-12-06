@@ -20,7 +20,7 @@ ROTURAS = [
     ("⚠️ vuelve el pie largo que se cortaba («linked to this c…»)", CU,
      [('t("Projects"), str(n), t("of this client")),', 't("Projects"), str(n), t("linked to this client")),')]),
     ("vuelve «charged to its j…»", CU,
-     [('_T.dinero(cost, 0), t("charged to jobs")))', '_T.dinero(cost, 0), t("charged to its jobs")))')]),
+     [('_T.dinero(cost, 0), t("charged to them")))', '_T.dinero(cost, 0), t("charged to its projects")))')]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", CU,
            [('    # client» (97) salía «linked to this c…». Todos ≤ 80 px con la fuente real.\n',

@@ -92,7 +92,7 @@ def _hacer(accion, item, grupo, pid="", autor="") -> None:
             d = W.detalle(item)
             autor = autor or _autor(item, grupo)
             if not (pid and autor):
-                flash.aviso(t("Choose the job and say who the author is in COPEX first."))
+                flash.aviso(t("Choose the project and say who the author is in COPEX first."))
                 return
             try:
                 dia = date.fromisoformat(str(d.get("day", ""))[:10])
@@ -104,19 +104,19 @@ def _hacer(accion, item, grupo, pid="", autor="") -> None:
                 flash.error(res)
                 return
             W.decidir(item, W.CONFIRMADA, _yo(), grupo, ProjectID=pid)
-            flash.exito(t("Daily log {id} saved for {who}. Review it in the job's daily logs to credit the progress.",
+            flash.exito(t("Daily log {id} saved for {who}. Review it in the project's daily logs to credit the progress.",
                           id=res, who=autor))
         elif accion == "todo":
             from core import tareas as TA
             if not pid:
-                flash.aviso(t("Choose the job first."))
+                flash.aviso(t("Choose the project first."))
                 return
             ok, res = TA.crear(pid, grupo, W.detalle(item).get("text") or item.get("Summary", ""), _yo())
             if not ok:
                 flash.error(res)
                 return
             W.decidir(item, W.CONFIRMADA, _yo(), grupo, ProjectID=pid)
-            flash.exito(t("Added to the job's To-do."))
+            flash.exito(t("Added to the project's To-do."))
         elif accion == "files":
             W.decidir(item, W.VISTA, _yo(), grupo, ProjectID=pid)
             st.session_state["_prjsel_pending"] = pid
@@ -146,7 +146,7 @@ def _botones(item) -> list:
     if tp == "todo" and es == W.PENDIENTE:
         return [(t("Add to To-do"), "todo", True), (t("Not needed"), "dismiss", False)]
     if tp == "doc" and es == W.PENDIENTE:
-        return [(t("Open Files"), "files", True), (t("Not for this job"), "dismiss", False)]
+        return [(t("Open Files"), "files", True), (t("Not for this project"), "dismiss", False)]
     if tp == "question" and es == W.ABIERTA:
         return [(t("Mark as answered"), "answered", True), (t("Not a question for us"), "dismiss", False)]
     if tp in ("issue", "commitment") and es == W.INFO:
@@ -179,9 +179,9 @@ def tarjeta(item, grupo, clave, pid_elegido="", obras=None) -> None:
         if item.get("Type") == "commitment" and item.get("DueDate"):
             st.caption(t(":material/event: Due {d} — in «Next 7 days» on Home", d=_dmy(item["DueDate"] + " 00:00")[:5]))
         if obras is not None and not item.get("ProjectID"):
-            pid_elegido = st.selectbox(t("Job for this one"), [""] + list(obras),
+            pid_elegido = st.selectbox(t("Project for this one"), [""] + list(obras),
                                        key="wa_nj_pid_%s" % item.get("ItemID"),
-                                       format_func=lambda x: obras.get(x, t("— choose the job —")))
+                                       format_func=lambda x: obras.get(x, t("— choose the project —")))
         elegido = ""
         if item.get("Type") == "log" and item.get("Status") == W.PENDIENTE and not _autor(item, grupo):
             # v723 · sin teléfono (o sin decir quién es) la oficina elige aquí el autor; si no, solo se podía descartar
@@ -289,7 +289,7 @@ def render_obra(pid, grupo) -> None:
         ("questions", t("Builder questions"), str(len(abiertas)),
          t("open · {r} answered", r=len(resp)),        # v724 · corto: con las horas, «…» a 1024 px
          T.ROJO if abiertas else T.VERDE, "wa_job_site"),
-        ("all", t("From WhatsApp"), str(len(props)), t("proposals for this job"), T.AZUL,
+        ("all", t("From WhatsApp"), str(len(props)), t("proposals for this project"), T.AZUL,
          "wa_job_chat")], lambda dest: st.session_state.__setitem__("_bajar_" + dest, True))
     izq, der = st.columns([3, 2], gap="large")
     with izq, st.container(key="wa_job_waiting"):
@@ -310,7 +310,7 @@ def render_obra(pid, grupo) -> None:
     trabajo = {m for p in props for m in str(p.get("MessageIDs", "")).split(",") if m}
     with st.container(key="wa_job_chat"):
         PU._bajar_a("wa_job_chat", "_bajar_wa_job_chat", bloque="start")
-        with st.expander(t("The conversation — {n} messages (the ones about the job, in bold)", n=len(msgs)),
+        with st.expander(t("The conversation — {n} messages (the ones about the project, in bold)", n=len(msgs)),
                          key="exp_wa_conv_%s" % pid):
             for m in msgs[-60:]:
                 txt = literal_md((m.get("Text") or "").replace("\n", " · ")) or "[%s]" % str(m.get("Kind", "")).replace(
@@ -318,7 +318,7 @@ def render_obra(pid, grupo) -> None:
                 linea = "%s · %s: %s" % (_dmy(m.get("Date")), literal_md(m.get("Sender", "")), txt)
                 st.markdown("**%s**" % linea if m.get("MessageID") in trabajo else ":gray[%s]" % linea)
             if not msgs:
-                st.caption(t("No messages for this job yet."))
+                st.caption(t("No messages for this project yet."))
 
 
 # ═════════════════════════════════════════════════════════════════
@@ -355,7 +355,7 @@ def render_ajustes(grupo) -> None:
             t("last signal {x}", x=_hora_local(e.get("Updated", ""), grupo)) if e else t("the office PC"),
             T.VERDE if _ok else T.AMBAR, "chats"),
            ("chats", t("Chats"), str(len(W.chats(grupo))), _capturados or t("none yet"), T.AZUL, "chats"),
-           ("waiting", t("Waiting for the office"), str(len(lista)), t("{n} with no job yet", n=len(sin_obra)),
+           ("waiting", t("Waiting for the office"), str(len(lista)), t("{n} with no project yet", n=len(sin_obra)),
             T.AMBAR if lista else T.GRIS_TXT, "inbox")]
     _kpis_pulsables("wa", _kp, lambda dest: st.session_state.__setitem__("cpxseg_wa_sec", dest))
     if aviso:
@@ -375,9 +375,9 @@ def render_ajustes(grupo) -> None:
     elif vista == "settings":
         _ajustes_form(grupo)
     else:
-        T.section(t("To confirm"), t("from every job: COPEX proposes, a person confirms"))
+        T.section(t("To confirm"), t("from every project: COPEX proposes, a person confirms"))
         if not lista:
-            st.caption(t("Nothing waiting. New proposals from WhatsApp show up here and in each job's WhatsApp tab."))
+            st.caption(t("Nothing waiting. New proposals from WhatsApp show up here and in each project's WhatsApp tab."))
         obras = _obras(grupo)
         for i, p in enumerate(lista):
             tarjeta(p, grupo, "n%d_%s" % (i, p.get("ItemID", "")), obras=obras)
@@ -397,13 +397,13 @@ def _kpis_pulsables(pre, kp, al_pulsar) -> None:
 
 
 def _chats(grupo) -> None:
-    T.section(t("Chats"), t("which job each chat belongs to"))
+    T.section(t("Chats"), t("which project each chat belongs to"))
     obras, usuarios = _obras(grupo), _usuarios(grupo)
     filas = W.chats(grupo)
     if not filas:
         st.info(t("No chats yet: the office PC adds them the first time it sends their messages."))
         return
-    _kind = {"group": t("Job group"), "person": t("A person"), "test": t("Test"), "ignore": t("Ignore")}
+    _kind = {"group": t("Project group"), "person": t("A person"), "test": t("Test"), "ignore": t("Ignore")}
     datos = [{"Chat": c.get("Chat", ""), "Kind": c.get("Kind", "") or "group",
               "Job": str(c.get("ProjectID", "") or ""), "Person": str(c.get("Person", "") or ""),
               "Active": str(c.get("Active", "YES")).upper() == "YES"} for c in filas]
@@ -412,16 +412,16 @@ def _chats(grupo) -> None:
                             "Chat": st.column_config.TextColumn(t("Chat"), disabled=True),
                             "Kind": st.column_config.SelectboxColumn(t("Kind"), options=list(_kind), required=True,
                                                                      format_func=lambda k: _kind.get(k, k),
-                                                                     help=t("A job group goes to its job; a person's "
-                                                                            "chat goes to the job that person is on "
+                                                                     help=t("A project group goes to its project; a person's "
+                                                                            "chat goes to the project that person is on "
                                                                             "that day")),
-                            "Job": st.column_config.SelectboxColumn(t("Job"), options=[""] + list(obras), width="large",
+                            "Job": st.column_config.SelectboxColumn(t("Project"), options=[""] + list(obras), width="large",
                                                                     format_func=lambda p: obras.get(p, p),
-                                                                    help=t("For a job group or a test chat")),
+                                                                    help=t("For a project group or a test chat")),
                             "Person": st.column_config.SelectboxColumn(t("Person"), options=[""] + list(usuarios),
                                                                        format_func=lambda u: usuarios.get(u, u),
                                                                        help=t("For a person's chat: whose board says "
-                                                                              "the job")),
+                                                                              "the project")),
                             "Active": st.column_config.CheckboxColumn(t("Assistant reads it"))})
     if st.button(t(":material/save: Save chats"), key="wa_chats_save", type="primary"):
         try:

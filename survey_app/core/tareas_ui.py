@@ -171,7 +171,7 @@ def render(pid, grupo, usuario, gestor=False, key_prefix="fld") -> None:
     """La lista de pendientes de la obra `pid`. `gestor`: admin o propietario (borra cualquiera)."""
     _atender(pid, grupo, usuario, gestor)
     kp = key_prefix
-    theme.section(t("To-do"), t("What is still pending on this job. Anyone on the job can tick it off."))
+    theme.section(t("To-do"), t("What is still pending on this project. Anyone on the project can tick it off."))
     if not T.is_configured():
         st.warning(t("The to-do list needs Google Sheets configured."))
         return

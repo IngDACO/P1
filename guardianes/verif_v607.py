@@ -538,7 +538,7 @@ _a7 = _cb(at, "fld_pp_LOG-9107_PRJ-9001_a_")
 chk("lo hecho bajo «Issues:» se ofrece (casilla) CON el aviso a la vista",
     len(_a7) == 2 and any("lists this under «Issues/Pending»" in x for x in _md), list(_a7))
 chk("lo que no es avance, en un desplegable CERRADO con su motivo",
-    any("Not progress on this job (1)" in x for x in _md)
+    any("Not progress on this project (1)" in x for x in _md)
     and any("Section heading only" in x for x in _md))
 
 at.run()

@@ -633,7 +633,7 @@ def asignar_proyecto(gid, pid, grupo) -> tuple:
         return False, t("Google Sheets is not configured.")
     prj = P.get_project(pid) or {}
     if not prj or str(prj.get("Group", "")) != str(grupo):
-        return False, t("That job is not in this company.")
+        return False, t("That project or job is not in this company.")
     # v727 · también a un TRABAJO (JOB-####): el mismo conjunto que `huerfanos`
     _ids = {str(p.get("ID", "")) for p in P.list_projects(grupo=grupo, incluir_archivados=True,
                                                           incluir_internos=True, incluir_trabajos=True)}
@@ -647,7 +647,7 @@ def asignar_proyecto(gid, pid, grupo) -> tuple:
         if str(r.get("Group", "")) != str(grupo):
             return False, t("Receipt not found.")
         if str(r.get("ProjectID", "")) in _ids:
-            return False, t("That purchase already belongs to a job.")
+            return False, t("That purchase already belongs to a project or job.")
         try:
             w.update_cell(i + 2, _ECOL["ProjectID"], str(pid))
         except Exception as e:

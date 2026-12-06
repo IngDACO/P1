@@ -793,7 +793,7 @@ def _banda_prestart():
         return                      # nunca estorbar por un fallo del aviso
     # v623 · El nombre va dentro de HTML (un «<» se comería la banda), y los textos, traducibles
     import html as _html
-    _nom = _html.escape(str(prj.get("proyecto", "") or t("this job")))
+    _nom = _html.escape(str(prj.get("proyecto", "") or t("this project")))
     if not _falta:
         c1, c2 = st.columns([5, 1])
         with c1:
@@ -857,7 +857,7 @@ def _banda_falsecar():
     except Exception:
         return                      # nunca estorbar por un fallo del aviso
     import html as _html
-    _obra = _html.escape(str(prj.get("proyecto", "") or t("this job")))
+    _obra = _html.escape(str(prj.get("proyecto", "") or t("this project")))
     _firmar = _toca == falsecar.FIRMAR
     _tit = t("Sign today's false car check") if _firmar else t("Today's false car check is missing")
     _txt = (t("the check for <b>{o}</b> is already recorded, but you have not signed it.", o=_obra)

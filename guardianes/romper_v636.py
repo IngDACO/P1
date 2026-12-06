@@ -86,7 +86,7 @@ ROTURAS = [
     ("⚠️ dos el mismo día", M,
      [("""    if any(str(r.get("ProjectID", "")).strip() == pid and _parse_date(r.get("Date")) == dia
            for r in recs):
-        res["error"] = t("This job already has the checklist for that day.")
+        res["error"] = t("This project already has the checklist for that day.")
         return res
 """, "")]),
     ("⚠️ con X no se abre alarma", M,
@@ -369,7 +369,7 @@ ROTURAS = [
     return False
 """)]),
     ("⚠️ el nombre de la obra sin escapar", HU,
-     [("""    _obra = _html.escape(str(prj.get("proyecto", "") or t("this job")))
+     [("""    _obra = _html.escape(str(prj.get("proyecto", "") or t("this project")))
 """, """    _obra = str(prj.get("proyecto", "") or t("this job"))
 """)]),
 ]

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """v719 · WhatsApp → COPEX, etapa 1: el puente y la señal de vida (01/12/2026).
 
-La captura (Baileys) vive FUERA del repo, en `D:\\CopeX\\whatsapp` (allí está la llave de la sesión), con sus propias
+La captura (Baileys) vive FUERA del repo, en `C:\\CopeX\\whatsapp` (allí está la llave de la sesión), con sus propias
 pruebas (`node --test pruebas.mjs`). Aquí, lo de COPEX:
   (1) D4 · `whatsapp.tachar`: contraseñas, PIN y claves fuera, y NADA más (códigos de falla, fechas, enlaces, partes);
   (2) la fila de la hoja; (3) escribir sin leer: una escritura por empresa, en crudo, y la señal SIEMPRE en la fila 2;

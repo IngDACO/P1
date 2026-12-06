@@ -326,7 +326,7 @@ def recortar_jornada_oficina(grupo, usuario, nombre, entrada, salida_actual, sal
         _h = datetime.strptime(str(res["jornada"][1]), timeclock.FMT).strftime("%d/%m/%Y %H:%M")
     except ValueError:
         _h = str(res["jornada"][1])
-    return True, t("Workday fixed: it now ends at {h} ({n} job entry/entries corrected too).",
+    return True, t("Workday fixed: it now ends at {h} ({n} entry/entries on projects or jobs corrected too).",
                    h=_h, n=len(res["obras"]))
 
 

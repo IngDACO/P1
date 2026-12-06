@@ -51,9 +51,9 @@ def _boton_pdf(d, clave, etiqueta=None) -> None:
 
 def _tarjeta_hecho(d, pid, firmado) -> None:
     with st.container(border=True):
-        st.markdown(t(":material/check_circle: **This job already has the checklist for that day and "
+        st.markdown(t(":material/check_circle: **This project already has the checklist for that day and "
                       "you are already on it.**") if firmado else
-                    t(":material/check_circle: **This job already has the checklist for that day.**"))
+                    t(":material/check_circle: **This project already has the checklist for that day.**"))
         st.caption(f"{d['id']} · {d['hora']} · {t('Signed by')}: "
                    + ", ".join(literal_md(n) for n in d["firmas"]))
         if d["fallos"]:
@@ -231,7 +231,7 @@ def render(prj, grupo, rol, usuario, nombre, dia_pedido=None) -> None:
         st.caption(t(":material/engineering: This is the head installer's form: **{x}**. Helpers only sign the "
                      "Pre-Start.", x=literal_md(P.head_installers_label(prj, grupo))))
     else:
-        st.warning(t(":material/engineering: This job has no **head installer**, so everyone on site has to sign "
+        st.warning(t(":material/engineering: This project has no **head installer**, so everyone on site has to sign "
                      "this check until the office chooses one."))
     gestor = rol != "field"
     hoy = clock.today(grupo)
@@ -266,7 +266,7 @@ def render(prj, grupo, rol, usuario, nombre, dia_pedido=None) -> None:
         _formulario(prj, pid, grupo, dia, nombre, usuario, gestor)
     else:
         st.info(t(":material/info: The false car is not recorded as installed on that day. It is "
-                  "required from when **Install sky climber** is ticked in the job's progress until "
+                  "required from when **Install sky climber** is ticked in the project's progress until "
                   "it is marked as removed."))
         # v694 · H8 del ciclo 6: si HOY está montado y nadie lo marcó, se marca aquí (no se ofrecía nada). Solo
         # para hoy y si nunca se montó: un día pasado o una máquina ya retirada no se rehacen desde aquí.

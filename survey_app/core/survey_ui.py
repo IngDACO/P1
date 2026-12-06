@@ -1717,7 +1717,7 @@ def render_survey_tab(_ROL, _GRUPO):
                 if _es_campo and _dest and not any(str(p.get("ID", "")) == _dest for p in _proys):
                     _proys += [p for p in [projects_data.get_project(_dest)] if p]
                 if not _proys and _es_campo:
-                    st.info(t("You have no open installation job to attach this survey to. Ask "
+                    st.info(t("You have no open installation project to attach this survey to. Ask "
                               "the office to assign you to the project."))
                 elif not _proys:
                     # v590 · un botón, no una ruta («My company → …», que ya no existe)

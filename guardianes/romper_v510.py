@@ -27,7 +27,7 @@ ROTURAS = [
     ('⚠️ se libera con la obra a medias', "core/claims.py",
      '    if _av < 100:', '    if _av < 0:'),
     ('⚠️ no poder leer el avance se trata como «esta terminada»', "core/claims.py",
-     '        return False, t("The job progress could not be read, so the release is on hold.")',
+     '        return False, t("The project progress could not be read, so the release is on hold.")',
      '        return True, ""'),
     ('⚠️ la liberacion RETIENE un 5% (se cobraria de menos)', "core/claims.py",
      '                      "0", "0",                   # una liberación no retiene nada',

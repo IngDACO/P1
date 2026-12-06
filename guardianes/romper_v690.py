@@ -57,7 +57,7 @@ ROTURAS = [
     ("archivar no dice lo que tiene abierto", CU,
      [("                    if _ab:\n", "                    if False:\n")]),
     ("el aviso del archivado vuelve a mentir", CU,
-     [('"quotes and invoices. A client with jobs still shows in the list through them, marked "',
+     [('"quotes and invoices. A client with projects still shows in the list through them, marked "',
        '"quotes and invoices."')]),
     ("⚠️ la ficha no enseña sus cotizaciones", CU,
      [("        _cotizaciones_del_cliente(grupo, f, cid)", "        pass")]),

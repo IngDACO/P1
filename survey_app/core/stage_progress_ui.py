@@ -124,7 +124,7 @@ def render(pid, grupo, prj, editable=True, key_prefix="sp"):
     # lectura: acreditar contra otro menú colgaría el trabajo de la etapa equivocada.
     _vieja = SP.version_desfasada(prj)
     if _vieja:
-        st.warning(t(":material/warning: This job was planned with an older stage "
+        st.warning(t(":material/warning: This project was planned with an older stage "
                      "catalogue ({v}), so progress cannot be credited until it is "
                      "migrated.", v=_vieja))
         editable = False
@@ -226,10 +226,10 @@ def render(pid, grupo, prj, editable=True, key_prefix="sp"):
     # v703 · H18: lo marcado sin guardar, DEBAJO de la lista (aparecer aquí no mueve ninguna casilla)
     if _pend and editable:
         # v706 · V5 del ciclo 7: con una, «1 unsaved ticks»
-        st.warning(t(":material/edit_note: **1 unsaved tick.** It stays while you move around this job, but it "
+        st.warning(t(":material/edit_note: **1 unsaved tick.** It stays while you move around this project, but it "
                      "only counts once saved.") if len(_pend) == 1 else
                    t(":material/edit_note: **{n} unsaved ticks.** They stay while you move around "
-                     "this job, but they only count once saved.", n=len(_pend)))
+                     "this project, but they only count once saved.", n=len(_pend)))
         if st.button(t(":material/save: Save all ({n})", n=len(_pend)),
                      key="%s_save_all_%s" % (key_prefix, pid), type="primary", width="stretch"):
             _todos = [{"etapa": int(ck.split("|", 1)[0]), "actividad": ck.split("|", 1)[1],

@@ -203,7 +203,7 @@ def crear(pid, grupo, texto, autor, dia=None, origen=MANUAL) -> tuple:
         return False, t("That is too long for a daily log ({n} of {max} characters). "
                         "Split it or shorten it.", n=len(_txt), max=MAX_TEXTO)
     if not str(pid or "").strip():
-        return False, t("The daily log has to belong to a job.")
+        return False, t("The daily log has to belong to a project.")
 
     w = _ws()
     if w is None:

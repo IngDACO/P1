@@ -240,6 +240,12 @@ if not hasattr(CK, "_v551_today"):
 _hoy = st.session_state.get("_HOY")
 CK.today = ((lambda *a, **k: LUNES + datetime.timedelta(days=_hoy)) if _hoy is not None
             else CK._v551_today)
+# ⚠️ v728 · y la HORA: desde v725 Compliance no dice «not clocked in yet» antes del turno (07:00); con la hora real,
+# la suite lanzada a las 06:23 lo daba en rojo sin que nada estuviera roto
+if not hasattr(CK, "_v551_now"):
+    CK._v551_now = CK.now
+CK.now = ((lambda *a, **k: datetime.datetime.combine(LUNES + datetime.timedelta(days=_hoy), datetime.time(10, 30)))
+          if _hoy is not None else CK._v551_now)
 TC.is_configured = lambda: bool(st.session_state.get("_TC"))
 TC.open_now = lambda g: []
 TC.proyectos_por_usuario_dia = lambda g, f: {}

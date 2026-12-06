@@ -164,7 +164,7 @@ at.run()
 _md = " ¦ ".join(m.value for m in at.markdown)
 _bl = [str(b.label) for b in at.button]
 chk("H4 · el Radar dice «Planned on a closed job» con la obra, «completed» y quién (Ana, 2 d)",
-    "Planned on a closed job" in _md and "Lift terminado (PRJ-C) · completed — Ana (2 d)" in _md, _md[:900])
+    "Planned on a closed project" in _md and "Lift terminado (PRJ-C) · completed — Ana (2 d)" in _md, _md[:900])
 chk("H4 · …y los certificados que «bloquean» ya no hablan de la obra cerrada",
     not any("Lift terminado" in x for x in _bl if x.startswith("Ana →")), _bl)
 _kl = [b for b in at.button if b.key == "radar_cerr_PRJ-C"]
@@ -175,7 +175,7 @@ if _kl:
         list(at.session_state["_LL"]), list(at.session_state["_LL"]))
 _n, _cc = funcion("core/roster_ui.py", "_confirmar_copia")
 chk("H4 · «Copy previous week» avisa de lo que NO copia y copia sin las cerradas",
-    "Not copied (the job is closed)" in _cc and "cerradas=_cerradas" in _cc)
+    "Not copied (the project is closed)" in _cc and "cerradas=_cerradas" in _cc)
 
 # ═════════════════════════════════════════════════════════════════════════════
 print("4. Compliance de un día que aún no ha llegado (H11)")
@@ -186,8 +186,8 @@ at.run()
 _inf = " ".join(i.value for i in at.info)
 _md = " ¦ ".join(m.value for m in at.markdown)
 chk("Compliance se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
-chk("el lunes (aún no ha llegado) dice «hasn't started yet: 2 planned on a job», sin «not clocked in»",
-    "hasn't started yet: 2 planned on a job" in _inf and "not clocked in" not in _md, (_inf, _md[:400]))
+chk("el lunes (aún no ha llegado) dice «hasn't started yet: 2 assigned», sin «not clocked in» (v728: «assigned»)",
+    "hasn't started yet: 2 assigned." in _inf and "not clocked in" not in _md, (_inf, _md[:400]))
 
 # ═════════════════════════════════════════════════════════════════════════════
 print("5. La ausencia y el fin de semana (H15)")

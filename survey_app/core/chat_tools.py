@@ -104,7 +104,7 @@ def _obra(entrada, ctx, con_trabajos: bool = False) -> dict:
         obras = obras + _trabajos_de(ctx["grupo"])
     p = next((o for o in obras if str(o.get("ID", "")).strip() == pid), None)
     if p is None:
-        raise _Negado("That is not one of this person's jobs. Their jobs: "
+        raise _Negado("That is not one of this person's projects. Their projects: "
                       + (", ".join(f"{o.get('ID')} ({o.get('Name')})" for o in obras) or "none"))
     return p
 
@@ -120,7 +120,7 @@ def _estado_del_dia(prj, pid, ctx) -> dict:
     # reclamaba «Today's Pre-Start is missing»). Se dice por qué, para que el modelo no lo lea como «hecho».
     if P.es_completada(prj) or str((prj or {}).get("Status", "")) in ("Cancelled", "On hold", "Archived"):
         _por = "complete" if P.es_completada(prj) else str((prj or {}).get("Status", "")).lower()
-        return {"pre_start": "not_required", "false_car_check": "not_required", "why": f"the job is {_por}"}
+        return {"pre_start": "not_required", "false_car_check": "not_required", "why": f"the project is {_por}"}
     # La oficina pregunta por la obra, no por su propia firma
     if ctx.get("rol") == "administrator":
         _vivo = FC.activo(prj, clock.today(g))
@@ -135,7 +135,7 @@ def _estado_del_dia(prj, pid, ctx) -> dict:
         fc = "missing" if _toca == FC.HACER else "needs_your_signature"
     elif FC.activo(prj, clock.today(g)) and not FC.le_toca(prj, u):
         # v718 · la forma es del encargado (regla del usuario): a un ayudante no se le pide, y «done» sería falso
-        fc = "not_required_for_you: only the job's head installer does and signs it"
+        fc = "not_required_for_you: only the project's head installer does and signs it"
     else:
         fc = "done" if FC.activo(prj, clock.today(g)) else "not_required"
     return {"pre_start": ps, "false_car_check": fc}
@@ -813,7 +813,7 @@ def _bandejas(entrada, ctx) -> dict:
             {"date": dmy(x["fecha"]), "job": x["nombre"], "project_id": x["pid"], "missing": x["falta"]} for x in _dias[:MAX_LISTA]]},
         # v646 · Los partes que su autor no revisó en 2 días: la oficina los confirma por él (decisión del usuario)
         "daily_logs_waiting_review": {"count": len(_partes), "after_days": DL.DIAS_OFICINA,
-                                      "where": "Projects → the job → Status, at the bottom (Daily logs)", "latest": [
+                                      "where": "Projects → the project → Status, at the bottom (Daily logs)", "latest": [
             {"log_id": r.get("ID", ""), "job": _obras.get(str(r.get("ProjectID", "")), r.get("ProjectID", "")),
              "project_id": r.get("ProjectID", ""), "author": nom.get(str(r.get("Author", "")), r.get("Author", "")),
              "date": dmy(r.get("Date", "")), "days_waiting": DL.dias_sin_revisar(r, clock.today(g))} for r in _partes[:MAX_LISTA]]},
@@ -835,10 +835,10 @@ def _whatsapp_bandeja(g, obras) -> dict:
     except Exception as e:
         logger.warning("chat_tools._whatsapp_bandeja: %r", e)
         return {"error": "could not be read"}
-    _obra = lambda p: obras.get(str(p.get("ProjectID", "")), "") or "no job yet"      # noqa: E731
+    _obra = lambda p: obras.get(str(p.get("ProjectID", "")), "") or "no project yet"      # noqa: E731
     return {
         "note": "Read from the company's WhatsApp work chats by its assistant. Nothing is saved until the office "
-                "confirms it in the job's WhatsApp tab (Projects → the job → WhatsApp).",
+                "confirms it in the project's WhatsApp tab (Projects → the project → WhatsApp).",
         "to_confirm": {"count": len(esp), "latest": [
             {"type": p.get("Type", ""), "job": _obra(p), "project_id": p.get("ProjectID", ""),
              "from": p.get("Sender", ""), "summary": _corto(p.get("Summary", ""))} for p in esp[:MAX_LISTA]]},
@@ -922,7 +922,7 @@ def _dinero(entrada, ctx) -> dict:
     return {"period": {"from": dmy(d0), "to": dmy(d1)},
             # ⚠️ Dijo «no hubo horas en octubre» con 180 h en esa obra: un P&L a 0 no es que no se trabajara
             "profit_and_loss_counts": "Only invoices issued, payslips already generated and purchases, by date. Hours worked with no "
-                                      "payslip yet are NOT in it: a 0 here does not mean nobody worked. Labour from hours is in the job costs.",
+                                      "payslip yet are NOT in it: a 0 here does not mean nobody worked. Labour from hours is in the project costs.",
             # v663 · «invoiced» lleva el impuesto; el ingreso y el beneficio van SIN él (el GST es del ATO)
             "profit_and_loss": {"invoiced_incl_tax": p["facturado"], "income_ex_tax": p.get("ingresos", p["facturado"]),
                                 "tax_collected_owed_to_tax_office": p.get("impuesto", 0.0),
@@ -957,9 +957,9 @@ def _dinero(entrada, ctx) -> dict:
 
 _COMO_LEER_DINERO = ("These are all the figures the books have. Do not explain a figure with a cause that is not in this "
                      "data (no «because it was cancelled» unless it says so), and do not guess what is not here: say you "
-                     "cannot see it. An invoice can cover several jobs: «invoice_collected» is the whole invoice's and "
-                     "«this_job_collected» the job's share (all of it when «only_this_job»). A job's «estimated_profit» "
-                     "is on «estimated_profit_is_on», never on what is spent so far while the job is not finished.")
+                     "cannot see it. An invoice can cover several projects: «invoice_collected» is the whole invoice's and "
+                     "«this_job_collected» the project's share (all of it when «only_this_job»). A project's «estimated_profit» "
+                     "is on «estimated_profit_is_on», never on what is spent so far while the project is not finished.")
 
 
 def _factura_de_obra(f, pid) -> dict:
@@ -1257,9 +1257,9 @@ def _lo_del_tablero(prj, g) -> str:
     if dias:
         return t("The planner fills their free weekdays from {a} to {b}.", a=dmy(dias[0]), b=dmy(dias[1]))
     if por == "pasado":
-        return t("The job's end date ({b}) has passed: nothing is planned on the board. Plan them in Planning → Panel "
+        return t("The project's end date ({b}) has passed: nothing is planned on the board. Plan them in Planning → Panel "
                  "if needed.", b=dmy(prj.get("EndDateEst")))
-    return t("The job has no start or end date: nothing is planned on the board.")
+    return t("The project has no start or end date: nothing is planned on the board.")
 
 
 def _preparar_asignacion(entrada, ctx) -> dict:
@@ -1274,12 +1274,12 @@ def _preparar_asignacion(entrada, ctx) -> dict:
     a = PU.avisos_asignacion([u], ctx["grupo"], exclude_pid=pid, certs_req=_req,
                              fechas=(prj.get("StartDate"), prj.get("EndDateEst")))
     avisos = ([t("Not available: {x}", x=_sin_formato(x)) for x in a["fuera"]]
-              + [t("Missing the certificates this job requires: {x}", x=_sin_formato(x)) for x in a["no_cumplen"]]
+              + [t("Missing the certificates this project requires: {x}", x=_sin_formato(x)) for x in a["no_cumplen"]]
               + [t("Required certificates expiring soon: {x}", x=_sin_formato(x)) for x in a["cert_pv"]]
               + [t("Other credentials to check: {x}", x=_sin_formato(x)) for x in a["cred_mal"]]
-              + [t("Already on another job: {x}", x=_sin_formato(x)) for x in a["ocupados"]]
+              + [t("Already on another project or job: {x}", x=_sin_formato(x)) for x in a["ocupados"]]
               + ([t("Missing contact details: they will not get the assignment or the inductions.")] if a["sin_contacto"] else []))
-    lineas = ["⚠️ " + x for x in avisos] + [t("They get the job details and the inductions by email or Telegram."),
+    lineas = ["⚠️ " + x for x in avisos] + [t("They get the project details and the inductions by email or Telegram."),
                                            _lo_del_tablero(prj, ctx["grupo"])]
     return _tarjeta(ctx, "asignar", t("Assign · {who} → {o}", who=quien, o=nombre), "\n".join(lineas),
                     {"project_id": pid, "user": u}, avisos)
@@ -1298,7 +1298,7 @@ def _preparar_aviso_cuadrilla(entrada, ctx) -> dict:
         raise _Negado(f"Nobody is assigned to {prj.get('Name', '')}: there is no crew to tell.")
     nom = AD.nombres_usuarios()
     return _tarjeta(ctx, "aviso_cuadrilla", t("Notice to the crew · {o}", o=prj.get("Name", "")),
-                    txt + "\n" + t("To: {x}. By email or Telegram, and it stays in the job's Alerts.", x=", ".join(nom.get(x, x) for x in _us)),
+                    txt + "\n" + t("To: {x}. By email or Telegram, and it stays in the project's Alerts.", x=", ".join(nom.get(x, x) for x in _us)),
                     {"project_id": str(prj.get("ID", "")), "message": txt})
 
 
@@ -1348,7 +1348,7 @@ def _confirmar_asignacion(d, ctx) -> tuple:
         partes.append(t("They could not be told."))
     dias, por = _dias_del_tablero(prj, ctx["grupo"])
     if por == "pasado":
-        partes.append(t("The job's end date has passed: nothing was planned on the board."))
+        partes.append(t("The project's end date has passed: nothing was planned on the board."))
     if dias:
         try:
             r = R.autopoblar_proyecto(ctx["grupo"], pid, [u], dias[0].isoformat(), dias[1].isoformat())
@@ -1404,12 +1404,12 @@ _CONFIRMAR_OFICINA = {"ausencia_decidir": _confirmar_ausencia, "fichaje_decidir"
 
 _SIN_ENTRADA = {"type": "object", "properties": {}, "additionalProperties": False}
 _POR_OBRA = {"type": "object", "additionalProperties": False, "required": ["project_id"],
-             "properties": {"project_id": {"type": "string", "description": "The job ID, like PRJ-0027."}}}
+             "properties": {"project_id": {"type": "string", "description": "The project ID, like PRJ-0027."}}}
 
 LECTURA = [
     {"name": "get_my_day", "input_schema": _SIN_ENTRADA, "fn": _mi_dia,
      "description": "What this person has today: date and time, whether they are clocked in and where, what is planned "
-                    "for them, and for each of today's jobs whether the Pre-Start and the false car check are done or "
+                    "for them, and for each of today's projects and jobs whether the Pre-Start and the false car check are done or "
                     "need their signature, plus credentials expiring soon. Each job says whether it is planned for them "
                     "or they are only clocked in there: never call a job planned just because they clocked in. Call it "
                     "first for anything about today, such as «what do I have to do?», «what's missing?» or «where am I working?»."},
@@ -1419,15 +1419,15 @@ LECTURA = [
                       "properties": {"date": {"type": "string", "description": "YYYY-MM-DD."},
                                      "to": {"type": "string", "description": "YYYY-MM-DD, optional: up to 6 days after "
                                             "date, for a stretch of days or a whole week."}}},
-     "description": "What is planned for this person on another day, or on a few days (up to a week): the jobs on their "
+     "description": "What is planned for this person on another day, or on a few days (up to a week): the projects and jobs on their "
                     "board with times and notes, and any absence or day off. Only their own board, read only. Call it for "
                     "«where am I on Monday?», «what do I have next week?» or anything about a day that is not today."},
     {"name": "get_my_jobs", "input_schema": _SIN_ENTRADA, "fn": _mis_trabajos,
-     "description": "The jobs this person is assigned to, with ID, location, status, progress and instructions. Call it "
-                    "when they ask about their jobs or name one, to find its project_id."},
+     "description": "The projects this person is assigned to, with ID, location, status, progress and instructions. Call it "
+                    "when they ask about their projects or name one, to find its project_id."},
     {"name": "get_job_details", "input_schema": _POR_OBRA, "fn": _detalle_obra,
-     "description": "One of their jobs in detail: stages and what is left in the next one, open To-do tasks, open "
-                    "alerts, documents they can see and the latest daily logs. Call it for anything about how a job "
+     "description": "One of their projects in detail: stages and what is left in the next one, open To-do tasks, open "
+                    "alerts, documents they can see and the latest daily logs. Call it for anything about how a project "
                     "is going or what comes next on it."},
     {"name": "get_my_absences", "input_schema": _SIN_ENTRADA, "fn": _mis_ausencias,
      "description": "Their leave balance by type and their latest requests with status. Call it for anything about "
@@ -1441,13 +1441,13 @@ LECTURA = [
                     "it is due back, plus what they told the office about an asset that is still waiting. Read only. "
                     "Call it for anything about tools, hoists or equipment they have or have to return."},
 ]
-_ID_OBRA = {"type": "string", "description": "The job ID, like PRJ-0027."}
+_ID_OBRA = {"type": "string", "description": "The project ID, like PRJ-0027."}
 DIRECTAS = [
     {"name": "add_todo", "fn": _apuntar_tarea,
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["project_id", "text"],
                       "properties": {"project_id": _ID_OBRA, "text": {"type": "string", "description": "One line."}}},
-     "description": "Add a task to a job's To-do list, straight away and with no confirmation. Call it when the person "
-                    "asks you to add a task to a job. Not for things they only want you to remember."},
+     "description": "Add a task to a project's To-do list, straight away and with no confirmation. Call it when the person "
+                    "asks you to add a task to a project. Not for things they only want you to remember."},
     {"name": "mark_todo", "fn": _marcar_tarea,
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["project_id", "task_id"],
                       "properties": {"project_id": _ID_OBRA,
@@ -1461,13 +1461,13 @@ PREPARAR = [
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["project_id", "text"],
                       "properties": {"project_id": _ID_OBRA, "text": {"type": "string", "description": "What they said they did, in their own words."},
                                      "date": {"type": "string", "description": "YYYY-MM-DD, only if it is not for today."}}},
-     "description": "Prepare the person's daily log for a job. It shows them a card to confirm and saves nothing yet. Call "
+     "description": "Prepare the person's daily log for a project. It shows them a card to confirm and saves nothing yet. Call "
                     "it when they tell you what they did and ask you to write it up. Add nothing they did not say. Once it is "
                     "saved, the app reads it and may offer a second card to credit what it clearly says."},
     {"name": "prepare_office_alert", "fn": _preparar_aviso,
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["project_id", "message"],
                       "properties": {"project_id": _ID_OBRA, "message": {"type": "string", "description": "The problem, clear and short."}}},
-     "description": "Prepare an alert to the office about a problem on a job. It shows them a card to confirm and sends "
+     "description": "Prepare an alert to the office about a problem on a project. It shows them a card to confirm and sends "
                     "nothing yet. Call it when they ask you to tell the office about a problem."},
     {"name": "prepare_absence", "fn": _preparar_ausencia,
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["type", "from"],
@@ -1549,9 +1549,9 @@ def _calculos(entrada, ctx) -> dict:
         herr[k] = fila
     out["site_tools"] = {TR.HERRAMIENTAS.get(k, k): v for k, v in herr.items()}
     out["how_to_read"] = (
-        "survey = the solution saved on this job, recalculated now: the shifts, what stays out of limit, the landing door "
+        "survey = the solution saved on this project, recalculated now: the shifts, what stays out of limit, the landing door "
         "openings to cut (a limiting wall is NEVER cut) and the plumb line check. site_tools = the LATEST saved "
-        "calculation of each tool on this job. Rail cutting: in Case 2 a negative value means that top rail falls short "
+        "calculation of each tool on this project. Rail cutting: in Case 2 a negative value means that top rail falls short "
         "(nothing to cut: check the measurement and the sub-case); in Case 1 negative = trim, positive = add. Buffers: "
         "a negative cut means the actual HKPR is greater than the drawing's HKP (nothing to cut, check on site). "
         "Belting: positive DSTS = below the top floor level, negative = above it. Nothing saved = null. "
@@ -1564,9 +1564,9 @@ def _calculos(entrada, ctx) -> dict:
 LECTURA_OFICINA = [
     {"name": "get_portfolio", "fn": _cartera,
      "input_schema": {"type": "object", "additionalProperties": False,
-                      "properties": {"include_finished": {"type": "boolean", "description": "Also finished and cancelled jobs."}}},
-     "description": "All the company's jobs: status, progress, finish date, who is assigned, hours, days late and open alerts. "
-                    "Call it first for anything about the jobs as a whole: which is furthest behind, who is on what, how many are running."},
+                      "properties": {"include_finished": {"type": "boolean", "description": "Also finished and cancelled projects."}}},
+     "description": "All the company's projects: status, progress, finish date, who is assigned, hours, days late and open alerts. "
+                    "Call it first for anything about the projects as a whole: which is furthest behind, who is on what, how many are running."},
     _DETALLE,
     {"name": "get_team", "fn": _equipo,
      "input_schema": {"type": "object", "additionalProperties": False,
@@ -1574,8 +1574,8 @@ LECTURA_OFICINA = [
                                      "to": {"type": "string", "description": "YYYY-MM-DD, optional: up to 6 days after date, "
                                             "for a stretch of days or a whole week (Monday to Sunday)."}}},
      "description": "The team on a day or up to a week: the whole field staff by name, who is clocked in now and where (today "
-                    "only), who is planned on what each day, who is absent, the running jobs with nobody planned that week "
-                    "and the head installers with no day on their job, and credentials expiring. Call it for anything about "
+                    "only), who is planned on what each day, who is absent, the running projects with nobody planned that week "
+                    "and the head installers with no day on their project, and credentials expiring. Call it for anything about "
                     "people or the board: who is working, who is off, who is free, what is planned this week."},
     {"name": "get_inbox", "fn": _bandejas, "input_schema": _SIN_ENTRADA,
      "description": "What is waiting for the office: absences to approve, time fixes to review, sick days over balance to decide, open "
@@ -1584,11 +1584,11 @@ LECTURA_OFICINA = [
                     "commitments with a date). Call it for anything about what is pending."},
     {"name": "get_money", "fn": _dinero,
      "input_schema": {"type": "object", "additionalProperties": False,
-                      "properties": {"project_id": {"type": "string", "description": "One job, like PRJ-0027, or a delivery/"
-                                                                                    "service job, like JOB-0003. Without it, the whole company."},
+                      "properties": {"project_id": {"type": "string", "description": "One project, like PRJ-0027, or a job (delivery,"
+                                                                                    " cages…), like JOB-0003. Without it, the whole company."},
                                      "from": {"type": "string", "description": "YYYY-MM-DD. Defaults to the 1st of this month."},
                                      "to": {"type": "string", "description": "YYYY-MM-DD. Defaults to today."}}},
-     "description": "The money. For one job: budget, spent, materials, labour, estimated profit, what was invoiced (and each invoice with "
+     "description": "The money. For one project or job: budget, spent, materials, labour, estimated profit, what was invoiced (and each invoice with "
                     "its status and what was collected) and what is pending to invoice. For the company: profit and loss for a period, "
                     "jobs by profit, the standalone service jobs (JOB-####: price, cost, profit) apart, over budget, pending to invoice, "
                     "open invoices, and invoiced, collected, to collect and overdue by client (all time). A job's cost includes its "
@@ -1598,7 +1598,7 @@ LECTURA_OFICINA = [
      "input_schema": {"type": "object", "additionalProperties": False,
                       "properties": {"client": {"type": "string", "description": "Optional: part of a client's name."}}},
      "description": "The company's quotes by deal (a quote number with its versions): what is out with clients awaiting a "
-                    "reply and how long each is still valid, which ones to chase now, what was won (with its job) and lost "
+                    "reply and how long each is still valid, which ones to chase now, what was won (with its project or job) and lost "
                     "(with the reason), drafts, and the totals of Finance → Quotes. Read only. Call it for anything about "
                     "quotes, offers, sales or what to follow up with a client."},
     {"name": "get_assets", "fn": _activos,
@@ -1612,10 +1612,10 @@ LECTURA_OFICINA = [
                     "(has it, returned it, a problem) that is waiting for the office. Read only. Call it for anything "
                     "about tools, hoists, equipment or the inventory."},
     {"name": "get_calculations", "fn": _calculos, "input_schema": _POR_OBRA,
-     "description": "What the lift survey and the site tools gave on one job (read only): the survey's shifts, what stays "
+     "description": "What the lift survey and the site tools gave on one project (read only): the survey's shifts, what stays "
                     "out of limit, the landing door openings to cut, the limiting wall and the plumb line check; and the "
                     "latest plumb lines, rail cutting (negative values flagged), buffer cutting and belting results. Call it "
-                    "for anything about a job's survey, setting out, plumb lines or cuts."},
+                    "for anything about a project's survey, setting out, plumb lines or cuts."},
 ]
 _NOTA = {"type": "string", "description": "Optional. A short note the person sees."}
 PREPARAR_OFICINA = [
@@ -1624,7 +1624,7 @@ PREPARAR_OFICINA = [
                       "properties": {"absence_id": {"type": "string", "description": "Like AUS-0003, from get_inbox."},
                                      "decision": {"type": "string", "enum": ["approve", "reject"]}, "note": _NOTA}},
      "description": "Prepare approving or rejecting an absence request that is waiting. It shows them a card with the balance left "
-                    "and the jobs it frees on the board, and decides nothing yet; on Confirm the person is told. Call it when they "
+                    "and the projects and jobs it frees on the board, and decides nothing yet; on Confirm the person is told. Call it when they "
                     "ask you to approve or reject a request."},
     {"name": "prepare_time_fix_decision", "fn": _preparar_decision_fichaje,
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["time_fix_id", "decision"],
@@ -1647,10 +1647,10 @@ PREPARAR_OFICINA = [
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["project_id", "person"],
                       "properties": {"project_id": _ID_OBRA,
                                      "person": {"type": "string", "description": "A field person's name, as the app shows it."}}},
-     "description": "Prepare assigning a field person to a job. It shows them a card with the same warnings as the screen (absences, "
-                    "certificates, other jobs, contact details) and assigns nothing yet. On Confirm the person is told and the "
-                    "planner fills their free weekdays from today to the job's end. Call it when they ask you to put someone on a "
-                    "job, with the person as they said it: if it matches nobody, or more than one, it tells you who to choose from."},
+     "description": "Prepare assigning a field person to a project. It shows them a card with the same warnings as the screen (absences, "
+                    "certificates, other projects, contact details) and assigns nothing yet. On Confirm the person is told and the "
+                    "planner fills their free weekdays from today to the project's end. Call it when they ask you to put someone on a "
+                    "project, with the person as they said it: if it matches nobody, or more than one, it tells you who to choose from."},
     # v678 · H10 del ciclo 3
     {"name": "prepare_board_change", "fn": _preparar_cambio_tablero,
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["person", "from"],
@@ -1658,21 +1658,21 @@ PREPARAR_OFICINA = [
                                      "from": {"type": "string", "description": "YYYY-MM-DD, today or later."},
                                      "to": {"type": "string", "description": "YYYY-MM-DD, optional (up to a month after "
                                             "from). Defaults to the same day."},
-                                     "project_id": {"type": "string", "description": "Optional: only their days on this job. "
-                                                    "Without it, every job they have on those days."},
+                                     "project_id": {"type": "string", "description": "Optional: only their days on this project. "
+                                                    "Without it, every project they have on those days."},
                                      "move_to_project_id": {"type": "string", "description": "Optional: put those days on "
-                                                            "this job instead, with the same times. Without it, they are "
+                                                            "this project instead, with the same times. Without it, they are "
                                                             "removed from the board."}}},
-     "description": "Prepare removing days from one field person's board, or moving them to another running job, from today "
+     "description": "Prepare removing days from one field person's board, or moving them to another running project, from today "
                     "on. It shows them a card with every day that changes and changes nothing yet. Absences on the board are "
                     "never touched, and the past stays as it was planned. Call it when they ask you to take someone off a "
-                    "job on some days, free someone's board, or move their days to another job."},
+                    "project on some days, free someone's board, or move their days to another project."},
     {"name": "prepare_crew_notice", "fn": _preparar_aviso_cuadrilla,
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["project_id", "message"],
                       "properties": {"project_id": _ID_OBRA,
                                      "message": {"type": "string", "description": "What to tell them, in the person's words."}}},
-     "description": "Prepare a notice to everyone assigned to a job: on Confirm it goes by email or Telegram and stays in the job's "
-                    "Alerts. It shows them a card and sends nothing yet. Call it when they ask you to tell a job's crew something."},
+     "description": "Prepare a notice to everyone assigned to a project: on Confirm it goes by email or Telegram and stays in the project's "
+                    "Alerts. It shows them a card and sends nothing yet. Call it when they ask you to tell a project's crew something."},
 ]
 # v644 · Los tres niveles, como el campo: ver, To-do directo, y las cinco con tarjeta
 OFICINA = LECTURA_OFICINA + DIRECTAS + PREPARAR_OFICINA

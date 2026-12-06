@@ -1,6 +1,6 @@
 """WhatsApp → COPEX, etapa 1 (v719) y etapa 2 (v722: el agente, los chats y personas, y lo que se confirma).
 
-La CAPTURA vive en el PC de la oficina (`D:\\CopeX\\whatsapp`, Baileys, fuera del repo: allí está la llave de la
+La CAPTURA vive en el PC de la oficina (`C:\\CopeX\\whatsapp`, Baileys, fuera del repo: allí está la llave de la
 sesión de WhatsApp) y SOLO lee. El PUENTE (`whatsapp_puente.py`, una tarea de Windows cada 5 min) sube lo nuevo a la
 hoja `WhatsApp` del libro de la empresa y su señal de vida a `WhatsAppStatus`. Este módulo es lo común: las hojas,
 lo que se TACHA antes de que nada salga del PC, y la alerta de la campana si la captura deja de dar señales.

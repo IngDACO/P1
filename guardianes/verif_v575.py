@@ -107,7 +107,7 @@ _radio_pers = [n for n in ast.walk(ast.parse(io.open(os.path.join(RAIZ, "core", 
                if isinstance(n, ast.Call) and ast.unparse(n.func) == "st.radio"
                and any(k.arg == "key" and ast.unparse(k.value) == "'cpxseg_clis_filt'" for k in n.keywords)]
 chk("…con el selector All · With record · No record · With jobs, RECORDADO",
-    _rd and list(_rd[0].options) == ["All", "With record", "No record", "With jobs"]
+    _rd and list(_rd[0].options) == ["All", "With record", "No record", "With projects"]
     and len(_radio_pers) == 1 and any(k.arg == "persist_state" for k in _radio_pers[0].keywords),
     _rd[0].options if _rd else None)
 at = AppTest.from_string(CAB, default_timeout=90)

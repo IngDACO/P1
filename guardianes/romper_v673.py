@@ -48,7 +48,7 @@ ROTURAS = [
     ("H2 · una cancelada vuelve a pedirlo", CT,
      [('in ("Cancelled", "On hold", "Archived"):', 'in ("On hold", "Archived"):')]),
     ("H2 · no dice por qué", CT,
-     [('"false_car_check": "not_required", "why": f"the job is {_por}"}', '"false_car_check": "not_required"}')]),
+     [('"false_car_check": "not_required", "why": f"the project is {_por}"}', '"false_car_check": "not_required"}')]),
     # ── H3 · terminada ──
     ("⚠️ H3 · fecha_terminada da la PRIMERA fecha", PR,
      [("    return max(fechas) if fechas else None", "    return min(fechas) if fechas else None")]),
@@ -65,7 +65,7 @@ ROTURAS = [
     ("⚠️ H3 · la ficha de una terminada vuelve a «Projected finish»", PU,
      [("    if _hecha:                     # v673 · H3", "    if False:                     # v673 · H3")]),
     ("H3 · el titular de una terminada vuelve a los puntos", PU,
-     [("    if _hecha:\n        _tit_html, _col = ((t(\"The job <b>finished on {f}</b>\")",
+     [("    if _hecha:\n        _tit_html, _col = ((t(\"The project <b>finished on {f}</b>\")",
        "    if False:\n        _tit_html, _col = ((t(\"The job <b>finished on {f}</b>\")")]),
     ("⚠️ la cancelada vuelve a proyectar", PU,
      [('    _quieta = (not _hecha) and (P.es_cancelada(prj) or str(prj.get("Status", "")) == "On hold")',

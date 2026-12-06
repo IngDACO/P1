@@ -1074,7 +1074,21 @@ def comparacion(cid) -> dict:
     costo_proy = (_E.costo_al_terminar(real, av, _E.desglose_cotizado(pid))["proyectado"]
                   if av >= _E.AVANCE_MIN_PROYECCION else None)
     gan_proy = round(_tot["subtotal"] - costo_proy, 2) if costo_proy is not None else None
+    # ⚠️ v728 · un TRABAJO no tiene avance ni proyección: su ganancia es SU regla (`finance._revenue_trabajo`, la de
+    # su ficha): precio − el mayor entre lo gastado y lo cotizado mientras no esté hecho; hecho, lo gastado. Antes el
+    # bloque decía «there is no progress and no cost yet» con «—» mientras la ficha del trabajo daba $51.
+    _trab = {}
+    if P.es_trabajo(pid):
+        try:
+            from core import finance as _F
+            _rv = _F.project_revenue(pid, grupo, prj)
+            _trab = {"trabajo": True, "ganancia_trabajo": round(_num(_rv.get("ganancia")), 2),
+                     "costo_ref": round(_num(_rv.get("costo_estimado")), 2)}
+        except Exception as e:
+            logger.warning("quotes.comparacion(%s) trabajo: %s", cid, e)
+            _trab = {"trabajo": True, "ganancia_trabajo": None, "costo_ref": None}
     return {
+        **_trab,
         "proyecto_id": pid, "proyecto": str(prj.get("Name", "")),
         "avance": av,
         "terminado": av >= 100,

@@ -47,7 +47,7 @@ ROTURAS = [
     ("⚠️ la vista deja de bajar al desglose (queda fuera de la pantalla)", CU,
      [('                st.session_state["_cls_bajar"] = _cur != _s\n', "")]),
     ("las alertas vuelven a no ser una cifra", CU,
-     [('    if con_alertas:\n        _K.append(("al", t("Open alerts"), str(al), t("on its jobs")))\n', "")]),
+     [('    if con_alertas:\n        _K.append(("al", t("Open alerts"), str(al), t("on its projects")))\n', "")]),
     ("la cifra de alertas deja de ir en rojo", CU,
      [('    if al:\n        st.markdown("<style>.st-key-cpxkpi_cls_al',
        '    if False:\n        st.markdown("<style>.st-key-cpxkpi_cls_al')]),

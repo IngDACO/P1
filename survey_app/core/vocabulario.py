@@ -342,9 +342,9 @@ AMBIGUOS = {
     },
     "strip": {
         "alternativas": ["Prep doors (panels/blades, frames)", "Final finishes/touch-ups"],
-        "regla": "On an Installation job «strip» means prepping (peeling protective "
+        "regla": "On an Installation project «strip» means prepping (peeling protective "
                  "film), not removing an installed part. Only read it as removal on a "
-                 "Rip-Out job or when the part was clearly already installed.",
+                 "Rip-Out project or when the part was clearly already installed.",
     },
     "pit doors": {
         "alternativas": ["Install door panels"],
@@ -1027,7 +1027,7 @@ def buscar(texto, plan=None) -> dict:
             if sin_casa and not prop:
                 retiradas.append({"termino": term, "actividades": sin_casa, "linea": c["linea"],
                                   "texto": c["texto"],
-                                  "motivo": "Something was removed and this job has no rip-out: "
+                                  "motivo": "Something was removed and this project has no rip-out: "
                                             "ask whether it was rework, a transfer or packing up."})
                 return
             if clase == "amb" and len(prop) > 1 and not all(p.startswith("Rip out") for p in prop):
@@ -1136,7 +1136,7 @@ def buscar(texto, plan=None) -> dict:
         else:
             retiradas.append({"termino": c["texto"], "actividades": [], "linea": c["linea"],
                               "texto": c["texto"],
-                              "motivo": "Something was removed and this job has no rip-out: "
+                              "motivo": "Something was removed and this project has no rip-out: "
                                         "ask whether it was rework, a transfer or packing up."})
 
     return {"candidatos": dentro, "ambiguos": amb, "no_avance": nop,

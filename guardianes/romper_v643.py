@@ -178,7 +178,7 @@ ROTURAS = [
                   "days_late": round(_num(AD._base(ctx["grupo"])["delays"].get(pid)))}\n""", """}\n""")]),
     ("⚠️ el P&L sin decir qué cuenta", T,
      [("""            "profit_and_loss_counts": "Only invoices issued, payslips already generated and purchases, by date. Hours worked with no "
-                                      "payslip yet are NOT in it: a 0 here does not mean nobody worked. Labour from hours is in the job costs.",
+                                      "payslip yet are NOT in it: a 0 here does not mean nobody worked. Labour from hours is in the project costs.",
 """, "")]),
     ("⚠️ el día dentro de la caché", A,
      [("""persona + _PERSONA["field_tools" if rol == "field" else "office_tools"]\n""",

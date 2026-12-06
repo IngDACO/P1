@@ -40,18 +40,18 @@ CONTEXTO = 15            # mensajes anteriores que se le enseñan para entender 
 
 _INSTRUCCIONES = """\
 You read the WhatsApp chats of a lift installation company (Schindler installs and rip-outs) and pick out what the \
-office must know about the job. You never act: everything you return is a PROPOSAL that a person in the office \
+office must know about the project. You never act: everything you return is a PROPOSAL that a person in the office \
 confirms or dismisses.
 
 Most messages are chit-chat, jokes, private matters, talk about apps or software, or greetings: return NOTHING for \
-them. Only return an item when it is clearly about the job and clearly one of these types:
+them. Only return an item when it is clearly about the project and clearly one of these types:
 - log: a daily work report from someone of the crew (who did what on site that day). It usually follows the company \
 format shown below, but people type it on a phone, in English or Spanish, with typos. `text` = the report itself (the \
 work and the issues, as written, without greetings); `day` = the day the work was done (YYYY-MM-DD, normally the day \
 of the message); `who` = the author.
 - todo: a concrete thing still to be done by the crew that a message states or implies ("installed door headers, not \
 tuned yet" -> "Tune the door headers"). `text` = one short imperative line. Only when it is clearly pending work.
-- doc: a drawing, plan or technical document file shared for the job (PDF drawings, specs, revisions). Not photos, \
+- doc: a drawing, plan or technical document file shared for the project (PDF drawings, specs, revisions). Not photos, \
 not notes about software. `summary` names the document (and its revision if it has one).
 - issue: a problem that the builder, the client or another trade raises about the lift works or that affects them \
 (access, damage, cables, rubbish, safety, delays).
@@ -136,7 +136,7 @@ def contenido(chat, obra, nuevos, contexto, abiertas, memoria, hoy_txt) -> list:
     b = []
     if memoria:
         b.append({"type": "text", "text": "WHAT THE OFFICE DECIDED BEFORE (learn from it):\n" + "\n".join(memoria)})
-    b.append({"type": "text", "text": "%s\nCHAT: %s\nJOB: %s" % (hoy_txt, chat, obra or "(not tied to a job yet)")})
+    b.append({"type": "text", "text": "%s\nCHAT: %s\nJOB: %s" % (hoy_txt, chat, obra or "(not tied to a project yet)")})
     if abiertas:
         b.append({"type": "text", "text": "OPEN QUESTIONS (nobody has answered them yet):\n"
                   + "\n".join(linea(a, m) for a, m in abiertas)})

@@ -145,7 +145,7 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
         # enseñar ninguna cifra: un «valor» compuesto solo de variaciones induce a creer
         # que hay algo que cobrar cuando no hay contrato debajo.
         if not d["hay_contrato"]:
-            st.warning(t(":material/info: This job has no accepted quote, so there is no "
+            st.warning(t(":material/info: This project has no accepted quote, so there is no "
                          "contract value. Accept a quote for it and the claims will "
                          "become available."))
             return
@@ -170,7 +170,7 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
             _cancelada = False
         if _cancelada:
             # ⚠️ v670 · una obra CANCELADA ya no certifica (ciclo 2, H21: seguía ofreciendo «Issue claim»)
-            st.info(t(":material/block: This job is cancelled: no more progress claims. The retention still held "
+            st.info(t(":material/block: This project is cancelled: no more progress claims. The retention still held "
                       "can be claimed back below."))
         else:
             # ⚠️ v670 · el % FUERA del formulario (ciclo 2, H13): dentro, la vista previa no se movía al escribirlo
@@ -179,7 +179,7 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
             if editable:
                 _pct = st.number_input(t("Progress to claim (%)"), min_value=0.0, max_value=100.0,
                                        value=float(d["pct"]), step=1.0, key=f"{key_prefix}_pct_{pid}",
-                                       help=t("Defaults to the job's real progress. Lower it to claim less "
+                                       help=t("Defaults to the project's real progress. Lower it to claim less "
                                               "than what is done."))
             dv = d if abs(_pct - float(d["pct"])) < 1e-9 else CL.calcular(pid, grupo, _pct, prj)
             # v702 · D3 del ciclo 7: con depósito, la certificación recupera su parte (en proporción al avance)
@@ -207,14 +207,14 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
             # ⚠️ v670 · certificar MÁS de lo hecho se dice (H13: el 10 % con la obra al 0 % no avisaba de nada)
             if _pct > float(d["pct"]) + 1e-9 and dv["bruto"] > 0:
                 _adel = round(min(dv["bruto"], dv["valor"] * (_pct - float(d["pct"])) / 100.0), 2)
-                st.warning(t(":material/warning: This claims **{p}%** with the job at **{r}%**: {x} of it is work "
+                st.warning(t(":material/warning: This claims **{p}%** with the project at **{r}%**: {x} of it is work "
                              "not done yet — it would be claimed in advance.",
                              p=("%.1f" % _pct), r=("%.1f" % float(d["pct"])), x=_dinero(_adel)))
             # v702 · D3: el depósito ya se resta; solo se avisa de lo facturado por Invoices que NO es depósito ni
             # certificación (una factura normal de trabajo: la certificación no sabe qué cobraba)
             _otras = _num((dv.get("deposito") or {}).get("otras"))
             if _otras > 0.5 and dv["bruto"] > 0:
-                st.warning(t(":material/warning: **{f}** of this job is invoiced through Invoices outside claims and "
+                st.warning(t(":material/warning: **{f}** of this project is invoiced through Invoices outside claims and "
                              "deposits. Claims do not subtract it: if those invoices already bill this work, this "
                              "claim would charge it twice.", f=_dinero(_otras)))
 

@@ -697,8 +697,11 @@ def contrato_sin_ganar_ids(grupo: str) -> list:
 def _por_obra(grupo: str, clave: str) -> list:
     from core import invoices as INV
     _din = INV.dinero_por_proyecto(grupo)
-    _nom = {str(p.get("ID", "")): str(p.get("Name", ""))           # v727 · y los trabajos aislados
-            for p in P.list_projects(grupo=grupo, incluir_archivados=True, incluir_trabajos=True)}
+    # v727 · y los trabajos aislados. ⚠️ v728 · el NOMBRE de una obra puede repetirse (el ID es la identidad): con
+    # `etiqueta_proyectos` lleva su ID si se repite; el de un trabajo va limpio, la pantalla le pone siempre su JOB.
+    _todos = P.list_projects(grupo=grupo, incluir_archivados=True, incluir_trabajos=True)
+    _nom = P.etiqueta_proyectos([p for p in _todos if not P.es_trabajo(str(p.get("ID", "")))])
+    _nom.update({str(p.get("ID", "")): str(p.get("Name", "")) for p in _todos if P.es_trabajo(str(p.get("ID", "")))})
     out = [(pid, _nom.get(pid, pid), round(_num(d.get(clave)), 2)) for pid, d in _din.items()
            if _num(d.get(clave)) > 0.005]
     return sorted(out, key=lambda x: -x[2])

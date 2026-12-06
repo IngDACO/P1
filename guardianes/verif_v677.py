@@ -463,8 +463,8 @@ try:
 finally:
     for x in _d:
         x()
-chk("una que empieza mañana: «This job starts on Mon 16/11/2026»", "This job starts on Mon 16/11/2026" in _nf, _nf)
-chk("una en pausa: «This job is on hold»", "This job is on hold" in _nh, _nh)
+chk("una que empieza mañana: «This project starts on Mon 16/11/2026»", "This project starts on Mon 16/11/2026" in _nf, _nf)
+chk("una en pausa: «This project is on hold»", "This project is on hold" in _nh, _nh)
 chk("una en marcha, o que empieza HOY: nada", _n1 == "" and _n0 == "", (_n1, _n0))
 _n, _fi = funcion("core/timeclock_ui.py", "_fichar")
 _n2, _rt = funcion("core/timeclock_ui.py", "_en_obra")      # v717 · «Switch» vive en la caja del reloj, fichado
@@ -486,7 +486,7 @@ if st.button("go", key="go"):
 at = AppTest.from_string(FICH, default_timeout=60)
 at.run()
 at.button(key="go").click().run()
-chk("fichar en ella deja el aviso (sin bloquear: ficha igual)", any("This job starts on Mon 16/11/2026" in x
+chk("fichar en ella deja el aviso (sin bloquear: ficha igual)", any("This project starts on Mon 16/11/2026" in x
                                                                    for x in at.session_state["_AVS"]), list(at.session_state["_AVS"]))
 LAT = r'''
 import streamlit as st

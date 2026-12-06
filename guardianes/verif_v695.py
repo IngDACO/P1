@@ -289,7 +289,7 @@ at.session_state["_H"] = 1
 at.session_state["_TP"] = [{"Text": "We will re-gap the guide shoes tomorrow (from the log of 22/11/2026)"}]
 at.run()
 chk("…y, ya en la lista (con su fecha detrás), no se ofrece otra vez", not any(b.key == "kb" for b in at.button)
-    and any("In the job's To-do" in str(c.value) for c in at.caption), [b.key for b in at.button])
+    and any("In the project's To-do" in str(c.value) for c in at.caption), [b.key for b in at.button])
 
 # ═════════════════════════════════════════════════════════════════
 print("9. H22 · la oficina ve que el parte espera; H17 · antes del inicio de la obra")
@@ -306,7 +306,7 @@ chk("«Not reviewed by hjg,ujgjg yet · the office can review it from 24/11/2026
     [c.value for c in at.caption])
 _rc = ast.unparse(_func("core/daily_log_ui.py", "render_campo"))
 chk("H17: al guardar, si el día es anterior al inicio de la obra, se avisa",
-    "if _ini and dia and (dia < _ini):" in _rc and "This job starts on {d} and the log is for {x}." in _rc)
+    "if _ini and dia and (dia < _ini):" in _rc and "This project starts on {d} and the log is for {x}." in _rc)
 
 print()
 print("verif_v695: %d FALLOS" % len(FALLOS) if FALLOS else "verif_v695: TODO OK")

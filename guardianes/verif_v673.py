@@ -149,8 +149,8 @@ finally:
 chk("terminada (Completed o al 100 %), cancelada y en pausa: nada que reclamar, y por qué",
     all(_r[k]["pre_start"] == "not_required" and _r[k]["false_car_check"] == "not_required" and _r[k].get("why")
         for k in ("hecha", "al100", "cancelada", "pausa")), _r)
-chk("…«the job is complete» / «the job is cancelled»", _r["hecha"]["why"] == "the job is complete"
-    and _r["cancelada"]["why"] == "the job is cancelled", (_r["hecha"], _r["cancelada"]))
+chk("…«the job is complete» / «the job is cancelled»", _r["hecha"]["why"] == "the project is complete"
+    and _r["cancelada"]["why"] == "the project is cancelled", (_r["hecha"], _r["cancelada"]))
 chk("una obra viva sigue pidiéndolo (oficina y campo)", _r["viva_of"]["pre_start"] == "missing"
     and _r["viva_campo"]["pre_start"] == "missing" and _r["viva_campo"]["false_car_check"] == "missing", _r)
 

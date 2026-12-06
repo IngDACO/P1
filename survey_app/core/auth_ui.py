@@ -788,7 +788,7 @@ def _owner_grupos():
             # ganancia va por RUBRO, y esto es solo el punto de partida de una línea.
             st.caption(t("Only the starting point when you add a catalogue item to a quote — the "
                          "profit is set line by line, on each item charged to the client. What a "
-                         "job earns is set on the job itself: per hour, or a fixed amount."))
+                         "project earns is set on the project itself: per hour, or a fixed amount."))
             gmsel = ui.elegir(t("Company"), [g["Group"] for g in grupos], key="mg_g_sel",
                               vacio=t("— choose a company —"))
             if gmsel:
@@ -805,7 +805,7 @@ def _owner_grupos():
                     t("Starting margin for a new quote line (%)"),
                     min_value=0.0, max_value=500.0, step=1.0, value=_curm, key="mg_val",
                     help=t("Only the starting point when you add a catalogue item to a quote. "
-                           "What a job earns is set on the job itself, per hour or as a fixed "
+                           "What a project earns is set on the project itself, per hour or as a fixed "
                            "amount."))
                 if st.button(t(":material/save: Save margin"), key="mg_save"):
                     ok, msg = auth.set_group_margin_default(gmsel, mnew)
@@ -1322,13 +1322,13 @@ def _owner_drive_limpieza():
         # se contara aparte, el número y el botón podrían decir cosas distintas — que es
         # justo lo que pasó: el caption decía «0» mientras había 32 archivos.
         _n_hu = sum(f["Files"] for f in filas if f["Status"] == t("orphan"))
-        st.caption(t("{n} file(s) in total, {h} of them in folders of jobs that no longer "
+        st.caption(t("{n} file(s) in total, {h} of them in folders of projects or jobs that no longer "
                      "exist.").replace("{n}", str(inv["total"])).replace("{h}", str(_n_hu)))
 
         _que = st.radio(t("What do you want to delete?"),
                         ["huerfanos", "todo"], horizontal=True, key="dl_que",
                         format_func=lambda o: {
-                            "huerfanos": t("Only folders of jobs that no longer exist"),
+                            "huerfanos": t("Only folders of projects or jobs that no longer exist"),
                             "todo": t("Everything the app has in Drive")}.get(o, o))
         _ids = huerfanos if _que == "huerfanos" else todo
         st.warning(t(":material/warning: This deletes **{n} item(s) permanently** — it does "

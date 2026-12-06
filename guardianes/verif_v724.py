@@ -273,7 +273,7 @@ chk("la pestaña de la obra sin excepción", not at.exception, [e.value for e in
 _ko = {b.key: b.label for b in at.button if str(b.key).startswith("cpxkpi_wao_")}
 chk("⚠️ los pies de las cifras, CORTOS (a 1024 px salían «… Home after …» y «… is b…»)",
     _ko.get("cpxkpi_wao_questions", "").endswith("open · 1 answered")
-    and _ko.get("cpxkpi_wao_all", "").endswith("proposals for this job"), _ko)
+    and _ko.get("cpxkpi_wao_all", "").endswith("proposals for this project"), _ko)
 _sb = [s for s in at.selectbox if str(s.key).startswith("wa_autor_")]
 _sb[0].set_value("Admin2").run()
 chk("⚠️ con el autor ELEGIDO, el botón dice su nombre («Confirm as Bobo's daily log», no «Yo's»)",

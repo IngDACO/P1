@@ -146,14 +146,14 @@ def _g3(sp, auth=OFI, est="In progress"):
 
 at = _g3({"obras": ["PRJ-6"], "jefes": []})
 chk("⚠️ sin nadie esta semana: el aviso y «Plan it»", not at.exception
-    and any("Nobody is planned on this job this week" in str(w.value) for w in at.warning)
+    and any("Nobody is planned on this project this week" in str(w.value) for w in at.warning)
     and [b for b in at.button if b.key == "plan_sp_PRJ-6"])
 at.button(key="plan_sp_PRJ-6").click().run()
 chk("…«Plan it» lleva a Planning → Panel con Assign y la obra elegida",
     at.session_state["ai_prj"] == "PRJ-6" and at.session_state["_panel_tool"] == "asignar"
     and tuple(at.session_state["_admin_nav_pending"]) == ("planificacion", "🎛 Panel"))
 at = _g3({"obras": [], "jefes": [("lead1", "PRJ-6")]})
-chk("…con gente pero sin su jefe, una línea", any("Head installer LEAD1: no day on this job this week" in str(c.value)
+chk("…con gente pero sin su jefe, una línea", any("Head installer LEAD1: no day on this project this week" in str(c.value)
                                                   for c in at.caption))
 chk("…nada para el campo ni para una obra completada",
     not _g3({"obras": ["PRJ-6"], "jefes": []}, auth={"usuario": "f1", "rol": "field", "grupo": "G"}).warning
@@ -161,7 +161,7 @@ chk("…nada para el campo ni para una obra completada",
 _es = funcion("core/projects_ui.py", "_estado_section")
 chk("la pestaña Status lo enseña arriba", 0 <= _es.find("_plan_semana_section(pid, grupo, prj)") < _es.find("ps = P.project_schedule(pid)"))
 chk("el alta, si el tablero no pudo llenar nada, dice que la obra se queda sin nadie y dónde arreglarlo",
-    "so **nobody is planned on this job yet**. Use «Plan it» in its Status tab" in funcion("core/projects_ui.py", "_autoagenda"))
+    "so **nobody is planned on this project yet**. Use «Plan it» in its Status tab" in funcion("core/projects_ui.py", "_autoagenda"))
 
 # ═══════════════════════════════════════════════════════════════════════════════════════════
 print("4. H37 · «Who could cover it»")

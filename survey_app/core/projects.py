@@ -1889,14 +1889,14 @@ def fijar_baseline(pid: str, usuario: str = "") -> tuple:
     ps = project_schedule(pid)
     sched = (ps or {}).get("sched")
     if not sched or not sched.get("activities"):
-        return False, t("This job has no schedule to freeze yet.")
+        return False, t("This project has no schedule to freeze yet.")
     try:
         pws, err = _projects_ws()
         if err:
             return False, err
         fila = _find_row(pws, "ID", pid)
         if not fila:
-            return False, t("Job not found.")
+            return False, t("Project not found.")
         col = _PCOL.get("BaselineJSON")
         crudo = ""
         if col:

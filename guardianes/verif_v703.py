@@ -265,8 +265,8 @@ if _r:
     chk("la cuadrilla (los que ya estaban) recibe «This job has restarted…», no «The project details were updated.»",
         len(_av) == 1 and "restarted" in _av[0][0] and _av[0][1] == ["campo000", "helper1"], _av)
     _suc = " ".join(str(x.value) for x in r.success)
-    chk("«Job restarted.» con a cuántos se avisó (2) — y el nuevo, por su asignación",
-        "Job restarted." in _suc and "2 field user(s) told they are back on it." in _suc
+    chk("«Project restarted.» con a cuántos se avisó (2) — y el nuevo, por su asignación",
+        "Project restarted." in _suc and "2 field user(s) told they are back on it." in _suc
         and any("New One" in str(c.value) for c in r.caption), (_suc, [c.value for c in r.caption]))
     _btn = {str(b.key): str(b.label) for b in r.button}
     chk("…con «Plan it» y «Not now»", "reanudada_plan_PRJ-T" in _btn and "Plan it" in _btn["reanudada_plan_PRJ-T"]
@@ -290,8 +290,8 @@ if _r:
     chk("seguir en pausa no es reanudar", "_prj_reanudada_PRJ-T" not in r.session_state)
     r = reanudar("On hold", "", rol="owner")
     _btn = {str(b.key): str(b.label) for b in r.button}
-    chk("el propietario (sin Planning): «Job restarted.» sin «Plan it»", "reanudada_plan_PRJ-T" not in _btn
-        and "reanudada_no_PRJ-T" in _btn and "Job restarted." in " ".join(str(x.value) for x in r.success), _btn)
+    chk("el propietario (sin Planning): «Project restarted.» sin «Plan it»", "reanudada_plan_PRJ-T" not in _btn
+        and "reanudada_no_PRJ-T" in _btn and "Project restarted." in " ".join(str(x.value) for x in r.success), _btn)
     _dp = seg(fuente("core/projects_ui.py"), "_detalle_proyecto")
     chk("la ficha lo pinta encima del formulario de datos (y no a la vez que la pausa)",
         "_aviso_reanudada(pid, _reanudada" in _dp and "if _reanudada and not _cierre_pend:" in _dp

@@ -46,7 +46,7 @@ def _agregados(proys, horas, alarmas, costos):
 # Filtro de la lista de clientes (v575): ID interno → rótulo. ⚠️ Sin `t()` aquí: se
 # construye al IMPORTAR (quedaría congelado, v445); se traduce al pintar.
 _FILTROS_CLI = {"Todos": "All", "ConFicha": "With record", "SinFicha": "No record",
-                "ConObras": "With jobs"}
+                "ConObras": "With projects"}
 
 
 def _plural(n, uno, varios) -> str:
@@ -84,12 +84,12 @@ def _cifras_cliente(key, n, activos, av, hrs, cost, al, con_coste, con_alertas):
     # client» (97) salía «linked to this c…». Todos ≤ 80 px con la fuente real.
     _K = [("prj", t("Projects"), str(n), t("of this client")),
           ("act", t("Active"), str(activos), t("planned/ongoing")),     # v673 · H4 (≤ 15 caracteres: verif_v572)
-          ("av", t("Avg. progress"), f"{av:.0f}%", t("across its jobs")),
-          ("hrs", t("Hours"), _horas(hrs), t("clocked on jobs"))]
+          ("av", t("Avg. progress"), f"{av:.0f}%", t("of its projects")),
+          ("hrs", t("Hours"), _horas(hrs), t("clocked on them"))]
     if con_coste:
-        _K.append(("cost", t("Total cost"), _T.dinero(cost, 0), t("charged to jobs")))
+        _K.append(("cost", t("Total cost"), _T.dinero(cost, 0), t("charged to them")))
     if con_alertas:
-        _K.append(("al", t("Open alerts"), str(al), t("on its jobs")))
+        _K.append(("al", t("Open alerts"), str(al), t("on its projects")))
     if al:
         st.markdown("<style>.st-key-cpxkpi_cls_al button{border-left-color:#c0392b!important}"
                     ".st-key-cpxkpi_cls_al button p:nth-child(2):not(:last-child)"
@@ -235,7 +235,7 @@ def render_contactos(grupo):
     _con_ficha = sum(1 for r in rows if r["ficha"])
     _K = [("tot", t("Clients"), len(rows), t("in the list"), "Todos"),
           ("con", t("With record"), _con_ficha, t("contact details saved"), "ConFicha"),
-          ("sin", t("No record"), len(rows) - _con_ficha, t("only from their jobs"), "SinFicha"),
+          ("sin", t("No record"), len(rows) - _con_ficha, t("only from their projects"), "SinFicha"),
           ("prj", t("Projects"), sum(r["total"] for r in rows), t("linked to clients"), "ConObras")]
     from core import theme as _T
     st.markdown(_T.dos_por_fila("cpx_clis_kpis"), unsafe_allow_html=True)   # v576 · 2 por fila en estrecho
@@ -421,7 +421,7 @@ def _detalle_cliente(grupo, key):
             if _archivado:
                 # v690 · H18: decía «it does not show in the list» y un cliente con obras SÍ sale (por ellas)
                 st.warning(t(":material/archive: This record is **archived**: it is hidden from the list and from new "
-                             "quotes and invoices. A client with jobs still shows in the list through them, marked "
+                             "quotes and invoices. A client with projects still shows in the list through them, marked "
                              "«Archived»."))
                 if st.button(t(":material/restore: Restore this record"),
                              key=f"cli_rest_{cid}", type="primary"):
@@ -434,7 +434,7 @@ def _detalle_cliente(grupo, key):
                     # ⚠️ v690 · ciclo 5, H18: archivaba al primer clic con una obra en curso y una cotización
                     # esperando respuesta, y su texto («It stops being listed») era falso para un cliente con obras
                     st.caption(t("Its record is hidden from the list and from new quotes and invoices. A client with "
-                                 "jobs still shows in the list through them, marked «Archived». Its projects, quotes "
+                                 "projects still shows in the list through them, marked «Archived». Its projects, quotes "
                                  "and invoices are untouched. To see it again, tick «Show archived ones too»."))
                     _ab = C.abierto(grupo, cid, proys)
                     if _ab:

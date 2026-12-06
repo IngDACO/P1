@@ -817,7 +817,7 @@ def _seguimiento(grupo: str, categoria: str, opciones: set) -> tuple:
                 and str(c.get("Status", "ACTIVE")).upper() == "ACTIVE"), None)
     if cat is None:
         return "", {}, [t("Xero has no tracking category «{c}»: create it there to get cost "
-                      "and revenue per job. The invoices go without it.", c=categoria)]
+                      "and revenue per project and job. The invoices go without it.", c=categoria)]
     existentes = {_norm(o.get("Name")): o.get("Name") for o in cat.get("Options") or []
                   if str(o.get("Status", "ACTIVE")).upper() == "ACTIVE"}
     mapa, avisos = {}, []

@@ -48,7 +48,7 @@ ROTURAS = [
     ("H14: reanudar ya no se reconoce", PU,
      [("    _reanuda = bool(not cierre and", "    _reanuda = False and bool(not cierre and")]),
     ("H14: a la cuadrilla le vuelve a llegar «The project details were updated.»", PU,
-     [('    if _reanuda:\n        _txt = "This job has restarted.', '    if False:\n        _txt = "This job has restarted.')]),
+     [('    if _reanuda:\n        _txt = "This project has restarted.', '    if False:\n        _txt = "This job has restarted.')]),
     ("H14: «Plan it» ya no lleva a Planning", PU,
      [('    st.session_state.pop(f"_prj_reanudada_{pid}", None)\n    _planificar_obra(pid)',
        '    st.session_state.pop(f"_prj_reanudada_{pid}", None)')]),

@@ -72,7 +72,7 @@ ROTURAS = [
      [('        ("questions", t("Builder questions"), str(len(abiertas)),\n',
        '        ("questions", t("Builder questions"), t("{n} answered", n=len(resp)),\n')]),
     ("vuelve la etiqueta interna «(E1)»", WU,
-     [('t("which job each chat belongs to")', 't("which job each chat belongs to (E1)")')]),
+     [('t("which project each chat belongs to")', 't("which job each chat belongs to (E1)")')]),
     ("el modelo con su nombre técnico", WU,
      [("format_func=lambda m: _NOMBRE_MODELO.get(m, m))", "format_func=lambda m: m)")]),
     ("la columna de obra con los IDs sueltos", WU,

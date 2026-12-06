@@ -201,7 +201,7 @@ sec("3. «Needs attention» arriba")
 _atn_md = " ".join(m.value for m in at.markdown if "**Needs attention**" in m.value)
 chk("la línea, con lo que hay: el choque y de quién, la obra sin nadie",
     "1 shift clashes" in _atn_md and "Eva" in _atn_md
-    and "running jobs with nobody this week" in _atn_md, _atn_md[:300])
+    and "running projects with nobody this week" in _atn_md, _atn_md[:300])
 _b = boton(at, "ros_atn_btn")
 chk("«See all 2» (choque + obra sin nadie), cerrada al entrar", _b is not None and _b.label == "See all 2"
     and "Shift clashes" not in textos(at), _b.label if _b else None)

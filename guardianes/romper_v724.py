@@ -52,7 +52,7 @@ ROTURAS = [
        '        elif r.get("Target") in vivos and r.get("Event") == "edit" and r.get("ProjectID") == str(pid):\n')]),
     # ── lo que se veía mal ──
     ("el pie de «From WhatsApp», largo otra vez", WU,
-     [('t("proposals for this job")', 't("proposals · the conversation is below")')]),
+     [('t("proposals for this project")', 't("proposals · the conversation is below")')]),
     ("la columna de la obra, estrecha", WU,
      [('options=[""] + list(obras), width="large",', 'options=[""] + list(obras),')]),
     ("el botón sigue diciendo el remitente con otro autor elegido", WU,

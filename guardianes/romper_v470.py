@@ -63,7 +63,7 @@ ROTURAS = [
      "core/quotes.py", 'tipo="Installation"', 'tipo="Instalacion"'),
     ("el help del tipo vuelve a decir que solo la instalacion lleva cronograma",
      "core/projects_ui.py",
-     '«Installation», «Ripout» and the combined type generate the job schedule',
+     '«Installation», «Ripout» and the combined type generate the project schedule',
      'Only «Installation» generates the standard job'),
     ("se cae el aviso de que el plan no tiene el desmontaje",
      "core/projects_ui.py", 'has no strip-out stages', 'has every stage'),

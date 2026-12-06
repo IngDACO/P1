@@ -97,8 +97,8 @@ ROTURAS = [
      [('                apagado = (acc in ("log", "todo", "files") and not pid) or (acc == "log" and not autor)\n',
        '                apagado = (acc in ("log", "todo", "files") and not pid)\n')]),
     ("«Add to To-do» no marca la propuesta (seguiría esperando)", WU,
-     [('            W.decidir(item, W.CONFIRMADA, _yo(), grupo, ProjectID=pid)\n            flash.exito(t("Added to the job\'s To-do."))\n',
-       '            flash.exito(t("Added to the job\'s To-do."))\n')]),
+     [('            W.decidir(item, W.CONFIRMADA, _yo(), grupo, ProjectID=pid)\n            flash.exito(t("Added to the project\'s To-do."))\n',
+       '            flash.exito(t("Added to the project\'s To-do."))\n')]),
     # ── el Home, el asistente y las piezas ──
     ("⚠️ las preguntas sin respuesta no llegan a Home (E4)", OP,
      [("                lambda p=p: abrir_whatsapp(p.get(\"ProjectID\"))) for p in WA.sin_respuesta(grupo)]\n",

@@ -125,8 +125,9 @@ ROTURAS = [
     ("⚠️ H7 · fichar en una obra que no ha empezado no dice nada", TU,
      [("    _nota = nota_obra(pid, grupo)            # v677 · H7 del ciclo 3\n    if _nota:\n        flash.aviso(_nota)\n", "")]),
     ("H7 · …ni en pausa", TU,
-     [("    if str(p.get(\"Status\", \"\")) == \"On hold\":\n        return t(\":material/pause_circle:",
-       "    if False:\n        return t(\":material/pause_circle:")]),
+     # ⚠️ v728 · re-anclada: el aviso dice «job» o «project» según lo que se ficha (va entre paréntesis)
+     [("    if str(p.get(\"Status\", \"\")) == \"On hold\":\n        return (t(\":material/pause_circle:",
+       "    if False:\n        return (t(\":material/pause_circle:")]),
     ("H7 · avisa también de la que empieza HOY", TU,
      [("    if _ini and _ini > clock.today(grupo):", "    if _ini and _ini >= clock.today(grupo):")]),
     ("H7 · al cambiar de obra no dice nada", TU,

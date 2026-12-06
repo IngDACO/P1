@@ -110,7 +110,7 @@ def _selector_proyecto(key: str, ayuda: str = "") -> tuple:
             idmap = {f"{p.get('Name')} ({p.get('ID')})": p for p in suyas}
             opciones = [SIN_PROYECTO] + list(idmap)
             prj = idmap.get(st.selectbox(t("Project"), opciones, key=f"pl_prj_{key}",
-                                         help=ayuda or t("Your open installation jobs. The tool "
+                                         help=ayuda or t("Your open installation projects. The tool "
                                                          "uses the drawing data stored on the "
                                                          "project.")))
             if prj is None:
@@ -131,7 +131,7 @@ def _selector_proyecto(key: str, ayuda: str = "") -> tuple:
     _ya = st.session_state.get(f"pl_prj_{key}")
     opciones = [SIN_PROYECTO] + [k for k, p in idmap.items() if es_de_herramientas(p) or k == _ya]
     sel = st.selectbox(t("Project"), opciones, key=f"pl_prj_{key}",
-                       help=ayuda or t("Installation jobs still open. The tool uses the drawing "
+                       help=ayuda or t("Installation projects still open. The tool uses the drawing "
                                        "data stored on the project."))
     if sel == opciones[0]:
         return None, {}

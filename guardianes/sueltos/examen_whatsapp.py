@@ -6,7 +6,7 @@
 ⚠️ GASTA (llama a Sonnet 5.5 de verdad) y manda los mensajes a Anthropic: solo con permiso del usuario (dado el 01/12 para
 el examen de E6) y con `--gastar`. No escribe en la hoja ni en Drive. ⚠️ El repo es PÚBLICO: nada real aquí dentro;
 los nombres, los papeles y lo esperado van en ESPERADO.json, fuera del repo, y la salida también:
-  {"db": "D:/CopeX/whatsapp/local/live.sqlite", "chats": {"<chat>": "<obra>"}, "roles": {"<nombre>": "crew|office|builder"},
+  {"db": "C:/CopeX/whatsapp/local/live.sqlite", "chats": {"<chat>": "<obra>"}, "roles": {"<nombre>": "crew|office|builder"},
    "esperado": [["<id corto>", "<tipo>"], ...], "respondidas": [["<id corto pregunta>", "<id corto respuesta>"], ...]}
 Imprime solo cuentas, los aciertos por tipo, lo que sobra o falta (por id corto y tipo) y lo que costó.
 """

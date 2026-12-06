@@ -48,7 +48,7 @@ REGLA_DEFECTO = MANUAL          # ⚠️ por defecto NO se propone: no se adivin
 
 ETIQUETAS = {
     MANUAL: "Manual (not taken from the drawing)",
-    FIJA: "Fixed (1 per job)",
+    FIJA: "Fixed (1 per project)",
     POR_PARADA: "One per stop",
     POR_PARADA_MENOS_1: "One per stop, minus one",
 }

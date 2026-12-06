@@ -19,10 +19,10 @@ TOPE_S = 400
 
 ROTURAS = [
     ("⚠️ el campo vuelve a no decir que la obra no tiene plan", DU,
-     [('    _sp = _sin_plan(pid)\n    if _sp:\n        st.caption(t(":material/info: This job has no stage plan, so the app cannot suggest "',
+     [('    _sp = _sin_plan(pid)\n    if _sp:\n        st.caption(t(":material/info: This project has no stage plan, so the app cannot suggest "',
        '    _sp = _sin_plan(pid)\n    if False:\n        st.caption(t(":material/info: This job has no stage plan, so the app cannot suggest "')]),
     ("⚠️ el admin vuelve a no decirlo", DU,
-     [('    _sp = _sin_plan(pid)\n    if _sp:\n        st.caption(t(":material/info: This job has no stage plan, so the crew\'s daily logs "',
+     [('    _sp = _sin_plan(pid)\n    if _sp:\n        st.caption(t(":material/info: This project has no stage plan, so the crew\'s daily logs "',
        '    _sp = _sin_plan(pid)\n    if False:\n        st.caption(t(":material/info: This job has no stage plan, so the crew\'s daily logs "')]),
     ("⚠️ un parte sin nada que confirmar vuelve a callarse", DU,
      [("        _nada_que_confirmar(_prev, oficina)      # v586 · antes, nada debajo\n", "        pass\n")]),

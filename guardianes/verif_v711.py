@@ -40,7 +40,7 @@ _P = {"ID": "ALR-1", "ProjectID": "P1", "Type": "problema", "Status": "abierta",
 _S = {"ID": "ALR-2", "ProjectID": "P1", "Type": "problema", "Status": "abierta",
       "Message": "Near Miss/Hazard reported: loose guard", "CreatedBy": "f1"}
 _C = {"ID": "ALR-3", "ProjectID": "P2", "Type": "cambio", "Status": "abierta",
-      "Message": "This job is on hold from today.", "CreatedBy": "admin"}
+      "Message": "This project is on hold from today.", "CreatedBy": "admin"}
 _C2 = dict(_C, ID="ALR-4", ProjectID="P1")
 _R = dict(_P, ID="ALR-5", Status="resuelta")
 chk("es_alarma: lo del campo y lo de seguridad sí; el aviso de la oficina no",

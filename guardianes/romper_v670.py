@@ -86,7 +86,7 @@ ROTURAS = [
      [('if est_man in ("Cancelled", "On hold") and est_man != str(prj.get("ManualStatus", "") or ""):',
        'if False:')]),
     ("⚠️ H18 · el aviso de cancelar vuelve al genérico", PU,
-     [('    _txt = {"Cancelled": "This job has been cancelled. You are off it from today.",',
+     [('    _txt = {"Cancelled": "This project has been cancelled. You are off it from today.",',
        '    _txt = {"Cancelled": "The project details were updated.",')]),
     ("H18 · «Yes, cancel it» no libera el tablero", PU,
      [('cierre=pend["est"], liberar=_lib)', 'cierre=pend["est"], liberar=False)')]),

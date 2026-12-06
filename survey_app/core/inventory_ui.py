@@ -433,7 +433,7 @@ def _detalle(grupo, aid):
                                             format_func=lambda i: _plbl.get(i, i), index=None,
                                             placeholder=t("— choose the project —"))
                     else:
-                        st.info(t("There are no open jobs to send it to."))
+                        st.info(t("There are no open projects to send it to."))
                 elif _dt == "user":
                     _us = _usuarios(grupo)
                     if _us:
@@ -491,7 +491,7 @@ def _detalle(grupo, aid):
                                     index=_indice_de(_pids, _r0 if _t0 == _tt else None),
                                     format_func=lambda i: _plbl.get(i, i)) if _pids else "")
                 if not _pids:
-                    st.info(t("There are no open jobs to send it to."))
+                    st.info(t("There are no open projects to send it to."))
             elif _tt == "user":
                 _us = _usuarios(grupo)
                 _tr = (st.selectbox(t("Person"), _us, key=f"inv_ttu_{aid}_{_ag}",
@@ -885,7 +885,7 @@ def _registro(grupo):
         # v599 · nace en el almacén o en reparación (a una obra se va con la salida)
         ubic_t = c1.selectbox(t("Location (type)"), INV.UBIC_TIPOS_ALTA, format_func=_etq,
                               key=f"inv_reg_ut_{_g}",
-                              help=t("To send it to a job or hand it to someone, register it and use «Check out»."))
+                              help=t("To send it to a project or hand it to someone, register it and use «Check out»."))
         ubic_r = c2.text_input(t("Location (detail)"), help=t("Store or workshop."),
                                key=f"inv_reg_ur_{_g}")
         vc = c1.number_input(t("Purchase value"), min_value=0.0, step=10.0, key=f"inv_reg_vc_{_g}")

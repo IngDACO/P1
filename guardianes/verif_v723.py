@@ -348,7 +348,7 @@ chk("⚠️ abre en «To confirm» (todo lo que espera, de todas las obras), con
 _kb = {b.key: b.label for b in at.button if str(b.key).startswith("cpxkpi_wa_")}
 chk("⚠️ las cifras de arriba se PULSAN: Capture, Chats y Waiting for the office (4: 2 partes, To-do, pregunta)",
     set(_kb) == {"cpxkpi_wa_capture", "cpxkpi_wa_chats", "cpxkpi_wa_waiting"}
-    and "\n\n4\n\n" in _kb["cpxkpi_wa_waiting"] and "1 with no job yet" in _kb["cpxkpi_wa_waiting"], _kb)
+    and "\n\n4\n\n" in _kb["cpxkpi_wa_waiting"] and "1 with no project yet" in _kb["cpxkpi_wa_waiting"], _kb)
 chk("…«last signal» en la hora de la empresa (02/12 00:04, no 01/12 13:04)", "02/12 00:04" in _kb["cpxkpi_wa_capture"],
     _kb.get("cpxkpi_wa_capture"))
 _sb = {s.key: s for s in at.selectbox}
@@ -388,7 +388,7 @@ def _etiquetas(a, col):
 
 
 chk("⚠️ la tabla de chats enseña NOMBRES: la obra («Obra uno», no «PRJ-1»), el tipo y la persona",
-    _etiquetas(at, "Job").get("PRJ-1") == "Obra uno" and _etiquetas(at, "Kind").get("group") == "Job group"
+    _etiquetas(at, "Job").get("PRJ-1") == "Obra uno" and _etiquetas(at, "Kind").get("group") == "Project group"
     and _etiquetas(at, "Person").get("campo000") == "campo000 · Vic", json.loads(at.dataframe[0].proto.columns))
 at.radio(key="cpxseg_wa_sec").set_value("people").run()
 chk("…y la de personas, el papel («Crew») y el usuario («campo000 · Vic»)",

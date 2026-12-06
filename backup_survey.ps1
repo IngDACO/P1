@@ -80,6 +80,11 @@ Write-Host "[ 3/3 ] Subiendo a Google Drive..." -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) { Write-Host "Error subiendo a Drive" -ForegroundColor Red; exit 1 }
 Write-Host "  Drive OK -- $subFolder" -ForegroundColor Green
 
+# v728 · tras cada despliegue, la copia de TODO lo de COPEX (Drive y local, regla del 06/12/2026): la tarea
+# «COPEX copia» corre `copia_copex.ps1` oculta y deja su registro en C:\CopeX\copias. No espera: tarda minutos.
+$t = Get-ScheduledTask -TaskPath "\COPEX\" -TaskName "COPEX copia" -ErrorAction SilentlyContinue
+if ($t) { Start-ScheduledTask -TaskPath "\COPEX\" -TaskName "COPEX copia"; Write-Host "  Copia COPEX lanzada (C:\CopeX\copias)" -ForegroundColor Green }
+
 # Resumen
 Write-Host ""
 Write-Host "Todo listo!" -ForegroundColor Green

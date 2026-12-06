@@ -313,7 +313,7 @@ def abierto(grupo, cid, proys=None) -> list:
             proys = [p for p in P.list_projects(grupo=grupo) if es_del_cliente(p, cid, _norm(_f.get("Name")))]
         _vivas = [p for p in proys if str(p.get("Status", "")) not in ("Completed", "Cancelled", "Archived")]
         if _vivas:
-            out.append(t("{n} job(s) not finished", n=len(_vivas)))
+            out.append(t("{n} project(s) not finished", n=len(_vivas)))
     except Exception as e:
         logger.warning("clientes.abierto obras %s: %s", cid, e)
     try:

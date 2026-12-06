@@ -329,7 +329,7 @@ _md = " ".join(m.value for m in at.markdown)
 chk("H13 · …y la vista previa le sigue al escribirlo (10 % → work done $5,705.50, net $5,420.22)",
     "Progress **10.0%**" in _md and "5,705.50" in _md and "5,420.22" in _md, _md[:500])
 chk("H13 · certificar más de lo hecho AVISA (10 % con la obra al 0 %)",
-    any("This claims **10.0%** with the job at **0.0%**" in w.value for w in at.warning), [w.value for w in at.warning])
+    any("This claims **10.0%** with the project at **0.0%**" in w.value for w in at.warning), [w.value for w in at.warning])
 _n, _ru = funcion("core/claims_ui.py", "render")
 chk("…y el formulario emite con ESE % (no uno propio)", "pid, grupo, _pct, _hasta.strftime" in _ru
     and "Progress to claim (%)" not in _ru[_ru.find("with st.form(f\"{key_prefix}_new_{pid}\""):], "")
@@ -351,7 +351,7 @@ at.run()
 chk("H21 · en una obra cancelada no se certifica (sin %, sin «Issue claim») y se dice",
     not [x for x in at.number_input if x.key == "clm_pct_PRJ-43"]
     and not [b for b in at.button if "Issue claim" in str(b.label)]
-    and any("This job is cancelled: no more progress claims" in i.value for i in at.info), [i.value for i in at.info])
+    and any("This project is cancelled: no more progress claims" in i.value for i in at.info), [i.value for i in at.info])
 _d = [_sustituir(CL, retenido=lambda pid: {"retenido": 297.77, "liberado": 0.0, "pendiente": 297.77})]
 try:
     _pl = _PUEDE_LIBERAR("PRJ-43", {"Status": "Cancelled", "Progress": "10"})
@@ -435,13 +435,13 @@ at = AppTest.from_string(CIERRE, default_timeout=90)
 at.run()
 chk("la pregunta de cancelar se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
 chk("H18 · «Cancel this job?» con lo que queda abierto",
-    any("Cancel this job?" in m.value for m in at.markdown)
+    any("Cancel this project?" in m.value for m in at.markdown)
     and any("Still open on it" in w.value and "3,276.05" in w.value for w in at.warning), [w.value for w in at.warning])
 _cb = [c for c in at.checkbox if c.key == "cierre_lib_PRJ-43"]
 chk("…con la casilla de quitarla del tablero desde hoy (2 días), marcada", _cb and _cb[0].value is True
     and "(2 day(s))" in _cb[0].label, [(c.key, c.label) for c in at.checkbox])
 chk("…y dice que se avisará a la gente de que está CANCELADA",
-    any("told the job is cancelled" in c.value for c in at.caption), [c.value for c in at.caption])
+    any("told the project is cancelled" in c.value for c in at.caption), [c.value for c in at.caption])
 at.button(key="cierre_si_PRJ-43").click().run()
 chk("«Yes, cancel it» guarda con cierre=Cancelled y liberando el tablero",
     ("guardar", "Cancelled", True, "Cancelled") in _ll(at), _ll(at))
@@ -459,7 +459,7 @@ chk("el formulario NO guarda directamente un paso a Cancelled/On hold: lo deja p
     and _det.find("_confirmar_cierre(pid, grupo, prj, _cierre_pend)") < _det.find('with st.form(f"edit_{pid}"'), "")
 _n, _gd = funcion("core/projects_ui.py", "_guardar_datos_obra")
 chk("al cancelar, el aviso DICE «cancelled» a todos los asignados y libera desde hoy",
-    '"This job has been cancelled. You are off it from today."' in _gd
+    '"This project has been cancelled. You are off it from today."' in _gd
     and "asignados if cierre else" in _gd and "_R.limpiar_proyecto(grupo, pid, desde=clock.today(grupo))" in _gd)
 
 # ═════════════════════════════════════════════════════════════════════════════

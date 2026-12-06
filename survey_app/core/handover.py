@@ -82,7 +82,7 @@ ITEMS = [
      "nota": "Survey matrix, positioning and plumb verification"},
     {"clave": "risk", "letra": "j", "fuente": COPEX,
      "nombre": "Hazard and risk assessment",
-     "nota": "Signed daily pre-starts for the job"},
+     "nota": "Signed daily pre-starts for the project"},
     {"clave": "installer_certs", "letra": "l", "fuente": COPEX,
      "nombre": "Installer's statutory certificates",
      "nota": "Credentials of everyone who worked, valid on the days they worked"},
@@ -123,7 +123,7 @@ def _ev_check_sheets(ctx):
         return OK, "Survey solution recorded"
     if ctx.get("params"):
         return PARCIAL, "Parameters recorded, no solution matrix"
-    return FALTA, "No survey recorded on this job"
+    return FALTA, "No survey recorded on this project"
 
 
 def _ev_commissioning(ctx):
@@ -140,7 +140,7 @@ def _ev_commissioning(ctx):
 
 def _ev_as_built(ctx):
     if not ctx.get("matrix"):
-        return FALTA, "No survey matrix on this job"
+        return FALTA, "No survey matrix on this project"
     if ctx.get("plumb_ok"):
         return OK, "Matrix and plumb verification present"
     return PARCIAL, "Matrix present, no plumb verification"
@@ -155,7 +155,7 @@ def _ev_risk(ctx):
             n, "" if n == 1 else "s", sin, "" if sin == 1 else "s")
     if n:
         return OK, "%d pre-start%s on file" % (n, "" if n == 1 else "s")
-    return FALTA, "No pre-start recorded for this job"
+    return FALTA, "No pre-start recorded for this project"
 
 
 def _ev_false_car(ctx):
@@ -181,7 +181,7 @@ def _ev_installer_certs(ctx):
         if str(d) > str(trabajaron.get(u) or ""):
             trabajaron[u] = d
     if not trabajaron:
-        return FALTA, "Nobody recorded as having worked on this job"
+        return FALTA, "Nobody recorded as having worked on this project"
     creds = ctx.get("credenciales") or {}         # {login: [fecha de vencimiento|None]}
     sin, vencidos = [], []
     for u, ultimo in trabajaron.items():
@@ -333,7 +333,7 @@ def incoherencias(ctx) -> list:
     # 1c) v694 · H25: firmó la charla y no fichó ese día en la obra (estuvo, y sus horas no constan)
     for u, d in firmaron_sin_fichar(ctx):
         out.append({"tipo": "sin_fichar",
-                    "texto": "%s signed the pre-start of %s but did not clock in on this job that day"
+                    "texto": "%s signed the pre-start of %s but did not clock in on this project that day"
                              % (_nom(ctx, u), _f(d).strftime("%d/%m/%Y"))})
 
     # 2) obra cerrada sin verificación de plomada
@@ -341,7 +341,7 @@ def incoherencias(ctx) -> list:
     if acts and all(_f(a.get("ActualEndDate")) for a in acts) and not ctx.get("plumb_ok"):
         out.append({"tipo": "sin_plomada",
                     "texto": "Every activity is closed, but there is no plumb verification "
-                             "on record for this job"})
+                             "on record for this project"})
 
     # 3) trabajó gente que no aparece asignada a la obra
     _asig = set(ctx.get("asignados") or [])
@@ -349,7 +349,7 @@ def incoherencias(ctx) -> list:
         _extra = sorted(set(ctx.get("trabajaron") or {}) - _asig)
         if _extra:
             out.append({"tipo": "no_asignado",
-                        "texto": "Hours were booked to this job by people not assigned to "
+                        "texto": "Hours were booked to this project by people not assigned to "
                                  "it: %s" % ", ".join(_nom(ctx, u) for u in _extra)})
 
     # 4) actividad cerrada antes de empezar

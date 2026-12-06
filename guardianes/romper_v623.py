@@ -71,7 +71,7 @@ ROTURAS = [
     ("un botón vuelve a no decir qué obra", HU,
      [("            from core.timeclock_ui import _ir_a_prestart\n            _ir_a_prestart(pid)\n    return True\n\n\ndef _banda_falsecar",
        "            from core.timeclock_ui import _ir_a_prestart\n            _ir_a_prestart()\n    return True\n\n\ndef _banda_falsecar")]),
-    ("el banner sin escapar", HU, [('_nom = _html.escape(str(prj.get("proyecto", "") or t("this job")))',
+    ("el banner sin escapar", HU, [('_nom = _html.escape(str(prj.get("proyecto", "") or t("this project")))',
                                      '_nom = str(prj.get("proyecto", "") or t("this job"))')]),
     ("un aviso vuelve a ir sin `t()`", U,
      [('''st.warning(t(":material/info: Today there are **{n} talks** recorded on this site. The "

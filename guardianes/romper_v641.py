@@ -138,7 +138,7 @@ ROTURAS = [
      [("""        "- Si te pide que recuerdes algo, ya queda en esta conversación: no lo apuntes en To-do salvo que te lo pida.\\n"
         "- NO puedes fichar""", """        "- NO puedes fichar""")]),
     ("⚠️ la herramienta vuelve a invitar a recordar", "core/chat_tools.py",
-     [("""                    "asks you to add a task to a job. Not for things they only want you to remember."},\n""", """                    "asks you to note, add or remember something for a job."},\n""")]),
+     [("""                    "asks you to add a task to a project. Not for things they only want you to remember."},\n""", """                    "asks you to note, add or remember something for a job."},\n""")]),
     # ── Las fotos ──
     ("⚠️ la foto va sin reducir", U,
      [("""    _im.thumbnail((MAX_LADO, MAX_LADO))\n""", "")]),

@@ -137,7 +137,7 @@ _kb = {b.key: b.label for b in at.button if str(b.key).startswith("cpxkpi_loc_")
 chk("⚠️ «assigned here» (el largo se recortaba: 136 px en 115)",
     _kb.get("cpxkpi_loc_gente", "").endswith("assigned here"), _kb.get("cpxkpi_loc_gente"))
 chk("«not charged to jobs» (113 px en 113: al borde)",
-    _kb.get("cpxkpi_loc_horas", "").endswith("not charged to jobs"), _kb.get("cpxkpi_loc_horas"))
+    _kb.get("cpxkpi_loc_horas", "").endswith("not on any project"), _kb.get("cpxkpi_loc_horas"))
 chk("⚠️ cero horas es «0 h» (no «0.0 h»)", "\n\n0 h\n\n" in _kb.get("cpxkpi_loc_horas", "")
     and "0.0 h" not in _textos(at), _kb.get("cpxkpi_loc_horas"))
 chk("sin «Show archived», la cabecera no las nombra", "archived" not in

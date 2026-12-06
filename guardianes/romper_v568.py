@@ -44,10 +44,10 @@ ROTURAS = [
        'incluir_internos=False, incluir_trabajos=True)}\n    out = [dict(r) for r in _records()')]),
     ("⚠️ se puede asignar a una obra de OTRA empresa", EX,
      [('    if not prj or str(prj.get("Group", "")) != str(grupo):\n'
-       '        return False, t("That job is not in this company.")\n', "")]),
+       '        return False, t("That project or job is not in this company.")\n', "")]),
     ("⚠️ se mueve una compra que YA era de una obra", EX,
      [('        if str(r.get("ProjectID", "")) in _ids:\n'
-       '            return False, t("That purchase already belongs to a job.")\n', "")]),
+       '            return False, t("That purchase already belongs to a project or job.")\n', "")]),
     ("vuelve «Recibo agregado»", EX,
      # v674 · re-anclada: el importe con «$». La misma rotura
      [('return True, t("Receipt added: {x}.").replace("{x}", "${:,.2f}".format(_num(valor)))',

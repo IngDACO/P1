@@ -430,7 +430,7 @@ def lectura_ia(grupo: str):
         except Exception as e:
             logger.warning("projects_ui.lectura_ia: %s", e)
         return
-    _ir = {"project": t("Open the job"), "absences": t("Go to Absences"), "time_fixes": t("Go to Time fixes"),
+    _ir = {"project": t("Open the project"), "absences": t("Go to Absences"), "time_fixes": t("Go to Time fixes"),
            "panel": t("Go to Panel"), "users": t("Go to Users"), "invoices": t("Go to Invoices"),
            "expenses": t("Go to Expenses"), "prestart": t("Go to Pre-Start")}
     if res.get("titular"):
@@ -613,7 +613,7 @@ def _cargar_plano(pid: str):
                 # ⚠️ v710 · todo por `flash`: lo pintado con `st.info` justo antes del `st.rerun()` no se veía nunca
                 if _cal == "nada":
                     flash.error(t(":material/error: Nothing could be read from this drawing (0 of {t} dimensions): "
-                                  "it may be a scan or not a lift drawing. Nothing was changed on this job.",
+                                  "it may be a scan or not a lift drawing. Nothing was changed on this project.",
                                   t=int(res.get("n_total") or 17)))
                 elif _cal == "parcial":
                     flash.aviso(t(":material/warning: Drawing uploaded, **partly read** ({n} of {t} dimensions): the "
@@ -1212,7 +1212,7 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
         # de credencial.)
         _tipo = st.selectbox(t(":material/category: Project type"), P.TIPOS,
                              key=f"np_tipo_{key}",
-                             help=t("«Installation», «Ripout» and the combined type generate the job schedule from the stage catalogue; the combined one runs both tracks as a single 100%."))
+                             help=t("«Installation», «Ripout» and the combined type generate the project schedule from the stage catalogue; the combined one runs both tracks as a single 100%."))
         # ⚠️ Por el helper, NUNCA comparando el tipo aquí: los tres caminos que
         # generan cronograma tienen que decidir con la MISMA regla (v470).
         _es_inst = P.genera_cronograma(_tipo)
@@ -1480,7 +1480,7 @@ def _autoagenda(grupo, pid, nuevos, quitados, fecha_ini, fecha_fin, al_flash=Fal
             elif r["ocupadas"]:
                 # v666 · y lo que eso deja: la obra sin nadie (ciclo 1, PRJ-0040), con dónde arreglarlo
                 msgs.append(t(":material/calendar_month: Planner: the days in the range were already taken; nothing was "
-                              "overwritten, so **nobody is planned on this job yet**. Use «Plan it» in its Status tab "
+                              "overwritten, so **nobody is planned on this project yet**. Use «Plan it» in its Status tab "
                               "(or Planning → Panel → Radar)."))
             elif r.get("pasado"):           # v644 · el tablero solo se llena desde hoy
                 msgs.append(t(":material/calendar_month: The project's end date has already passed, so nothing was "
@@ -1850,7 +1850,7 @@ def _cartera_clickeable(proys, alarmas, delays, aheads, costos,
                         st.rerun()
                     if _bf.button(t(":material/receipt_long: Invoice"), key=f"cartfac_{_idx}",
                                   width="stretch", type="primary",
-                                  help=f"New invoice with this job and its client already "
+                                  help=f"New invoice with this project and its client already "
                                        f"chosen · outstanding {theme.dinero(_pf, 0)}"):
                         _ir_a_facturar(_pid, grupo)
                         st.rerun()
@@ -1967,7 +1967,7 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
             # cifras en pantalla sin que nadie lo pidiera.
             "Not invoiced": st.column_config.NumberColumn(
                 t("Not invoiced"), format="$%,.0f", width=104,
-                help=t("The job's estimated revenue minus what has already been invoiced. You invoice from the card or from the job itself.")),
+                help=t("The project's estimated revenue minus what has already been invoiced. You invoice from the card or from the project itself.")),
             # ⚠️ v408 · `pinned` en las dos de identidad. Antes, al desplazarse para
             # llegar a `Ritmo`/`Avisos`, el `ID` se salía por la izquierda — o sea que
             # justo mientras mirabas qué obra tiene problemas dejabas de saber CUÁL es,
@@ -1994,7 +1994,7 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
                 t("Pace"), width=100,
                 help=t("Days behind or ahead of the plan.")),
             "Alerts":   st.column_config.TextColumn(
-                t("Alerts"), width=70, help=t("Open alerts on the job.")),
+                t("Alerts"), width=70, help=t("Open alerts on the project.")),
             "Status":    st.column_config.TextColumn(t("Status"), width=92),
             "Users":  st.column_config.NumberColumn(
                 t("Team"), width=70, help=t("Field staff assigned.")),
@@ -2005,7 +2005,7 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
         from core import theme as _Tl
         _n = sum(1 for p in proys if pendientes.get(str(p.get("ID", "")), 0.0) > 0)
         st.caption(f":material/receipt: **{_Tl.dinero(_tot, 0)}** not invoiced "
-                   f"in {_n} of the jobs shown.")
+                   f"in {_n} of the projects shown.")
     st.caption(t(":material/touch_app: Tap a row and choose what to do with it.  Budget = % of the budget used (:orange[:material/warning:] if it went over) and over = over budget."))
     try:
         _s = _ev.selection        # v598 · la fila de la CELDA tocada (o la de la casilla)
@@ -2033,7 +2033,7 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
         if _con_fac and _cs[2].button(
                 t(":material/receipt_long: Invoice"), key="cartlist_fac", type="primary",
                 width="stretch",
-                help=f"New invoice with this job and its client already chosen · "
+                help=f"New invoice with this project and its client already chosen · "
                      f"outstanding {_Tb.dinero(_spf, 0)}"):
             _ir_a_facturar(_spid, grupo)
             st.session_state.pop("cart_tbl", None)
@@ -2496,7 +2496,7 @@ def _historial_section(pid: str):
         return str(v).strip()
 
     with st.expander(f":material/history: Change history ({len(filas)})"):
-        st.caption(t("Changes that move money or the job's status are recorded (profit per hour, "
+        st.caption(t("Changes that move money or the project's status are recorded (profit per hour, "
                  "fixed profit, budget, dates, progress, client, staff)."))
         for r in filas:
             _u = str(r.get("User", "") or "")
@@ -2556,11 +2556,11 @@ def _guardar_datos_obra(pid, grupo, prj, campos, ctx, cierre="", liberar=False):
 
     # Aviso de cambio al campo ya asignado (los nuevos ya recibieron la asignación). v670 · al cancelar o pausar,
     # el aviso DICE qué pasó, a todos los asignados.
-    _txt = {"Cancelled": "This job has been cancelled. You are off it from today.",
-            "On hold": "This job is on hold from today. You are off it until it restarts."}.get(
+    _txt = {"Cancelled": "This project has been cancelled. You are off it from today.",
+            "On hold": "This project is on hold from today. You are off it until it restarts."}.get(
         cierre, "The project details were updated.")
     if _reanuda:
-        _txt = "This job has restarted. You are back on it: the office will put your days on the board."
+        _txt = "This project has restarted. You are back on it: the office will put your days on the board."
     _dest = asignados if cierre else [x for x in asignados if x not in nuevos]
     # ⚠️ v706 · V4 del ciclo 7 (lo de V1, del lado del CAMPO): «the office will put your days on the board» llegaba
     # aunque la pausa dejó sus días en el tablero (C7: 8 días). A quien sigue en él desde hoy se le dice que siguen.
@@ -2573,7 +2573,7 @@ def _guardar_datos_obra(pid, grupo, prj, campos, ctx, cierre="", liberar=False):
             _dias = {}
         _con = [x for x in _dest if _dias.get(x)]
         _envios = [(_txt, [x for x in _dest if x not in _con]),
-                   ("This job has restarted. You are back on it: your days on the board stay as they were.", _con)]
+                   ("This project has restarted. You are back on it: your days on the board stay as they were.", _con)]
     for _t_av, _d_av in _envios:
         if not _d_av:
             continue
@@ -2589,7 +2589,7 @@ def _guardar_datos_obra(pid, grupo, prj, campos, ctx, cierre="", liberar=False):
     # del `st.rerun()` y se perdían (ciclo 1: «Save changes» asignó y avisó a 3 sin decir nada,
     # mientras el alta sí dice «2 field user(s) notified»)
     if cierre:
-        flash.exito(t("Job cancelled.") if cierre == "Cancelled" else t("Job put on hold."))
+        flash.exito(t("Project cancelled.") if cierre == "Cancelled" else t("Project put on hold."))
     elif _reanuda:
         # v703 · H14: la confirmación va con «Plan it» encima del formulario (`_aviso_reanudada`), no como aviso suelto
         st.session_state[f"_prj_reanudada_{pid}"] = {
@@ -2619,7 +2619,7 @@ def _aviso_reanudada(pid, info, grupo=None):
     with st.container(border=True, key="cpx_obra_reanudada"):
         _bajar_a("cpx_obra_reanudada", "_reanudada_bajar")
         _n = int(info.get("n") or 0)
-        st.success(t(":material/play_circle: **Job restarted.**") + " "
+        st.success(t(":material/play_circle: **Project restarted.**") + " "
                    + (t("{n} field user(s) told they are back on it.", n=_n) if _n
                       else t("Nobody is assigned to it yet.")))
         if info.get("nuevos"):
@@ -2660,8 +2660,8 @@ def _confirmar_cierre(pid, grupo, prj, pend):
     # clave LITERAL (verif_v585): hay una sola ficha abierta a la vez
     with st.container(border=True, key="cpx_cierre_obra"):
         _bajar_a("cpx_cierre_obra", "_cierre_bajar")       # el botón quedó al pie del formulario
-        st.markdown(t("#### :material/block: Cancel this job?") if _canc
-                    else t("#### :material/pause_circle: Put this job on hold?"))
+        st.markdown(t("#### :material/block: Cancel this project?") if _canc
+                    else t("#### :material/pause_circle: Put this project on hold?"))
         _l = lista_abierta(pid, grupo, prj)
         if _l:
             st.warning(t(":material/flag: **Still open on it:**") + "\n\n" + "\n".join(f"- {x}" for x in _l))
@@ -2675,8 +2675,8 @@ def _confirmar_cierre(pid, grupo, prj, pend):
         _lib = (st.checkbox(t("Take it off the board from today ({n} day(s))", n=_n_tab), value=True,
                             key=f"cierre_lib_{pid}") if _n_tab else False)
         if [x for x in str(prj.get("FieldAssigned", "")).split(";") if x.strip()]:
-            st.caption(t("The people assigned are told the job is cancelled.") if _canc
-                       else t("The people assigned are told the job is on hold."))
+            st.caption(t("The people assigned are told the project is cancelled.") if _canc
+                       else t("The people assigned are told the project is on hold."))
         _y, _k = st.columns(2)
         if _y.button(t(":material/block: Yes, cancel it") if _canc else t(":material/pause_circle: Yes, put it on hold"),
                      key=f"cierre_si_{pid}", type="primary", width="stretch"):
@@ -2825,7 +2825,7 @@ def _cierre_section(pid: str, grupo: str, prj: dict):
         return
     _l = lista_cierre(pid, grupo, prj)
     if _l:
-        st.warning(t(":material/flag: **The job is complete — before closing it:**") + "\n\n"
+        st.warning(t(":material/flag: **The project is complete — before closing it:**") + "\n\n"
                    + "\n".join(f"- {x}" for x in _l))
         # v676 · liberar el tablero desde mañana, aquí mismo (H4 del ciclo 3; cancelar ya lo ofrecía desde v670)
         if str((st.session_state.get("auth") or {}).get("rol", "")) == "administrator":
@@ -2838,7 +2838,7 @@ def _cierre_section(pid: str, grupo: str, prj: dict):
                 st.button(t(":material/event_busy: Free it on the board from tomorrow"), key=f"cierre_lib_{pid}",
                           on_click=_liberar_tablero_obra, args=(grupo, str(pid)))
     else:
-        st.success(t(":material/task_alt: **The job is complete and nothing is left open** (alerts, To-do, "
+        st.success(t(":material/task_alt: **The project is complete and nothing is left open** (alerts, To-do, "
                      "assets on site, invoicing). You can archive it in «Data»."))
 
 
@@ -2866,14 +2866,14 @@ def _plan_semana_section(pid: str, grupo: str, prj: dict):
         return
     if str(pid) in sp["obras"]:
         c1, c2 = st.columns([4, 1])
-        c1.warning(t(":material/event_busy: **Nobody is planned on this job this week.** The Radar in Planning "
+        c1.warning(t(":material/event_busy: **Nobody is planned on this project this week.** The Radar in Planning "
                      "lists it too."))
         c2.button(t(":material/bolt: Plan it"), key=f"plan_sp_{pid}", width="stretch",
                   on_click=_planificar_obra, args=(str(pid),))
         return
     _jf = [u for u, p in sp["jefes"] if p == str(pid)]
     if _jf:
-        st.caption(t(":material/engineering: Head installer {x}: no day on this job this week.",
+        st.caption(t(":material/engineering: Head installer {x}: no day on this project this week.",
                      x=", ".join(_nombres_de(_jf, grupo))))
 
 
@@ -2916,14 +2916,14 @@ def _estado_section(pid: str, grupo: str, prj: dict):
     # partida en `t("You are") + ... + t("plan")`: el orden de palabras cambia entre
     # idiomas y tres claves sueltas no se pueden recomponer en otro idioma.
     if _hecha:
-        _tit_html, _col = ((t("The job <b>finished on {f}</b>").replace("{f}", _fmt_fecha(_fin_real.isoformat()))
-                            if _fin_real else t("The job is <b>complete</b>")), "#1e8449")
+        _tit_html, _col = ((t("The project <b>finished on {f}</b>").replace("{f}", _fmt_fecha(_fin_real.isoformat()))
+                            if _fin_real else t("The project is <b>complete</b>")), "#1e8449")
     elif _quieta:
-        _tit_html, _col = ((t("The job is <b>cancelled</b>: there is no plan to follow") if P.es_cancelada(prj)
-                            else t("The job is <b>on hold</b>: the plan is paused")), "#6b7280")
+        _tit_html, _col = ((t("The project is <b>cancelled</b>: there is no plan to follow") if P.es_cancelada(prj)
+                            else t("The project is <b>on hold</b>: the plan is paused")), "#6b7280")
     elif _antes:
         _faltan0 = (_ini0 - _hoy0).days
-        _tit_html, _col = (t("The job <b>starts on {f}</b> ({c})").replace("{f}", _fmt_fecha(_ini0.isoformat()))
+        _tit_html, _col = (t("The project <b>starts on {f}</b> ({c})").replace("{f}", _fmt_fecha(_ini0.isoformat()))
                            .replace("{c}", t("tomorrow") if _faltan0 == 1 else t("in {n} days", n=_faltan0)), "#2e6da4")
     elif dv <= -1:
         _tit_html, _col = (t("You are <b>{n} points behind</b> plan").replace("{n}", f"{abs(dv):.0f}"), "#c0392b")
@@ -3285,11 +3285,11 @@ def _detalle_proyecto(pid: str, grupo: str = None):
         if _demas_cab > 0.5:
             # v670 · la salida depende del precio: con cotización, una variación; por horas, la ganancia fija
             if _INV.es_cotizada(pid):
-                st.warning(t(":material/warning: Invoiced **{x}** over the price of this job. If it was extra work, "
+                st.warning(t(":material/warning: Invoiced **{x}** over the price of this project. If it was extra work, "
                              "record it as a variation (Costs → Progress claims) so the price includes it.",
                              x=_Tc.dinero(_demas_cab)))
             else:
-                st.warning(t(":material/warning: Invoiced **{x}** over the price of this job. It has no quote, so its "
+                st.warning(t(":material/warning: Invoiced **{x}** over the price of this project. It has no quote, so its "
                              "price is its cost plus the profit set in Costs: if the client agreed to pay this, add it "
                              "there as a fixed profit.", x=_Tc.dinero(_demas_cab)))
         if _pend_cab > 0:
@@ -3297,7 +3297,7 @@ def _detalle_proyecto(pid: str, grupo: str = None):
             _fc1.markdown(f":material/receipt: Not invoiced: **{_Tc.dinero(_pend_cab, 0)}**")
             if _fc2.button(t(":material/receipt_long: Invoice"), key=f"faccab_{pid}",
                            width="stretch", type="primary",
-                           help=t("New invoice with this job and its client already chosen.")):
+                           help=t("New invoice with this project and its client already chosen.")):
                 _ir_a_facturar(pid, grupo)
                 st.rerun()
 
@@ -3311,7 +3311,7 @@ def _detalle_proyecto(pid: str, grupo: str = None):
         except Exception as e:
             logger.warning("ficha %s: no se pudo leer el encargado: %s", pid, e)
     if _sin_enc:
-        st.warning(t(":material/engineering: This job uses a false car and has no **head installer**. Until it has "
+        st.warning(t(":material/engineering: This project uses a false car and has no **head installer**. Until it has "
                      "one, everyone on site has to sign the daily false car check to clock out."))
         if st.button(t(":material/engineering: Choose the head installer"), key=f"prj_enc_{pid}", type="tertiary"):
             st.session_state["_prj_sec_pending"] = "✏️ Datos"
@@ -3415,7 +3415,7 @@ def _detalle_proyecto(pid: str, grupo: str = None):
         _sin_pin = (str(prj.get("Location", "") or "").strip()
                     and location_ui.to_float(prj.get("Lat")) is None)
         if _sin_pin:
-            st.warning(":material/wrong_location: **This job is not on the map.** It has an "
+            st.warning(":material/wrong_location: **This project is not on the map.** It has an "
                        f"address (*{prj.get('Location')}*) but no point, so it does not "
                        "appear on the Home map or in the Day route. Open it below and "
                        "press **Search** to place it.")
@@ -3689,7 +3689,7 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                     "Responsable": st.column_config.SelectboxColumn(
                         t("Owner"), options=_op_lbl,
                         help=t("Who answers for this activity. The list is the people "
-                               "assigned to this job. Empty = nobody in particular.")),
+                               "assigned to this project. Empty = nobody in particular.")),
                 }))
             st.caption(t("Edit name, days, weight, order and what each activity goes after; "
                          "the progress % is read-only (the field team updates it)."))
@@ -3773,7 +3773,7 @@ def _detalle_proyecto(pid: str, grupo: str = None):
             _nom = {str(a.get("Name", "")).strip() for a in acts}
             _rip = [e[2] for e in _S.etapas(_S.PISTA_RIPOUT)]
             if not (_nom & set(_rip)) and "Ripout of existing lift" not in _nom:
-                st.warning(t("This job is a rip-out plus installation, but its schedule "
+                st.warning(t("This project is a rip-out plus installation, but its schedule "
                              "has no strip-out stages. Changing the type does not "
                              "rebuild the schedule (that would wipe the progress already "
                              "reported), so add them below: «{act}».",
@@ -3830,16 +3830,16 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                     st.rerun()
         else:
             with st.expander(t(":material/inventory_2: Archive project"), key=f"exp_arch_{pid}"):
-                st.caption(t("It disappears from lists and reports, but is kept in full and can be restored whenever you want. This is what is recommended when a job closes."))
+                st.caption(t("It disappears from lists and reports, but is kept in full and can be restored whenever you want. This is what is recommended when a project closes."))
                 # v694 · H26 del ciclo 6: lo que sigue ABIERTO, ANTES de archivar, y una casilla si hay algo. C6 al 3 % se
                 # archivó al instante con una alarma de seguridad abierta, dos tareas, gente en el tablero y $63 sin
                 # facturar: la lista de cierre solo salía al 100 %. La MISMA lista (`lista_cierre`).
                 _abierto = lista_cierre(pid, grupo, prj)
                 if not _completada(prj) and not P.es_cancelada(prj):
-                    _abierto.insert(0, t("The job is at **{p}%**: it is not finished.", p=int(round(avance))))
+                    _abierto.insert(0, t("The project is at **{p}%**: it is not finished.", p=int(round(avance))))
                 _ok_arch = True
                 if _abierto:
-                    st.warning(t(":material/flag: **Still open on this job:**") + "\n\n"
+                    st.warning(t(":material/flag: **Still open on this project:**") + "\n\n"
                                + "\n".join(f"- {x}" for x in _abierto))
                     _ok_arch = st.checkbox(t("Archive it anyway: I know what is still open."),
                                            key=f"arch_conf_{pid}")
@@ -5101,7 +5101,7 @@ def _ganancia_section(pid, grupo):
     #    donde ponerla no se dibujaba nunca y no había forma de darle valor.
     _a_costo = P._num(rev.get("ganancia")) <= 0
 
-    with st.expander(t(":material/savings: How much you make on this job"),
+    with st.expander(t(":material/savings: How much you make on this project"),
                      expanded=bool(rev.get("sin_ganancia")) or _a_costo, key=f"exp_ganancia_{pid}_{bool(rev.get('sin_ganancia')) or _a_costo}"):
         if _modelo == "cotizado":
             # ⚠️ v701 · H4 del ciclo 7: decía «quote COT-0018» (el ID interno; el usuario ve «No. 0009 v2») y «The 0%
@@ -5116,13 +5116,13 @@ def _ganancia_section(pid, grupo):
                    t("on the quoted cost, {c}: the cost at completion is projected from {x}% progress",
                      c=_cst, x=E.AVANCE_MIN_PROYECCION) if _base == "presupuesto" else
                    t("on the cost so far, {c}", c=_cst))
-            st.success(t(":material/check_circle: This job's revenue is the **agreed price** of quote **{q}** "
+            st.success(t(":material/check_circle: This project's revenue is the **agreed price** of quote **{q}** "
                          "({p}). Expected profit: **{g}**, {m}% {b}.")
                        .replace("{q}", _qlbl).replace("{p}", _T.dinero(rev.get("ingreso", 0), 0))
                        .replace("{g}", _T.dinero(rev.get("ganancia", 0), 0))
                        .replace("{m}", f"{rev['margen_pct']:.0f}").replace("{b}", _bt))
             if P._num(rev.get("fija_ignorada")) > 0:
-                st.warning(t(":material/info: This job has a fixed profit of {x} that is **not "
+                st.warning(t(":material/info: This project has a fixed profit of {x} that is **not "
                              "used**: the price the client signed wins. Set it to 0 to remove the "
                              "noise.").replace("{x}", _T.dinero(rev["fija_ignorada"])))
                 _ganancia_fija_ui(pid, rev, _fija, _T, _modelo)
@@ -5132,11 +5132,11 @@ def _ganancia_section(pid, grupo):
             # ⚠️ Aquí iba el aviso del MODELO VIEJO (un % sobre la mano de obra),
             # eliminado a petición del usuario. Ahora, sin ganancia definida, la obra
             # vale su costo — y eso hay que DECIRLO, no dejarlo en un cero silencioso.
-            st.warning(t(":material/info: This job has **no profit set**, so it would be "
+            st.warning(t(":material/info: This project has **no profit set**, so it would be "
                          "invoiced at cost. Set what you want to earn per hour below, or a "
-                         "fixed profit for the whole job."))
+                         "fixed profit for the whole project."))
         else:
-            st.success(t(":material/check_circle: This job already uses the per-line model. The "
+            st.success(t(":material/check_circle: This project already uses the per-line model. The "
                          "{m}% margin follows from it; it is not something you typed.")
                        .replace("{m}", f"{rev['margen_pct']:g}"))
         if rev.get("sin_ganancia"):
@@ -5149,7 +5149,7 @@ def _ganancia_section(pid, grupo):
         # ⚠️ El editor solo si hay gente: con la lista vacía, `disabled=[...]` y
         #    `column_config` apuntarían a columnas que no existen.
         if not _items:
-            st.caption(t("Nobody has clocked hours on this job yet, so there is no hourly profit to set. If its value is not in the time (a delivery, a supply job), use the **fixed profit** below."))
+            st.caption(t("Nobody has clocked hours on this project yet, so there is no hourly profit to set. If its value is not in the time (supply, for example), use the **fixed profit** below."))
         else:
             _editor_ganancia_hora(pid, _items, _gh, _T)
         _ganancia_fija_ui(pid, rev, _fija, _T, _modelo)
@@ -5184,7 +5184,7 @@ def _editor_ganancia_hora(pid, _items, _gh, _T):
                                                          help=t("Their rate. What it costs you.")),
                 "Ganancia/h": st.column_config.NumberColumn(
                     t("Profit/h"), format="$%,.2f", min_value=0.0,
-                    help=t("What you want to make on each of their hours on this job.")),
+                    help=t("What you want to make on each of their hours on this project.")),
                 "Precio/h": st.column_config.NumberColumn(t("Price/h"), format="$%,.2f",
                                                           help=t("Cost + profit. What the client is charged.")),
                 "Ganas": st.column_config.NumberColumn(t("You make"), format="$%,.2f",
@@ -5213,7 +5213,7 @@ def _editor_ganancia_hora(pid, _items, _gh, _T):
     # obra SIN ganancia por hora, o sea valiendo su costo, que es lo que la app avisa.
     if _gh and _c2.button(t(":material/undo: Clear the hourly profits"), key=f"gh_undo_{pid}",
                           width="stretch",
-                          help=t("Removes what you set per hour. The job then goes back to being "
+                          help=t("Removes what you set per hour. The project then goes back to being "
                                  "worth its cost until you set a profit again.")):
         ok, msg = P.set_ganancia_hora(pid, {})
         (flash.exito if ok else st.error)(msg)
@@ -5230,20 +5230,20 @@ def _ganancia_fija_ui(pid, rev, _fija, _T, _modelo):
     «Bespoke — Delivery Chullora» estimado en $380 habiendo facturado $5.200.
     """
     st.markdown("---")
-    st.markdown(t("**Fixed profit for the job**"))
-    st.caption(t("What this job is worth in itself, **on top of** what you make on the hours. For deliveries, supply or any work whose value is not in the time. Leave it at 0 if it does not apply."))
+    st.markdown(t("**Fixed profit for the project**"))
+    st.caption(t("What this project is worth in itself, **on top of** what you make on the hours. For deliveries, supply or any work whose value is not in the time. Leave it at 0 if it does not apply."))
     _c1, _c2 = st.columns([2, 1])
     _nf = _c1.number_input(t("Fixed profit ($)"), min_value=0.0, step=100.0,
                            value=float(_fija), key=f"gf_{pid}",
-                           help=t("It is added to the job's estimated revenue. A job that came from an accepted quote does NOT use it: there the price the client signed wins."))
+                           help=t("It is added to the project's estimated revenue. A project that came from an accepted quote does NOT use it: there the price the client signed wins."))
     _costo = P._num(rev.get("costo"))
     if _modelo == "cotizado":
-        _c1.caption(t(":orange[This job has an agreed price, so this amount is not used.]"))
+        _c1.caption(t(":orange[This project has an agreed price, so this amount is not used.]"))
     else:
         # Lo que pasaría a valer la obra con este número, para no teclear a ciegas.
         # Se parte del ingreso SIN la fija actual, así el cálculo no la cuenta dos veces.
         _ing = round(P._num(rev.get("ingreso")) - P._num(rev.get("ganancia_fija")) + _nf, 2)
-        _c1.caption(t("With this amount, the job's estimated revenue would be **{a}** on a "
+        _c1.caption(t("With this amount, the project's estimated revenue would be **{a}** on a "
                       "cost of {b}.")
                     .replace("{a}", _T.dinero(_ing)).replace("{b}", _T.dinero(_costo)))
     if _c2.button(t(":material/save: Save fixed profit"), key=f"gf_save_{pid}",
@@ -5254,12 +5254,19 @@ def _ganancia_fija_ui(pid, rev, _fija, _T, _modelo):
             st.rerun()
 
 
+def _nom_trabajo(jid, nombre) -> str:
+    """v728 · Un trabajo (JOB-####) siempre con su ID: «Nombre (JOB-0008 · job)», la forma de Profitability."""
+    return f"{nombre} ({jid} · " + t("job") + ")"
+
+
 def _rot_sinfac(pid, nombre, importe, grupo) -> str:
     """v727 · La etiqueta de una fila de «done and not invoiced» (Summary): un trabajo aislado con su icono y «· job»;
-    una obra a la que sus trabajos SUBEN el ingreso (todo modelo salvo el precio pactado), «· incl. $X of jobs»."""
+    una obra a la que sus trabajos SUBEN el ingreso (todo modelo salvo el precio pactado), «· incl. $X of jobs».
+    ⚠️ v728 · el trabajo, con su ID (`_nom_trabajo`): dos de prueba se llamaban igual y salían dos líneas idénticas
+    («C8 — Test delivery (v726) · $500 · job»); el ID es la identidad, como en Profitability y Expenses."""
     from core import theme as T
     if P.es_trabajo(pid):
-        return f":material/handyman: {nombre} · {T.dinero(importe, 0)} · " + t("job")
+        return f":material/handyman: {_nom_trabajo(pid, nombre)} · {T.dinero(importe, 0)}"
     _txt = f":material/receipt: {nombre} · {T.dinero(importe, 0)}"
     try:
         from core import expenses as E
@@ -5370,7 +5377,7 @@ def _costos_section(pid, grupo, gastos, can_delete, key_prefix):
     # `$` sueltos en la misma cadena, Streamlit la renderiza como LaTeX (regla v309).
     from core import theme as _T
     if _loc:
-        _t = (t("**Overhead** spend: it is not charged to any job and not invoiced to a client.")
+        _t = (t("**Overhead** spend: it is not charged to any project or job and not invoiced to a client.")
               if cp["total"] > 0 else
               t("No spend has been recorded at this location yet."))
         _c, _fn = "#6b7280", st.info
@@ -5893,9 +5900,8 @@ def render_pnl(grupo: str):
             st.caption(t("Contract still ahead, not earned yet: {x} on {n} project(s) or job(s). Invoicing it now would be "
                          "in advance (a deposit):", x=T.dinero(sum(v for _p, _n, v in _sfc), 0), n=len(_sfc)))
             for _pid, _nom, _v in _sfc[:8]:
-                if st.button(f":material/schedule: {_nom} · {T.dinero(_v, 0)}"
-                             + ((" · " + t("job")) if P.es_trabajo(_pid) else ""), key=f"pnlcon_{_pid}",
-                             type="tertiary"):
+                if st.button(f":material/schedule: {_nom_trabajo(_pid, _nom) if P.es_trabajo(_pid) else _nom} · "
+                             f"{T.dinero(_v, 0)}", key=f"pnlcon_{_pid}", type="tertiary"):
                     _ir_a_facturar(_pid, grupo)
                     st.rerun()
 
@@ -7743,7 +7749,7 @@ def _loc_equipo(pid, grupo):
                      "Horas": st.column_config.NumberColumn(t("Hours"), format="%.2f"),
                      "Rate/h": st.column_config.NumberColumn(t("Rate/h"), format="$%,.2f"),
                      "Costo": st.column_config.NumberColumn(t("Cost"), format="$%,.2f")}))
-    st.caption(t("**{h}** · {c} — ⚠️ this is **overhead**: it is not charged to any job and "
+    st.caption(t("**{h}** · {c} — ⚠️ this is **overhead**: it is not charged to any project or job and "
                  "not invoiced to anyone.").replace("{h}", _horas_txt(filas.get("horas", 0)))
                .replace("{c}", theme.dinero(filas.get("total", 0))))
     if filas.get("sin_tarifa"):
@@ -7972,7 +7978,7 @@ def _loc_kpis(vis, horas, costos):
             # v565 · pies que CABEN (medidos en producción, Source Sans 12 px): «assigned on a
             # regular basis» medía 136 px en un hueco de 115 y salía «…»; «not charged to any
             # job», 113 en 113.
-            (k1, "horas", t("Hours worked"), _horas_txt(_h), t("not charged to jobs")),
+            (k1, "horas", t("Hours worked"), _horas_txt(_h), t("not on any project")),
             (k2, "gasto", t("Overhead spend"), theme.dinero(_g, 0), t("never invoiced")),
             (k3, "gente", t("People"), str(_n), t("assigned here"))):
         if _col.button(f"{lbl}\n\n{val}\n\n{pie}", key=f"cpxkpi_loc_{slug}", width="stretch"):
@@ -8029,7 +8035,7 @@ def render_localizaciones(grupo: str):
 
     if _vis:
         _loc_kpis(_vis, horas, costos)
-    st.caption(t("Offices, stores and workshops: this is where people clock in, do the pre-start and charge admin costs. **They have no schedule and no progress, and their cost is never charged to a job or invoiced to a client.**"))
+    st.caption(t("Offices, stores and workshops: this is where people clock in, do the pre-start and charge admin costs. **They have no schedule and no progress, and their cost is never charged to a project or job or invoiced to a client.**"))
     _abiertas = sum(1 for p in _vis if str(p.get("Status")) == P.INTERNO_ABIERTA)
     _cerradas = len(_vis) - _abiertas
     _cab = t("**Locations — {n}** · {a} open").replace("{n}", str(len(_vis))).replace("{a}", str(_abiertas))

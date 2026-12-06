@@ -272,7 +272,7 @@ chk("⚠️ a la lista de ESA obra, con sus palabras (sin «Pending:») y con qu
     [(x[0], x[1], x[2].split(" (from the log of")[0], x[3]) for x in at.session_state["_creadas"]]
     == [("PRJ-9001", "cliente1", "Fix the door clip", "campo000")], at.session_state["_creadas"])
 chk("y luego dice que ya está, en vez del botón", _bt(at, "fld_pp_LOG-A_PRJ-9001_td0") is None
-    and any("In the job's To-do" in x for x in _todo(at)))
+    and any("In the project's To-do" in x for x in _todo(at)))
 _bf = _bt(at, "fld_pp_LOG-F_tdn0")
 chk("un parte sin nada que acreditar, solo con un pendiente: también «Add to To-do»", _bf is not None
     and any("order the rails" in x for x in _todo(at)), [b.key for b in at.button if "LOG-F" in (b.key or "")])

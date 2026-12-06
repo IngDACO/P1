@@ -105,8 +105,8 @@ _rpv()
 from core import timeclock_ui as TU                                        # noqa: E402
 _r3 = _sustituir(TU.projects_data, get_project=lambda pid: {"ID": pid, "RequiredCerts": "Working at Heights"})
 _n = TU.nota_credenciales("PRJ-47", "G", "campo000")
-chk("al fichar: «This job requires certificates you don't meet: Working at Heights expired on 19/11/2026…»",
-    "This job requires certificates you don't meet: Working at Heights expired on 19/11/2026" in _n, _n)
+chk("al fichar: «This project requires certificates you don't meet: Working at Heights expired on 19/11/2026…»",
+    "This project requires certificates you don't meet: Working at Heights expired on 19/11/2026" in _n, _n)
 _r3()
 _r3 = _sustituir(TU.projects_data, get_project=lambda pid: {"ID": pid, "RequiredCerts": ""})
 chk("…en una obra que no exige nada, nada", TU.nota_credenciales("PRJ-47", "G", "campo000") == "")
@@ -223,7 +223,7 @@ _dp = ast.unparse(_func("core/projects_ui.py", "_detalle_proyecto"))
 _i_lc, _i_bt = _dp.find("_abierto = lista_cierre(pid, grupo, prj)"), _dp.find("key=f'arch_{pid}'")
 chk("la ficha arma lo abierto (`lista_cierre`) ANTES del botón «Archive»", 0 < _i_lc < _i_bt, (_i_lc, _i_bt))
 chk("…con «The job is at N%: it is not finished.» si no está terminada ni cancelada",
-    "not _completada(prj) and (not P.es_cancelada(prj))" in _dp and "The job is at **{p}%**: it is not finished." in _dp)
+    "not _completada(prj) and (not P.es_cancelada(prj))" in _dp and "The project is at **{p}%**: it is not finished." in _dp)
 chk("…y el botón parado hasta la casilla", "disabled=not _ok_arch" in _dp and "key=f'arch_conf_{pid}'" in _dp)
 
 # la campana: una de SEGURIDAD de una obra ARCHIVADA no se va
@@ -440,8 +440,8 @@ chk("…sin `dias_fichados` en el contexto, nada (no acusa a todos)",
 _inc = [x["texto"] for x in handover.incoherencias(CTX)]
 chk("expediente: «helper 1 signed the pre-start of 22/11/2026 with no certificate on file»",
     "helper 1 signed the pre-start of 22/11/2026 with no certificate on file" in _inc, _inc)
-chk("…«helper 1 signed the pre-start of 22/11/2026 but did not clock in on this job that day»",
-    "helper 1 signed the pre-start of 22/11/2026 but did not clock in on this job that day" in _inc, _inc)
+chk("…«helper 1 signed the pre-start of 22/11/2026 but did not clock in on this project that day»",
+    "helper 1 signed the pre-start of 22/11/2026 but did not clock in on this project that day" in _inc, _inc)
 chk("…y el de siempre, «hjg,ujgjg signed the pre-start of 22/11/2026, but their certificate expired on 19/11/2026»",
     "hjg,ujgjg signed the pre-start of 22/11/2026, but their certificate expired on 19/11/2026" in _inc, _inc)
 _e = handover._ev_installer_certs(CTX)

@@ -954,6 +954,23 @@ def _crear_proyecto(grupo, c, _tot):
                 st.error(msg)
 
 
+def _tipo_de_lineas(tipos, lineas) -> str:
+    """v728 · El tipo de trabajo que ya dice la cotización: el que se valora con un servicio del catálogo
+    (`JobTypes.ServiceID`) que está en sus líneas; con varios, el de la línea que más vale. Sin ninguno, "" (el
+    primero de la lista). Antes nacía siempre en el primero por orden alfabético: una entrega salía «Cages»."""
+    _por_serv = {}
+    for tp in tipos:
+        _s = str(tp.get("ServiceID", "") or "").strip()
+        if _s and _s not in _por_serv:
+            _por_serv[_s] = str(tp.get("ID", ""))
+    _mejor, _valor = "", -1.0
+    for li in lineas or []:
+        _tid = _por_serv.get(str(li.get("catalogo_id", "") or "").strip())
+        if _tid and _num(li.get("precio_total")) > _valor:
+            _mejor, _valor = _tid, _num(li.get("precio_total"))
+    return _mejor
+
+
 def _crear_trabajo(grupo, c, _tot):
     """v727 · E2: la cotización pasa a un TRABAJO aislado (Projects → Jobs), que se factura solo, a su precio. Lo de
     más en una obra en curso es una VARIACIÓN de esa obra (la versión nueva), no un trabajo."""
@@ -982,7 +999,8 @@ def _crear_trabajo(grupo, c, _tot):
         c1, c2 = st.columns(2)
         _ids = [str(x.get("ID", "")) for x in tipos]
         _nom = {str(x.get("ID", "")): str(x.get("Name", "")) for x in tipos}
-        tipo = c1.selectbox(t("Type of job"), _ids, format_func=lambda i: _nom.get(i, i), key=f"cot_job_tipo_{_k}")
+        tipo = c1.selectbox(t("Type of job"), _ids, index=_ids.index(_tipo_de_lineas(tipos, _lineas) or _ids[0]),
+                            format_func=lambda i: _nom.get(i, i), key=f"cot_job_tipo_{_k}")
         titulo = c2.text_input(t("What it is (one line)"),
                                value=(f"{_c0} · {_cli}" if _c0 else f"{_cli} — No. {c.get('Number', '')}"))
         c1.text_input(t("Client"), value=_cli, disabled=True)
@@ -1009,7 +1027,9 @@ def _comparacion(cid, c):
     if not comp:
         st.caption(t("Linked to project {x}.").replace("{x}", str(c.get("ProjectID"))))
         return
-    st.markdown(t("### :material/compare_arrows: Quoted vs. actual —") + " " + comp["proyecto"])
+    _es_job = bool(comp.get("trabajo"))           # v728 · un trabajo (JOB-####): su regla, su ID y su ficha
+    _quien = (f"{comp['proyecto']} ({comp['proyecto_id']})" if _es_job else comp["proyecto"])
+    st.markdown(t("### :material/compare_arrows: Quoted vs. actual —") + " " + _quien)
 
     def _tarj(etq, d, unidad=""):
         _col = T.VERDE if d["dif"] <= 0 else T.ROJO
@@ -1026,7 +1046,14 @@ def _comparacion(cid, c):
     # lo no gastado parece ganancia. Se muestra la PROYECCIÓN al ritmo actual (v144) y
     # solo se llama «real» cuando el proyecto está al 100%.
     _gc = comp["ganancia_cotizada"]
-    if comp["terminado"]:
+    if _es_job and comp["terminado"]:
+        _g, _lbl_g, _pie = comp["ganancia_real"], t("Actual profit"), t("the job is done · you quoted {x}",
+                                                                          x=T.dinero(_gc, 0))
+    elif _es_job:
+        # la de su ficha: precio − el mayor entre lo gastado y el coste cotizado, hasta que esté hecho
+        _g, _lbl_g = comp.get("ganancia_trabajo"), t("Expected profit")
+        _pie = t("price − the quoted cost until it is done · you quoted {x}", x=T.dinero(_gc, 0))
+    elif comp["terminado"]:
         _g, _lbl_g, _pie = comp["ganancia_real"], t("Actual profit"), t("finished")
     elif comp["ganancia_proyectada"] is not None:
         _g, _lbl_g = comp["ganancia_proyectada"], t("Projected profit")
@@ -1040,13 +1067,18 @@ def _comparacion(cid, c):
         (t("Revenue"), T.dinero(comp["ingreso"], 0), t("what the client accepted")),
         (_lbl_g, T.dinero(_g, 0) if _g is not None else "—", _pie, _cg),
     ])
-    if comp["costo_proyectado"] is not None:
+    if comp["costo_proyectado"] is not None and not _es_job:          # v728 · un trabajo no se proyecta
         st.caption(t(":material/trending_up: At the current rate it will cost {a} "
                      "against the {b} quoted.")
                    .replace("{a}", T.dinero(comp["costo_proyectado"], 0))
                    .replace("{b}", T.dinero(comp["costo"]["cotizado"], 0)))
     _av = comp["avance"]
-    if comp["costo"]["dif"] > 0 and _av < 100:
+    if _es_job:
+        # un trabajo no va «al X %»: está hecho o no (v728)
+        if comp["costo"]["dif"] > 0:
+            st.warning(t(":material/warning: It has cost **{m} more** than quoted.",
+                         m=T.dinero(comp["costo"]["dif"], 0)))
+    elif comp["costo"]["dif"] > 0 and _av < 100:
         st.warning(t(":material/warning: You are at **{m} above** what was quoted, with the "
                      "project at **{p}%**. At this rate the final profit will be lower than quoted.")
                    .replace("{m}", T.dinero(comp["costo"]["dif"], 0))
@@ -1056,6 +1088,12 @@ def _comparacion(cid, c):
                      "the project at **{p}%**.")
                    .replace("{m}", T.dinero(abs(comp["costo"]["dif"]), 0))
                    .replace("{p}", "%.0f" % _av))
+    if _es_job:
+        if st.button(":material/handyman: " + t("Open") + " " + _quien, key="cot_job_open_" + str(cid)):
+            from core import home_ui
+            st.session_state["_job_open"] = comp["proyecto_id"]          # su ficha, en Projects → Jobs
+            home_ui.navegar("proyectos", "🧰 Trabajos")
+        return
     if st.button(":material/folder: " + t("Open") + " " + comp["proyecto"], key="cot_prj_open_" + str(cid)):
         from core import home_ui
         st.session_state["_prjsel_pending"] = comp["proyecto_id"]

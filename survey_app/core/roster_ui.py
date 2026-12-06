@@ -581,7 +581,7 @@ def _asignacion_inteligente(grupo, lunes, staff, tidx, dias=None):
         _nadie = [c for c in certs if not any(credentials.compliance(u["User"], [c])["cumple"] for u in staff)]
         if _nadie:
             st.warning(t(":material/badge: Nobody in the company holds a valid {c}: whoever you assign will not meet "
-                         "what this job requires.", c=" · ".join(_nadie)))
+                         "what this project requires.", c=" · ".join(_nadie)))
         _cuando = ", ".join(_fmt_d(d) for d in _dsel_l)
 
         if not libres:
@@ -722,19 +722,19 @@ def _radar_sin_gente(grupo, sp):
     for u, pid in sp.get("jefes", []):
         _jefes_de.setdefault(pid, []).append(_nom.get(u, u))
     if sp.get("obras"):
-        st.markdown(t("**:blue[:material/event_busy:] Running jobs with nobody planned this week:**"))
+        st.markdown(t("**:blue[:material/event_busy:] Running projects with nobody planned this week:**"))
         for _i, pid in enumerate(sp["obras"]):
             _txt = f"{_nprj.get(pid, pid)} ({pid})"
             if _jefes_de.get(pid):
                 _txt += " · " + t("head installer: {x}", x=", ".join(_jefes_de[pid]))
-            st.button(_esc(_txt), key=f"radar_sp_{_i}", width="stretch", help=t("Open Assign with this job"),
+            st.button(_esc(_txt), key=f"radar_sp_{_i}", width="stretch", help=t("Open Assign with this project"),
                       on_click=_ir_a_asignar, args=(pid,))
     _solo = [(u, pid) for u, pid in sp.get("jefes", []) if pid not in set(sp.get("obras", []))]
     if _solo:
-        st.markdown(t("**:blue[:material/engineering:] Head installers with no day on their job this week:**"))
+        st.markdown(t("**:blue[:material/engineering:] Head installers with no day on their project this week:**"))
         for _i, (u, pid) in enumerate(_solo):
             st.button(_esc(f"{_nom.get(u, u)} → {_nprj.get(pid, pid)} ({pid})"), key=f"radar_jf_{_i}",
-                      width="stretch", help=t("Open Assign with this job"), on_click=_ir_a_asignar, args=(pid,))
+                      width="stretch", help=t("Open Assign with this project"), on_click=_ir_a_asignar, args=(pid,))
 
 
 def _en_cerradas(grupo, lunes, tidx) -> list:
@@ -764,7 +764,7 @@ def _radar_cerradas(grupo, lst):
         return
     _prj = {str(p.get("ID", "")): p for p in P.list_projects(grupo=grupo, incluir_archivados=True)}
     _nom = {str(u.get("User", "")): str(u.get("Name") or u.get("User", "")) for u in auth.list_users(grupo)}
-    st.markdown(t("**:red[:material/event_busy:] Planned on a closed job (completed, cancelled or archived):**"))
+    st.markdown(t("**:red[:material/event_busy:] Planned on a closed project or job (completed, cancelled or archived):**"))
     for pid in dict.fromkeys(pid for _u, pid, _d in lst):
         p = _prj.get(pid, {})
         _est = (t("completed") if P.es_completada(p) else t("cancelled") if P.es_cancelada(p) else t("archived"))
@@ -970,9 +970,9 @@ def _panel_kpis(grupo, lunes, staff, datos, choques, sin_cumplir, dias=None, sp=
                                and R.DIAS_TODOS[off] in dias) else None)
     # v676 · en fin de semana, con la semana SIGUIENTE a la vista (H3 del ciclo 3), los libres del LUNES: decía
     # «Free today: — today is not in this view» justo cuando se planifica el lunes
-    _lbl_libres, _lbl_obra = t("Free today"), t("On a job today")
+    _lbl_libres, _lbl_obra = t("Free today"), t("Assigned today")
     if d is None and clock.today().weekday() >= 5 and lunes == R.semana_de_trabajo():
-        d, _lbl_libres, _lbl_obra = "lun", t("Free on Monday"), t("On a job on Monday")
+        d, _lbl_libres, _lbl_obra = "lun", t("Free on Monday"), t("Assigned on Monday")
     libres = ([u for u in staff if not R.celda_items(datos, u["User"], d)]
               if d else [])
     en_obra = ([u for u in staff if any(a not in R.ESTADOS for a in R.celda_asigs(datos, u["User"], d))]
@@ -993,7 +993,7 @@ def _panel_kpis(grupo, lunes, staff, datos, choques, sin_cumplir, dias=None, sp=
            ("pnl_choques", ":material/error:", t("Shift clashes"), len(choques),
             (", ".join(_con_choque[:2]) + ("…" if len(_con_choque) > 2 else "")) if choques
             else t("overlapping time slots"), theme.ROJO if choques else theme.GRIS_TXT, {"atencion": True}),
-           ("pnl_sinnadie", ":material/person_off:", t("Jobs with nobody"), len(sp.get("obras", [])),
+           ("pnl_sinnadie", ":material/person_off:", t("Projects with nobody"), len(sp.get("obras", [])),
             t("running, this week"), theme.AMBAR if sp.get("obras") else theme.GRIS_TXT, {"atencion": True}),
            ("pnl_fich", ":material/sensors:", t("Clocked in now"), fich,
             (t("the shift starts at {h}", h=R.TURNO_DEFAULT[0]) if _antes and not fich
@@ -1051,7 +1051,7 @@ def _confirmar_copia(grupo, lunes, staff, datos):
                 # v677 · con el NOMBRE de la obra (decía «installer CI 1 → PRJ-0039», visto verificando v676)
                 _np = {str(p.get("ID", "")): str(p.get("Name", "") or "")
                        for p in P.list_projects(grupo=grupo, incluir_archivados=True)}
-                st.info(t(":material/event_busy: Not copied (the job is closed): {x}.", x=_esc(", ".join(
+                st.info(t(":material/event_busy: Not copied (the project is closed): {x}.", x=_esc(", ".join(
                     f"{_nom.get(u, u)} → {_np.get(pid) or pid} ({pid})" for u, pid, _d in _no_copia))))
         c1, c2 = st.columns(2)
         if origen and c1.button(t(":material/content_copy: Yes, copy it"), key="ros_copy_si",
@@ -1205,17 +1205,17 @@ def render_planificacion(grupo):
             _partes.append(t(":red[:material/error: **{n} shift clashes**]", n=len(_scan[0]))
                            + " · " + _esc(", ".join(_quien)))
         if _sp["obras"]:
-            _partes.append(t(":orange[:material/person_off: **{n} running jobs with nobody this week**]",
+            _partes.append(t(":orange[:material/person_off: **{n} running projects with nobody this week**]",
                              n=len(_sp["obras"])))
         if _sp["jefes"]:
-            _partes.append(t(":orange[:material/supervisor_account: **{n} head installers with no day on their job**]",
+            _partes.append(t(":orange[:material/supervisor_account: **{n} head installers with no day on their project**]",
                              n=len(_sp["jefes"])))
         if _scan[1]:
             _partes.append(t(":orange[:material/shield: **{n} blocking certificates**]", n=len(_scan[1])))
         if _lg:
             _partes.append(t(":orange[:material/more_time: **{n} long workdays**]", n=len(_lg)))
         if _ce:
-            _partes.append(t(":orange[:material/lock: **{n} closed jobs still planned**]", n=len(_ce)))
+            _partes.append(t(":orange[:material/lock: **{n} closed projects or jobs still planned**]", n=len(_ce)))
         a1.markdown(t("**Needs attention**") + " — " + ("  ·  ".join(_partes) if _partes
                                                          else t(":green[:material/check_circle: all clear this week]")))
         if _n_rad and a2.button(t("Hide") if _atn else t("See all {n}", n=_n_rad), key="ros_atn_btn",
@@ -1330,11 +1330,11 @@ def _cumplimiento(grupo, lunes, staff, tidx, dias=None):
                 if _lb:
                     _plan.append((_et0.get(u["User"]) or u.get("Name") or u["User"], _lb))
             if _antes_turno:
-                st.info(t(":material/schedule: The shift starts at {h}: {n} planned on a job today. Compliance "
+                st.info(t(":material/schedule: The shift starts at {h}: {n} assigned today. Compliance "
                           "compares the plan with the time clock once the shift starts.",
                           h=R.TURNO_DEFAULT[0], n=len(_plan)))
             else:
-                st.info(t(":material/event_upcoming: {d} hasn't started yet: {n} planned on a job. Compliance compares "
+                st.info(t(":material/event_upcoming: {d} hasn't started yet: {n} assigned. Compliance compares "
                           "the plan with the time clock once the day comes.",
                           d=f"{R.DIAS_LABEL[_dsel]} {fecha.strftime('%d/%m')}", n=len(_plan)))
             for _nm, _lb in _plan:
@@ -1400,7 +1400,7 @@ def _cumplimiento(grupo, lunes, staff, tidx, dias=None):
                         # pero sus horas no van a ninguna obra. Es el olvido típico.
                         filas.append((":orange[:material/timer:]", nom,
                                       f"assigned to {plan_lbl} · clocked in for the workday but "
-                                      f"with NO job charged{_ahora(usr)}"))
+                                      f"with NO project or job charged{_ahora(usr)}"))
                     elif fecha < hoy:
                         # v551 · «yet» en un día PASADO no tiene sentido. Y en un día pasado
                         # no se distingue «no fichó» de «fichó sin imputar» (docstring): el
@@ -1427,7 +1427,7 @@ def _cumplimiento(grupo, lunes, staff, tidx, dias=None):
             elif solo_estados:
                 if reales or _solo_jornada:
                     _est = ", ".join(R.etiqueta_de(a, tidx) for a in plan_asigs)
-                    _d = real_txt if reales else "workday (no job)"
+                    _d = real_txt if reales else "workday (no project or job)"
                     filas.append((":blue[:material/info:]", nom,
                                   f"marcado {_est} but clocked in at {_d}{_ahora(usr)}"))
                 # OFF/Leave sin fichar: correcto, no se lista
@@ -1441,7 +1441,7 @@ def _cumplimiento(grupo, lunes, staff, tidx, dias=None):
                               f"no assignment · clocked in at {real_txt}{_ahora(usr)}"))
             elif _solo_jornada:                             # sin plan y sin imputar
                 filas.append((":orange[:material/timer:]", nom,
-                              f"no assignment · clocked in for the workday, with no job charged"
+                              f"no assignment · clocked in for the workday, with no project or job charged"
                               f"{_ahora(usr)}"))
 
         st.markdown(f":green[:material/check_circle:] {n_ok} where they were due  ·  :red[:material/cancel:] {n_desvio} somewhere else  ·  "

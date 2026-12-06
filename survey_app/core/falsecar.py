@@ -166,7 +166,7 @@ def montar(prj, grupo, quien, dia=None) -> tuple:
     _et = next((i for i, e in enumerate(SP.plan_de_obra(prj), start=1)
                 for a in e["actividades"] if a["nombre"] == S.FC_MONTAR), None)
     if not _et:
-        return False, t("This job's plan has no «{a}».", a=S.FC_MONTAR)
+        return False, t("This project's plan has no «{a}».", a=S.FC_MONTAR)
     return SP.acreditar(str((prj or {}).get("ID", "")), grupo, prj,
                         [{"etapa": _et, "actividad": S.FC_MONTAR, "pct": 100, "nota": ""}],
                         quien=quien, origen=SP.MANUAL, fecha=dia)
@@ -388,7 +388,7 @@ def submit(data: dict) -> dict:
     # Uno por obra y día: el segundo que llega lo firma, no lo rehace.
     if any(str(r.get("ProjectID", "")).strip() == pid and _parse_date(r.get("Date")) == dia
            for r in recs):
-        res["error"] = t("This job already has the checklist for that day.")
+        res["error"] = t("This project already has the checklist for that day.")
         return res
     cid = _next_id(recs)
     nombre, iniciales = str(data.get("nombre", "")), str(data.get("iniciales", ""))

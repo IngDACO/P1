@@ -305,7 +305,7 @@ def _pintar(p, k, titulo=True, todo=None, oficina=False, plantas=None) -> dict:
         st.caption(":material/help: %s  \n%s" % (t(x["motivo"]), "  ·  ".join(
             "“%s”" % y for y in x["pruebas"])))
     if p["fuera"]:
-        st.caption(t(":material/block: Mentioned, but not in this job's plan: {x}",
+        st.caption(t(":material/block: Mentioned, but not in this project's plan: {x}",
                      x=", ".join(sorted({f["actividad"] for f in p["fuera"]}))))
     _resto_agente(p, todo=todo, k=k)                  # v695 · H12: lo empezado, también al To-do
     # ⚠️ Sin repetidos: la misma actividad puede salir en una etapa Y en una pregunta
@@ -336,7 +336,7 @@ def _boton_tarea(x, todo, kb) -> None:
     from core import tareas as TA
     # v695 · H16: la tarea guardada lleva detrás la fecha del parte → se compara por el PRINCIPIO
     if any(TA.normaliza(r.get("Text")).startswith(TA.normaliza(tx)) for r in TA.pendientes(pid)):
-        st.caption(t(":material/check: In the job's To-do."))
+        st.caption(t(":material/check: In the project's To-do."))
         return
     st.button(t(":material/add_task: Add to To-do"), key=kb, type="tertiary", on_click=_pedir_tarea,
               args=(lid, pid, tx))
@@ -357,7 +357,7 @@ def _apuntar_tarea(grupo, usuario, mias) -> None:
         _dl = next((x for x in DL.partes(pet["pid"]) if str(x.get("ID", "")) == pet.get("lid")), {})
         _tx = pet["texto"] + ((" " + t("(from the log of {d})", d=_dmy(_dl.get("Date")))) if _dl.get("Date") else "")
         ok, r = TA.crear(pet["pid"], grupo, _tx, usuario)
-    (flash.exito if ok else flash.error)(t("Added to the job's To-do ({x}).", x=r) if ok else str(r))
+    (flash.exito if ok else flash.error)(t("Added to the project's To-do ({x}).", x=r) if ok else str(r))
     st.rerun()
 
 
@@ -402,7 +402,7 @@ def _resto_agente(p, todo=None, k="") -> None:
         # ⚠️ Cerrado: en el corpus real (examen C) es la tercera clase más frecuente —cabeceras
         # del día, «Issues:», «No issues», viajes—, y abierto alargaba cada tarjeta en el móvil.
         # Sigue ahí, con su motivo: nada se ignora, pero no estorba.
-        with st.expander(t(":material/info: Not progress on this job ({n})", n=len(_ap))):
+        with st.expander(t(":material/info: Not progress on this project ({n})", n=len(_ap))):
             st.caption("  \n".join(
                 "“%s”%s" % (literal_md(x["texto"]),
                             (" — %s" % literal_md(x["motivo"])) if x.get("motivo") else "")
@@ -747,7 +747,7 @@ def _problemas(reg, r, kp) -> None:
         # parte puede ir a ESA alarma en vez de abrir otra por lo mismo (el balanceo del false car salió dos veces)
         _ya_al = _alarma_seguridad_del_dia(r)
         if _ya_al:
-            st.info(t(":material/notifications_active: The office already has an open safety alert on this job "
+            st.info(t(":material/notifications_active: The office already has an open safety alert on this project "
                       "for that day ({a}): «{m}». If it is the same thing, add it there.",
                       a=_ya_al.get("ID", ""), m=literal_md(str(_ya_al.get("Message", "")).split("\n")[0][:160])))
         st.text_area(t("What the office will receive"), value=_texto_aviso(tx, r), key=_kt,
@@ -806,7 +806,7 @@ def _nada_que_confirmar(p, oficina=False) -> None:
         st.caption(t(":material/task_alt: Everything this log mentions is already credited."))
         return
     if p["fuera"]:
-        st.caption(t(":material/block: Mentioned, but not in this job's plan: {x}",
+        st.caption(t(":material/block: Mentioned, but not in this project's plan: {x}",
                      x=", ".join(sorted({f["actividad"] for f in p["fuera"]}))))
     if p["pendientes"]:
         st.caption(t(":material/pending: What this log lists as still to do is not credited ({n}).", n=len(p["pendientes"]))
@@ -819,7 +819,7 @@ def _nada_que_confirmar(p, oficina=False) -> None:
     _resto_agente(p)
     if not (p["fuera"] or p["pendientes"] or p["retiradas"] or p["no_avance"]
             or p.get("empezadas") or p.get("problemas") or p.get("aparte")):
-        st.caption(t(":material/search_off: The app did not recognise any activity of this job "
+        st.caption(t(":material/search_off: The app did not recognise any activity of this project "
                      "in this log. If something advanced, mark it in «Progress»."))
 
 
@@ -948,14 +948,14 @@ def _propuestas(r, pid, grupo, usuario, key_prefix, oficina=False) -> None:
             if _rel or _sin_rel:
                 if len(asc2["ascensores"]) > 1:
                     st.caption(t(":material/call_split: Your log talks about more than one "
-                                 "lift. Choose the job for each one — what you leave "
+                                 "lift. Choose the project for each one — what you leave "
                                  "unchosen is not proposed anywhere."))
                 elif not _sin_rel:
-                    st.caption(t(":material/call_split: Choose the job for {x} — until you "
+                    st.caption(t(":material/call_split: Choose the project for {x} — until you "
                                  "do, it is not proposed anywhere.",
                                  x=", ".join("«%s»" % a for a in _rel)))
                 else:
-                    st.caption(t(":material/call_split: Choose the job for each part of "
+                    st.caption(t(":material/call_split: Choose the project for each part of "
                                  "your log — what you leave unchosen is not proposed "
                                  "anywhere."))
                 # ⚠️ `index=None` + placeholder, no una opción `None` en la lista: con la
@@ -966,15 +966,15 @@ def _propuestas(r, pid, grupo, usuario, key_prefix, oficina=False) -> None:
                     _lab = t("Lift {n}", n=a) if a.isdigit() else a
                     asignacion[a] = st.selectbox(
                         _lab, _opts, index=None, key="%s_dest_%s" % (kp, a),
-                        placeholder=t("— choose the job —"),
-                        format_func=lambda o: (t("Not one of my jobs") if o == _OTRA
+                        placeholder=t("— choose the project —"),
+                        format_func=lambda o: (t("Not one of my projects") if o == _OTRA
                                                else ops.get(o, o)))
                     elegidas[a] = asignacion[a]
                 if _sin_rel:
                     asignacion[""] = st.selectbox(
                         t("Lines that don't name a lift"), _opts, index=None,
-                        key="%s_dest__sin" % kp, placeholder=t("— choose the job —"),
-                        format_func=lambda o: (t("Not one of my jobs") if o == _OTRA
+                        key="%s_dest__sin" % kp, placeholder=t("— choose the project —"),
+                        format_func=lambda o: (t("Not one of my projects") if o == _OTRA
                                                else ops.get(o, o)))
                     if _sin_ev:
                         st.caption("  ·  ".join("“%s”" % l for l in _sin_ev[:3])
@@ -1051,7 +1051,7 @@ def _propuestas(r, pid, grupo, usuario, key_prefix, oficina=False) -> None:
                         continue
                     # ⚠️ Se vuelve a comprobar al escribir: solo a obras SUYAS.
                     if d not in _mias:
-                        errores.append(t("{x} is not one of your jobs.", x=d))
+                        errores.append(t("{x} is not one of your projects.", x=d))
                         continue
                     # ⚠️ v525 · Con la fecha del PARTE: el trabajo se hizo el día que dice
                     # el parte, no el día en que se confirma (la 1A del usuario).
@@ -1124,10 +1124,10 @@ def render_campo(pid, grupo, usuario, key_prefix="fld", ir_avance=None) -> None:
                   t("Write what you did today, in your own words."))
     _sp = _sin_plan(pid)
     if _sp:
-        st.caption(t(":material/info: This job has no stage plan, so the app cannot suggest "
+        st.caption(t(":material/info: This project has no stage plan, so the app cannot suggest "
                      "progress from your logs. They are kept; mark what advanced in «Progress».")
                    if _sp == "sin" else
-                   t(":material/info: This job's stage plan is from an older catalogue ({v}), so "
+                   t(":material/info: This project's stage plan is from an older catalogue ({v}), so "
                      "the app does not suggest progress from your logs. Mark it in «Progress».",
                      v=_sp))
         if ir_avance is not None:
@@ -1181,7 +1181,7 @@ def render_campo(pid, grupo, usuario, key_prefix="fld", ir_avance=None) -> None:
                 from core.num import parse_date as _pd17
                 _ini = _pd17((_P17.get_project(pid) or {}).get("StartDate"))
                 if _ini and dia and dia < _ini:
-                    flash.aviso(t("This job starts on {d} and the log is for {x}. If the date is wrong, tell the office.",
+                    flash.aviso(t("This project starts on {d} and the log is for {x}. If the date is wrong, tell the office.",
                                   d=_dmy(_ini.isoformat()), x=_dmy(dia.isoformat())))
             except Exception as e:
                 logger.warning("parte: no se pudo mirar el inicio de la obra: %s", e)
@@ -1191,7 +1191,7 @@ def render_campo(pid, grupo, usuario, key_prefix="fld", ir_avance=None) -> None:
 
     _mios = DL.partes(pid)
     if not _mios:
-        st.caption(t("No daily logs yet for this job."))
+        st.caption(t("No daily logs yet for this project."))
         return
     st.markdown("")
     st.caption(_cuantos(len(_mios), DL.dias_cubiertos(pid)))
@@ -1385,13 +1385,13 @@ def render_admin(pid, grupo, key_prefix="adm") -> None:
         logger.warning("daily_log_ui._panel_memoria: %s", e)
     _sp = _sin_plan(pid)
     if _sp:
-        st.caption(t(":material/info: This job has no stage plan, so the crew's daily logs "
+        st.caption(t(":material/info: This project has no stage plan, so the crew's daily logs "
                      "cannot suggest progress: it is marked by hand in «Progress».")
                    if _sp == "sin" else
-                   t(":material/info: This job's stage plan is from an older catalogue ({v}), so "
+                   t(":material/info: This project's stage plan is from an older catalogue ({v}), so "
                      "the crew's daily logs do not suggest progress.", v=_sp))
     if not _p:
-        st.caption(t("The crew has not written any daily log for this job yet."))
+        st.caption(t("The crew has not written any daily log for this project yet."))
         return
     st.caption(_cuantos(len(_p), DL.dias_cubiertos(pid)))
     # v646 · ANTES de pintar: «Add to To-do», y la lectura de los que ya esperan a la oficina.

@@ -143,7 +143,7 @@ _d = [_sustituir(Q, _records=lambda: [dict(x) for x in _QS]),
 try:
     _ab = C.abierto("G", "CLI-8", [{"Status": "Planned"}, {"Status": "Completed"}, {"Status": "Cancelled"}])
     chk("1 obra sin terminar · 1 cotización esperando (la 0009; la 0008 está ganada) · $750.00 por cobrar (sin anuladas)",
-        _ab == ["1 job(s) not finished", "1 quote(s) awaiting a reply", "$750.00 still to collect"], _ab)
+        _ab == ["1 project(s) not finished", "1 quote(s) awaiting a reply", "$750.00 still to collect"], _ab)
 finally:
     for x in _d:
         x()
@@ -212,11 +212,11 @@ at = _ficha(_FICHA=dict(_FICHA, Active="NO"))
 chk("…y a un cliente ARCHIVADO no se le ofrece (el alta no lo tiene en la lista)",
     not any(str(b.key) == "cli_newcot_CLI-8" for b in at.button))
 chk("…y su aviso dice la verdad: «A client with jobs still shows in the list through them»",
-    "A client with jobs still shows in the list through them" in _txt(at), _txt(at)[:400])
+    "A client with projects still shows in the list through them" in _txt(at), _txt(at)[:400])
 
-at = _ficha(_ABIERTO=["1 job(s) not finished", "1 quote(s) awaiting a reply"])
-chk("archivar con cosas abiertas lo DICE: «This client still has: 1 job(s) not finished · 1 quote(s)…»",
-    "This client still has: 1 job(s) not finished · 1 quote(s) awaiting a reply." in _txt(at), _txt(at)[-600:])
+at = _ficha(_ABIERTO=["1 project(s) not finished", "1 quote(s) awaiting a reply"])
+chk("archivar con cosas abiertas lo DICE: «This client still has: 1 project(s) not finished · 1 quote(s)…»",
+    "This client still has: 1 project(s) not finished · 1 quote(s) awaiting a reply." in _txt(at), _txt(at)[-600:])
 chk("…y «Archive this record» está PARADO hasta confirmar", at.button(key="cli_arch_CLI-8").disabled)
 at.checkbox(key="cli_arch_conf_CLI-8").check().run()
 at.button(key="cli_arch_CLI-8").click().run()

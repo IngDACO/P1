@@ -535,13 +535,19 @@ def nota_obra(pid, grupo="") -> str:
         p = projects_data.get_project(pid) or {}
     except Exception:
         return ""
+    # v728 · se ficha en una obra o en un trabajo (JOB-####): el aviso dice cuál de los dos
+    _job = projects_data.es_trabajo(pid)
     if str(p.get("Status", "")) == "On hold":
-        return t(":material/pause_circle: This job is on hold: these hours go to a paused job.")
+        return (t(":material/pause_circle: This job is on hold: these hours go to a paused job.") if _job else
+                t(":material/pause_circle: This project is on hold: these hours go to a paused project."))
     from core.num import dmy as _dmy, parse_date as _pd
     _ini = _pd(p.get("StartDate"))
     if _ini and _ini > clock.today(grupo):
         _dd = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[_ini.weekday()]
-        return t(":material/event_upcoming: This job starts on {d}: these hours go to a job that hasn't started yet.",
+        if _job:
+            return t(":material/event_upcoming: This job starts on {d}: these hours go to a job that hasn't started yet.",
+                     d=f"{t(_dd)} {_dmy(_ini)}")
+        return t(":material/event_upcoming: This project starts on {d}: these hours go to a project that hasn't started yet.",
                  d=f"{t(_dd)} {_dmy(_ini)}")
     return ""
 
@@ -559,7 +565,10 @@ def nota_credenciales(pid, grupo, usuario) -> str:
         return ""
     if not _m:
         return ""
-    return t(":material/badge: This job requires certificates you don't meet: {x}. Tell the office before doing "
+    if projects_data.es_trabajo(pid):                  # v728 · un trabajo (Cages, Scaffolding…) también exige
+        return t(":material/badge: This job requires certificates you don't meet: {x}. Tell the office before doing "
+                 "that work.", x=CR.texto_incumplidas(_m))
+    return t(":material/badge: This project requires certificates you don't meet: {x}. Tell the office before doing "
              "that work.", x=CR.texto_incumplidas(_m))
 
 

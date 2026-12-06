@@ -160,7 +160,7 @@ try:
     from core.i18n import t as _t
     _okc, _msgc = P.fijar_baseline("PRJ-X", "b")
     ck("una obra sin cronograma no fija línea base, y se dice por qué",
-       (_okc, _msgc), (False, _t("This job has no schedule to freeze yet.")))
+       (_okc, _msgc), (False, _t("This project has no schedule to freeze yet.")))
 finally:
     P.project_schedule = _o_sch
 

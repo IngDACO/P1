@@ -336,12 +336,12 @@ chk("encuentra a la persona por su nombre", not m and a["tipo"] == "asignar" and
 chk("la tarjeta: quién y a qué obra", a["titulo"] == "Assign · Helper One → Bondi", a["titulo"])
 _dt = a["detalle"]
 chk("⚠️ sus ausencias en esas fechas", "⚠️ Not available: Helper One: Annual leave from 10/11/2026 to 12/11/2026 (not approved yet)" in _dt, _dt)
-chk("⚠️ los certificados que la obra exige", "⚠️ Missing the certificates this job requires: Helper One: EWP" in _dt, _dt)
+chk("⚠️ los certificados que la obra exige", "⚠️ Missing the certificates this project requires: Helper One: EWP" in _dt, _dt)
 chk("las otras credenciales", "⚠️ Other credentials to check: Helper One — Forklift" in _dt, _dt)
-chk("⚠️ si ya está en otra obra, sin iconos ni negritas", "⚠️ Already on another job: Helper One → Otra obra (until 01/12/2026)" in _dt and ":material/" not in _dt and "**" not in _dt, _dt)
+chk("⚠️ si ya está en otra obra, sin iconos ni negritas", "⚠️ Already on another project or job: Helper One → Otra obra (until 01/12/2026)" in _dt and ":material/" not in _dt and "**" not in _dt, _dt)
 chk("⚠️ si no le llegará el aviso", "⚠️ Missing contact details" in _dt, _dt)
 # ⚠️ v644 · DESDE HOY (03/11), no desde que empezó la obra (02/11): lo pasado no se planifica
-chk("y lo que pasa al confirmar: el tablero, desde hoy hasta el fin de la obra", "They get the job details and the inductions" in _dt
+chk("y lo que pasa al confirmar: el tablero, desde hoy hasta el fin de la obra", "They get the project details and the inductions" in _dt
     and "from 03/11/2026 to 20/11/2026" in _dt, _dt)
 chk("⚠️ el modelo ve las mismas advertencias", len(x["warnings_on_the_card"]) == 5, x.get("warnings_on_the_card"))
 x, m, a = preparar("prepare_assignment", {"project_id": "PRJ-2", "person": "Field Test"})
@@ -349,7 +349,7 @@ x, m, a = preparar("prepare_assignment", {"project_id": "PRJ-2", "person": "Fiel
 # sus otras obras
 chk("sin fechas en la obra: lo dice, y avisa de lo que aún no ha pasado", not m and "no start or end date" in a["detalle"]
     and x["warnings_on_the_card"] == ["Not available: Field Test: Day off from 05/11/2026 to 05/11/2026",
-                                      "Already on another job: Field Test → Bondi (until 20/11/2026)"], (x, a and a["detalle"]))
+                                      "Already on another project or job: Field Test → Bondi (until 20/11/2026)"], (x, a and a["detalle"]))
 x, m, a = preparar("prepare_assignment", {"project_id": "PRJ-4", "person": "Mei Chen (mei1)"})
 chk("⚠️ una obra que ya debía haber acabado: no promete tablero, y dónde hacerlo a mano", not m
     and "end date (29/10/2026) has passed: nothing is planned on the board" in a["detalle"] and "Planning → Panel" in a["detalle"], a and a["detalle"])

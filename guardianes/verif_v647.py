@@ -255,7 +255,7 @@ chk("el titular y los puntos", any("Two jobs need you today" in x for x in texto
 chk("⚠️ lo urgente se distingue", any(":red[:material/priority_high:]" in x and "Bondi" in x for x in textos(at)))
 chk("y cuándo se preparó", any("Prepared at 07:40" in x for x in textos(at)))
 chk("cada punto con destino, su botón; el que no tiene, ninguno", btn(at, "ria_0") is not None and btn(at, "ria_1") is not None and btn(at, "ria_2") is None
-    and "Open the job" in btn(at, "ria_0").label and "Go to Absences" in btn(at, "ria_1").label)
+    and "Open the project" in btn(at, "ria_0").label and "Go to Absences" in btn(at, "ria_1").label)
 btn(at, "ria_0").click().run()
 chk("⚠️ «Open the job» abre ESA obra", at.session_state["_admin_open_proj"] == "PRJ-1"
     and tuple(at.session_state["_admin_nav_pending"]) == ("proyectos", "📊 Proyectos"), at.session_state["_admin_nav_pending"])

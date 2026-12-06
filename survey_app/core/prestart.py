@@ -525,7 +525,9 @@ def submit(data: dict) -> dict:
             _ids = ", ".join(str(r.get("ID", "")) for r in _ya)
             res["ya_hay"] = _ids
             res["error"] = (
-                t("This job already has today's Pre-Start") + f" ({_ids}), "
+                # v728 · el Pre-Start es de una obra o de un trabajo (Cages, Scaffolding…): cada uno con su nombre
+                (t("This job already has today's Pre-Start") if _pid0.startswith("JOB-")
+                 else t("This project already has today's Pre-Start")) + f" ({_ids}), "
                 + t("recorded by") + f" {_ya[-1].get('FacilitatedBy') or '—'}. "
                 + t("If you are only missing from the list, sign it instead of "
                     "creating another one. If there really was a SECOND briefing "

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """Puente WhatsApp → COPEX (v719, etapa 1). Corre en el PC de la oficina cada 5 minutos (D3), por una tarea de Windows,
-junto a la captura de `D:\\CopeX\\whatsapp` (Baileys; FUERA del repo, porque allí está la llave de la sesión).
+junto a la captura de `C:\\CopeX\\whatsapp` (Baileys; FUERA del repo, porque allí está la llave de la sesión).
 
-    py -3.12 whatsapp_puente.py [--carpeta D:/CopeX/whatsapp] [--gdrive ~/gdrive_para_streamlit.toml]
+    py -3.12 whatsapp_puente.py [--carpeta C:/CopeX/whatsapp] [--gdrive ~/gdrive_para_streamlit.toml]
 
 Cada pasada:
   1. lee los eventos nuevos de `local/live.sqlite` (SOLO lectura) y recuerda en `local/puente.json` hasta dónde subió;
@@ -30,7 +30,7 @@ os.chdir(_RAIZ)                         # ⚠️ `.streamlit/secrets.toml` se bu
 sys.path.insert(0, _RAIZ)
 logging.disable(logging.CRITICAL)
 
-CARPETA = os.environ.get("COPEX_WHATSAPP", r"D:\CopeX\whatsapp")
+CARPETA = os.environ.get("COPEX_WHATSAPP", r"C:\CopeX\whatsapp")
 GDRIVE = os.path.join(os.path.expanduser("~"), "gdrive_para_streamlit.toml")
 LOTE = 2000
 CUENTAS = ("eventos", "filas", "archivos", "archivos_pendientes", "sin_grupo", "fallos", "ocupado",
@@ -529,7 +529,7 @@ def _agente(carpeta, est, g, chats, of, ofi, leer, cuentas, obra) -> str:
                         [chat] + _q)]
                 kind = str(fila.get("Kind", ""))
                 obra_txt = (ofi.nombre_obra(str(fila.get("ProjectID", "") or ""), g) if kind in ("group", "test")
-                            else "(a person's chat: each message belongs to the job that person is on that day)")
+                            else "(a person's chat: each message belongs to the project that person is on that day)")
                 try:
                     items, resp, info = (leer or A.leer)(chat, obra_txt, nuevos, ctx, ab, aj, memoria, A.hoy_txt(hoy))
                 except Exception:
