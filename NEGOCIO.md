@@ -87,11 +87,11 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 - **El dinero de la obra, más cerrado** (ciclos 1-7, v663-v706): la certificación **es** la factura
   (v702), los cobros van de COPEX a Xero con la factura aprobada (v704) y una sola definición del
   dinero de la obra en toda la app (v669).
-- **Un diseño propio** (v707-v716, v725, v733-v734): marco, login con la marca, Home «Operations» para la
+- **Un diseño propio** (v707-v716, v725, v733-v735): marco, login con la marca, Home «Operations» para la
   oficina —donde lo que le toca hoy («Needs you today»: alarmas, pedidos atrasados, credenciales,
   ausencias, correcciones, partes, cobros, asignar…) se resuelve SIN salir del Home, con las mismas
   reglas de cada pantalla (v733), sin que la página salte al guardar y cabiendo en móvil y tableta
-  (v734)— y manual de identidad visual (`IDENTIDAD_VISUAL.md`) que vigila un guardián.
+  (v734-v735)— y manual de identidad visual (`IDENTIDAD_VISUAL.md`) que vigila un guardián.
 
 ## Roles (base del modelo de licencias)
 - **Propietario**: dueño de la plataforma (COPEX). Ve todo, crea grupos (empresas) y administradores.
@@ -419,4 +419,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 08/12/2026 (v532-v734).*
+*Última puesta al día del estado de hecho: 08/12/2026 (v532-v735).*
