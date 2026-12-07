@@ -32,9 +32,10 @@ def corre(g=G):
 
 ROTURAS = [
     # v725 · re-anclada: «Copy previous week» vive en «⋯» de la barra (4 espacios más)
+    # v732 · re-anclada: vuelve a la vista, en la barra (4 espacios menos)
     ("⚠️ «Copy previous week» vuelve a pisar sin preguntar",
-     RU, [('                st.session_state["_ros_copiar"] = lunes.isoformat()\n                st.rerun()',
-           '                R.copiar_semana(grupo, lunes - timedelta(days=7), lunes)\n                st.rerun()')]),
+     RU, [('            st.session_state["_ros_copiar"] = lunes.isoformat()\n            st.rerun()',
+           '            R.copiar_semana(grupo, lunes - timedelta(days=7), lunes)\n            st.rerun()')]),
     ("una semana con SOLO notas no sale en el aviso de copiar",
      RU, [('        return any(R._norm_cell((sem or {}).get(d, {}))["items"]\n'
            '                   or str(R._norm_cell((sem or {}).get(d, {}))["nota"]).strip()\n',

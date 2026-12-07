@@ -1079,7 +1079,7 @@ def necesita(grupo, filas, d) -> tuple:
     _co = []
     try:
         from core import correcciones as CO
-        _co = [(f"{r.get('Name') or r.get('User', '')} · {r.get('Project', '')}", None,
+        _co = [(" · ".join(x for x in (str(r.get('Name') or r.get('User', '')), str(r.get('Project', '')).strip()) if x), None,
                 lambda: _ir("planificacion", "⏱ Correcciones")) for r in CO.pendientes(grupo)]
     except Exception as e:
         logger.warning("operaciones_ui.necesita correcciones: %s", e)
@@ -1227,7 +1227,7 @@ def proximos(grupo, filas) -> list:
                            "pid": f["pid"], "obra": f["nombre"]})
             elif 0 < pct < 100 and ff and hoy <= ff <= lim:
                 ev.append({"fecha": ff, "tipo": "fin",
-                           "texto": t("{a} should finish · {p}% done", a=a["nombre"], p=int(pct)),
+                           "texto": t("{a} should finish · {p}% done", a=a["nombre"], p=_pct(pct)),
                            "pid": f["pid"], "obra": f["nombre"]})
         fin = parse_date(f["fin"])
         if fin and hoy <= fin <= lim:

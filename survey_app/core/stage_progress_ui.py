@@ -97,8 +97,8 @@ def _parcial(cred, orden, nombre, pct) -> str:
     if not 0 < _num(pct) < 100:
         return ""
     _lv = str((cred.get((int(orden), str(nombre))) or {}).get("Levels", "") or "").strip()
-    return "  ·  :orange[" + (t("levels {l} done ({p}%)", l=_lv.replace(",", ", "), p="%.0f" % _num(pct)) if _lv
-                             else t("{p}% done", p="%.0f" % _num(pct))) + "]"
+    return "  ·  :orange[" + (t("levels {l} done ({p}%)", l=_lv.replace(",", ", "), p=_pct_txt(pct)) if _lv
+                             else t("{p}% done", p=_pct_txt(pct))) + "]"
 
 
 def _color(pct) -> str:

@@ -185,10 +185,14 @@ a = app()
 boton(a, "ros_next").click().run()
 chk("…y en otra semana, encendido; pulsarlo vuelve a la de hoy", not boton(a, "ros_hoy").disabled
     and (boton(a, "ros_hoy").click().run() or True) and a.session_state["ros_lunes"] == _R.semana_de_trabajo().isoformat())
+# ⚠️ v732 (CADUCADO, con la razón): el sábado, el domingo y copiar vuelven A LA VISTA en la barra (decisión del usuario,
+# 07/12/2026: «es mejor mantener los botones»); v725 los había metido en «⋯». Lo de v725 que sigue: no son una fila
+# entera aparte.
 _pm = pops(at).get("ros_mas")
-chk("«⋯»: el sábado, el domingo y copiar la semana anterior (era una fila entera)",
-    _pm is not None and boton(at, "ros_copy") is not None
-    and any(str(b.key).startswith("rosadd_%s_sab" % _WK) for b in at.button), [p for p in pops(at)][:5])
+chk("sábado, domingo y copiar la semana anterior, a la vista y sin «⋯» (v732)",
+    _pm is None and boton(at, "ros_copy") is not None
+    and any(str(b.key).startswith("rosadd_%s_sab" % _WK) for b in at.button)
+    and any(str(b.key).startswith("rosadd_%s_dom" % _WK) for b in at.button), [p for p in pops(at)][:5])
 chk("la línea «… on site · … unassigned» se fue (lo dicen las cifras)", "unassigned (" not in textos(at))
 a = app(pre={"cpxseg_vista": "👀 Disponibilidad"})
 chk("⚠️ una sesión que estaba en «Free» NO revienta: abre la semana", not a.exception

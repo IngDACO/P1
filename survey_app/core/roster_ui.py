@@ -324,10 +324,11 @@ def _extra_pedidos(lunes) -> list:
     return list(st.session_state.get("_ros_extra", {}).get(lunes.isoformat(), []))
 
 
-def _control_dias(lunes, datos, dias):
-    """Añadir o quitar sábado/domingo en la semana que se está viendo."""
+def _control_dias(lunes, datos, dias, cols=None):
+    """Añadir o quitar sábado/domingo en la semana que se está viendo. `cols`: las columnas donde van (v732, las de
+    la barra); sin ellas, las suyas."""
     pedidos = _extra_pedidos(lunes)
-    cols = st.columns(len(R.DIAS_EXTRA))
+    cols = cols or st.columns(len(R.DIAS_EXTRA))
     for i, d in enumerate(R.DIAS_EXTRA):
         lbl = R.DIAS_LABEL[d]
         if d not in dias:
@@ -1141,17 +1142,24 @@ def render_planificacion(grupo):
 
     # ── BARRA: semana + vista + «⋯», en UNA fila (v291; v725, diseño visual 5) ───────────
     # Antes eran CUATRO bandas apiladas entre los KPIs y el tablero (v291 las juntó). v725: «Today», el rango con los
-    # DOS meses («30/11 – 04/12»; decía «30 – 04/12») y lo de poco uso —sábado, domingo, copiar la semana— en «⋯»
+    # DOS meses («30/11 – 04/12»; decía «30 – 04/12») y lo de poco uso —sábado, domingo, copiar la semana— en «⋯» (v732: a la vista otra vez)
     # (era una fila entera). La línea «Wed 02/12 · 4 on site · 6 unassigned» se fue: lo dicen las cifras. Y la vista
     # «Free» también (D1 del usuario): los huecos se ven en la semana y «Free today» los nombra.
-    # ⚠️ v394: el reparto sale de MEDIR la fila; en el móvil, dos filas (◀ rango ▶ · Week | Day ⋯).
+    # ⚠️ v394: el reparto sale de MEDIR la fila; en el móvil, tres filas (◀ rango ▶ · Week | Day · Sat Sun Copy, v732).
     st.markdown("""
 <style>
 /* Acotado a ESTE segmentado: los de otras pantallas conservan el aire del kit. */
 [class*="st-key-cpxseg_vista"] div[role="radiogroup"] > label {
   padding: 6px 8px !important;
 }
-.st-key-ros_barra [data-testid="stHorizontalBlock"] { align-items: center; }
+.st-key-ros_barra [data-testid="stHorizontalBlock"] { align-items: center; max-width: 1000px; }
+.st-key-ros_barra { container-type: inline-size; }
+@container (max-width: 840px) {
+  .st-key-ros_barra [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; row-gap: 8px !important; }
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(6),
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(7) { flex: 0 0 100px !important; }
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(8) { flex: 0 0 220px !important; }
+}
 @media (max-width: 640px) {
   .st-key-ros_barra [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; row-gap: 8px !important; }
   .st-key-ros_barra [data-testid="stColumn"] { min-width: 0 !important; }
@@ -1159,9 +1167,10 @@ def render_planificacion(grupo):
   .st-key-ros_barra [data-testid="stColumn"]:nth-child(3) { flex: 0 0 48px !important; }
   .st-key-ros_barra [data-testid="stColumn"]:nth-child(2) { flex: 1 1 calc(100% - 120px) !important; }
   .st-key-ros_barra [data-testid="stColumn"]:nth-child(4) { display: none !important; }
-  .st-key-ros_barra [data-testid="stColumn"]:nth-child(5) { flex: 1 1 calc(100% - 74px) !important; }
-  .st-key-ros_barra [data-testid="stColumn"]:nth-child(6) { flex: 0 0 56px !important; }
-  .st-key-ros_barra [data-testid="stColumn"]:nth-child(7) { display: none !important; }
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(5) { flex: 1 1 100% !important; }
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(6),
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(7) { flex: 1 1 calc(25% - 6px) !important; }
+  .st-key-ros_barra [data-testid="stColumn"]:nth-child(8) { flex: 1 1 calc(50% - 6px) !important; }
 }
 </style>""", unsafe_allow_html=True)
     _sem_hoy = R.semana_de_trabajo()
@@ -1172,7 +1181,7 @@ def render_planificacion(grupo):
     if st.session_state.get("cpxseg_vista") not in _VISTAS:
         st.session_state["cpxseg_vista"] = "📋 Tablero"
     with st.container(key="ros_barra"):
-        b1, b2, b3, b4, b5, b6, _b7 = st.columns([0.4, 1.3, 0.4, 0.75, 2.1, 0.45, 2.6], gap="xxsmall")
+        b1, b2, b3, b4, b5, b6, b7, b8 = st.columns([0.4, 1.1, 0.4, 0.7, 1.7, 0.75, 0.75, 1.7], gap="xxsmall")
         if b1.button("◀", key="ros_prev", width="stretch"):
             st.session_state["ros_lunes"] = (lunes - timedelta(days=7)).isoformat()
             st.rerun()
@@ -1194,13 +1203,13 @@ def render_planificacion(grupo):
             format_func=lambda o: {
                 "📋 Tablero": t(":material/calendar_view_week: Week"),
                 "🕐 Día": t(":material/schedule: Day")}.get(o, o))
-        with b6.popover("⋯", key="ros_mas", width="stretch",
-                        help=t("Saturday, Sunday and copying the previous week")):
-            _control_dias(lunes, datos, dias)
-            if st.button(t(":material/assignment: Copy previous week"), key="ros_copy",
-                         width="stretch"):
-                st.session_state["_ros_copiar"] = lunes.isoformat()
-                st.rerun()
+        # v732 · A LA VISTA otra vez (decisión del usuario, 07/12/2026: «es mejor mantener los botones de sábado,
+        # domingo y copiar semana»); v725 los había metido en un «⋯». En el móvil bajan a una fila suya.
+        _control_dias(lunes, datos, dias, cols=(b6, b7))
+        if b8.button(t(':material/assignment: Copy previous week'), key='ros_copy', width='stretch',
+                     help=t("Copies last week's board for everyone; it asks before overwriting anything")):
+            st.session_state["_ros_copiar"] = lunes.isoformat()
+            st.rerun()
     # ⚠️ v551 · Copiar PIDE CONFIRMACIÓN (decisión del usuario). `copiar_semana` reescribe
     # la semana ENTERA de cada persona que tenía algo la semana anterior: lo que se haya
     # cambiado esta semana para esa persona se perdía con un clic, sin aviso. Se dice a

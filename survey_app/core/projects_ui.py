@@ -2965,7 +2965,7 @@ def _estado_section(pid: str, grupo: str, prj: dict):
             else f"{abs(dg):.0f} d {"behind" if dg > 0 else "ahead"}")
     # v212: "Avance real" ya está en la cabecera del detalle (métrica + barra) → no
     # repetirlo aquí. "Debería ir" y "Desvío" se leen contra ese avance de la cabecera.
-    tarj = [_kpi_card(t("Should be at"), f"{d['pv']:.0f}%"),
+    tarj = [_kpi_card(t("Should be at"), f"{_pct(d['pv'])}%"),       # v732 · `_pct` (la red de v731 no veía `pv`)
             _kpi_card(t("Variance"), f"{dv:+.0f}%", _col),
             _kpi_card(t("Situation"), _est, "#c0392b" if dg > 0.5 else None),
             _kpi_card(t("Projected finish"), _fin, _cf)]
@@ -3060,7 +3060,7 @@ def _estado_section(pid: str, grupo: str, prj: dict):
     if d["ritmo_real"] is not None and not (_hecha or _quieta or _antes):   # v673/v676 · sin plan en marcha, sin ritmo
         if d["dias_rest"] <= 0 or d["ritmo_nec"] is None:
             st.warning(f":material/schedule: The planned finish date has already passed and there is "
-                       f"**{100 - d['ev']:.0f}%** still to complete.")
+                       f"**{_pct(100 - d['ev'])}%** still to complete.")   # v732 · con 99,6 hecho decía «0%»
         elif d["ritmo_real"] <= 0.01:
             # ⚠️ v324: sin este caso, un proyecto SIN AVANCE caía en el `else` y
             # recibía el mensaje MÁS TRANQUILO de los tres ("justo el ritmo que

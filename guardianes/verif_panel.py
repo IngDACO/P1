@@ -84,14 +84,19 @@ _asig = re.search(r"\n\s*(_?b\d(?:\s*,\s*_?b\d)+)\s*=\s*st\.columns", src)
 check("la barra sigue siendo UNA fila de columnas", bool(_asig))
 _cols = [c.strip() for c in _asig.group(1).split(",")] if _asig else []
 check("...con al menos 4 columnas", len(_cols) >= 4, True)
+# ⚠️ v732 (CADUCADO, con la razón): sábado y domingo van en DOS columnas de la barra, que se le PASAN a `_control_dias`
+# (`cols=(b6, b7)`): una columna pasada así también está usada, una vez.
 for b in [c for c in _cols if not c.startswith("_")]:
-    check(f"columna {b} usada", len(re.findall(rf"\b{b}\.", src)) == 1)
+    check(f"columna {b} usada", len(re.findall(rf"\b{b}\.", src)) + len(re.findall(rf"cols=\([^)]*\b{b}\b", src)) == 1)
 # y el chrome no se ha vuelto a partir en bandas.
 # ⚠️ v725 (CADUCADO, con la razón): la fila de la cobertura («Wed 02/12 · 4 on site · 6 unassigned» + sábado/domingo
 # + copiar) se FUE: la cobertura la dicen las cifras y lo de poco uso vive en «⋯» de la barra. Lo que v291 defiende
 # sigue: entre las cifras y el tablero, la barra y «Needs attention», no cuatro bandas.
-check("la cobertura ya no es una banda: lo de poco uso, en «⋯» de la barra",
-      "_cc1, _cc2, _cc3 = st.columns(" not in src and 'popover("⋯", key="ros_mas"' in src)
+# ⚠️ v732 (CADUCADO, con la razón): sábado, domingo y copiar vuelven A LA VISTA, dentro de la MISMA barra (decisión
+# del usuario, 07/12/2026); el «⋯» se fue. Lo que v291 defiende sigue: ninguna banda aparte para ellos.
+check("la cobertura ya no es una banda: sábado, domingo y copiar, en la barra",
+      "_cc1, _cc2, _cc3 = st.columns(" not in src and "cols=(b6, b7)" in src and "key='ros_copy'" in src
+      and 'key="ros_mas"' not in src)
 
 # 5) ya NO hay cabecera propia ni caption huerfano
 # ⚠️ Buscar la STRING pelada da falso positivo: mi propio comentario la menciona.
