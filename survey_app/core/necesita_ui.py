@@ -519,6 +519,11 @@ _APILA_SLUGS = ("alarmas", "credenciales", "sin_asignar", "jobs_programar")
 _COL_ENTERA = "{flex:1 1 100%!important;width:100%!important;min-width:100%!important}"
 _FILA = '.st-key-opsn_panel [data-testid="stHorizontalBlock"]'
 _CON_CAMPO = ':has(input:not([type="checkbox"]):not([type="radio"]))'
+# v735 · El verbo de cada fila cerrada (118 px con su icono) pasa a 86 px sin icono por el ancho del CUADRO, no de la
+# pantalla (era `@media (max-width:640px)`): medido en producción, el contenido del cuadro mide 427 px a 1280, 327 a
+# 1024, 323 a 375 y 227 a 768, y en la tableta el verbo (118) era más ancho que su texto (100 px): filas de 2-3 líneas.
+# Bajo `_VERBO_ESTRECHO_PX`, el verbo estrecho: en el móvil, como antes; a 1024 y a 768, también.
+_VERBO_ESTRECHO_PX = 360
 
 # Sin comentarios DENTRO del CSS: las redes de idioma (verif_v448/v449) los leen como texto de pantalla.
 _CSS = f"""<style>
@@ -539,7 +544,8 @@ _CSS = f"""<style>
 .st-key-opsn_panel hr{{margin:6px 0!important}}
 [class*="st-key-opsn_fila_"] [data-testid="stHorizontalBlock"]{{border-bottom:1px solid {T.PISTA};padding:2px 0}}
 [class*="st-key-opsn_fila_"] [data-testid="stColumn"]:last-child{{flex:0 0 118px!important}}
-@media (max-width:640px){{
+.st-key-ops_necesita{{container:opsbox/inline-size}}
+@container opsbox (max-width:{_VERBO_ESTRECHO_PX}px){{
  [class*="st-key-opsn_fila_"] [data-testid="stColumn"]:last-child{{flex:0 0 86px!important}}
  [class*="st-key-opsn_v_"] button span:has(> [data-testid="stIconMaterial"]){{display:none!important}}
  [class*="st-key-opsn_v_"] button{{padding-left:6px!important;padding-right:6px!important}}
