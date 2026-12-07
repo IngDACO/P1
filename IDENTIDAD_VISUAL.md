@@ -159,7 +159,7 @@ SVG van aparte (escala de dibujo técnico, para el PDF).
 
 | Pieza | Dónde | Para qué |
 |---|---|---|
-| `theme.kpi_row(items)` | kit | Fila de tarjetas KPI (etiqueta, valor, pie, acento). |
+| `theme.kpi_row(items)` | kit | Fila de tarjetas KPI (etiqueta, valor, pie, acento). Con cifras largas (céntimos), `minimo=theme.ancho_cifras(valores)`: menos tarjetas por fila, nunca una cifra partida en dos líneas (v731). |
 | Botón `cpxkpi_*` | kit (CSS) | Tarjeta KPI que se pulsa: `etiqueta\n\nvalor\n\npie`, tres líneas (una de dos pinta la cifra como pie, trampa 49). |
 | `theme.chip(texto, color)` | kit | Píldora de estado dentro de HTML. |
 | `theme.section(título, sub)` | kit | Cabecera de sección con línea. |

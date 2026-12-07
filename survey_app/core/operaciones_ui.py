@@ -29,6 +29,7 @@ from core import clock
 from core import theme as T
 from core.i18n import t
 from core.num import dmy, num as _num
+from core.num import pct as _pct          # v731 · el avance nunca se lee «0%» con algo hecho ni «100%» sin acabar
 
 logger = logging.getLogger(__name__)
 
@@ -297,7 +298,8 @@ def cifras(grupo, eq) -> list:
         k = PU._kpis(grupo)
         out += [{"slug": "activas", "valor": str(k["activos"]), "etq": t("Active projects"),
                  "ir": lambda: _ir("proyectos", "📊 Proyectos")},
-                {"slug": "avance", "valor": f"{k['avg']}%", "etq": t("Average progress"),
+                {"slug": "avance", "valor": f"{_pct(k.get('avg_x', k['avg']))}%",   # v731 · `_pct`
+                 "etq": t("Average progress"),
                  "ir": lambda: _ir("proyectos", "📊 Proyectos")}]
     except Exception as e:
         logger.warning("operaciones_ui.cifras kpis: %s", e)
@@ -482,7 +484,7 @@ def siguiente(ps) -> dict:
         return {"texto": f"{x['nombre']} · {x['fecha'].strftime('%d/%m')}", "tono": ""}
     if d["en_curso"]:
         x = d["en_curso"][0]
-        return {"texto": f"{x['nombre']} · {int(x['avance'])}%", "tono": ""}
+        return {"texto": f"{x['nombre']} · {_pct(x['avance'])}%", "tono": ""}     # v731 · era `int()`
     return {"texto": t("Last steps"), "tono": "verde"}
 
 
@@ -506,6 +508,7 @@ def obras(grupo) -> list:
         _prev = ((ps or {}).get("proj") or {}).get("fecha_cadena")
         out.append({"pid": pid, "nombre": str(p.get("Name", "")), "ps": ps, "prev": _prev,
                     "avance": max(0, min(100, int(P._num(p.get("Progress"))))),
+                    "av_x": P._num(p.get("Progress")),      # v731 · el de verdad, para el número (`_pct`)
                     "retraso": int(round(delays.get(pid, 0) or 0)), "adelanto": int(round(aheads.get(pid, 0) or 0)),
                     "alarmas": int(alarmas.get(pid, 0) or 0), "fin": str(p.get("EndDateEst", "")),
                     "lat": p.get("Lat"), "lng": p.get("Lng"), "ubic": str(p.get("Location", "")),
@@ -546,7 +549,7 @@ def _barra(f) -> str:
     return ("<div style='display:flex;align-items:center;gap:8px'>"
             f"<div style='flex:1;height:6px;border-radius:3px;background:{T.PISTA};min-width:30px'>"
             f"<div style='width:{f['avance']}%;height:6px;border-radius:3px;background:{col}'></div></div>"
-            f"<span style='font-size:{T.FS_SM}px;color:{T.TXT};min-width:30px;text-align:right'>{f['avance']}%</span>"
+            f"<span style='font-size:{T.FS_SM}px;color:{T.TXT};min-width:30px;text-align:right'>{_pct(f.get('av_x', f['avance']))}%</span>"
             "</div>")
 
 

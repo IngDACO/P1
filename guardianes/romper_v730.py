@@ -109,7 +109,7 @@ ROTURAS = [
     ("la cabecera de la obra vuelve a redondear", PU,
      [('_kpi_card(t("Project progress"), f"{_pct(avance)}%")', '_kpi_card(t("Project progress"), f"{avance:.0f}%")')]),
     ("el Gantt vuelve a redondear", "core/schedule.py",
-     [("{_pct(av)}%</text>", "{av:.0f}%</text>")]),
+     [("{_esc(_pct(av))}%</text>", "{av:.0f}%</text>")]),      # v731 · re-anclada: el rótulo va escapado
     ("el promedio del cliente vuelve a redondear", "core/clientes_ui.py",
      [('f"{_pct(av)}%"', 'f"{av:.0f}%"')]),
     ("una variable `_pct` vuelve a sombrear la función (trampa 29)", PU,

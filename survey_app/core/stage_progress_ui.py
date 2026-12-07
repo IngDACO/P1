@@ -28,6 +28,7 @@ from core import flash
 from core import stage_progress as SP
 from core.i18n import t
 from core.num import num as _num
+from core.num import pct as _pct_txt     # v731 · el avance («<1», «99»); `_pct` es una variable del bucle de abajo
 
 # ⚠️ v616 · Lo marcado SIN GUARDAR, aparte de las casillas: `{"orden|actividad": bool}` por obra.
 # Una casilla deja de existir en cuanto se cambia de pestaña o de etapa, y con ella lo marcado:
@@ -158,10 +159,11 @@ def render(pid, grupo, prj, editable=True, key_prefix="sp"):
         _pct = _num(e["pct"])
         _n_ok = sum(1 for a in e["actividades"] if _num(a["pct"]) >= 100)
         _n_pend = sum(1 for ck in _pend if ck.split("|", 1)[0] == str(e["orden"]))
-        _tit = "%s **%d · %s** — %.0f%% (%d/%d)" % (
+        # v731 · el % por `_pct_txt`: con 99,6 decía «100%» al lado del círculo SIN marcar
+        _tit = "%s **%d · %s** — %s%% (%d/%d)" % (
             _color(_pct) + "[:material/" +
             ("check_circle" if _pct >= 100 else "radio_button_unchecked") + ":]",
-            e["orden"], e["nombre"], _pct, _n_ok, len(e["actividades"]))
+            e["orden"], e["nombre"], _pct_txt(_pct), _n_ok, len(e["actividades"]))
         if _n_pend and editable:
             _tit += " · :orange[" + t("{n} unsaved", n=_n_pend) + "]"
         with st.expander(_tit, expanded=False, key="%s_exp_%s_%d" % (key_prefix, pid, e["orden"])):

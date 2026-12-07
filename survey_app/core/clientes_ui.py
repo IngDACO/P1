@@ -15,7 +15,7 @@ from core import flash
 from core import alerts, expenses, maps
 from core import clientes as C
 from core import projects as P
-from core.num import num as _num, pct as _pct
+from core.num import num as _num, pct as _pct, pct_tabla as _pct_tabla   # v731 · la columna, sin «0%» con algo hecho
 from core import tabla
 
 
@@ -142,7 +142,7 @@ def _desglose_obras(key, proys, horas, costos, alarmas, con_coste, con_alertas):
         df = pd.DataFrame([{
             "Proyecto": f["nombre"],
             "Estado":   _etq(f["estado"]),
-            "Avance":   int(round(f["av"])),
+            "Avance":   _pct_tabla(f["av"]),
             "Horas":    round(f["hrs"], 1),
             **({"Costo": round(f["cost"], 2)} if con_coste else {}),
             **({"Alarms": f["al"]} if con_alertas else {}),
@@ -300,7 +300,7 @@ def _tabla_clientes(rows):
         "Cliente":   r["disp"],
         "Active":   r["activos"],
         "Projects": r["total"],
-        "Avance":    int(round(r["av"])),
+        "Avance":    _pct_tabla(r["av"]),
         "Contacto":  r["ContactName"] or "—",
         "Phone":  r["Phone"] or "—",
         "Email":     r["Email"] or "—",
@@ -461,7 +461,8 @@ def _detalle_cliente(grupo, key):
         for i, p in enumerate(sorted(proys, key=lambda x: str(x.get("Name", "")).lower())):
             pid = str(p.get("ID", ""))
             # v571 · el estado es un DATO de la hoja: se muestra con `etiqueta` (salía crudo)
-            _lbl = f"**{p.get('Name', '')}** · {_etq(p.get('Status', ''))} · {int(_num(p.get('Progress')))}%"
+            # v731 · el % por `_pct`: con `int()` 0,5 salía «0%» (lo vio la red de v731, no la de v730: era `int()`)
+            _lbl = f"**{p.get('Name', '')}** · {_etq(p.get('Status', ''))} · {_pct(p.get('Progress'))}%"
             if cols[i % 2].button(_lbl, key=f"cli_prj_{pid}", width="stretch"):
                 st.session_state["_prjsel_pending"] = pid
                 st.session_state["_admin_nav_pending"] = ("proyectos", "📊 Proyectos")

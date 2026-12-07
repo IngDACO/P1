@@ -17,6 +17,7 @@ from core import projects as _PR
 from core import tenant
 from core import theme as T
 from core.num import num as _num, dmy as _dmy
+from core.num import pct as _pct_av      # v731 · el avance («<1», «99»); `_pct` ya es una variable local aquí
 from core import tabla
 from core.maps import literal_md
 
@@ -542,13 +543,16 @@ def _totales_html(_tot: dict, imp_pct):
 
     ⚠️ v730 · K08 y E11 de Codex: CON CÉNTIMOS, como el PDF que recibe el cliente. En dólares redondos (y Python
     redondea al par) $15 + $2 salía «$16»: 15,00 + 1,50 = 16,50; y «impuesto 28 / total 589» con 28,05 y 589,05."""
-    T.kpi_row([
+    _it = [
         (t("Subtotal"), T.dinero(_tot["subtotal"], 2), t("before tax")),
         (t("Tax"), T.dinero(_tot["impuesto"], 2), f"{_num(imp_pct):g}%"),
         (t("Total to client"), T.dinero(_tot["total"], 2), t("what they are charged"), T.AZUL),
         (t("Your profit"), T.dinero(_tot["ganancia"], 2),
          t("effective markup {p}%", p=f"{_tot['margen_pct']:.1f}"), T.VERDE),
-    ])
+    ]
+    # ⚠️ v731 · con céntimos «$81,061.20» no cabe en una tarjeta de 152 px y salía «$81,061.2 / 0» (0009 v2, medido en
+    # producción a 700 px): la base de la tarjeta sale de la cifra más larga
+    T.kpi_row(_it, minimo=T.ancho_cifras([x[1] for x in _it]))
     if _tot["horas"]:
         st.caption(t(":material/schedule: The quote includes **{h} service hours**. Once "
                      "accepted you can compare them against the hours clocked.",
@@ -1013,9 +1017,10 @@ def _crear_trabajo(grupo, c, _tot):
         c1.text_input(t("Client"), value=_cli, disabled=True)
         ubic = c2.text_input(t("Location (optional)"), value=_dir0,
                              help=t("Taken from the client's record; change it if the site is elsewhere."))
-        T.kpi_row([(t("Price ex GST"), T.dinero(_tot["subtotal"], 2), t("from this quote"), T.VERDE),
-                   (t("Estimated hours"), f"{_hrs:g} h", t("the quote's labour lines"), T.AZUL),
-                   (t("When"), t("To schedule"), t("set the day and crew in the job"), T.AMBAR)])
+        _it = [(t("Price ex GST"), T.dinero(_tot["subtotal"], 2), t("from this quote"), T.VERDE),
+               (t("Estimated hours"), f"{_hrs:g} h", t("the quote's labour lines"), T.AZUL),
+               (t("When"), t("To schedule"), t("set the day and crew in the job"), T.AMBAR)]
+        T.kpi_row(_it, minimo=T.ancho_cifras([x[1] for x in _it]))      # v731 · el precio con céntimos, en una línea
         if st.form_submit_button(t(":material/add_circle: Create the job"), type="primary", width="stretch"):
             ok, msg = Q.aceptar_y_crear_trabajo(c.get("ID"), tipo_id=tipo, titulo=titulo, ubicacion=ubic,
                                                 creado_por=_creado_por())
@@ -1089,12 +1094,12 @@ def _comparacion(cid, c):
         st.warning(t(":material/warning: You are at **{m} above** what was quoted, with the "
                      "project at **{p}%**. At this rate the final profit will be lower than quoted.")
                    .replace("{m}", T.dinero(comp["costo"]["dif"], 0))
-                   .replace("{p}", "%.0f" % _av))
+                   .replace("{p}", _pct_av(_av)))
     elif comp["costo"]["dif"] <= 0 and _av > 0:
         st.success(t(":material/check_circle: You are at **{m} below** what was quoted, with "
                      "the project at **{p}%**.")
                    .replace("{m}", T.dinero(abs(comp["costo"]["dif"]), 0))
-                   .replace("{p}", "%.0f" % _av))
+                   .replace("{p}", _pct_av(_av)))
     if _es_job:
         if st.button(":material/handyman: " + t("Open") + " " + _quien, key="cot_job_open_" + str(cid)):
             from core import home_ui

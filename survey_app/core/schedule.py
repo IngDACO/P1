@@ -511,7 +511,7 @@ def schedule_svg(sched: dict, real_curve: list = None, today_day: float = None,
                              f'y2="{y+4:.1f}" stroke="{C_HOY}" stroke-width="0.6" '
                              f'stroke-opacity="0.5"/>')
         p.append(f'<text x="{x0+w+5:.1f}" y="{y+rowH*0.70:.1f}" font-size="8" '
-                 f'fill="{txt}">{_pct(av)}%</text>')
+                 f'fill="{txt}">{_esc(_pct(av))}%</text>')      # v731 · «<1» escapado: el SVG sigue siendo XML
 
     # ── Curva S: rejilla ────────────────────────────────────
     for pct in (0, 25, 50, 75, 100):
@@ -552,7 +552,7 @@ def schedule_svg(sched: dict, real_curve: list = None, today_day: float = None,
             p.append(f'<circle cx="{sx(ddl):.1f}" cy="{sy(pcl):.1f}" r="4" fill="#ffffff" '
                      f'stroke="{C_REAL}" stroke-width="2"/>')
             p.append(f'<text x="{sx(ddl)+7:.1f}" y="{sy(pcl)-6:.1f}" font-size="9" '
-                     f'fill="{C_REAL}" font-weight="bold">{pcl:.0f}%</text>')
+                     f'fill="{C_REAL}" font-weight="bold">{_esc(_pct(pcl))}%</text>')     # v731 · el punto de HOY, escapado
 
     # ── Proyeccion al ritmo actual ──────────────────────────
     C_PROJ = C_REAL

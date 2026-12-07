@@ -17,6 +17,7 @@ from core import auth
 from core import prestart
 from core import clock
 from core.num import parse_date as _parse_date, pct as _pct     # v730 · B2: «<1 %», no «0 %»
+from core.num import pct_tabla as _pct_tabla     # v731 · la tabla del propietario por empresa
 
 from core.i18n import t
 logger = logging.getLogger(__name__)
@@ -168,6 +169,7 @@ def group_digest(grupo) -> dict:
         "grupo": grupo,
         "n_total": len(proys), "n_activos": len(en_marcha),
         "avance_prom": round(sum(avances) / len(avances)) if avances else 0,
+        "avance_prom_x": (sum(avances) / len(avances)) if avances else 0.0,   # v731 · sin redondear, para `_pct`
         "horas": round(sum(horas.get(str(p.get("ID", "")), 0.0) for p in proys)),
         "retrasos": retrasos, "alarmas": al,
         "por_vencer": sorted(por_vencer, key=lambda x: x["dias"]),
@@ -235,7 +237,7 @@ def digest_text(d) -> str:
     _nom = nombres_usuarios()
     L = [f"{t('Group')} {d['grupo']}: {d['n_activos']} "
          + t("active project(s) of") + f" {d['n_total']}, "
-         + t("average progress") + f" {d['avance_prom']}%, {d['horas']} "
+         + t("average progress") + f" {_pct(d.get('avance_prom_x', d['avance_prom']))}%, {d['horas']} "
          + t("hours recorded.")]
     if d["vencidos"]:
         L.append(t("OVERDUE:") + " " + "; ".join(f"{x['nombre']} ({abs(x['dias'])} d {t('ago')}, {t('end')} {_dmy(x['fin'])})"
@@ -308,7 +310,9 @@ def owner_digest() -> list:
             continue
         out.append({
             "grupo": g,
-            "activos": d["n_activos"], "avance": d["avance_prom"],
+            "activos": d["n_activos"],
+            # v731 · va a la columna «Avance %» del propietario: con la media redondeada, 0,4 salía «0»
+            "avance": _pct_tabla(d.get("avance_prom_x", d["avance_prom"])),
             "retrasos": len(d["retrasos"]),
             "alarmas": sum(a["n"] for a in d["alarmas"]),
             "vencidos": len(d["vencidos"]),

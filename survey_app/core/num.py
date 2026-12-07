@@ -71,6 +71,18 @@ def pct(v) -> str:
     return f"{x:.0f}"
 
 
+def pct_tabla(v) -> int:
+    """El avance para una COLUMNA de tabla (`ProgressColumn`/`NumberColumn` con `"%d%%"`), con la regla de `pct`
+    (v731). Una tabla pinta un NÚMERO con un formato fijo y no puede decir «<1»: un 0,5 sale «1» —nunca «0» con algo
+    hecho— y un 99,6, «99». Lo demás, redondeado como `pct` (con `%d` a secas, 45,6 salía «45» y la cabecera «46»)."""
+    x = num(v)
+    if 0 < x < 1:
+        return 1
+    if 99 < x < 100:
+        return 99
+    return int(round(x))
+
+
 def parse_date(v):
     """Texto de celda → `date`, o `None` si no hay fecha legible.
 

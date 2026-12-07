@@ -663,9 +663,21 @@ def por_fila(clave: str, n: int) -> str:
             + dos_por_fila(clave))
 
 
-def kpi_row(items):
+def ancho_cifras(valores) -> int:
+    """La BASE (px, el `--cpx-min` de `.cpx-kpis`) para que la cifra MÁS LARGA de una fila de `kpi_row` quepa en UNA
+    línea a 26 px (v731). Con céntimos (v730, los totales de Quotes) la rejilla daba tarjetas de 152 px (122 para la
+    cifra) y «$81,061.20» —125 px— salía partida, «$81,061.2 / 0» (medido en producción a 700 px; a 375, igual desde
+    $100,000.00). Medido con la letra real: 12,4-12,6 px por carácter en «$0-9,.» → 13 + relleno y borde (30) + 4.
+    Nunca por debajo de los 150 de siempre. Cuenta lo que SE VE: el `\\$` de `dinero` sale como «$» (`_esc`)."""
+    n = max((len(str(v).replace("\\$", "$")) for v in valores), default=0)
+    return max(150, 13 * n + 34)
+
+
+def kpi_row(items, minimo=None):
     """Fila de tarjetas KPI. `items` = [(label, valor)] o [(label, valor, sub)] o
-    [(label, valor, sub, color_acento)]. Una sola fila responsive."""
+    [(label, valor, sub, color_acento)]. Una sola fila responsive.
+    `minimo` (px, v731): la base de cada tarjeta cuando una cifra larga no cabría en los 150 de siempre
+    (`ancho_cifras`); la rejilla pone entonces menos por fila en vez de partir la cifra."""
     if not items:
         return
     out = []
@@ -679,7 +691,8 @@ def kpi_row(items):
             f'<div class="val">{_esc(val)}</div>'
             + (f'<div class="sub">{_esc(sub)}</div>' if sub else "")
             + "</div>")
-    st.markdown('<div class="cpx-kpis">' + "".join(out) + "</div>",
+    _st = f' style="--cpx-min:{int(minimo)}px"' if minimo else ""
+    st.markdown(f'<div class="cpx-kpis"{_st}>' + "".join(out) + "</div>",
                 unsafe_allow_html=True)
 
 

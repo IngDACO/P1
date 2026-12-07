@@ -29,8 +29,9 @@ ROTURAS = [
     ("quotes_ui.py", "format_func=_etq", "format_func=str",
      "el tipo de proyecto deja de pasar por etiqueta()"),
     # 4. «avance» vuelve al HTML del detalle.
-    ("projects_ui.py", "f'<b>{_av}%</b> ' + t('progress') + '</span>'",
-     "f'<b>{_av}%</b> avance</span>'",
+    # v731 · re-anclada: el número de la cabecera pasa por `_pct` (B2, lo medido con v730)
+    ("projects_ui.py", "f'<b>{_pct(avance)}%</b> ' + t('progress') + '</span>'",
+     "f'<b>{_pct(avance)}%</b> avance</span>'",
      "«avance» vuelve a mezclarse con «h worked»"),
     # 5. Una cabecera <th> vuelve a llevar texto literal.
     ("roster_ui.py", 'background:#fff;">' + "' + t('Person') + '" + '</th>',

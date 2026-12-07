@@ -26,6 +26,7 @@ from core import tool_save_ui
 from core import credentials
 from core import plan_data
 from core.num import pct as _pct        # v730 · B2: el avance nunca redondea a 0 ni a 100
+from core.num import pct_tabla as _pct_tabla   # v731 · lo mismo en una columna de tabla («1» y «99»)
 from core import timeclock
 
 # Opción neutra de los selectores de proyecto: sin ella, `st.selectbox`
@@ -312,6 +313,8 @@ def _kpis(grupo=None) -> dict:
         "total":   len(proys),
         "activos": len(activos),
         "avg":     round(sum(avances) / len(avances)) if avances else 0,
+        # v731 · el promedio SIN redondear, para pintarlo con `_pct` (todas empezando, 0,4 de media salía «0%»)
+        "avg_x":   (sum(avances) / len(avances)) if avances else 0.0,
         # v697 · H18 del ciclo 6: solo las ACTIVAS. Contaba una obra que no lo es (Newtown) y decía «all 12 behind»
         # con una de las 12 adelantada
         "riesgo":  len({str(p.get("ID", "")) for p in activos} & set(P.delays_of_group(grupo))),
@@ -1834,7 +1837,8 @@ def _cartera_clickeable(proys, alarmas, delays, aheads, costos,
                 "overflow:hidden;'>"
                 f"<div style='height:100%;width:{_av}%;background:#2e6da4;"
                 "border-radius:20px;'></div></div>"
-                f"<span style='font-size:12px;font-weight:600;color:#374151;'>{_av}%</span></div>"
+                # v731 · el número, por `_pct` (con `int()` 0,5 salía «0%»); la barra sigue con `_av`
+                f"<span style='font-size:12px;font-weight:600;color:#374151;'>{_pct(p.get('Progress'))}%</span></div>"
                 # v306: ID + tipo. El ID en monoespaciada porque es un identificador que
                 # se dicta y se busca, no una etiqueta; el tipo solo si está marcado.
                 "<div style='font-size:11px;color:#667080;margin-bottom:4px;"
@@ -1941,7 +1945,7 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
             # nombre de obra y 60 del cliente. Encoger habría cambiado un problema
             # visible (hay que desplazarse) por uno invisible (lees un nombre a medias).
             # La cura es la de v398: no achicar, PRIORIZAR lo que se ve primero.
-            "Progress": max(0, min(100, int(P._num(p.get("Progress"))))),
+            "Progress": max(0, min(100, _pct_tabla(p.get("Progress")))),     # v731 · nunca «0%» con algo hecho
             # ⚠️ v558 · «Pace», su propia clave. La migración al inglés (v444) dejó
             # «Situación» y «Estado» las dos como «Status»: en un dict la segunda PISA a
             # la primera, así que el ritmo no salía nunca (visto en producción: 12
@@ -2315,7 +2319,8 @@ def _portfolio_html(proys, horas, alarmas, ags, delays=None, aheads=None,
             f'color:{fg};white-space:nowrap;flex:none;">{_esc_html(_etq(est))}</span>'
             '<div style="width:118px;flex:none;">'
             '<div style="display:flex;justify-content:space-between;font-size:11px;'
-            f'color:#6b7280;margin-bottom:3px;"><span>Avance</span>'
+            # v731 · «Avance» en español (sin acento ni artículo: invisible para las redes de idioma, trampa 28)
+            f'color:#6b7280;margin-bottom:3px;"><span>{t("Progress")}</span>'
             f'<span style="color:#1f2937;font-weight:600;">{_pct(av)}%</span></div>'
             '<div style="height:6px;background:#eef1f5;border-radius:20px;overflow:hidden;">'
             f'<div style="height:100%;width:{av:.0f}%;background:{bar};"></div></div>'
@@ -3262,7 +3267,9 @@ def _detalle_proyecto(pid: str, grupo: str = None):
         '<div style="flex:1;height:8px;background:#eef1f5;border-radius:20px;overflow:hidden;">'
         f'<div style="height:100%;width:{_av}%;background:{_bar};border-radius:20px;"></div></div>'
         f'<span style="font-size:13px;color:#374151;white-space:nowrap;">'
-        f'<b>{_av}%</b> ' + t('progress') + '</span>'
+        # ⚠️ v731 · el número por `_pct`: es la cabecera de H10 (PRJ-0049, 0,5 → «0% progress», medido en producción
+        # con v730 desplegada: la red de B2 solo veía la forma «:.0f» entre llaves y aquí iba `int(round())` en una variable)
+        f'<b>{_pct(avance)}%</b> ' + t('progress') + '</span>'
         f'<span style="font-size:13px;color:#6b7280;white-space:nowrap;">'
         # v580 · «0 h», no «0.0 h» (el helper de v565, que ya usaban las localizaciones)
         f'<b style="color:#374151">{_horas_txt(_horas)}</b> {t("worked")}</span>'
@@ -3884,7 +3891,8 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                 # facturar: la lista de cierre solo salía al 100 %. La MISMA lista (`lista_cierre`).
                 _abierto = lista_cierre(pid, grupo, prj)
                 if not _completada(prj) and not P.es_cancelada(prj):
-                    _abierto.insert(0, t("The project is at **{p}%**: it is not finished.", p=int(round(avance))))
+                    # v731 · `_pct`: con 99,6 decía «at 100%: it is not finished»
+                    _abierto.insert(0, t("The project is at **{p}%**: it is not finished.", p=_pct(avance)))
                 _ok_arch = True
                 if _abierto:
                     st.warning(t(":material/flag: **Still open on this project:**") + "\n\n"
@@ -4133,7 +4141,7 @@ def _dashboard_agrupacion(ag, grupo):
         # 472 px y el nombre se iba al desplazar.
         rows.append({
             "Elevador": p.get("Name"),
-            "Avance %": P._num(p.get("Progress")),
+            "Avance %": _pct_tabla(p.get("Progress")),         # v731 · la columna pinta «%d%%»: nunca «0» con algo hecho
             # ⚠️ v558 · era otra «Status» (v444) y pisaba el estado del ascensor.
             "Pace": (f"{delays[pid]:.0f} d behind" if pid in delays
                      else (f"{aheads[pid]:.0f} d ahead" if pid in aheads else "on time")),
@@ -4276,7 +4284,6 @@ def _cartera_agrupaciones(ags, grupo):
                 if _idx >= len(rows):
                     break
                 r = rows[_idx]
-                _av = max(0, min(100, int(r["av"])))
                 _extra = ""
                 if r["gap"] > 0.5:
                     _extra += f" · :material/alarm: {r['gap']:.0f} d"
@@ -4289,7 +4296,8 @@ def _cartera_agrupaciones(ags, grupo):
                     _extra += f" · :material/event: {r['fecha'].strftime('%d/%m/%Y')}"
                 # v563 · «2 elev» → «2 lifts» (la abreviatura venía de «elevadores»)
                 _nl = (t("1 lift") if r["n"] == 1 else t("{n} lifts").replace("{n}", str(r["n"])))
-                _lbl = f"**:material/account_tree: {r['a'].get('Name', '')}** · {_nl} · {_av}%{_extra}"
+                # v731 · el avance por `_pct` (con `int()` 0,5 salía «0%»); la barra de fondo la pinta el CSS de arriba
+                _lbl = f"**:material/account_tree: {r['a'].get('Name', '')}** · {_nl} · {_pct(r['av'])}%{_extra}"
                 if _cols[_j].button(_lbl, key=f"agrc_{_idx}", width="stretch"):
                     st.session_state["_admin_open_agr"] = r["aid"]
                     st.rerun()
@@ -5432,7 +5440,7 @@ def _costos_section(pid, grupo, gastos, can_delete, key_prefix):
     # ⚠️ salvo que lo GASTADO ya pase del presupuesto: eso no es una proyección, es un hecho, y se dice abajo
     elif proy and _av_obra < AVANCE_MIN_PROYECCION and not (pres > 0 and cp["total"] > pres):
         _t = t("Too early to project the cost: **{g}** spent so far with {a}% progress. The cost at completion "
-               "appears from {m}% progress.", g=_T.dinero(cp["total"], 0), a="%.0f" % _av_obra,
+               "appears from {m}% progress.", g=_T.dinero(cp["total"], 0), a=_pct(_av_obra),   # v731 · no «with 0%»
                m=AVANCE_MIN_PROYECCION)
         _c, _fn = "#6b7280", st.info
         proy = 0                                  # la tarjeta, «—»
@@ -7018,7 +7026,7 @@ def render_group_expenses(grupo: str):
                 "% used": round(100.0 * f["total"] / f["presupuesto"], 1),
                 "Forecast": (T.dinero_html(f["proyectado"], 0) if f["proyectado"] is not None
                              else "—"),
-                "Avance %": f["avance"],
+                "Avance %": _pct_tabla(f["avance"]),        # v731 · la columna pinta «%.0f%%»: nunca «0» con algo hecho
             } for f in con_pres]), hide_index=True, width="stretch", on_select="rerun",
                 selection_mode="single-cell", key=f"ge_tbl_{_gen}",
                 column_config=tabla.cfg(None, {

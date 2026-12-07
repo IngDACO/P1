@@ -497,7 +497,8 @@ QU._totales_html({"subtotal": 15.0, "impuesto": 1.5, "total": 16.5, "ganancia": 
     chk("clientes_ui («Avg. progress») e invoices_ui (las certificaciones) también",
         '{_pct(av)}%' in fuente("core/clientes_ui.py") and fuente("core/invoices_ui.py").count("a=_pct(_c['avance'])") == 2)
     chk("el Gantt (schedule) y lo que lee el asistente (admin_digest) también",
-        "{_pct(av)}%</text>" in fuente("core/schedule.py")
+        # (v731 · escapado: «<1» dentro de un SVG no es XML; al día con su razón, regla v385)
+        "{_esc(_pct(av))}%</text>" in fuente("core/schedule.py")
         and "avance {_pct(p.get('Progress'))}%" in fuente("core/admin_digest.py"))
     # ⚠️ trampa 29: una VARIABLE local `_pct` en una función que también llama `_pct(...)` revienta
     _choques = []
