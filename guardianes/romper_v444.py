@@ -28,7 +28,8 @@ ROTURAS = [
      '"icono": ":material/notifications:", "etq": "Alarmas"',
      "una etiqueta de indicador vuelve al español"),
     # el botón de navegar
-    ("core/operaciones_ui.py", 't("Approve"), "ambar"', '"Aprobar", "ambar"',
+    # v733 · re-anclada: el verbo de las ausencias es «Decide» (y lo dicen dos filas); la misma rotura, en «Renew»
+    ("core/operaciones_ui.py", 't("Renew"), "ambar"', '"Renovar", "ambar"',
      "el botón de navegar vuelve al español"),
     # los chips de ausencias
     # v677 · re-anclada: el chip lleva el estado con mayúscula (`i18n.estado`, H1 del ciclo 3). La misma rotura

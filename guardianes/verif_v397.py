@@ -140,9 +140,10 @@ _esperado = sorted(
     if not (P.es_trabajo(p) and str(p.get("ParentID", "")).strip())
     and I.por_certificar(str(p.get("ID", "")), G, p)["certificable"] > 0.005)
 check("mismos nombres e importes que el cálculo directo", _ahora, _esperado)
-check("...y sigue ordenado de mayor a menor",
-      [v for _n, v in F.sin_facturar(G)] == sorted(
-          [v for _n, v in F.sin_facturar(G)], reverse=True), True)
+# ⚠️ v733 · sobre UNA llamada (trampa 6): comparaba la lista de una llamada con la de OTRA a la hoja real, y en la
+# tanda de v733 dio un rojo que suelto no sale (3 de 3 en verde): lo que cambie entre las dos lecturas no es desorden
+_vals = [v for _n, v in F.sin_facturar(G)]
+check("...y sigue ordenado de mayor a menor", _vals == sorted(_vals, reverse=True), True)
 
 print("\n== 3) UNA sola definición (la lección de v323) ==")
 _fin = io.open(BASE / "core" / "finance.py", encoding="utf-8").read()

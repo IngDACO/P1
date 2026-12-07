@@ -85,17 +85,35 @@ def group_digest(grupo) -> dict:
         elif dd <= 7:
             por_vencer.append(item)
 
-    near = []
+    # ⚠️ v733 · D1 (decisión del usuario, 07/12/2026): un near miss deja de contar cuando se resuelve SU alarma
+    # (`prestart.alarmas_de_near_miss`); antes seguía 7 días aunque ya se hubiera revisado. Sin alarma encontrada,
+    # sigue contando. Y lleva lo que «Needs you today» enseña al desplegarlo: la obra, quién, su PDF y su alarma.
+    # Las alarmas se leen SOLO si hay algún near miss (sin ninguno, las mismas lecturas que antes).
+    _cand = []
     for p in proys:
         try:
-            for ps in prestart.list_prestarts(p.get("ID")):
-                if str(ps.get("NearMiss", "")).upper() == "YES":
-                    fd = _parse_date(ps.get("Date"))
-                    if fd and (hoy - fd).days <= 7:
-                        near.append({"proyecto": p.get("Name", ""), "fecha": ps.get("Date", ""),
-                                     "desc": ps.get("NearMissDesc", "")})
+            _cand += [(p, ps) for ps in prestart.list_prestarts(p.get("ID"))
+                      if str(ps.get("NearMiss", "")).upper() == "YES" and _parse_date(ps.get("Date"))
+                      and (hoy - _parse_date(ps.get("Date"))).days <= 7]
         except Exception:
             pass
+    _suyas = {}
+    if _cand:
+        try:
+            _suyas = prestart.alarmas_de_near_miss([ps for _p, ps in _cand],
+                                                   alerts._alarmas_visibles() if alerts.is_configured() else [])
+        except Exception as e:
+            logger.warning("digest: las alarmas de los near miss: %s", e)
+    near = []
+    for p, ps in _cand:
+        _al = _suyas.get(str(ps.get("ID", "")))
+        if _al and str(_al.get("Status", "")) != "abierta":
+            continue
+        near.append({"proyecto": p.get("Name", ""), "fecha": ps.get("Date", ""),
+                     "desc": ps.get("NearMissDesc", ""), "id": str(p.get("ID", "")),
+                     "ps": str(ps.get("ID", "")), "autor": str(ps.get("CreatedBy", "")),
+                     "drive_id": str(ps.get("DriveID", "")), "archivo": str(ps.get("File", "")),
+                     "alarma": str((_al or {}).get("ID", ""))})
 
     campo_sin = []
     from core import notify as _nt

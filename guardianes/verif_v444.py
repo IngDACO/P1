@@ -191,9 +191,11 @@ chk("...y el ID de sub-pestaña NO se tocó (lo compara `sub ==`)",
     and _ind.count('_ir("proyectos", "📊 Proyectos"') == 3)
 chk("el botón de navegar ya no dice «Ir a»", "→ Ir a {secn}" not in _pu)
 # v713 · en el Home «Operations» cada fila de «Needs you today» lleva su VERBO al lado: van por `t()`
+# ⚠️ CADUCADO por v733 (a propósito, maqueta aprobada): el verbo dice lo que se hace al desplegar la fila en el Home
 chk("…y los verbos de «Needs you today» van por t()", all(f't("{v}"), "' in _ho for v in
-                                                          ("Open", "Chase", "Review", "Users", "Approve", "Confirm",
-                                                           "Assign")) and '"Aprobar"' not in _ho)
+                                                          ("Resolve", "Chase", "See", "New date", "Read", "Renew",
+                                                           "Decide", "Confirm", "Collect", "Assign", "Close",
+                                                           "Schedule")) and '"Aprobar"' not in _ho)
 
 _hu = (RAIZ / "core/home_ui.py").read_text(encoding="utf-8")
 chk("buscador: las etiquetas de tipo van en inglés y las CLAVES no se tocan",

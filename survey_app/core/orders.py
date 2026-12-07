@@ -409,6 +409,33 @@ def cancelar(oid) -> tuple:
     return True, t("Order cancelled.")
 
 
+def nueva_fecha(oid, fecha) -> tuple:
+    """v733 · La NUEVA fecha de entrega que dio el proveedor de una orden PENDIENTE. «Needs you today» decía «Chase»
+    y llevaba a la obra, donde no había dónde apuntarla: la orden seguía «4 d late» después de reclamarla. Queda en su
+    nota la de antes (dato: inglés, v453). De hoy en adelante: en el pasado volvería a salir atrasada."""
+    f = _parse_date(fecha)
+    if f is None:
+        return False, t("That date could not be read.")
+    w = _ws()
+    if w is None:
+        return False, t("Google Sheets is not configured.")
+    row, r = _fila(w, oid)
+    if row is None:
+        return False, t("Order not found.")
+    if str(r.get("Status", "")) != PENDIENTE:
+        return False, t("That order is no longer pending.")
+    if f < clock.today(r.get("Group")):
+        return False, t("The new date cannot be in the past.")
+    antes = _parse_date(r.get("ExpectedDate"))
+    _l = "New date " + f.strftime("%d/%m/%Y") + (" (was " + antes.strftime("%d/%m/%Y") + ")" if antes else "")
+    nota = " · ".join(x for x in (str(r.get("Note", "") or "").strip(), _l) if x)
+    ok, err = _set(w, row, {"ExpectedDate": f.isoformat(), "Note": nota[:1000]})
+    if not ok:
+        return False, err
+    _invalidate()
+    return True, t("New delivery date: {d}.", d=f.strftime("%d/%m/%Y"))
+
+
 def reabrir(oid) -> tuple:
     """Una orden CANCELADA vuelve a pendiente (v670, H7 del ciclo 2: cancelar era de un clic y sin vuelta atrás)."""
     w = _ws()

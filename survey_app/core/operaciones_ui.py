@@ -143,8 +143,7 @@ _CSS = f"""<style>
 [class*="st-key-opsp_"] button p{{font-size:{T.FS_MD}px!important;font-weight:700!important;color:{T.TXT}!important}}
 [class*="st-key-opsp_"] button:hover p{{color:{T.AZUL}!important}}
 
-.st-key-ops_necesita [data-testid="stHorizontalBlock"]{{flex-wrap:nowrap!important;gap:.5rem!important;
-  border-bottom:1px solid {T.PISTA};padding:2px 0}}
+.st-key-ops_necesita [data-testid="stHorizontalBlock"]{{flex-wrap:nowrap!important;gap:.5rem!important}}
 .st-key-ops_necesita [data-testid="stColumn"]{{min-width:0!important}}
 [class*="st-key-opsn_t_"] button,[class*="st-key-opsx_"] button{{justify-content:flex-start!important;
   text-align:left!important;width:100%!important;padding:5px 2px!important;min-height:{ALTO_TOQUE}px!important}}
@@ -998,37 +997,58 @@ def _pl(n, uno, varios) -> str:
 
 def necesita(grupo, filas, d) -> tuple:
     """Lo que te necesita, UNA fila por tipo y primero lo rojo → (filas, lo que está a cero, para «All clear»).
-    Cada fila: {icono, frase, detalle, verbo, tono, ir}. Con uno, a ese; con varios, la cartera con ESAS obras (como los
-    indicadores, v558) o la pantalla donde se resuelven."""
+    Cada fila: {slug, icono, frase, detalle, verbo, tono, ir, irs, casos, abrir}. `ir`: con uno, a ese; con varios, la
+    cartera con ESAS obras (como los indicadores, v558) o la pantalla donde se resuelven. ⚠️ v733 · la fila ya no lleva
+    a otra pantalla: se DESPLIEGA en el Home y cada caso trae su acción (`necesita_ui`, decisión del usuario sobre la
+    maqueta del 07/12/2026). `casos`: lo que enseña cada caso (una lista, o una función si hay que leerlos: solo al
+    desplegar); `irs`: el «Open … ›» de cada uno; `abrir`: el texto de ese enlace con uno y con varios."""
     from core import admin_digest
     nom = {f["pid"]: f["nombre"] for f in filas}
     por_nombre = {f["nombre"]: f["pid"] for f in filas}
     out, limpio = [], []
+    _obra = (t("Open the project"), t("Open in Projects"))
 
-    def _tipo(icono, frase, verbo, tono, items, ir_varios=None, vacio=None, extra=""):
-        """`items`: [(texto, pid o None, ir de ESE)]; `frase(n)`; `vacio`: su nombre en «All clear»."""
+    def _tipo(slug, icono, frase, verbo, tono, items, ir_varios=None, vacio=None, extra="", casos=None, abrir=_obra,
+              cuenta=None):
+        """`items`: [(texto, pid o None, ir de ESE)]; `frase(n)`; `vacio`: su nombre en «All clear»; `casos`: el
+        objeto de cada item, en su orden (o una función que los lee); `cuenta`: lo que cuenta la frase, si no son
+        los items (las alarmas: una fila por OBRA, la frase cuenta ALARMAS)."""
         if not items:
             if vacio:
                 limpio.append(vacio)
             return
         n = len(items)
+        fr = frase(n if cuenta is None else cuenta)
         ir = items[0][2]
         if n > 1:
             _pids = list(dict.fromkeys(p for _x, p, _i in items if p))
             if ir_varios is not None:
                 ir = ir_varios
             elif _pids:
-                def ir(ids=tuple(_pids), m=frase(n)):
+                def ir(ids=tuple(_pids), m=fr):
                     _ir("proyectos", "📊 Proyectos", _cart_pending={"solo": {"motivo": m, "ids": list(ids)}})
         _det = " · ".join(x for x, _p, _i in items[:2]) + (" " + t("and {n} more", n=n - 2) if n > 2 else "")
-        out.append({"icono": icono, "frase": frase(n) + extra, "detalle": _det, "verbo": verbo, "tono": tono, "ir": ir})
+        out.append({"slug": slug, "icono": icono, "frase": fr + extra, "detalle": _det, "verbo": verbo,
+                    "tono": tono, "ir": ir, "irs": [i for _x, _p, i in items],
+                    "casos": casos if casos is not None else [None] * n, "abrir": abrir})
 
     # ── lo rojo ──
-    _tipo(":red[:material/notifications:]", lambda n: _pl(n, "{n} field alarm open", "{n} field alarms open"),
-          t("Open"), "rojo",
+    # v733 · cada ALARMA es un caso (la fila las cuenta por obra, como la campana): se leen al desplegar
+    _al_ids = {str(a["id"]) for a in d.get("alarmas", [])}
+
+    def _alarmas():
+        from core import alerts as AL
+        return sorted((r for r in AL._alarmas_visibles() if str(r.get("ProjectID", "")) in _al_ids
+                       and str(r.get("Status", "")) == "abierta" and AL.es_alarma(r)
+                       and str(r.get("Group", "") or grupo) == str(grupo)),
+                      key=lambda r: str(r.get("Date", "")))
+    _tipo("alarmas", ":red[:material/notifications:]",
+          lambda n: _pl(n, "{n} field alarm open", "{n} field alarms open"), t("Resolve"), "rojo",
           [(t("{j} · {n} open", j=a["nombre"], n=a["n"]), a["id"], lambda p=a["id"]: _abrir_obra(p))
-           for a in d.get("alarmas", [])], vacio=t("field alarms"))
-    _pe = []
+           for a in d.get("alarmas", [])], vacio=t("field alarms"), casos=_alarmas,
+          # v733 · la frase cuenta ALARMAS: «1 field alarm open» con 2 en la obra, y al desplegarla salían 2
+          cuenta=sum(int(a.get("n") or 0) for a in d.get("alarmas", [])) or None)
+    _pe, _pec = [], []
     try:
         from core import orders as O
         for o in O.atrasadas(grupo):
@@ -1036,60 +1056,74 @@ def necesita(grupo, filas, d) -> tuple:
             _w = str(o.get("Description", "") or o.get("Supplier", "") or o.get("ID", ""))
             _pe.append((t("{w} · {j} · {n} d late", w=_w, j=nom.get(pid, pid), n=o["dias"]), pid,
                         lambda p=pid: _abrir_obra(p)))
+            _pec.append(dict(o, _obra=nom.get(pid, pid)))
     except Exception as e:
         logger.warning("operaciones_ui.necesita pedidos: %s", e)
-    _tipo(":red[:material/local_shipping:]", lambda n: _pl(n, "{n} delivery late", "{n} deliveries late"),
-          t("Chase"), "rojo", _pe, vacio=t("late deliveries"))
-    _tipo(":red[:material/pending_actions:]",
+    _tipo("pedidos", ":red[:material/local_shipping:]", lambda n: _pl(n, "{n} delivery late", "{n} deliveries late"),
+          t("Chase"), "rojo", _pe, vacio=t("late deliveries"), casos=_pec)
+    _pa = [f for f in filas if f["sig"].get("tono") == "rojo"]
+    _tipo("paradas", ":red[:material/pending_actions:]",
           lambda n: _pl(n, "{n} activity should have started", "{n} activities should have started"),
-          t("Open"), "rojo",
+          t("See"), "rojo",
           [(f"{f['sig'].get('actividad', '')} ({corto(f['nombre'])})", f["pid"], lambda p=f["pid"]: _abrir_obra(p))
-           for f in filas if f["sig"].get("tono") == "rojo"])
-    _tipo(":red[:material/block:]", lambda n: _pl(n, "{n} project past its end date", "{n} projects past their end date"),
-          t("Open"), "rojo",
+           for f in _pa], casos=_pa)
+    _tipo("vencidos", ":red[:material/block:]",
+          lambda n: _pl(n, "{n} project past its end date", "{n} projects past their end date"),
+          t("New date"), "rojo",
           [(f"{corto(x['nombre'])} ({x['fin'][8:10]}/{x['fin'][5:7]})", x["id"], lambda p=x["id"]: _abrir_obra(p))
-           for x in d.get("vencidos", [])])
+           for x in d.get("vencidos", [])], casos=list(d.get("vencidos", [])))
     # ── lo ámbar ──
-    _tipo(":orange[:material/health_and_safety:]",
-          lambda n: _pl(n, "{n} near miss reported", "{n} near misses reported"), t("Review"), "ambar",
+    _nm_l = list(d.get("near_miss", []))
+    _tipo("near_miss", ":orange[:material/health_and_safety:]",
+          lambda n: _pl(n, "{n} near miss reported", "{n} near misses reported"), t("Read"), "ambar",
           [(f"{corto(x['proyecto'])} · {dmy(x['fecha'])}", por_nombre.get(x["proyecto"]),
             (lambda p=por_nombre.get(x["proyecto"]): _abrir_obra(p)) if por_nombre.get(x["proyecto"])
-            else (lambda: _ir("herramientas", "🦺 Pre-Start"))) for x in d.get("near_miss", [])],
-          vacio=t("near misses"))
+            else (lambda: _ir("herramientas", "🦺 Pre-Start"))) for x in _nm_l],
+          vacio=t("near misses"), casos=_nm_l)
     try:
         _nm = admin_digest.nombres_usuarios()
     except Exception:
         _nm = {}
-    _cr = []
+    _cr, _crc = [], []
     for c in d.get("cred_venc", []):
         _n = _nm.get(str(c["usuario"]), str(c["usuario"]))
         _cr.append((f"{c['tipo']} · {_n} ({admin_digest.plazo_credencial(c['dias'])})", None,
                     lambda u=c["usuario"], n=_n: _ir("planificacion", "👷 Usuarios", gp_fichasel=f"{n} ({u})")))
-    _tipo(":orange[:material/badge:]", lambda n: _pl(n, "{n} credential to renew", "{n} credentials to renew"),
-          t("Users"), "ambar", _cr, ir_varios=lambda: _ir("planificacion", "👷 Usuarios"), vacio=t("credentials"))
-    _au = []
+        _crc.append(dict(c, nombre=_n))
+    _tipo("credenciales", ":orange[:material/badge:]",
+          lambda n: _pl(n, "{n} credential to renew", "{n} credentials to renew"), t("Renew"), "ambar", _cr,
+          ir_varios=lambda: _ir("planificacion", "👷 Usuarios"), vacio=t("credentials"), casos=_crc,
+          abrir=(t("Open Users"), t("Open Users")))
+    _au, _auc = [], []
     try:
         from core import ausencias as AU
+        _auc = list(AU.pendientes(grupo))
         _au = [(f"{r.get('Name') or r.get('User', '')} · {AU.nombre_tipo(r.get('Type', ''))}", None,
-                lambda: _ir("planificacion", "🌴 Ausencias")) for r in AU.pendientes(grupo)]
+                lambda: _ir("planificacion", "🌴 Ausencias")) for r in _auc]
     except Exception as e:
         logger.warning("operaciones_ui.necesita ausencias: %s", e)
-    _tipo(":orange[:material/event_busy:]", lambda n: _pl(n, "{n} absence to approve", "{n} absences to approve"),
-          t("Approve"), "ambar", _au, ir_varios=lambda: _ir("planificacion", "🌴 Ausencias"), vacio=t("absences"))
-    _co = []
+    _tipo("ausencias", ":orange[:material/event_busy:]",
+          lambda n: _pl(n, "{n} absence to approve", "{n} absences to approve"), t("Decide"), "ambar", _au,
+          ir_varios=lambda: _ir("planificacion", "🌴 Ausencias"), vacio=t("absences"), casos=_auc,
+          abrir=(t("Open Absences"), t("Open Absences")))
+    _co, _coc = [], []
     try:
         from core import correcciones as CO
+        _coc = list(CO.pendientes(grupo))
         _co = [(" · ".join(x for x in (str(r.get('Name') or r.get('User', '')), str(r.get('Project', '')).strip()) if x), None,
-                lambda: _ir("planificacion", "⏱ Correcciones")) for r in CO.pendientes(grupo)]
+                lambda: _ir("planificacion", "⏱ Correcciones")) for r in _coc]
     except Exception as e:
         logger.warning("operaciones_ui.necesita correcciones: %s", e)
-    _tipo(":orange[:material/schedule_send:]", lambda n: _pl(n, "{n} time fix to review", "{n} time fixes to review"),
-          t("Review"), "ambar", _co, ir_varios=lambda: _ir("planificacion", "⏱ Correcciones"), vacio=t("time fixes"))
-    _tipo(":orange[:material/rate_review:]", lambda n: _pl(n, "{n} daily log to confirm", "{n} daily logs to confirm"),
-          t("Confirm"), "ambar",
+    _tipo("correcciones", ":orange[:material/schedule_send:]",
+          lambda n: _pl(n, "{n} time fix to review", "{n} time fixes to review"), t("Decide"), "ambar", _co,
+          ir_varios=lambda: _ir("planificacion", "⏱ Correcciones"), vacio=t("time fixes"), casos=_coc,
+          abrir=(t("Open Time fixes"), t("Open Time fixes")))
+    _pts = list(d.get("partes_por_revisar", []))
+    _tipo("partes", ":orange[:material/rate_review:]",
+          lambda n: _pl(n, "{n} daily log to confirm", "{n} daily logs to confirm"), t("Confirm"), "ambar",
           [(f"{corto(x['nombre'])} · {x['autor']} · {x['dias']} d", x["id"], lambda p=x["id"]: _abrir_obra(p))
-           for x in d.get("partes_por_revisar", [])])
-    _fs, _tot = [], 0.0
+           for x in _pts], casos=_pts)
+    _fs, _fsc, _tot = [], [], 0.0
     try:
         from core import invoices as I
         for f in I.list_facturas(grupo):
@@ -1099,14 +1133,17 @@ def necesita(grupo, filas, d) -> tuple:
             _tot += _m
             _fs.append((t("No. {n} · {c} · {m}", n=f.get("Number", ""), c=f.get("ClientName", ""), m=T.dinero(_m, 0)),
                         None, lambda: _ir("finanzas", "🧾 Facturas")))
+            _fsc.append(dict(f, _debe=_m))
     except Exception as e:
         logger.warning("operaciones_ui.necesita facturas: %s", e)
-    _tipo(":orange[:material/receipt:]", lambda n: _pl(n, "{n} invoice overdue", "{n} invoices overdue"),
-          t("Chase"), "ambar", _fs, ir_varios=lambda: _ir("finanzas", "🧾 Facturas"),
-          extra=(" · " + T.dinero(_tot, 0)) if _fs else "")
-    _tipo(":orange[:material/engineering:]",
+    _tipo("facturas", ":orange[:material/receipt:]", lambda n: _pl(n, "{n} invoice overdue", "{n} invoices overdue"),
+          t("Collect"), "ambar", _fs, ir_varios=lambda: _ir("finanzas", "🧾 Facturas"),
+          extra=(" · " + T.dinero(_tot, 0)) if _fs else "", casos=_fsc,
+          abrir=(t("Open Invoices"), t("Open Invoices")))
+    _sa = list(d.get("sin_asignar", []))
+    _tipo("sin_asignar", ":orange[:material/engineering:]",
           lambda n: _pl(n, "{n} project with no field staff", "{n} projects with no field staff"), t("Assign"), "ambar",
-          [(corto(x["nombre"]), x["id"], lambda p=x["id"]: _abrir_obra(p)) for x in d.get("sin_asignar", [])])
+          [(corto(x["nombre"]), x["id"], lambda p=x["id"]: _abrir_obra(p)) for x in _sa], casos=_sa)
     # v727 · E3: los TRABAJOS (JOB-####) que esperan a la oficina: hechos por el campo (a cerrar; el aislado, también a
     # facturar) y por programar. Uno → su ficha; varios → Projects → Jobs con ESE filtro.
     try:
@@ -1120,38 +1157,44 @@ def necesita(grupo, filas, d) -> tuple:
             _pr = F.precio_trabajo(j) if not str(j.get("ParentID", "")).strip() else 0.0
             return corto(j.get("Name", "")) + (f" · {T.dinero(_pr, 0)}" if _pr > 0 else "")
 
-        _tipo(":violet[:material/handyman:]",
+        _tipo("jobs_hechos", ":violet[:material/handyman:]",
               (lambda n: _pl(n, "{n} job done — to close and invoice", "{n} jobs done — to close and invoice"))
               if _aisl else (lambda n: _pl(n, "{n} job done — to close", "{n} jobs done — to close")),
               t("Close"), "ambar",
               [(_det_job(j), None, lambda jid=str(j.get("ID", "")): _ir("proyectos", "🧰 Trabajos", _job_open=jid))
-               for j in _hechos], ir_varios=lambda: _ir("proyectos", "🧰 Trabajos", _jobs_f="done", _job_open=None))
-        _tipo(":orange[:material/handyman:]", lambda n: _pl(n, "{n} job to schedule", "{n} jobs to schedule"),
-              t("Plan"), "ambar",
+               for j in _hechos], ir_varios=lambda: _ir("proyectos", "🧰 Trabajos", _jobs_f="done", _job_open=None),
+              casos=_hechos, abrir=(t("Open the job"), t("Open Jobs")))
+        _prog = [j for j in _js if J.estado(j) == J.POR_PROGRAMAR]
+        _tipo("jobs_programar", ":orange[:material/handyman:]",
+              lambda n: _pl(n, "{n} job to schedule", "{n} jobs to schedule"), t("Schedule"), "ambar",
               [(corto(j.get("Name", "")), None,
-                lambda jid=str(j.get("ID", "")): _ir("proyectos", "🧰 Trabajos", _job_open=jid))
-               for j in _js if J.estado(j) == J.POR_PROGRAMAR],
-              ir_varios=lambda: _ir("proyectos", "🧰 Trabajos", _jobs_f="toschedule", _job_open=None))
+                lambda jid=str(j.get("ID", "")): _ir("proyectos", "🧰 Trabajos", _job_open=jid)) for j in _prog],
+              ir_varios=lambda: _ir("proyectos", "🧰 Trabajos", _jobs_f="toschedule", _job_open=None),
+              casos=_prog, abrir=(t("Open the job"), t("Open Jobs")))
     except Exception as e:
         logger.warning("operaciones_ui.necesita trabajos: %s", e)
     # v722 · WhatsApp (etapa 2): lo que el asistente propuso y espera un Confirm (E2), y las preguntas del constructor
     # sin respuesta de la cuadrilla en más de las horas de obra de los ajustes (E4). Cada una lleva a SU obra → WhatsApp.
     try:
         from core import whatsapp as WA
+        _wac = list(WA.esperan(grupo))
         _wa = [(f"{corto(nom.get(str(p.get('ProjectID', '')), '') or t('no project yet'))} · "
                 f"{WA.detalle(p).get('who') or p.get('Sender', '')}: {str(p.get('Summary', ''))[:60]}",
                 str(p.get("ProjectID", "") or "") or None, lambda p=p: abrir_whatsapp(p.get("ProjectID")))
-               for p in WA.esperan(grupo)]
-        _tipo(":green[:material/forum:]",
+               for p in _wac]
+        _wsp = (t("Open in WhatsApp"), t("Open WhatsApp"))
+        _tipo("whatsapp", ":green[:material/forum:]",
               lambda n: _pl(n, "{n} WhatsApp proposal to confirm", "{n} WhatsApp proposals to confirm"), t("Confirm"),
               "ambar", _wa, ir_varios=lambda: _ir("proyectos", "💬 WhatsApp", cpxseg_wa_sec="inbox"),
-              vacio=t("WhatsApp"))
+              vacio=t("WhatsApp"), casos=_wac, abrir=_wsp)
+        _src = list(WA.sin_respuesta(grupo))
         _sr = [(f"{corto(nom.get(str(p.get('ProjectID', '')), '') or t('no project yet'))} · {p.get('Sender', '')} · "
                 f"{p['horas']} h", str(p.get("ProjectID", "") or "") or None,
-                lambda p=p: abrir_whatsapp(p.get("ProjectID"))) for p in WA.sin_respuesta(grupo)]
-        _tipo(":red[:material/help:]",
+                lambda p=p: abrir_whatsapp(p.get("ProjectID"))) for p in _src]
+        _tipo("preguntas", ":red[:material/help:]",
               lambda n: _pl(n, "{n} builder question with no answer", "{n} builder questions with no answer"),
-              t("Answer"), "rojo", _sr, ir_varios=lambda: _ir("proyectos", "💬 WhatsApp", cpxseg_wa_sec="inbox"))
+              t("See"), "rojo", _sr, ir_varios=lambda: _ir("proyectos", "💬 WhatsApp", cpxseg_wa_sec="inbox"),
+              casos=_src, abrir=_wsp)
     except Exception as e:
         logger.warning("operaciones_ui.necesita whatsapp: %s", e)
     # lo rojo primero (orden estable: lo de antes conserva el suyo)
@@ -1168,36 +1211,11 @@ def abrir_whatsapp(pid):
         _ir("proyectos", "💬 WhatsApp", cpxseg_wa_sec="inbox")
 
 
-def _necesita(grupo, filas, d):
-    items, limpio = necesita(grupo, filas, d or {})
-    todas = st.session_state.get("_ops_todas", False)
-    vis = items if todas else items[:FILAS_ACCIONES]
-    with st.container(key="ops_necesita"):
-        # el estilo DENTRO de la caja: fuera, su contenedor de markdown la bajaba 10 px respecto de Projects
-        st.markdown("<style>" + "".join(f".st-key-opsn_v_{i} button{{background:{_TONOS[x['tono']][0]}!important;"
-                                        f"color:{_TONOS[x['tono']][1]}!important;"
-                                        f"border-color:{_TONOS[x['tono']][0]}!important}}"
-                                        for i, x in enumerate(vis)) + "</style>", unsafe_allow_html=True)
-        _r = sum(1 for x in items if x["tono"] == "rojo")
-        _titulo(t("Needs you today"), t("{r} urgent · {n} in all", r=_r, n=len(items)) if items else "")
-        if not items:
-            st.success(t(":material/check_circle: Nothing needs you right now."))
-            return
-        for i, x in enumerate(vis):
-            a, b = st.columns([4.2, 1], vertical_alignment="center")
-            if a.button(f"{x['icono']} **{x['frase']}**\n\n{x['detalle']}", key=f"opsn_t_{i}", type="tertiary",
-                        width="stretch", help=t("Go there and sort it out")):
-                x["ir"]()
-            if b.button(x["verbo"], key=f"opsn_v_{i}", width="stretch"):
-                x["ir"]()
-        if len(items) > FILAS_ACCIONES:
-            if st.button(t("Show fewer") if todas else t("Show all {n}", n=len(items)), key="ops_todas_btn",
-                         type="tertiary"):
-                st.session_state["_ops_todas"] = not todas
-                st.rerun()
-        if limpio:
-            st.markdown(f"<div class='ops-ok'>✓ {_esc(t('All clear'))}: {_esc(' · '.join(limpio))}</div>",
-                        unsafe_allow_html=True)
+def _necesita(grupo, filas, d, eq=None):
+    """v733 · «Needs you today» se RESUELVE en el Home (decisión del usuario sobre la maqueta del 07/12/2026): cada fila
+    se despliega con sus casos y la acción de su pantalla (`core/necesita_ui`). `eq`: quién está hoy en cada obra."""
+    from core import necesita_ui
+    necesita_ui.render(grupo, filas, d, eq)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1350,7 +1368,7 @@ def render(grupo):
     with a1:
         _tabla_obras(filas)
     with a2:
-        _necesita(grupo, filas, d)
+        _necesita(grupo, filas, d, eq)
     b1, b2 = st.columns([1.55, 1], gap="medium")
     with b1:
         _mapa(filas, eq)

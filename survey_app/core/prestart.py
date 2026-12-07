@@ -26,6 +26,9 @@ SHEET   = "PreStarts"
 HEADERS = ["ID", "ProjectID", "Group", "Date", "Time", "Location", "FacilitatedBy",
            "ActivityNotes", "NearMiss", "NearMissDesc", "S1JSON", "S3JSON",
            "GeneralNotes", "Attendees", "File", "DriveID", "CreatedBy", "Created"]
+# El mensaje de la alarma que abre un near miss (`submit`); inglés fijo: es el DATO (y empieza por uno de
+# `alerts.PREFIJOS_SEGURIDAD`, así que es de seguridad: no se cierra sin nota). v733 · también con él se encuentra.
+MSG_NEAR_MISS = "Near Miss/Hazard reported in the Pre-Start"
 
 # Sección 1 — YES/NO
 # ⚠️ La CLAVE es el dato y el TEXTO es lo que se lee. En la hoja se guarda
@@ -176,6 +179,39 @@ def list_prestarts(pid) -> list:
     """Pre-starts de un proyecto, más recientes primero."""
     out = [r for r in _records() if str(r.get("ProjectID", "")) == str(pid)]
     return list(reversed(out))
+
+
+def _llano(x) -> str:
+    return " ".join(str(x or "").split())
+
+
+def alarmas_de_near_miss(filas, alarmas) -> dict:
+    """v733 · D1 (decisión del usuario, 07/12/2026): `{ID del Pre-Start: la alarma que abrió su near miss}`.
+
+    Un near miss contaba 7 días en «Needs you today» y en el resumen aunque ya se hubiera revisado; ahora deja de
+    contar cuando se resuelve SU alarma. No hay un ID que los una: `submit` abre la alarma justo después de guardar
+    el Pre-Start, así que se casan por lo que `submit` escribe en los dos sitios — la misma obra, el mismo autor, el
+    mensaje `MSG_NEAR_MISS` con su descripción (`alerts.ampliar` añade al FINAL: se mira el principio) y de ese momento
+    en adelante. Uno a uno y por orden: dos near miss iguales el mismo día no se quedan con la misma alarma.
+    ⚠️ Sin alarma encontrada (no se pudo abrir, o es anterior), el near miss no se da por revisado: sigue contando."""
+    out, usadas = {}, set()
+    for r in sorted(filas, key=lambda x: str(x.get("Created", "") or x.get("Date", ""))):
+        pid = str(r.get("ProjectID", ""))
+        autor = str(r.get("CreatedBy", "")).strip().lower()
+        desc = _llano(r.get("NearMissDesc"))
+        msg = MSG_NEAR_MISS + (": " + desc if desc else "")
+        desde = str(r.get("Created", "") or r.get("Date", ""))[:16]
+        cands = sorted((a for a in alarmas
+                        if str(a.get("ID", "")) not in usadas
+                        and str(a.get("ProjectID", "")) == pid and str(a.get("Type", "")) == "problema"
+                        and str(a.get("CreatedBy", "")).strip().lower() == autor
+                        and _llano(a.get("Message")).startswith(msg)
+                        and str(a.get("Date", ""))[:16] >= desde),
+                       key=lambda a: str(a.get("Date", "")))
+        if cands:
+            usadas.add(str(cands[0].get("ID", "")))
+            out[str(r.get("ID", ""))] = cands[0]
+    return out
 
 
 def hecho_hoy(pid, grupo: str = "", dia=None) -> bool:
@@ -607,7 +643,7 @@ def submit(data: dict) -> dict:
     if str(data.get("near_miss", "")).upper() == "YES":
         try:
             from core import alerts
-            msg = "Near Miss/Hazard reported in the Pre-Start"
+            msg = MSG_NEAR_MISS               # v733 · la MISMA constante con la que `alarmas_de_near_miss` la encuentra
             if data.get("near_miss_desc"):
                 msg += f": {data['near_miss_desc']}"
             ok, _ = alerts.report_problem(pid, grupo, msg, creado_por,

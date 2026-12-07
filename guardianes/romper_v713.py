@@ -87,9 +87,10 @@ ROTURAS = [
        '        out.append({"slug": "vencido", "valor": f"${vv:,.0f}",')]),
     ("«Next 7 days» se calla lo que debe acabar", HO,
      [("            elif 0 < pct < 100 and ff and hoy <= ff <= lim:\n", "            elif False:\n")]),
+    # v733 · re-anclada: el verbo de las alarmas es «Resolve» y va en la línea de su frase; la misma rotura
     ("«Needs you today» pone lo ámbar antes que lo rojo", HO,
-     [('          t("Open"), "rojo",\n          [(t("{j} · {n} open", j=a["nombre"], n=a["n"])',
-       '          t("Open"), "ambar",\n          [(t("{j} · {n} open", j=a["nombre"], n=a["n"])'),
+     [('field alarms open"), t("Resolve"), "rojo",\n          [(t("{j} · {n} open", j=a["nombre"], n=a["n"])',
+       'field alarms open"), t("Resolve"), "ambar",\n          [(t("{j} · {n} open", j=a["nombre"], n=a["n"])'),
       ("    return out, limpio\n", "    return sorted(out, key=lambda x: x[\"tono\"] != \"ambar\"), limpio\n")]),
     ("v584 · la fecha del near miss vuelve a ISO", HO,
      [("{corto(x['proyecto'])} · {dmy(x['fecha'])}", "{corto(x['proyecto'])} · {str(x['fecha'])[:10]}")]),

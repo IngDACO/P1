@@ -101,8 +101,8 @@ ROTURAS = [
        '            flash.exito(t("Added to the project\'s To-do."))\n')]),
     # ── el Home, el asistente y las piezas ──
     ("⚠️ las preguntas sin respuesta no llegan a Home (E4)", OP,
-     [("                lambda p=p: abrir_whatsapp(p.get(\"ProjectID\"))) for p in WA.sin_respuesta(grupo)]\n",
-       "                lambda p=p: abrir_whatsapp(p.get(\"ProjectID\"))) for p in []]\n")]),
+     # v733 · re-anclada: las preguntas se leen una vez (`_src`), que son también los casos de su panel; la misma rotura
+     [("        _src = list(WA.sin_respuesta(grupo))\n", "        _src = []\n")]),
     ("lo rojo de WhatsApp no sube arriba", OP,
      [('    out.sort(key=lambda x: x["tono"] != "rojo")\n', "")]),
     ("tocar la fila no abre la pestaña WhatsApp de la obra", OP,

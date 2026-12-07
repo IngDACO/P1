@@ -261,9 +261,10 @@ def expiring(grupo, days=DIAS_AVISO) -> list:
     for r in list_group(grupo):
         dd = dias_para(r.get("ExpiryDate"))
         if dd is not None and dd <= days:
+            # v733 · y su ID: «Renew» de «Needs you today» la actualiza sin buscarla por usuario, tipo y fecha
             out.append({"usuario": r.get("User", ""), "tipo": r.get("Type", ""),
                         "vencimiento": r.get("ExpiryDate", ""), "dias": dd,
-                        "estado": status(r.get("ExpiryDate"))})
+                        "estado": status(r.get("ExpiryDate")), "id": str(r.get("ID", ""))})
     out.sort(key=lambda x: x["dias"])
     return out
 

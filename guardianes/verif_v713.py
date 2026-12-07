@@ -72,8 +72,10 @@ chk("…ni nadie las llama", not _resto, _resto)
 _rd = _func(HO_T, "render")
 _cuerpo = [ast.unparse(s) for s in _rd.body] if _rd else []
 # ⚠️ v716 · la cabecera (el cliente y la fecha) lleva DENTRO las cifras, en una fila: `_cabecera(grupo, eq)`
+# ⚠️ CADUCADO por v733 (a propósito): «Needs you today» recibe también el tablero de hoy (`eq`): «Plan it» del panel
+# de lo que debía empezar solo sale si nadie está hoy en la obra
 _orden = [x for x in ("_cabecera(grupo, eq)", "lectura = _resumen(grupo, d)", "_tabla_obras(filas)",
-                      "_necesita(grupo, filas, d)", "_mapa(filas, eq)", "_proximos(grupo, filas)",
+                      "_necesita(grupo, filas, d, eq)", "_mapa(filas, eq)", "_proximos(grupo, filas)",
                       "_equipo(grupo, eq, filas)", "_cash(grupo, filas)", "PU.lectura_ia(grupo)")]
 _pos = [next((i for i, c in enumerate(_cuerpo) if x in c), -1) for x in _orden]
 chk("el orden: cabecera, cifras, resumen, Projects | Needs, mapa | Next 7 days, crew | Cash", -1 not in _pos
@@ -177,6 +179,10 @@ P.project_schedule = _sched
 PU._diagnostico = lambda ps: {"paradas": [{"nombre": "Shaft Wiring"}], "proximo": None, "en_curso": []}
 alerts.is_configured = lambda: True
 alerts.open_counts_all = lambda: {"P2": 2}
+# v733 · al desplegar la fila de las alarmas se leen sus casos: aquí, sin ir a la hoja
+alerts._alarmas_visibles = lambda: [{"ID": "A" + str(i), "ProjectID": "P2", "Group": "G", "Type": "problema",
+                                     "Status": "abierta", "Message": "Door " + str(i), "CreatedBy": "u2",
+                                     "Date": "2026-11-2" + str(i) + " 09:00"} for i in (3, 4)]
 PU._kpis = lambda g=None: {"total": 5, "activos": 4, "avg": 34, "riesgo": 2, "alarmas": 0, "horas": 9}
 def _lect(g):
     st.session_state.setdefault("_fk_orden", []).append("lectura")
@@ -322,16 +328,19 @@ chk("«Needs you today»: 6 filas y «Show all 8»", len([k for k in _keys if k.
 _at8 = nuevo(_ops_todas=True)
 _l8 = {b.key: str(b.label) for b in _at8.button}
 _nec = [_l8[k] for k in _l8 if k.startswith("opsn_t_")]
+# ⚠️ CADUCADO por v733 (a propósito): la frase cuenta ALARMAS, no obras (una obra con 2 decía «1 field alarm open» y al
+# desplegarla salían 2); antes este guardián exigía justo lo contrario
 chk("«Needs you today»: primero lo rojo (alarmas, pedidos tarde, lo que debía empezar, vencidas)",
-    len(_nec) >= 4 and "2 field alarms open" not in _nec[0] and "1 field alarm open" in _nec[0]
+    len(_nec) >= 4 and "2 field alarms open" in _nec[0] and "1 field alarm open" not in _nec[0]
     and "1 delivery late" in _nec[1] and "1 activity should have started" in _nec[2]
     and "1 project past its end date" in _nec[3], _nec)  # v727: en el Home la obra es «project»
 chk("…y lo ámbar después: la credencial con NOMBRE, el parte, la factura y la obra sin gente",
     any("1 credential to renew" in x and "Beto Dos (expired 11 d ago)" in x for x in _nec)
     and any("1 daily log to confirm" in x for x in _nec) and any("1 invoice overdue" in x for x in _nec)
     and any("1 project with no field staff" in x for x in _nec), _nec)  # v727
+# ⚠️ CADUCADO por v733 (a propósito, maqueta aprobada «Si me gusta dale»): el verbo dice lo que se HACE al desplegar
 chk("…con su verbo al lado", [_l8[k] for k in _l8 if k.startswith("opsn_v_")]
-    == ["Open", "Chase", "Open", "Open", "Users", "Confirm", "Chase", "Assign"],
+    == ["Resolve", "Chase", "See", "New date", "Renew", "Confirm", "Collect", "Assign"],
     [_l8[k] for k in _l8 if k.startswith("opsn_v_")])
 chk("⚠️ v309 · dos importes en la misma etiqueta van ESCAPADOS (si no, LaTeX)",
     all(v.count("$") == v.count("\\$") for v in list(_lbl.values()) + list(_l8.values()))
@@ -405,8 +414,13 @@ chk("«Free today» → la SEMANA del tablero, esta semana (v725: sin la vista �
 at, _b = pulsa("opsp_0")
 chk("una fila de la tabla → ESA obra (por `_prjsel_pending`, el camino de siempre)",
     _b and ss(at, "_prjsel_pending") == "P1" and ss(at, "_admin_nav_pending") == P_PROY, ss(at, "_prjsel_pending"))
-at, _b = pulsa("opsn_v_0")
-chk("«Open» de la alarma (una) → esa obra", _b and ss(at, "_prjsel_pending") == "P2")
+# ⚠️ CADUCADO por v733 (a propósito): el verbo DESPLIEGA la fila en el Home; ir a la obra es el enlace de abajo
+at, _b = pulsa("opsn_v_alarmas")
+chk("v733 · «Resolve» de la alarma DESPLIEGA sus casos, sin salir del Home", _b and ss(at, "_opsn_abierta") == "alarmas"
+    and ss(at, "_prjsel_pending") is None and boton(at, "opsn_alarmas_1_ok") is not None,
+    (ss(at, "_opsn_abierta"), ss(at, "_prjsel_pending")))
+at, _b = pulsa("opsn_ir_alarmas", _opsn_abierta="alarmas")
+chk("…y su enlace de abajo (una obra) → esa obra", _b and ss(at, "_prjsel_pending") == "P2")
 at, _b = pulsa("opsx_0")
 chk("una fila de «Next 7 days» → su obra", _b and ss(at, "_prjsel_pending") == "P2")
 from core import roster as _R                                                                    # noqa: E402
