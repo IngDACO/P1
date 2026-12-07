@@ -7,7 +7,7 @@ import streamlit as st
 from core.i18n import t, d
 import pandas as pd
 
-from core.plumb import compute_plumb, plumb_table_doc, plumb_svg, plumb_iso_svg, plumb_detail_svg, plumb_card_svg
+from core.plumb import compute_plumb, plumb_table_doc, plumb_svg, plumb_iso_svg, plumb_detail_svg, plumb_card_svg, cierre_cuadra
 from core import plan_store
 from core import plan_ui
 from core import estado_vivo
@@ -282,8 +282,10 @@ def render_plumb_tab():
             "di+DBP+dd": round(cierre, 1),
             d("Fit"): _encaje_txt(r.get("displacement")),
         })
-    # la fila del ascensor que NO cabe, en rojo (por su índice: el texto es dato)
-    _mal = {i for i, r in enumerate(results) if (r.get("displacement") or {}).get("fuera_rango")}
+    # la fila del ascensor que NO cabe, en rojo (por su índice: el texto es dato); v730 · y la que NO cierra
+    # (di + DBP + dd ≠ BSR: el diagrama y el PDF ya lo dicen en rojo, A19 de Codex)
+    _mal = {i for i, r in enumerate(results) if (r.get("displacement") or {}).get("fuera_rango")
+            or not cierre_cuadra(r.get("cierre"))}
     _df = pd.DataFrame(_rows)
     st.dataframe(
         _df.style.apply(lambda fila: (["color:#c0392b;font-weight:600"] * len(fila)

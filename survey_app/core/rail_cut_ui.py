@@ -35,12 +35,40 @@ def _cfg_mm(n):
                             for i in range(n)})
 
 
+def _lect(v):
+    """v730 · Una lectura de la matriz del caso 2: `None` si la celda está VACÍA (None, NaN o «») o no es un número,
+    si no el número. ⚠️ B17 de Codex: la matriz nacía en 0 y un cero sin teclear pasaba por medida; ahora nace vacía
+    y un 0 TECLEADO vale (la junta justo en el FFL). La celda es TEXTO (ver `_celda`): «200», «12,5», «».
+    `float(x or 0)` no sirve: un NaN es verdadero y un None se vuelve 0."""
+    if v is None:
+        return None
+    if isinstance(v, str):
+        v = v.strip().replace(",", ".")
+        if not v:
+            return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if f != f else f                # NaN ≠ NaN
+
+
+def _celda(v) -> str:
+    """v730 · Una lectura como TEXTO de la celda: «» si está vacía, «200» / «12.5» si no.
+    ⚠️ La matriz va en TEXTO, no en una columna de números: Streamlit (1.67, medido en una mini-app) pinta una celda
+    numérica vacía como «None» en gris —la regla de v486, `tabla.celda`—; una cadena vacía en una columna sin tipar sale
+    en blanco, y lo tecleado vuelve como cadena («0», «12.5») o «» al borrarlo."""
+    f = _lect(v)
+    return "" if f is None else ("%.3f" % f).rstrip("0").rstrip(".")
+
+
 def _firma(*vals) -> tuple:
-    """v593 · Las ENTRADAS de un cálculo, para saber si lo de pantalla sigue valiendo."""
+    """v593 · Las ENTRADAS de un cálculo, para saber si lo de pantalla sigue valiendo.
+    v730 · Una celda vacía no firma como 0 (vaciar un 0 ya calculado deja el resultado viejo)."""
     out = []
     for v in vals:
         if isinstance(v, (list, tuple)):
-            out.append(tuple(round(float(x or 0), 3) for x in v))
+            out.append(tuple("—" if _lect(x) is None else round(_lect(x), 3) for x in v))
         elif isinstance(v, (int, float)):
             out.append(round(float(v), 3))
         else:
@@ -290,13 +318,15 @@ def render_rail_cut_tab():
         cols_expected = ["Riel"] + [f"Elevador {i+1}" for i in range(n)]
         if base is None or list(base.columns) != cols_expected:
             # ⚠️ v593 · Las columnas que ya había CONSERVAN lo tecleado (antes, todo a 0).
+            # ⚠️ v730 · B17 de Codex: nacen VACÍAS («», en texto: ver `_celda`), no en 0: «RZ 0» sin teclear calculaba
+            # un corte como si se hubiera medido. Lo conservado guarda también el vacío.
             _prev = ({c: list(base[c]) for c in base.columns if c != "Riel"}
                      if base is not None else {})
             base = pd.DataFrame({"Riel": rieles,
-                                 **{f"Elevador {i+1}": [0.0] * 4 for i in range(n)}})
+                                 **{f"Elevador {i+1}": [""] * 4 for i in range(n)}})
             for _c, _v in _prev.items():
                 if _c in base.columns:
-                    base[_c] = [float(x or 0) for x in _v]
+                    base[_c] = [_celda(x) for x in _v]
             if _prev:
                 estado_vivo.tabla_nueva("rc")
         # v534 · «Elevador N» es la CLAVE de la columna (se lee de vuelta al calcular y
@@ -305,32 +335,41 @@ def render_rail_cut_tab():
                                  num_rows="fixed", disabled=["Riel"],
                                  key=estado_vivo.clave_tabla("rc", "rc_in_editor"),
                                  column_config=tabla.cfg(extra={
-                                     f"Elevador {i+1}": st.column_config.Column(t("Lift {n}", n=i + 1))
+                                     f"Elevador {i+1}": tabla.derecha(t("Lift {n}", n=i + 1))
                                      for i in range(n)}))
         st.session_state["rc_in_df"] = in_edit
+        st.caption(t("An empty cell has not been measured yet; type 0 only if the reading really is 0."))
         rows = []
         for i in range(n):
             col = in_edit[f"Elevador {i+1}"].tolist()
             rows.append({"RZ": col[0], "RO": col[1], "RF": col[2], "RB": col[3]})
         _ahora = _firma(2, lfkk, lfgk, n, subcaso,
-                        [float(r[k] or 0) for r in rows for k in ("RZ", "RO", "RF", "RB")])
+                        [r[k] for r in rows for k in ("RZ", "RO", "RF", "RB")])
 
         if st.button(t(":material/content_cut: Calculate cuts (Case 2)"), type="primary",
                      width="stretch", key="rc_calc2"):
             # ⚠️ v593 · Sin datos no se calcula (todo en 0 daba los LF a pelo, 1150 y 980).
+            # ⚠️ v730 · B17 de Codex: tampoco con UNA celda vacía (antes solo se paraba si las cuatro eran 0, y con
+            # RO y RB tecleados calculaba RZ y RF con su 0 de partida). Se dice cuáles faltan, ascensor por ascensor.
             _faltan = []
             if lfkk <= 0 or lfgk <= 0:
                 _faltan.append(t("LFKK and LFGK (from the drawing, or by hand)"))
-            _vacios = [str(i + 1) for i, r in enumerate(rows)
-                       if not any(float(r[k] or 0) for k in ("RZ", "RO", "RF", "RB"))]
+            _R4 = ("RZ", "RO", "RF", "RB")
+            _sin = [[k for k in _R4 if _lect(r[k]) is None] for r in rows]
+            # v593 sigue: las CUATRO en 0 tampoco son una medida (las cuatro juntas justo en el FFL no pasa)
+            _sin = [s if (s or any(_lect(r[k]) for k in _R4)) else list(_R4) for s, r in zip(_sin, rows)]
+            _vacios = [str(i + 1) for i, s in enumerate(_sin) if len(s) == 4]
             if _vacios:
                 _faltan.append(t("RZ, RO, RF and RB for lift {x}", x=", ".join(_vacios)))
+            for i, s in enumerate(_sin):
+                if 0 < len(s) < 4:
+                    _faltan.append(t("{r} for lift {x}", r=", ".join(s), x=str(i + 1)))
             if _faltan:
                 st.session_state.pop("rc_res", None)
                 st.warning(t(":material/edit: Fill in before calculating: {x}.", x="; ".join(_faltan)))
             else:
                 st.session_state["rc_res"] = {
-                    "caso": 2, "res": compute_case2(lfkk, lfgk, rows, subcaso),
+                    "caso": 2, "res": compute_case2(lfkk, lfgk, [{k: _lect(r[k]) for k in _R4} for r in rows], subcaso),
                     "subcaso": subcaso, "sub": sub, "n": int(n),
                     "lfkk": float(lfkk), "lfgk": float(lfgk), "firma": _ahora}
                 st.session_state["_bajar_cpx_rc_res"] = True  # v625 · al resultado, solo si lo hay

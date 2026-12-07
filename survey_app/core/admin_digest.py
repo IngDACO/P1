@@ -16,7 +16,7 @@ from core import alerts
 from core import auth
 from core import prestart
 from core import clock
-from core.num import parse_date as _parse_date
+from core.num import parse_date as _parse_date, pct as _pct     # v730 · B2: «<1 %», no «0 %»
 
 from core.i18n import t
 logger = logging.getLogger(__name__)
@@ -338,7 +338,7 @@ def group_snapshot_text(grupo, max_proys=30) -> str:
         if na:
             extra.append(f"{na} alarma(s)")
         lines.append(
-            f"- [{pid}] {p.get('Name', '')} | {p.get('Status', '')} | avance {P._num(p.get('Progress')):.0f}% "
+            f"- [{pid}] {p.get('Name', '')} | {p.get('Status', '')} | avance {_pct(p.get('Progress'))}% "
             f"| fin est {p.get('EndDateEst', '') or '—'} | campo: {campo} "
             f"| {horas.get(str(p.get('ID', '')), 0.0):.0f} h"
             + (" | " + ", ".join(extra) if extra else ""))

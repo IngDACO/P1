@@ -156,8 +156,12 @@ chk("⚠️ un ascensor con RZ/RO/RF/RB en 0 NO se calcula (daba los LF a pelo)"
     "RZ, RO, RF and RB for lift 3" in _w and (at.session_state["rc_res"] if "rc_res" in at.session_state else None) is None,
     _w[:200])
 at.number_input(key="rc_n").set_value(2).run()
+# ⚠️ v730 · Al día con su razón (v385): la matriz del caso 2 va en TEXTO (B17 de Codex: nace vacía, y una celda
+# numérica vacía la pinta Streamlit «None» — v486, medido en 1.67), así que lo conservado vuelve como «300». El principio
+# —cambiar el nº de ascensores no borra lo tecleado— no cambia.
 chk("…y de 3 a 2 ascensores se quedan las columnas que había",
-    list(at.session_state["rc_in_df"]["Elevador 1"]) == [300.0, 310.0, 280.0, 290.0])
+    list(at.session_state["rc_in_df"]["Elevador 1"]) == ["300", "310", "280", "290"],
+    list(at.session_state["rc_in_df"]["Elevador 1"]))
 _btn(at, "rc_calc2").click()
 at.run()
 _r2 = (at.session_state["rc_res"] if "rc_res" in at.session_state else {}) or {}

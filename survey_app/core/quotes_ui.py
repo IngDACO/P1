@@ -289,6 +289,10 @@ def _editor_lineas(grupo, key: str, lineas: list) -> list:
         if cant <= 0:
             continue
         _c0, _g0 = _num(l.get("cantidad")), Q.ganancia_de(l)
+        # ⚠️ v730 · E05 de Codex: con la GANANCIA tecleada pasaba lo de H1 del ciclo 7 con la cantidad — el «Markup %»
+        # y el «Price» de la fila (bloqueados: son consecuencia) seguían en 20 % y $612 con el resumen ya en 10 % y $561.
+        if abs(gan - _g0) >= 0.005:
+            _cambio_cant = True
         if abs(cant - _c0) > 1e-9:
             _cambio_cant = True
             # ⚠️ v703 · D2 del ciclo 7 («Que escale»): al cambiar SOLO la cantidad se conserva el % de la línea —
@@ -534,12 +538,15 @@ def _nueva(grupo):
 
 
 def _totales_html(_tot: dict, imp_pct):
-    """Totales + lo que el cliente NO ve (costo y ganancia), que es lo que te interesa."""
+    """Totales + lo que el cliente NO ve (costo y ganancia), que es lo que te interesa.
+
+    ⚠️ v730 · K08 y E11 de Codex: CON CÉNTIMOS, como el PDF que recibe el cliente. En dólares redondos (y Python
+    redondea al par) $15 + $2 salía «$16»: 15,00 + 1,50 = 16,50; y «impuesto 28 / total 589» con 28,05 y 589,05."""
     T.kpi_row([
-        (t("Subtotal"), T.dinero(_tot["subtotal"], 0), t("before tax")),
-        (t("Tax"), T.dinero(_tot["impuesto"], 0), f"{_num(imp_pct):g}%"),
-        (t("Total to client"), T.dinero(_tot["total"], 0), t("what they are charged"), T.AZUL),
-        (t("Your profit"), T.dinero(_tot["ganancia"], 0),
+        (t("Subtotal"), T.dinero(_tot["subtotal"], 2), t("before tax")),
+        (t("Tax"), T.dinero(_tot["impuesto"], 2), f"{_num(imp_pct):g}%"),
+        (t("Total to client"), T.dinero(_tot["total"], 2), t("what they are charged"), T.AZUL),
+        (t("Your profit"), T.dinero(_tot["ganancia"], 2),
          t("effective markup {p}%", p=f"{_tot['margen_pct']:.1f}"), T.VERDE),
     ])
     if _tot["horas"]:

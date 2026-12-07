@@ -15,6 +15,7 @@ from datetime import date
 
 from core import plan
 from core.num import num as _num          # v512/v323: UNA definición de num()
+from core.num import pct as _pct          # v730 · B2: el avance nunca redondea a 0 ni a 100
 
 # ⚠️ v515 · `PHASES`, `FASE_RIPOUT` y `detect_flags` SE BORRARON. Eran las 11 fases
 # ideales que este módulo inventaba cuando nadie le pasaba filas, más la de desmontaje
@@ -510,7 +511,7 @@ def schedule_svg(sched: dict, real_curve: list = None, today_day: float = None,
                              f'y2="{y+4:.1f}" stroke="{C_HOY}" stroke-width="0.6" '
                              f'stroke-opacity="0.5"/>')
         p.append(f'<text x="{x0+w+5:.1f}" y="{y+rowH*0.70:.1f}" font-size="8" '
-                 f'fill="{txt}">{av:.0f}%</text>')
+                 f'fill="{txt}">{_pct(av)}%</text>')
 
     # ── Curva S: rejilla ────────────────────────────────────
     for pct in (0, 25, 50, 75, 100):

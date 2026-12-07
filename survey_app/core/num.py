@@ -59,6 +59,18 @@ def num(v, default=0.0) -> float:
         return default
 
 
+def pct(v) -> str:
+    """El AVANCE (0-100) como se lee, SIN el «%» (v730 · B2, H10 de Codex): nunca redondea a 0 ni a 100 si no lo es.
+    PRJ-0049, con 2 de 144 actividades hechas, vale 0,5 y la cabecera decía «0 %»; un 99,6 decía «100 %» sin estar
+    terminada. → «<1» y «99». Lo demás, entero (`:.0f`, como siempre)."""
+    x = num(v)
+    if 0 < x < 1:
+        return "<1"
+    if 99 < x < 100:
+        return "99"
+    return f"{x:.0f}"
+
+
 def parse_date(v):
     """Texto de celda → `date`, o `None` si no hay fecha legible.
 

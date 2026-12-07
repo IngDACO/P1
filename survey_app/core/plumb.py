@@ -207,6 +207,21 @@ def _n(v) -> str:
         return str(v)
 
 
+def _mas(v) -> str:
+    """v730 · una diferencia en mm con su signo y un decimal («+124.0»), como `_n`."""
+    try:
+        return f"{float(v):+.1f}"
+    except Exception:
+        return str(v)
+
+
+def cierre_cuadra(cierre) -> bool:
+    """v730 · ¿di + DBP + dd da el BSR? Sin cierre calculado, sí (no hay nada que contradecir).
+    ⚠️ Es una identidad del modelo: suma − BSR = (SF1+BKS+2·RAIL+SF2) − BS, así que solo falla con el BS del plano
+    incoherente — justo el caso en que el diagrama decía en verde «= BSR»."""
+    return bool((cierre or {}).get("ok", True))
+
+
 def _n0(v) -> str:
     """v597 · Cotas del PLANO (el chequeo de BS: plano, componentes, diferencia), ENTERAS — como
     las escribe el aviso de la pantalla («the drawing says 1998 but … = 1990 (diff +8)»)."""
@@ -264,11 +279,16 @@ def plumb_svg(res: dict, proyecto: str = "") -> str:
              f'letter-spacing="0.1em">{_d("FRONT WALL")}</text>')
 
     # ── Paredes teóricas (del plano) ───────────────────────
+    # ⚠️ v730 · con un BS incoherente la pared teórica cae FUERA del hueco real y su rótulo, centrado en ella, entraba
+    # en la columna derecha (x ≥ 492): con la caja del cierre más alta (no cuadra), lo pisaba. El rótulo se queda en
+    # el dibujo; la línea sigue donde está.
+    _tw = texto_svg.ancho(_d("theoretical wall"), 7)
     for nm in ("V3", "V5"):
         xt = SX(lines[nm]["x"])
         p.append(f'<line x1="{xt:.1f}" y1="{SY(dbpw)-14:.1f}" x2="{xt:.1f}" y2="{py1:.1f}" '
                  f'stroke="#9aa7b8" stroke-width="0.9" stroke-dasharray="9,3,2,3"/>')
-        p.append(f'<text x="{xt:.1f}" y="{SY(dbpw)-19:.1f}" text-anchor="middle" font-size="7" '
+        _xr = min(max(xt, 4 + _tw / 2), 488 - _tw / 2)
+        p.append(f'<text x="{_xr:.1f}" y="{SY(dbpw)-19:.1f}" text-anchor="middle" font-size="7" '
                  f'fill="#667080">{_d("theoretical wall")}</text>')
 
     # ── Plomos (V1/V2) — en planta son puntos; el hilo cae en vertical ──
@@ -324,24 +344,40 @@ def plumb_svg(res: dict, proyecto: str = "") -> str:
     # ── Columna derecha: cierre, aviso de BS y cajetín ─────
     cx, cy = 492, 62
     cierre = res.get("cierre") or {}
-    p.append(f'<rect x="{cx}" y="{cy}" width="152" height="66" fill="#f7fafd" '
-             f'stroke="#1a3a5c" stroke-width="0.8"/>')
-    p.append(f'<text x="{cx+6}" y="{cy+15}" font-size="8" fill="#1a3a5c" '
+    # ⚠️ v730 · A19 de Codex: rotulaba «= 1964.0 = BSR» en verde con un BSR de 1840 (no se miraba `ok`). Cuando no
+    # cierra, lo dice en rojo y cuánto sobra: el PDF va a la obra y el instalador lo comprueba con la cinta.
+    _cok = cierre_cuadra(cierre)
+    _alto_c = 66 if _cok else 80
+    p.append(f'<rect x="{cx}" y="{cy}" width="152" height="{_alto_c}" '
+             f'fill="{"#f7fafd" if _cok else "#fcebeb"}" '
+             f'stroke="{"#1a3a5c" if _cok else "#c0392b"}" stroke-width="{0.8 if _cok else 0.9}"/>')
+    p.append(f'<text x="{cx+6}" y="{cy+15}" font-size="8" fill="{"#1a3a5c" if _cok else "#c0392b"}" '
              f'font-weight="bold">{_d("CHECK ON SITE")}</text>')
     p.append(f'<text x="{cx+6}" y="{cy+31}" font-size="8.5" fill="#1f2937">'
              f'di + DBP + dd</text>')
     p.append(f'<text x="{cx+6}" y="{cy+45}" font-size="8.5" fill="#1f2937">'
              f'{_n(di)} + {_n(dbp)} + {_n(dd)}</text>')
-    p.append(f'<text x="{cx+6}" y="{cy+59}" font-size="9" fill="#1a7f5a" '
-             f'font-weight="bold">= {_n(cierre.get("suma", 0))} = BSR</text>')
+    if _cok:
+        p.append(f'<text x="{cx+6}" y="{cy+59}" font-size="9" fill="#1a7f5a" '
+                 f'font-weight="bold">= {_n(cierre.get("suma", 0))} = BSR</text>')
+    else:
+        p.append(f'<text x="{cx+6}" y="{cy+59}" font-size="9" fill="#c0392b" '
+                 f'font-weight="bold">= {_n(cierre.get("suma", 0))} ≠ BSR {_n(cierre.get("bsr", 0))}</text>')
+        p.append(f'<text x="{cx+6}" y="{cy+73}" font-size="8" fill="#c0392b">'
+                 f'{_d("{x} mm — does not add up", x=_mas(cierre.get("dif", 0)))}</text>')
 
-    yb = cy + 78
+    yb = cy + _alto_c + 12
     bsc = res.get("bs_check") or {}
     if bsc and not bsc.get("ok", True):
         p.append(f'<rect x="{cx}" y="{yb}" width="152" height="60" fill="#fcebeb" '
                  f'stroke="#c0392b" stroke-width="0.9"/>')
-        p.append(f'<text x="{cx+6}" y="{yb+15}" font-size="8" fill="#c0392b" '
-                 f'font-weight="bold">{_d("⚠ BS INCONSISTENT")}</text>')
+        # ⚠️ v730 · el «⚠» no está en Helvetica ni en Symbol ni en ZapfDingbats: en el PDF salía un CUADRO (visto al
+        # mirar el PDF de A19). Un triángulo dibujado sale igual en pantalla y en el papel.
+        p.append(f'<polygon points="{cx+6},{yb+15} {cx+16},{yb+15} {cx+11},{yb+6}" fill="#c0392b"/>')
+        p.append(f'<text x="{cx+11}" y="{yb+14}" text-anchor="middle" font-size="6.5" fill="#ffffff" '
+                 f'font-weight="bold">!</text>')
+        p.append(f'<text x="{cx+20}" y="{yb+15}" font-size="8" fill="#c0392b" '
+                 f'font-weight="bold">{_d("BS INCONSISTENT")}</text>')
         p.append(f'<text x="{cx+6}" y="{yb+30}" font-size="7.5" fill="#1f2937">'
                  f'{_d("drawing")} {_n0(bsc.get("bs_plano"))} vs</text>')
         p.append(f'<text x="{cx+6}" y="{yb+42}" font-size="7.5" fill="#1f2937">'
@@ -623,7 +659,8 @@ def plumb_card_svg(res: dict, proyecto: str = "") -> str:
         ("dd",  vf.get("plomo_der_pared_der", 0.0), _d("C2 → right real wall")),
     ]
     VW, fila = 470, 52
-    VH = 96 + fila * len(items) + 58
+    _cok = cierre_cuadra(cierre)           # v730 · A19: «= BSR» solo si cuadra
+    VH = 96 + fila * len(items) + 58 + (0 if _cok else 14)
     p = [f'<svg viewBox="0 0 {VW} {VH}" xmlns="http://www.w3.org/2000/svg" '
          f'style="width:100%;max-width:{VW}px;font-family:Arial,Helvetica,sans-serif;'
          f'display:block;margin:0 auto">',
@@ -646,11 +683,21 @@ def plumb_card_svg(res: dict, proyecto: str = "") -> str:
         p.append(f'<text x="66" y="{y+8:.0f}" font-size="9" fill="#5b6472">{desc}</text>')
         y += fila
 
-    p.append(f'<rect x="0" y="{y-14:.0f}" width="{VW}" height="46" fill="#eaf3de"/>')
-    p.append(f'<text x="20" y="{y+4:.0f}" font-size="9.5" fill="#3b6d11" '
-             f'font-weight="bold">{_d("CHECK")}</text>')
-    p.append(f'<text x="20" y="{y+20:.0f}" font-size="10" fill="#1f2937">'
-             f'di + DBP + dd = {_n(cierre.get("suma", 0))} = BSR</text>')
+    if _cok:
+        p.append(f'<rect x="0" y="{y-14:.0f}" width="{VW}" height="46" fill="#eaf3de"/>')
+        p.append(f'<text x="20" y="{y+4:.0f}" font-size="9.5" fill="#3b6d11" '
+                 f'font-weight="bold">{_d("CHECK")}</text>')
+        p.append(f'<text x="20" y="{y+20:.0f}" font-size="10" fill="#1f2937">'
+                 f'di + DBP + dd = {_n(cierre.get("suma", 0))} = BSR</text>')
+    else:
+        p.append(f'<rect x="0" y="{y-14:.0f}" width="{VW}" height="60" fill="#fcebeb"/>')
+        p.append(f'<text x="20" y="{y+4:.0f}" font-size="9.5" fill="#c0392b" '
+                 f'font-weight="bold">{_d("CHECK — DOES NOT ADD UP")}</text>')
+        p.append(f'<text x="20" y="{y+20:.0f}" font-size="10" fill="#c0392b" font-weight="bold">'
+                 f'di + DBP + dd = {_n(cierre.get("suma", 0))} ≠ BSR {_n(cierre.get("bsr", 0))} '
+                 f'({_mas(cierre.get("dif", 0))})</text>')
+        p.append(f'<text x="20" y="{y+35:.0f}" font-size="8.5" fill="#1f2937">'
+                 f'{_d("Check BS, SF1, SF2, BKS and RAIL on the drawing before setting out.")}</text>')
     p.append("</svg>")
     return "".join(p)
 

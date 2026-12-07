@@ -1353,6 +1353,11 @@ def _hoy_caja(nombre, usuario, grupo, hoy, sem):
             ult = timeclock.mis_fichajes(nombre, grupo, usuario, 1)
             if ult:
                 f = _fila_hist(ult[0])
+                # ⚠️ v730 · C09 de Codex: con una jornada de HOY sin obra decía «Nothing clocked today yet» y, en la misma
+                # línea, ese fichaje de hoy. Aquí solo se sabe que no hay horas EN UNA OBRA: si lo último es de hoy, eso.
+                _de_hoy = str(ult[0].get("entrada", ""))[:10] == clock.today().isoformat()
+                _txt = (t("No time on a site today yet. Last entry") if _de_hoy
+                        else t("Nothing clocked today yet. Last entry"))
                 st.html(f"<div class='tc-note' style='margin-top:8px'>"
-                        f"{html.escape(t('Nothing clocked today yet. Last entry'))}: "
+                        f"{html.escape(_txt)}: "
                         + html.escape(" · ".join(str(x) for x in f.values() if str(x).strip())) + "</div>")

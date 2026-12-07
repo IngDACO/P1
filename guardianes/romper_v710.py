@@ -31,7 +31,8 @@ ROTURAS = [
     ("A1 · el aviso de Drive vuelve a `st.info` antes del `st.rerun()`", PU,
      [("                        _sin_drive = True\n", '                        st.info("The PDF could not be filed")\n')]),
     ("A2 · la actividad del día pierde su pedido", PU,
-     [("""f"{x['avance']:.0f}% · due today" + _espera(x))""", """f"{x['avance']:.0f}% · due today")""")]),
+     # v730 · re-anclada: el avance pasa por `_pct` (B2)
+     [("""f"{_pct(x['avance'])}% · due today" + _espera(x))""", """f"{_pct(x['avance'])}% · due today")""")]),
     ("A2 · el pedido de la en curso, otra vez solo si va tarde", PU,
      [('''                        + (t(" _(carried over)_") + _dueno(x) if x["tarde"] else "")
                         + _espera(x))''',

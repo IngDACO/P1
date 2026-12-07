@@ -25,6 +25,7 @@ from core import toolruns
 from core import tool_save_ui
 from core import credentials
 from core import plan_data
+from core.num import pct as _pct        # v730 · B2: el avance nunca redondea a 0 ni a 100
 from core import timeclock
 
 # Opción neutra de los selectores de proyecto: sin ella, `st.selectbox`
@@ -621,6 +622,16 @@ def _cargar_plano(pid: str):
                                   t=int(res.get("n_total") or 17)))
                 else:
                     flash.exito(t(":material/check_circle: Drawing uploaded — it feeds your 5 technical tools."))
+                # v730 · B1 (A08 de Codex): el plano dice otras paradas que la obra — se dice al subirlo (y la ficha lo
+                # sigue diciendo arriba, con el botón a Data, mientras no coincidan)
+                if _cal != "nada":
+                    try:
+                        _dif_ns = plan_data.ns_distinto(P.get_project(pid) or {}, res)
+                    except Exception:
+                        _dif_ns = None
+                    if _dif_ns:
+                        flash.aviso(t(":material/warning: The drawing says **{a} stops** and this project has **{b}**. "
+                                      "If the drawing is right, change it in Data.", a=_dif_ns[0], b=_dif_ns[1]))
                 if _sin_drive:
                     flash.aviso(t(":material/info: The drawing data was saved, but **the PDF could not be filed** "
                                   "in Drive."))
@@ -2305,7 +2316,7 @@ def _portfolio_html(proys, horas, alarmas, ags, delays=None, aheads=None,
             '<div style="width:118px;flex:none;">'
             '<div style="display:flex;justify-content:space-between;font-size:11px;'
             f'color:#6b7280;margin-bottom:3px;"><span>Avance</span>'
-            f'<span style="color:#1f2937;font-weight:600;">{av:.0f}%</span></div>'
+            f'<span style="color:#1f2937;font-weight:600;">{_pct(av)}%</span></div>'
             '<div style="height:6px;background:#eef1f5;border-radius:20px;overflow:hidden;">'
             f'<div style="height:100%;width:{av:.0f}%;background:{bar};"></div></div>'
             '</div>'
@@ -3130,13 +3141,13 @@ def _estado_section(pid: str, grupo: str, prj: dict):
             # ⚠️ v710 · el pedido que espera la actividad, también en la que va AL DÍA (reportes de uso, C2-C03:
             # «Set Up — 8% · due today» con su pedido 2 días tarde, que solo se veía en Costs y Expenses)
             st.markdown(f":green[:material/check_circle:] {x['nombre']} — "
-                        f"{x['avance']:.0f}% · due today" + _espera(x))
+                        f"{_pct(x['avance'])}% · due today" + _espera(x))
         for x in d["en_curso"]:
             if x["nombre"] in _vistas:
                 continue
             st.markdown((":orange[:material/hourglass_top:] " if x["tarde"]
                          else ":blue[:material/play_arrow:] ")
-                        + f"{x['nombre']} — {x['avance']:.0f}%"
+                        + f"{x['nombre']} — {_pct(x['avance'])}%"
                         + (t(" _(carried over)_") + _dueno(x) if x["tarde"] else "")
                         + _espera(x))                       # v710 · el pedido, vaya tarde o no la actividad
         if not _vistas and not d["en_curso"]:
@@ -3318,6 +3329,19 @@ def _detalle_proyecto(pid: str, grupo: str = None):
             st.session_state["_bajar_cpx_prj_sin_enc"] = True
             st.rerun()
 
+    # v730 · B1 (A08 de Codex): las paradas del plano y las de la obra no coinciden (PRJ-0052: 4 y 2). Arriba mientras
+    # dure, con el botón a Data (como el encargado de v718); no se cambia solo — el NS lo usan el parte y el expediente.
+    _dif_ns = None
+    if _rol_ok and not (P.es_interno(prj) or P.es_completada(prj) or P.es_cancelada(prj) or est == "Archived"):
+        _dif_ns = plan_data.ns_distinto(prj)
+    if _dif_ns:
+        st.warning(t(":material/warning: The drawing says **{a} stops** and this project has **{b}**: the daily log "
+                     "credits level by level and the handover pack goes by the project's.", a=_dif_ns[0], b=_dif_ns[1]))
+        if st.button(t(":material/edit: Set the stops in Data"), key=f"prj_ns_{pid}", type="tertiary"):
+            st.session_state["_prj_sec_pending"] = "✏️ Datos"
+            st.session_state["_bajar_cpx_prj_ns"] = True
+            st.rerun()
+
     # ── Sub-navegacion: 11 secciones en un scroll unico era el mismo
     # problema que tenia el Survey antes de v114. Radio, NO st.tabs (v56).
     # v234: format_func muestra iconos Material; las OPCIONES siguen siendo el ID (con
@@ -3467,6 +3491,14 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                 st.info(t(":material/engineering: Choose the head installer in **Head installer/s** below and save."))
         else:
             st.session_state.pop("_bajar_cpx_prj_sin_enc", None)
+        # v730 · a donde baja «Set the stops in Data» (B1)
+        if _dif_ns:
+            with st.container(key="cpx_prj_ns"):
+                _bajar_a("cpx_prj_ns", "_bajar_cpx_prj_ns", bloque="start")
+                st.info(t(":material/edit: The drawing says {a} stops: if it is right, set them in **Number of stops "
+                          "(NS)** below and save.", a=_dif_ns[0]))
+        else:
+            st.session_state.pop("_bajar_cpx_prj_ns", None)
         with st.form(f"edit_{pid}", enter_to_submit=False):
             st.markdown(t("**Project data**"))
             nombre   = st.text_input(t("Name"), value=prj.get("Name", ""))
@@ -3508,6 +3540,20 @@ def _detalle_proyecto(pid: str, grupo: str = None):
             e2.text_input(t("Location"), value=ubic, disabled=True,
                           help=t("It comes from the map pin (above). Move it or search the address to change it."))
             modelo   = e2.text_input(t("Model"), value=prj.get("Model", ""))
+            # ⚠️ v730 · B1: el NS solo se ponía al CREAR la obra; desde aquí no había forma de corregirlo. Se guarda SOLO si
+            # se cambia (v672: guardar no escribe lo que nadie tocó) y no rehace el cronograma (sus días son los de alta).
+            _con_ns = not P.es_interno(prj)
+            _ns_cur = int(P._num(prj.get("NS")))
+            _ns_pl = plan_data.ns_del_plano(prj) if _con_ns else 0
+            _ns_ini = _ns_cur if _ns_cur >= 2 else (_ns_pl if _ns_pl >= 2 else 2)
+            ns_ed = _ns_ini
+            if _con_ns:
+                ns_ed = e2.number_input(
+                    t("Number of stops (NS)"), min_value=2, max_value=50, step=1, value=min(50, _ns_ini),
+                    help=t("The levels the lift serves: the daily log credits level by level against them and the "
+                           "handover pack shows them. Changing it does not redo the schedule."))
+                if _ns_pl >= 2 and _ns_pl != _ns_cur:
+                    e2.caption(t(":material/warning: The drawing says {n}.", n=_ns_pl))
             _cmp_ed = _field_users(grupo)
             # v697 · H2: la cuadrilla primero y los demás marcados (como al crear)
             _cmp_ed = [u for u in _cmp_ed if u in (asignados or [])] + [u for u in _cmp_ed if u not in (asignados or [])]
@@ -3609,6 +3655,8 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                         "Lng": "" if _plng is None else _plng,
                         "RequiredCerts": ";".join(_ecerts),
                     }
+                    if _con_ns and int(ns_ed) != _ns_ini:          # v730 · B1: solo si se cambió
+                        _campos["NS"] = str(int(ns_ed))
                     _ctx = {"nombre": nombre, "cliente": cliente, "ubic": ubic, "f_ini": f_ini, "f_fin": f_fin,
                             "ind": ind, "asignados": list(asignados), "actuales": list(actuales)}
                     # ⚠️ v670 · CANCELAR o PAUSAR se confirma con la lista de lo que queda abierto (ciclo 2, H18:
@@ -4015,7 +4063,7 @@ def _dashboard_agrupacion(ag, grupo):
     # debajo de 10 h, como en el resto de la app.
     _h = f"{tot_h:.1f} h" if tot_h < 10 else f"{tot_h:.0f} h"
     tarjetas = [
-        _kpi_card(t("Consolidated progress"), f"{pr['avance']:.0f}%"),
+        _kpi_card(t("Consolidated progress"), f"{_pct(pr['avance'])}%"),
         _kpi_card(t("Lifts"), pr["n_proyectos"]),
         _kpi_card(t("Delivery of the whole group"), _fecha, _col_f),
         _kpi_card(t("Behind schedule"), n_retras, "#c0392b" if n_retras else None),
@@ -4749,7 +4797,7 @@ def render_field_projects(usuario: str, grupo: str):
         # fila con media fila vacía, y empujaba la lista de trabajo ~90 px abajo (medido a 375).
         # El cliente no se pierde: va en la línea de la dirección, que es donde se lee.
         tarj = [_kpi_card(t("Status"), est),
-                _kpi_card(t("Project progress"), f"{avance:.0f}%")]
+                _kpi_card(t("Project progress"), f"{_pct(avance)}%")]
     st.markdown('<div class="cpx-kpis" style="margin:0 0 8px">'             # v581
                 + "".join(tarj) + "</div>", unsafe_allow_html=True)
     if not P.es_interno(prj):
@@ -4883,10 +4931,10 @@ def _torta_html(pares, total) -> str:
     _pal = theme.PALETA          # v283: paleta única del sistema de diseño
     _stops, _leg, _acc = [], [], 0.0
     for _i, (et, val) in enumerate(pares):
-        _pct = 100.0 * val / total
+        _prc = 100.0 * val / total
         _col = _pal[_i % len(_pal)]
-        _stops.append(f"{_col} {_acc:.2f}% {_acc + _pct:.2f}%")
-        _acc += _pct
+        _stops.append(f"{_col} {_acc:.2f}% {_acc + _prc:.2f}%")
+        _acc += _prc
         _leg.append(
             '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px;">'
             f'<span style="width:12px;height:12px;border-radius:3px;background:{_col};'
@@ -4895,7 +4943,7 @@ def _torta_html(pares, total) -> str:
             f'text-overflow:ellipsis;white-space:nowrap;">{et}</span>'
             f'<span style="font-size:12px;font-weight:600;color:{theme.TXT};">${val:,.0f}</span>'
             f'<span style="width:40px;flex:none;text-align:right;font-size:11px;'
-            f'color:{theme.GRIS_SUAVE};">{_pct:.0f}%</span></div>')
+            f'color:{theme.GRIS_SUAVE};">{_prc:.0f}%</span></div>')
     _grad = "conic-gradient(" + ", ".join(_stops) + ")"
     # v225: centrado — se agrupan torta + leyenda y la leyenda se ACOTA (antes flex:1
     # la estiraba a todo el ancho y el monto/% se iban al borde → "todo separado").
@@ -5473,7 +5521,7 @@ def _costos_section(pid, grupo, gastos, can_delete, key_prefix):
               .replace("{g}", _T.dinero(cp['total'], 0)).replace("{p}", _T.dinero(pres, 0))
               .replace("{pct}", str(cp['pct'])))
         if cp["avance"] > 0:
-            _l += " " + t("with **{a}% progress**").replace("{a}", f"{cp['avance']:.0f}")
+            _l += " " + t("with **{a}% progress**").replace("{a}", _pct(cp['avance']))
             if cp["por_punto"]:
                 _l += " " + t("({x} per point)").replace("{x}", _T.dinero(cp['por_punto'], 0))
         st.caption(_l + (("  :red[:material/block:] " + t("OVER BUDGET")) if cp["over"] else ""))
@@ -6376,14 +6424,14 @@ def render_group_profitability(grupo: str):
                         for r in _parc], "rentpar", "💰 Costos")
 
     # ── Las cifras, ACTIVAS (v579; eran HTML): ordenan la tabla, o abren lo pendiente ──
-    _pct = (100.0 * _tot["ganancia"] / _tot["ingreso"]) if _tot["ingreso"] > 0 else None
+    _mrg = (100.0 * _tot["ganancia"] / _tot["ingreso"]) if _tot["ingreso"] > 0 else None
     _npdt = sum(1 for r in rows if r["por_facturar"] > 0)
     _K = [("cost", t("Cost charged"), T.dinero(_tot["costo"], 0), t("hours × rate + materials"),
            "costo"),
           ("ing", t("Estimated revenue"), T.dinero(_tot["ingreso"], 0), t("what you would charge"),
            "ingreso"),
           ("gan", t("Estimated profit"), T.dinero(_tot["ganancia"], 0),
-           t("{p}% of revenue", p=f"{_pct:.1f}") if _pct is not None else t("no revenue yet"),
+           t("{p}% of revenue", p=f"{_mrg:.1f}") if _mrg is not None else t("no revenue yet"),
            "ganancia"),
           ("fac", t("Already invoiced"), T.dinero(_t_fac, 0), t("invoices issued"), "facturado"),
           ("pdt", t("To invoice"), T.dinero(_t_pdt, 0), t("{n} project(s) pending", n=_npdt), "pdt")]

@@ -35,8 +35,9 @@ def corre(g=G):
 ROTURAS = [
     # ── cabecera ──
     ("⚠️ vuelve la 3ª tarjeta «Client» (sola en la 2ª fila del móvil)", PU,
-     [('                _kpi_card(t("Project progress"), f"{avance:.0f}%")]\n',
-       '                _kpi_card(t("Project progress"), f"{avance:.0f}%"),\n'
+     # v730 · re-anclada: el avance pasa por `_pct` (B2: «<1», nunca «0 %» con algo hecho)
+     [('                _kpi_card(t("Project progress"), f"{_pct(avance)}%")]\n',
+       '                _kpi_card(t("Project progress"), f"{_pct(avance)}%"),\n'
        '                _kpi_card(t("Client"), prj.get("Client") or "—")]\n')]),
     ("el cliente, sin escapar", PU,
      [('[":material/business: " + maps.literal_md(_cli)]', '[":material/business: " + _cli]')]),

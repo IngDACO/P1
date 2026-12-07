@@ -170,6 +170,34 @@ def del_proyecto(pid: str) -> dict:
     return {}
 
 
+def _entero(v) -> int:
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return 0
+
+
+def ns_del_plano(prj: dict, datos: dict = None) -> int:
+    """v730 · Las paradas que dice el plano (0 si no lo dice). `datos`: el plano ya leído; si no, el `DrawingJSON`
+    de la propia fila (sin leer la hoja)."""
+    if datos is None:
+        try:
+            datos = json.loads((prj or {}).get("DrawingJSON") or "{}")
+        except Exception:
+            datos = {}
+    return _entero((datos or {}).get("ns"))
+
+
+def ns_distinto(prj: dict, datos: dict = None):
+    """v730 · B1 (A08 de Codex): `(paradas del plano, paradas de la obra)` si NO coinciden; si coinciden, o falta
+    una de las dos, `None`. PRJ-0052 nació con 2 (la cotización) y su plano dice 4, sin que nada lo dijera: el NS
+    de la obra es el que usan el parte (plantas) y el expediente. No se cambia solo: lo decide quien lo ve."""
+    _pl, _ob = ns_del_plano(prj, datos), _entero((prj or {}).get("NS"))
+    if _pl >= 2 and _ob >= 2 and _pl != _ob:
+        return _pl, _ob
+    return None
+
+
 def por_herramienta(datos: dict) -> list:
     """Qué le da el plano a CADA una de las 5 herramientas técnicas (v175).
 

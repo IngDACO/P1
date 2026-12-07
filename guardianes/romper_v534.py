@@ -174,15 +174,17 @@ ROTURAS = [
      RCU, [('            base = pd.DataFrame({"Elevador": [t("Lift {n}", n=i + 1) for i in range(n)],',
             '            base = pd.DataFrame({"Elevador": [f"Elevador {i+1}" for i in range(n)],')]),
 
+    # v730 · re-anclada: la columna es ahora `tabla.derecha` (texto a la derecha: la matriz nace vacía, B17 de Codex)
     ("la cabecera del Caso 2 de Rieles pierde su etiqueta en ingles",
-     RCU, [('                                     f"Elevador {i+1}": st.column_config.Column(t("Lift {n}", n=i + 1))',
-            '                                     f"Elevador-{i+1}": st.column_config.Column(t("Lift {n}", n=i + 1))')]),
+     RCU, [('                                     f"Elevador {i+1}": tabla.derecha(t("Lift {n}", n=i + 1))',
+            '                                     f"Elevador-{i+1}": tabla.derecha(t("Lift {n}", n=i + 1))')]),
 
     ("⚠️ el arreglo tentador: renombrar la CLAVE de la columna del Caso 2 (el calculo ya no la lee)",
      RCU, [('        cols_expected = ["Riel"] + [f"Elevador {i+1}" for i in range(n)]',
             '        cols_expected = ["Riel"] + [f"Lift {i+1}" for i in range(n)]'),
-           ('                                 **{f"Elevador {i+1}": [0.0] * 4 for i in range(n)}})',
-            '                                 **{f"Lift {i+1}": [0.0] * 4 for i in range(n)}})')]),
+           # v730 · re-anclada: la matriz nace en «» (vacía), no en 0.0
+           ('                                 **{f"Elevador {i+1}": [""] * 4 for i in range(n)}})',
+            '                                 **{f"Lift {i+1}": [""] * 4 for i in range(n)}})')]),
 
     ("las filas de la tabla de BSR de Plomada vuelven a «Elevador N»",
      PLU, [('        base = pd.DataFrame({"Elevador": [t("Lift {n}", n=i + 1) for i in range(n)],',

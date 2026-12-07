@@ -19,7 +19,7 @@ from core import auth, clock
 from core import clientes as C
 from core import invoices as I
 from core import projects as P
-from core.num import num as _num
+from core.num import num as _num, pct as _pct
 from core import tabla
 from core import theme as _T0
 from core.maps import literal_md
@@ -748,12 +748,12 @@ def _nueva_factura(grupo):
             else:
                 _notas.append(t(":material/warning: **{p}** is at {a}% and what it has earned is already invoiced: "
                                 "its line ({x}) would be invoiced **in advance**.",
-                                p=_nom_p, a=f"{_c['avance']:.0f}", x=_T0.dinero(pend)))
+                                p=_nom_p, a=_pct(_c['avance']), x=_T0.dinero(pend)))
         elif _c["certificable"] + 0.5 < pend:
             imp = _c["certificable"]
             _notas.append(t(":material/info: **{p}** is at {a}%: the work done is worth {g}, so **{c}** is "
                             "claimable now (the line takes that). The other {r} would be invoiced in advance.",
-                            p=_nom_p, a=f"{_c['avance']:.0f}", g=_T0.dinero(_c["ganado"]),
+                            p=_nom_p, a=_pct(_c['avance']), g=_T0.dinero(_c["ganado"]),
                             c=_T0.dinero(_c["certificable"]), r=_T0.dinero(round(pend - _c["certificable"], 2))))
         else:
             imp = pend

@@ -144,8 +144,10 @@ try:
         l.get("cantidad") == 8.0 and l.get("precio_total") == 8500.0, l)
     a, res, keys = editor([(0, "Ganancia $", 300.0)])
     l = res[0] if res else {}
-    chk("solo la ganancia ($300): no escala nada ni renueva la tabla", l.get("cantidad") == 1.0
-        and l.get("precio_total") == 1300.0 and keys == ["new_ed_0"], (l, keys))
+    # v730 · al día: E05 de Codex — con SOLO la ganancia cambiada, la fila enseñaba el % y el precio de antes (lo de H1
+    # con la cantidad). Ahora también se renueva la tabla; lo que se comprueba aquí sigue: no escala nada.
+    chk("solo la ganancia ($300): no escala nada (y la tabla se renueva, v730)", l.get("cantidad") == 1.0
+        and l.get("precio_total") == 1300.0 and keys == ["new_ed_0", "new_ed_1"], (l, keys))
     _ed_src = seg(fuente("core/quotes_ui.py"), "_editor_lineas")
     chk("…y la regla mira la cantidad de ANTES contra la de la tabla (no relanza sin cambio)",
         "abs(cant - _c0) > 1e-9" in _ed_src and "_g0 * cant / _c0" in _ed_src, _ed_src[-900:])

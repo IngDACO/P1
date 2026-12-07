@@ -15,7 +15,7 @@ from core import flash
 from core import alerts, expenses, maps
 from core import clientes as C
 from core import projects as P
-from core.num import num as _num
+from core.num import num as _num, pct as _pct
 from core import tabla
 
 
@@ -84,7 +84,7 @@ def _cifras_cliente(key, n, activos, av, hrs, cost, al, con_coste, con_alertas):
     # client» (97) salía «linked to this c…». Todos ≤ 80 px con la fuente real.
     _K = [("prj", t("Projects"), str(n), t("of this client")),
           ("act", t("Active"), str(activos), t("planned/ongoing")),     # v673 · H4 (≤ 15 caracteres: verif_v572)
-          ("av", t("Avg. progress"), f"{av:.0f}%", t("of its projects")),
+          ("av", t("Avg. progress"), f"{_pct(av)}%", t("of its projects")),      # v730 · B2
           ("hrs", t("Hours"), _horas(hrs), t("clocked on them"))]
     if con_coste:
         _K.append(("cost", t("Total cost"), _T.dinero(cost, 0), t("charged to them")))
