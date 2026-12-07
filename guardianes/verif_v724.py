@@ -282,8 +282,11 @@ chk("⚠️ con el autor ELEGIDO, el botón dice su nombre («Confirm as Bobo's 
 at = app("ajustes")
 at.radio(key="cpxseg_wa_sec").set_value("chats").run()
 _cols = json.loads(at.dataframe[0].proto.columns)
-chk("la columna de la obra, ANCHA (el nombre salía cortado)", _cols.get("Job", {}).get("width") == "large",
-    _cols.get("Job"))
+# v729 · al día: «large» (400) dejaba sin sitio a «Kind» y «Person» (cortadas a 800 y a 1024 px); ahora 300 fijos, que
+# llevan entera «QA COPEX 2026-11-27 - Lift 4 - prueba integral» (~287 px con el relleno, medido en producción)
+_wj = _cols.get("Job", {}).get("width")
+chk("la columna de la obra, ANCHA (el nombre salía cortado): fija y de al menos 290 px",
+    isinstance(_wj, int) and _wj >= 290, _cols.get("Job"))
 _th = fuente("core/theme.py")
 chk("el título de una sección no se parte en dos: no se corta y el subtítulo BAJA si no cabe (toda la app)",
     "display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 9px;" in _th

@@ -1005,7 +1005,20 @@ def _panel_kpis(grupo, lunes, staff, datos, choques, sin_cumplir, dias=None, sp=
         f".st-key-cpxkpi_{k} button p:nth-child(2)"
         f"{{color:{ {theme.AMBAR: theme.AMBAR_TXT}.get(col, col)}!important;}}"
         for k, _i, _l, _v, _p, col, _a in _kp)
-        # v725 · en el MÓVIL, de dos en dos (de una en una ocupaban ~500 px antes de la semana)
+        # ⚠️ v729 · las cinco en una fila piden ~985 px: «PROJECTS WITH NOBODY» mide 152 px (184 con el relleno) —
+        # medido en producción (v728): a 1024 px tenía 146 y salía «…», y a 800 también «Assigned today» y «Clocked
+        # in now». Por el SITIO que hay (`@container`), no por la pantalla: el menú abierto también lo quita.
+        # Bajo 1000, de tres en tres (3 + 2, la última sin estirar: como el Home y `theme.por_fila`); bajo 600, de
+        # dos en dos y «Projects with nobody» la ÚLTIMA, que va a lo ancho (en una de 172 px no cabe).
+        + ".st-key-pnl_kpis{container-type:inline-size}"
+          "@container (max-width:1000px){.st-key-pnl_kpis [data-testid='stHorizontalBlock']{flex-wrap:wrap!important}"
+          ".st-key-pnl_kpis [data-testid='stColumn']{flex:0 1 calc((100% - 2rem) / 3)!important;"
+          "min-width:calc((100% - 2rem) / 3)!important}}"
+          "@container (max-width:600px){.st-key-pnl_kpis [data-testid='stColumn']{flex:1 1 calc(50% - 0.5rem)!important;"
+          "min-width:calc(50% - 0.5rem)!important}"
+          ".st-key-pnl_kpis [data-testid='stColumn']:has(.st-key-cpxkpi_pnl_sinnadie){order:9}}"
+        # v725 · en el MÓVIL, de dos en dos (de una en una ocupaban ~500 px antes de la semana). ⚠️ Va DETRÁS de lo
+        # de v729: misma especificidad, gana (su hueco de 8 px)
         + "@media (max-width: 640px){.st-key-pnl_kpis [data-testid='stHorizontalBlock']{flex-wrap:wrap!important;"
           "gap:8px!important}.st-key-pnl_kpis [data-testid='stColumn']{min-width:calc(50% - 4px)!important;"
           "flex:1 1 calc(50% - 4px)!important}}</style>", unsafe_allow_html=True)

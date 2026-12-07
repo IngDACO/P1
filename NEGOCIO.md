@@ -14,7 +14,8 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 ## Funciones clave (ya construidas y desplegadas)
 
 > Puesto al día por el chat técnico el **08/09/2026 (v481)**. La lista anterior era de
-> v75 y se había quedado corta en más de la mitad.
+> v75 y se había quedado corta en más de la mitad. Revisada otra vez el **07/12/2026 (v729)**:
+> lo nuevo desde v532 va en «La capa con IA y lo que llega del campo», más abajo.
 
 **Técnico de obra (el diferenciador)**
 - **Survey + optimizador**: lee el plano (PDF), calcula límites y la mejor posición del elevador.
@@ -63,6 +64,32 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   de Google**. La demo ya vive en uno aparte.
 - **Interfaz en inglés** (idioma base) y móvil medido a 375 px para la cuenta de campo.
 
+**La capa con IA y lo que llega del campo (v532-v729, 30/09 → 07/12/2026)**
+- **El agente del parte diario** (v607-v612, v646, v649; Sonnet 5.5): lee el parte con el plan de la
+  obra, lo ya acreditado y el documento del oficio, **pregunta** lo que no está claro, premarca lo
+  evidente y deja el resto para el autor. Tiene **memoria** de lo que la oficina le corrige. ⚠️ Sigue
+  la regla de siempre: **nada se acredita solo** — confirma el autor, o la oficina a los 2 días.
+- **Dos asistentes que consultan y actúan** (v630-v645): el del campo (sus obras, su día, sus
+  fotos) y el de la oficina (los datos de la empresa), que **proponen una acción con una tarjeta**
+  y solo la hacen al pulsar Confirm.
+- **El resumen del día** (v647-v651), en el Home y, a quien lo pida, **cada mañana** por correo o
+  Telegram. Y el **Survey explicado en palabras** (v652): la app pone las cifras y el modelo las
+  redacta; la oficina revisa el texto del cliente antes del PDF.
+- **WhatsApp → COPEX** (v719-v724): lo que la cuadrilla y el constructor escriben en el grupo de la
+  obra llega a COPEX —partes, pendientes, planos, preguntas del constructor— como **propuestas que
+  una persona confirma**. Se capta en el PC de la oficina; la llave de la sesión nunca sale de ahí.
+- **Lista de pendientes de la obra** («To-do», v615, v635), compartida entre campo y oficina.
+- **Daily False Car Checklist** (v636-v638, v717-v718): el formato en papel, digitalizado dentro del
+  Pre-Start; lo hace el encargado. Y una regla del usuario: **sin el Pre-Start (y el false car)
+  firmados no se ficha la salida** (v717).
+- **Trabajos que no son obra** (JOB-####, v726-v728): entregas, jaulas, andamios, reparaciones —
+  con su precio, su coste, su factura y su ganancia, sin el plan de una instalación.
+- **El dinero de la obra, más cerrado** (ciclos 1-7, v663-v706): la certificación **es** la factura
+  (v702), los cobros van de COPEX a Xero con la factura aprobada (v704) y una sola definición del
+  dinero de la obra en toda la app (v669).
+- **Un diseño propio** (v707-v716, v725): marco, login con la marca, Home «Operations» para la
+  oficina y manual de identidad visual (`IDENTIDAD_VISUAL.md`) que vigila un guardián.
+
 ## Roles (base del modelo de licencias)
 - **Propietario**: dueño de la plataforma (COPEX). Ve todo, crea grupos (empresas) y administradores.
 - **Administrador**: gestiona SU empresa/grupo (crea proyectos, asigna usuarios de campo, ve informes).
@@ -74,13 +101,21 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 
 ## Estado actual
 
-> Puesto al día por el chat técnico el **30/09/2026 (v531)**, auditado contra `HISTORIAL.md`. La
-> vez anterior fue el 22/09 (v514). El guardián `check_negocio_al_dia` lo pidió al pasar de 15
-> versiones: el mecanismo funcionó la primera vez que hizo falta.
+> Puesto al día por el chat técnico el **07/12/2026 (v729)**, auditado contra `HISTORIAL.md`. La
+> vez anterior fue el 30/09 (v531). ⚠️ Entre medias, del 30/09 al 30/11, solo se subió el número de
+> la línea del final para que el guardián diera verde: el texto seguía en v531 y decía, por
+> ejemplo, que la capa con IA «aún no existe». Es la trampa que el propio guardián avisa (mide la
+> forma, no el fondo), y esta vez la cometió el chat técnico.
 
-Desplegado en Streamlit Cloud, funcional y en uso con datos reales. **v531**: 114 módulos, ~50.000
-líneas, 32 hojas de datos y **160 guardianes automáticos en verde** que se corren enteros antes de
-cada despliegue. Backend en Google Sheets + Drive.
+Desplegado en Streamlit Cloud, funcional y en uso con datos reales. **v729**: 140 módulos, ~79.000
+líneas y una **suite de ~340 guardianes en verde** que se corre entera antes de cada despliegue,
+más una batería que rompe a propósito cada versión para probar que su guardián la caza. Backend en
+Google Sheets + Drive.
+
+✅ **La capa con IA existe (v607-v652, octubre-noviembre de 2026)**: el agente del parte, los dos
+asistentes, el resumen del día y el Survey explicado en palabras (ver «Funciones clave»). Todos con
+Sonnet 5.5 y con la misma regla: **proponen, y una persona confirma**. Y desde v719, **WhatsApp**
+entra en COPEX por el mismo camino.
 
 ✅ **El técnico cuenta el día con sus palabras, y la app propone el avance (v516-v525, 25-29/09).**
 Escribe un parte en texto libre («Installed headers on L3, waiting on door frames»); la app lo lee
@@ -90,7 +125,7 @@ desmarcado y solo cuenta lo que el autor confirma (regla del usuario: *la app pr
 El trabajo se fecha el día del parte, no el de confirmarlo, y se guarda lo propuesto y lo
 rechazado para poder medir cuánto acierta antes de darle más autonomía. Medido contra **1.070
 partes reales** de 11 obras: con 30 notas reservadas y etiquetadas antes de tocar nada, pasó de
-acertar 8 a **22 de 40**, con un solo error seguro. Es la base de la capa con IA, que aún no existe.
+acertar 8 a **22 de 40**, con un solo error seguro. Fue la base de la capa con IA, que llegó en v607.
 
 ✅ **Probado en producción (28-30/09):** guardar el avance de una etapa bajó de **~9,5 s a 2,9 s** y
 confirmar un parte tarda 2,2 s (v528). Tres fallos que ningún test veía se encontraron usando la app
@@ -134,11 +169,11 @@ Google por cliente, zona horaria por grupo y la app entera en inglés.
 | **Planes y asientos** | La hoja `Groups` no tiene ni una columna de plan o de tope. El modelo de precios por asiento **no se puede hacer cumplir hoy** |
 | **Cobro** | No hay pasarela ni estado de suscripción |
 | ~~**Identidad fiscal**~~ | ✅ **CERRADO en v483**: hasta entonces el PDF decía «TAX INVOICE» **sin ABN ni razón social**, o sea que los clientes emitían documentos incompletos ante la ATO. Ya se configuran por empresa, junto al plazo de pago |
-| **Contabilidad** | ⚠️ **Parcial desde v483 (08/09/2026)**: hay **exportación a CSV** para Xero y MYOB (facturas y gastos, con el proyecto como categoría de seguimiento). **Desde v488 (15/09/2026) las facturas van a Xero por API**, y desde v495-v496 **los cobros vuelven de Xero a COPEX**, probado EN PRODUCCIÓN con un pago parcial. Falta: llevar por API los **gastos** y el **parte de horas**; MYOB sigue solo por CSV |
+| **Contabilidad** | ⚠️ **Parcial desde v483 (08/09/2026)**: hay **exportación a CSV** para Xero y MYOB (facturas y gastos, con el proyecto como categoría de seguimiento). **Desde v488 (15/09/2026) las facturas van a Xero por API**, y desde v495-v496 **los cobros vuelven de Xero a COPEX**, probado EN PRODUCCIÓN con un pago parcial; desde v704 (24/11/2026) **los cobros de COPEX van a Xero** con la factura aprobada. Falta: llevar por API los **gastos** y el **parte de horas**; MYOB sigue solo por CSV |
 | **Nómina** | ⚠️ Sigue sin **STP ni interpretación de awards**, así que como nómina certificada no se puede vender. Lo que v484 añade es el puente: **parte de horas exportable** (jornada + ausencias pagadas, persona × día) para que lo procese un proveedor certificado. ⚠️ Y ese trabajo **no se tira decida lo que se decida** — conectar con un proveedor y renombrar el módulo a «costeo de mano de obra» necesitan los dos lo mismo primero |
 | **Sin señal** | No funciona offline, y el campo trabaja en fosos y sótanos. ⚠️ Tras el estudio del 20/09/2026 este es **el hueco que define la arquitectura**: es el único de la lista que no se resuelve añadiendo una pantalla, porque Streamlit ejecuta en el servidor y una app que no arranca sin red no se arregla con un caché. Decidirlo (¿app nativa de captura? ¿solo pre-start y avance?) es una decisión de producto, no una tarea. **El 27/09/2026 el usuario decidió que el parte diario no trabaja sin conexión, de momento** (v519): la decisión de fondo sigue abierta |
 | ~~**Cobro de obra**~~ | ✅ **CERRADO en v507-v508 (20/09/2026)**: variaciones, *progress claims* y retención. `valor = contrato + variaciones aprobadas`; `bruto = valor × avance − lo ya reclamado`; `neto = bruto − retención`. Una reclamación **congela** sus números y una variación *propuesta* no es dinero. **Completado en v510 (21/09/2026)**: el **PDF que se le manda al cliente** —con las variaciones aprobadas detalladas una a una— y la **liberación de la retención**, parcial, porque en AU va en dos mitades (*practical completion* y fin del periodo de defectos). ⚠️ El documento **no invoca ninguna ley**: el texto de *Security of Payment* cambia por estado y declararlo mal tiene efectos legales, así que lo pone quien sepa, en la nota |
-| **Portal del cliente** | El constructor o la administración del edificio no puede ver nada |
+| **Portal del cliente** | El constructor o la administración del edificio no puede ver nada. Desde v719-v724 lo que el constructor **escribe** en el grupo de WhatsApp de la obra (preguntas, planos) sí llega a COPEX, pero sigue sin poder ver nada |
 | **Mantenimiento/AMC** | No existe, y **es deliberado**: es un mercado adyacente bien atendido |
 
 **Lo construido entre v485 y v509** (15-20/09/2026), que es lo que mueve el argumento de venta:
@@ -375,4 +410,10 @@ Esa tabla sigue siendo responsabilidad de quien cierra la versión. El guardián
 borra o se le cambia el formato, el resultado es ROJO —no verde—, a propósito: sin ella no se puede
 saber a qué versión corresponde este documento.
 
-*Última puesta al día del estado de hecho: 30/11/2026 (v515-v712).*
+⚠️ **Y pasó una tercera vez, por el otro lado (descubierto el 07/12/2026):** del 30/09 al 30/11 el
+chat técnico solo subía el número de la línea de abajo para que el guardián diera verde, y el texto
+se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la regla es que **subir esa
+línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
+añadir, se dice así en la fila de la versión en `CLAUDE.md`.
+
+*Última puesta al día del estado de hecho: 07/12/2026 (v532-v729).*

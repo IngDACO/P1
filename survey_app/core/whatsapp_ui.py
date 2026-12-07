@@ -410,15 +410,21 @@ def _chats(grupo) -> None:
     ed = st.data_editor(datos, key="wa_chats_ed", hide_index=True, width="stretch", num_rows="fixed",
                         column_config={
                             "Chat": st.column_config.TextColumn(t("Chat"), disabled=True),
+                            # ⚠️ v729 · anchos FIJOS (medido en producción en v728): sin ancho, Streamlit les daba a
+                            # «Kind» y «Person» menos de lo que se ve —«Project gro…» a 800 px y «campo000 · hjg,uj…»
+                            # a 1024—, y «Project» a 400 («large») dejaba sin sitio a los demás. Con 120 + 300 + 200
+                            # caben a 1024; más estrecho, la tabla se desplaza de lado en vez de cortar.
                             "Kind": st.column_config.SelectboxColumn(t("Kind"), options=list(_kind), required=True,
+                                                                     width=120,
                                                                      format_func=lambda k: _kind.get(k, k),
                                                                      help=t("A project group goes to its project; a person's "
                                                                             "chat goes to the project that person is on "
                                                                             "that day")),
-                            "Job": st.column_config.SelectboxColumn(t("Project"), options=[""] + list(obras), width="large",
+                            "Job": st.column_config.SelectboxColumn(t("Project"), options=[""] + list(obras), width=300,
                                                                     format_func=lambda p: obras.get(p, p),
                                                                     help=t("For a project group or a test chat")),
                             "Person": st.column_config.SelectboxColumn(t("Person"), options=[""] + list(usuarios),
+                                                                       width=200,
                                                                        format_func=lambda u: usuarios.get(u, u),
                                                                        help=t("For a person's chat: whose board says "
                                                                               "the project")),

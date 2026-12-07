@@ -54,7 +54,7 @@ ROTURAS = [
     ("el pie de «From WhatsApp», largo otra vez", WU,
      [('t("proposals for this project")', 't("proposals · the conversation is below")')]),
     ("la columna de la obra, estrecha", WU,
-     [('options=[""] + list(obras), width="large",', 'options=[""] + list(obras),')]),
+     [('options=[""] + list(obras), width=300,', 'options=[""] + list(obras),')]),   # v729: era "large"
     ("el botón sigue diciendo el remitente con otro autor elegido", WU,
      [('                if acc == "log" and elegido:', "                if False:")]),
     ("el título de una sección se parte en dos (toda la app)", TH,
