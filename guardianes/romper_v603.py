@@ -95,10 +95,10 @@ ROTURAS = [
     # ── el aviso ──
     ("⚠️ la marca del aviso vuelve a «_flash_nuevo» (contaba como otra vista y subía SIEMPRE)", FL,
      [('NUEVO = "_flash_recien"', 'NUEVO = "_flash_nuevo"')]),
+    # v734 · re-anclada: el bloque se emite SIEMPRE y los avisos van en su ranura `_a`/`_b` (ver `flash.mostrar`)
     ("el aviso sale de su bloque `cpx_flash` (la subida no lo encuentra)", FL,
-     [('        with st.container(key=BLOQUE):\n            for tipo, texto in cola:\n'
-       '                getattr(st, tipo, st.info)(texto)\n',
-       '        for tipo, texto in cola:\n            getattr(st, tipo, st.info)(texto)\n')]),
+     [('    with st.container(key=BLOQUE):\n        if cola:\n',
+       '    if True:\n        if cola:\n')]),
     ("la repetición de v560 cuenta como aviso nuevo (sube en cada pasada)", FL,
      [('    st.session_state[NUEVO] = bool(cola)\n', '    st.session_state[NUEVO] = True\n')]),
     ("⚠️ «Issue invoice» vuelve a no decir nada", IU,

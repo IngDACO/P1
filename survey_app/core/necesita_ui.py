@@ -504,9 +504,34 @@ PANELES = {"alarmas": _p_alarmas, "pedidos": _p_pedidos, "paradas": _p_paradas, 
            "sin_asignar": _p_sin_asignar, "jobs_hechos": _p_jobs_hechos, "jobs_programar": _p_jobs_programar,
            "whatsapp": _p_whatsapp, "preguntas": _p_preguntas}
 
+# v734 · Las filas con campos se APILAN cuando el panel es estrecho. El cuadro va dentro de las columnas del Home y
+# Streamlit no apila columnas anidadas: medido en producción, el contenido del panel mide 292 px a 375 (móvil), 295 a
+# 1024, 194 a 768 (tableta) y 395 a 1280, y en los tres primeros la fecha de «Renew» quedaba en 123 px («dd/mm/yyy»),
+# la nota de la alarma cortada y, en la tableta, la fecha en 81 px. Por el ancho del PANEL (`@container`), no de la
+# pantalla: a 1024 pasa lo mismo que en el móvil. Dos escalones, por la proporción de cada fila:
+# - bajo `_APILA_PX`, las filas cuyo campo va en la parte estrecha (`_APILA_SLUGS`: la nota de 2,3:1, la fecha de
+#   1:1,3 con la tarjeta al lado, el selector de 3:1 y el de 1:1 que lleva nombres);
+# - bajo `_APILA_TODO_PX` (la tableta), toda fila con un campo. Facturas (1:1) y fecha + botón (1,3:1) caben a 292.
+# Una fila de solo botones (paginador, Approve/Reject) sigue en línea. Las casillas no cuentan como campo.
+_APILA_PX = 360
+_APILA_TODO_PX = 270
+_APILA_SLUGS = ("alarmas", "credenciales", "sin_asignar", "jobs_programar")
+_COL_ENTERA = "{flex:1 1 100%!important;width:100%!important;min-width:100%!important}"
+_FILA = '.st-key-opsn_panel [data-testid="stHorizontalBlock"]'
+_CON_CAMPO = ':has(input:not([type="checkbox"]):not([type="radio"]))'
+
 # Sin comentarios DENTRO del CSS: las redes de idioma (verif_v448/v449) los leen como texto de pantalla.
 _CSS = f"""<style>
-.st-key-opsn_panel{{background:{T.FONDO_SUAVE};border-radius:10px}}
+.st-key-opsn_panel{{background:{T.FONDO_SUAVE};border-radius:10px;container:opsn/inline-size}}
+@container opsn (max-width:{_APILA_PX}px){{
+ {",".join(_FILA + ':has([class*="st-key-opsn_' + s + '_"])' for s in _APILA_SLUGS)}{{flex-wrap:wrap!important}}
+ {",".join(_FILA + ':has([class*="st-key-opsn_' + s + '_"]) > [data-testid="stColumn"]' for s in _APILA_SLUGS)}{_COL_ENTERA}
+}}
+@container opsn (max-width:{_APILA_TODO_PX}px){{
+ {_FILA}{_CON_CAMPO}{{flex-wrap:wrap!important}}
+ {_FILA}{_CON_CAMPO} > [data-testid="stColumn"]{_COL_ENTERA}
+}}
+[class*="st-key-opsn_pg_"] button [role="img"]{{font-size:{T.FS_H3}px!important;line-height:1!important;vertical-align:middle!important}}
 .opsn-cab{{padding-bottom:8px}}
 .opsn-caso{{font-weight:700;font-size:{T.FS_BASE}px;line-height:1.3;color:{T.TXT}}}
 .opsn-sub{{color:{T.GRIS_TXT};font-size:{T.FS_MD}px;line-height:1.35;margin-top:2px}}
@@ -528,11 +553,14 @@ def _paginador(s, n) -> int:
     _i = max(0, min(int(st.session_state.get(f"_opsn_pag_{s}", 0) or 0), n - 1))
     if n > 1:
         p1, p2, p3 = st.columns([1, 2, 1], vertical_alignment="center")
-        if p1.button("‹", key=f"opsn_pg_a_{s}", width="stretch", disabled=_i == 0, help=t("Previous")):
+        # v734 · el icono, no «‹»/«›»: el carácter salía a 14 px en un botón de 68 (medido en producción a 375 px)
+        if p1.button(":material/chevron_left:", key=f"opsn_pg_a_{s}", width="stretch", disabled=_i == 0,
+                     help=t("Previous")):
             st.session_state[f"_opsn_pag_{s}"] = _i - 1
             st.rerun()
         p2.markdown(f"<div class='opsn-pag'>{OU._esc(t('{i} of {n}', i=_i + 1, n=n))}</div>", unsafe_allow_html=True)
-        if p3.button("›", key=f"opsn_pg_b_{s}", width="stretch", disabled=_i >= n - 1, help=t("Next")):
+        if p3.button(":material/chevron_right:", key=f"opsn_pg_b_{s}", width="stretch", disabled=_i >= n - 1,
+                     help=t("Next")):
             st.session_state[f"_opsn_pag_{s}"] = _i + 1
             st.rerun()
     return _i

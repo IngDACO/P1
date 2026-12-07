@@ -508,6 +508,13 @@ body:has([data-testid="stStatusWidget"])::before {{
 }}
 .st-key-cpx_flash [data-testid="stAlert"] {{ margin: 0 !important; }}
 @keyframes cpxFlashFuera {{ 0%, 82% {{ opacity: 1; }} 100% {{ opacity: 0; visibility: hidden; }} }}
+/* v734 · `flash` emite el bloque SIEMPRE (si solo existía con aviso, movía una posición todo lo de detrás y la página
+   saltaba al actuar): vacío, no se ve. Y como Streamlit reusa sus nodos, cada aviso nuevo va en la ranura `_a` o `_b`
+   (alternas) y la animación cambia de NOMBRE con ella: así vuelve a empezar (con el mismo nodo, el segundo aviso salía
+   ya desvanecido). */
+.st-key-cpx_flash:not(:has([data-testid="stAlert"])) {{ display: none !important; }}
+.st-key-cpx_flash:has(.st-key-cpx_flash_b) {{ animation-name: cpxFlashFueraB; }}
+@keyframes cpxFlashFueraB {{ 0%, 82% {{ opacity: 1; }} 100% {{ opacity: 0; visibility: hidden; }} }}
 /* ⚠️ v696 · Con «reducir movimiento», la regla de arriba deja TODA animación en .001 ms y, con `forwards`, el aviso
    pasaba al instante a su estado final: invisible (medido en producción: «Task added.» con opacidad 0 desde el
    primer momento). Sin animación, se queda visible hasta la pasada siguiente, flotando, sin mover nada. */
@@ -517,6 +524,7 @@ body:has([data-testid="stStatusWidget"])::before {{
 @media (prefers-reduced-motion: reduce) {{
   .st-key-cpx_flash {{ animation: cpxFlashFuera 9s steps(1, end) forwards !important;
                       animation-duration: 9s !important; }}
+  .st-key-cpx_flash:has(.st-key-cpx_flash_b) {{ animation-name: cpxFlashFueraB !important; }}
 }}
 
 .cpx-sec {{

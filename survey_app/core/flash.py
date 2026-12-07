@@ -39,6 +39,8 @@ _GRACIA_S = 2.5
 # v603 · el bloque donde se pintan (lo busca la subida de la shell) y la marca de «nuevo»
 BLOQUE = "cpx_flash"
 NUEVO = "_flash_recien"   # ⚠️ sin «_nuevo»: casaría con «lo abierto» de la shell (v603)
+# v734 · la ranura de DENTRO alterna «_a»/«_b» con cada aviso nuevo (ver `mostrar`)
+_PAR = "_flash_par"
 
 
 def poner(tipo: str, texto: str) -> None:
@@ -81,6 +83,18 @@ def mostrar() -> int:
     página ~100 ms después: esa pasada encontraba la cola vacía y el aviso desaparecía
     sin que se llegara a leer (visto en producción: cerrar la jornada estando en
     Pre-Start enseñaba «Clock OUT…» un instante). Pasado el margen, se olvida.
+
+    ⚠️ v734 · El bloque se emite SIEMPRE, vacío si no hay aviso (el CSS de `theme` lo oculta):
+    Streamlit coloca cada elemento por su POSICIÓN, y un bloque que solo existía en la pasada
+    con aviso desplazaba una posición todo lo que venía detrás. En el cambio, la página se
+    encogía un instante y la vista saltaba (medido en producción a 375 px: de 1142 a 970 y a
+    806 al tocar «Save the renewed one», y a 0 al resolver una alarma desde el Home; en una
+    mini-app, el botón tocado de 300 a 593 px; con el bloque fijo, 0 px).
+    ⚠️ …y con el bloque fijo, Streamlit REUSA sus nodos de una pasada a otra: el desvanecido
+    de 9 s (una animación CSS) no volvía a empezar y el segundo aviso salía ya invisible
+    (medido: el mismo nodo en los dos avisos). Cada aviso nuevo va en una ranura `_a`/`_b`
+    alterna, y el CSS cambia el nombre de la animación con ella: un nombre nuevo la reinicia.
+    La repetición de v560 conserva la suya (es el mismo aviso).
     """
     cola = st.session_state.pop(_CLAVE, None) or []
     ahora = time.monotonic()
@@ -90,14 +104,16 @@ def mostrar() -> int:
     st.session_state[NUEVO] = bool(cola)
     if cola:
         st.session_state[_VISTOS] = (list(cola), ahora)
+        st.session_state[_PAR] = not st.session_state.get(_PAR, False)
     else:
         _prev = st.session_state.get(_VISTOS)
         if _prev and ahora - _prev[1] <= _GRACIA_S:
             cola = list(_prev[0])
         else:
             st.session_state.pop(_VISTOS, None)
-    if cola:
-        with st.container(key=BLOQUE):
-            for tipo, texto in cola:
-                getattr(st, tipo, st.info)(texto)
+    with st.container(key=BLOQUE):
+        if cola:
+            with st.container(key=BLOQUE + ("_b" if st.session_state.get(_PAR) else "_a")):
+                for tipo, texto in cola:
+                    getattr(st, tipo, st.info)(texto)
     return len(cola)
