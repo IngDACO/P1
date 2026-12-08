@@ -422,4 +422,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 08/12/2026 (v532-v738).*
+*Última puesta al día del estado de hecho: 08/12/2026 (v532-v739).*
