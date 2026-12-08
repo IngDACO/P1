@@ -858,23 +858,51 @@ def _cash(grupo, filas):
 # ─────────────────────────────────────────────────────────────────────────────
 # 8 · Today's crew: el tablero × el fichaje × el Pre-Start × las credenciales × el plan
 # ─────────────────────────────────────────────────────────────────────────────
-def crew(grupo, eq, filas) -> dict:
-    """Por obra de hoy: quién está, si ya fichó y dónde, si la obra tiene su Pre-Start, si alguien va con una credencial
-    vencida o está el día entero en dos obras; y las obras ATRASADAS sin nadie hoy. Solo lee."""
+def fichaje_hoy(grupo, hoy=None) -> dict:
+    """El fichaje de HOY del grupo, de una lectura: las sesiones abiertas, quién está en la jornada sin obra, quién está
+    en una obra (y en cuál) y quién fichó hoy aunque ya cerrase (la hoja guarda la hora local del grupo). Solo lee.
+
+    ⚠️ v740 · lo usan «Today's crew» del Home y Planning → Day route: el mismo dato y la MISMA regla (`estado_hoy`),
+    para que las dos pantallas no digan cosas distintas de la misma persona a la misma hora."""
     from core import timeclock as TC
-    hoy, hm = clock.today(), clock.now().strftime("%H:%M")
+    hoy = hoy or clock.today()
     try:
         abiertos = TC.open_now(grupo)
     except Exception:
         abiertos = []
-    jornada = {x["usuario"] for x in abiertos if x["tipo"] == TC.TIPO_GENERAL}
-    en_obra = {x["usuario"]: x for x in abiertos if x["tipo"] != TC.TIPO_GENERAL}
-    try:     # quién fichó HOY (aunque ya cerrase): la hoja guarda la hora local del grupo
+    try:
         hoy_s = hoy.isoformat()
         fichados = {str(r.get("User", "")) for r in TC._cached_records()
                     if str(r.get("Group", "")).strip() == str(grupo) and str(r.get("Clock In", "")).startswith(hoy_s)}
     except Exception:
         fichados = set()
+    return {"abiertos": abiertos, "jornada": {x["usuario"] for x in abiertos if x["tipo"] == TC.TIPO_GENERAL},
+            "en_obra": {x["usuario"]: x for x in abiertos if x["tipo"] != TC.TIPO_GENERAL}, "fichados": fichados}
+
+
+def estado_hoy(u, pid, ini, hm, f) -> tuple:
+    """(texto, tono) de una persona planificada HOY en la obra `pid` desde la hora `ini` («HH:MM»), a la hora `hm`, con
+    el fichaje `f` de `fichaje_hoy`. La regla de «Today's crew» (v713), también la de Day route (v740)."""
+    en_obra = f["en_obra"]
+    if u in en_obra and str(en_obra[u].get("proyecto_id", "")) == str(pid):
+        return t("in since {h}", h=str(en_obra[u]["clock_in"])[11:16]), "verde"
+    if u in en_obra:
+        return t("clocked in at {j}", j=corto(en_obra[u].get("proyecto", ""))), "ambar"
+    if u in f["jornada"]:
+        return t("on the clock, no project"), "ambar"
+    if hm < ini:
+        return t("starts {h}", h=ini), "gris"
+    if u in f["fichados"]:
+        return t("clocked today"), "verde"
+    return t("not clocked in"), "rojo"
+
+
+def crew(grupo, eq, filas) -> dict:
+    """Por obra de hoy: quién está, si ya fichó y dónde, si la obra tiene su Pre-Start, si alguien va con una credencial
+    vencida o está el día entero en dos obras; y las obras ATRASADAS sin nadie hoy. Solo lee."""
+    hoy, hm = clock.today(), clock.now().strftime("%H:%M")
+    fich = fichaje_hoy(grupo, hoy)
+    abiertos = fich["abiertos"]
     cred = {}
     try:
         from core import admin_digest
@@ -899,18 +927,7 @@ def crew(grupo, eq, filas) -> dict:
     def _persona(p, pid):
         u, ini = p["usuario"], (p.get("ini") or "07:00")
         con_franja = bool(p.get("ini") or p.get("fin"))
-        if u in en_obra and str(en_obra[u].get("proyecto_id", "")) == str(pid):
-            est, tono = t("in since {h}", h=str(en_obra[u]["clock_in"])[11:16]), "verde"
-        elif u in en_obra:
-            est, tono = t("clocked in at {j}", j=corto(en_obra[u].get("proyecto", ""))), "ambar"
-        elif u in jornada:
-            est, tono = t("on the clock, no project"), "ambar"
-        elif hm < ini:
-            est, tono = t("starts {h}", h=ini), "gris"
-        elif u in fichados:
-            est, tono = t("clocked today"), "verde"
-        else:
-            est, tono = t("not clocked in"), "rojo"
+        est, tono = estado_hoy(u, pid, ini, hm, fich)
         c = cred.get(u)
         otras = [x for x in donde.get(u, []) if x[0] != pid]
         doble = ""

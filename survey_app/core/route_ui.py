@@ -5,18 +5,21 @@ Ruta del día (v270): las obras en el mapa, ordenadas para ir a terreno.
   ordenadas de la más cercana a la más lejana, con un botón que abre la navegación
   paso a paso en Google Maps pasando por todas las paradas.
 - Admin (`render_ruta_dia`): a dónde va HOY cada persona de la cuadrilla (según el
-  roster), una parada por obra, para planear el día.
+  roster), una parada por obra, para planear el día; desde v740, con el estado de cada
+  persona (la regla de «Today's crew» del Home) en el pin y en la parada.
 
 El ORDEN se calcula con una heurística "vecino más cercano" (pura Python, sin coste
 ni API). La navegación real por carretera la hace **Google Maps por link** (URL de
 direcciones), así que NO gasta la API de geocodificación/Directions.
 """
+import html
 import math
 
 from core.i18n import t
 import urllib.parse
 import streamlit as st
 from core import tabla
+from core import theme as T
 
 
 # ── Geometría / orden ────────────────────────────────────────────
@@ -256,18 +259,265 @@ def render_mi_ruta(usuario, grupo):
 
 
 # ── Vista del ADMIN: ruta del día de la cuadrilla ────────────────
-def render_ruta_dia(grupo):
-    """A dónde va hoy cada persona de campo (según el roster), en un mapa + tabla."""
+# v740 · diseño visual, parte 6 («D1 dejala plegada / D2 si»). Medido en producción con v739: el mapa cortaba 2 de las
+# 3 paradas (`fit_bounds` sin margen), dejaba 224 px en blanco debajo a 1024, el estado de cada persona solo estaba en la
+# tabla y con OTRA regla que «Today's crew» del Home, en el móvil elegir el día ocupaba 282 px y las cifras iban de una
+# en una, «No plan» no decía quién y el doble turno no se avisaba. Ahora: la barra del día en una fila, cuatro cifras
+# que cambian con el día (hoy o pasado: Planned · On site · Not there · Free; futuro: Planned · Sites · No location ·
+# Free), el mapa con el ESTADO en el pin y, al lado, las paradas en orden con cada persona y su estado (la regla del
+# Home, `operaciones_ui.estado_hoy`), «Free» con nombre, y la tabla de antes plegada debajo.
+_TONO = {"verde": T.VERDE, "ambar": T.AMBAR, "rojo": T.ROJO, "gris": T.GRIS_SUAVE, "azul": T.AZUL_OSC}
+_MD = {"verde": "green", "ambar": "orange", "rojo": "red", "gris": "gray", "azul": "blue"}
+_EMOJI = {"verde": "🟢", "ambar": "🟠", "rojo": "🔴", "gris": "⚪", "azul": "🗓️"}
+_PEOR = ("rojo", "ambar", "gris", "verde", "azul")      # el color de una parada: el de la peor persona
+_MAX_INI = 4                                            # iniciales en el pin; las demás, «+N»
+
+
+def _esc(s) -> str:
+    return html.escape(str(s or ""))
+
+
+_CSS = f"""<style>
+.st-key-rt_bar [data-testid="stHorizontalBlock"]{{align-items:center;max-width:760px}}
+@media (max-width:640px){{
+ .st-key-rt_bar [data-testid="stHorizontalBlock"]{{flex-wrap:nowrap!important;gap:6px!important}}
+ .st-key-rt_bar [data-testid="stColumn"]{{min-width:0!important}}
+ .st-key-rt_bar [data-testid="stColumn"]:nth-child(1),
+ .st-key-rt_bar [data-testid="stColumn"]:nth-child(3){{flex:0 0 44px!important}}
+ .st-key-rt_bar [data-testid="stColumn"]:nth-child(2){{flex:1 1 auto!important}}
+ .st-key-rt_bar [data-testid="stColumn"]:nth-child(4){{flex:0 0 72px!important}}
+ .st-key-rt_bar [data-testid="stColumn"]:nth-child(5){{display:none!important}}
+}}
+.st-key-rt_kpis{{container-type:inline-size}}
+@container (max-width:600px){{
+ .st-key-rt_kpis [data-testid="stHorizontalBlock"]{{flex-wrap:wrap!important}}
+ .st-key-rt_kpis [data-testid="stColumn"]{{flex:1 1 calc(50% - .5rem)!important;min-width:calc(50% - .5rem)!important}}
+}}
+@media (max-width:640px){{
+ .st-key-rt_kpis [data-testid="stHorizontalBlock"]{{flex-wrap:wrap!important;gap:8px!important}}
+ .st-key-rt_kpis [data-testid="stColumn"]{{min-width:calc(50% - 4px)!important;flex:1 1 calc(50% - 4px)!important}}
+ .st-key-rt_main [data-testid="stColumn"]:has(.st-key-rt_stops){{order:-1}}
+}}
+.st-key-rt_stops{{background:#fff;border:1px solid {T.BORDE};border-radius:10px;padding:12px 14px 14px}}
+.rt-h{{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 6px}}
+.rt-h b{{font-size:{T.FS_XL}px;color:{T.TXT}}}
+.rt-h span{{font-size:{T.FS_SM}px;color:{T.GRIS_TXT};white-space:nowrap}}
+.rt-addr{{font-size:{T.FS_SM}px;color:{T.GRIS_TXT};margin:-4px 0 4px 30px}}
+.rt-sub{{font-size:{T.FS_XS}px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:{T.GRIS_TXT};
+  margin:10px 0 4px}}
+[class*="st-key-rt_s_"]{{border-left:4px solid var(--rt-c,{T.BORDE});padding:4px 0 6px 10px;
+  border-bottom:1px solid {T.BORDE}}}
+[class*="st-key-rt_s_"] [data-testid="stHorizontalBlock"]:not([class*="st-key-rt_g_"]){{align-items:center;
+  flex-wrap:nowrap!important}}
+[class*="st-key-rt_g_"]{{flex-wrap:wrap!important}}
+[class*="st-key-rt_s_"] [data-testid="stColumn"]:nth-child(2){{flex:0 0 78px!important;min-width:78px!important}}
+[class*="st-key-rt_s_"] [data-testid="stColumn"]:nth-child(1){{min-width:0!important}}
+[class*="st-key-rt_g_"] button,.st-key-rt_free button{{min-height:32px!important;padding:2px 10px!important;
+  border-radius:14px!important}}
+[class*="st-key-rt_g_"] button p,.st-key-rt_free button p{{font-size:{T.FS_SM}px!important}}
+[class*="st-key-rd_prj_"] button{{padding:0!important;min-height:30px!important;justify-content:flex-start!important}}
+[class*="st-key-rd_prj_"] button p{{font-size:{T.FS_LG}px!important;color:{T.TXT}!important;text-align:left!important}}
+[class*="st-key-rd_prj_"] button:hover p{{color:{T.AZUL}!important}}
+[class*="st-key-rd_prj_"] button::before{{content:var(--rt-n,"");display:inline-block;flex:0 0 auto;min-width:22px;
+  height:22px;line-height:22px;border-radius:11px;background:var(--rt-c,{T.GRIS_TXT});color:#fff;
+  font-size:{T.FS_XS}px;font-weight:800;text-align:center;margin-right:8px}}
+.rt-legend{{font-size:{T.FS_SM}px;color:{T.GRIS_TXT};display:flex;flex-wrap:wrap;gap:4px 12px;padding:4px 0 8px}}
+.rt-legend i{{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:4px;vertical-align:middle}}
+</style>"""
+
+
+def _estado_dia(usr, nom, pid, ini, fecha, hoy, hm, fich, real) -> tuple:
+    """(texto, tono) de una persona planificada en la obra `pid` el día `fecha`. HOY, la regla de «Today's crew» del
+    Home (`operaciones_ui.estado_hoy`: una sola regla para las dos pantallas, v740); un día PASADO, lo que fichó ese
+    día; un día FUTURO, «planned» (nadie ha podido fichar todavía, v554)."""
+    from core import operaciones_ui as OP
+    if fecha > hoy:
+        return t("planned"), "azul"
+    if fecha == hoy:
+        return OP.estado_hoy(usr, pid, ini or "07:00", hm, fich)
+    _f = real.get(usr) or real.get(nom) or []
+    if pid in {str(x.get("pid", "")) for x in _f if x.get("pid")}:
+        return t("clocked in here"), "verde"
+    if _f:
+        return t("clocked in at {j}", j=OP.corto(_f[0].get("nombre", ""))), "ambar"
+    return t("did not clock in"), "rojo"
+
+
+def dia_de_ruta(grupo, fecha) -> dict:
+    """Lo que dice el tablero de la cuadrilla el día `fecha`, por OBRA, con el estado de cada persona. Solo lee.
+
+    {today, hm, n (gente de campo activa), sitios {pid: {pid, nombre, dir, lat, lon, tono, personas}}, sin_coord (pids
+    sin pin), free [{usuario, nombre}] (libres), fuera (de descanso o de baja), otros (en algo que no es una obra), gente (con obra),
+    dentro, no_en, en_otra (conjuntos de usuarios para las cifras), filas (la tabla «Who goes where»)}."""
     from core import auth, roster, projects as P
+    from core import clock
+    hoy, hm = clock.today(grupo), clock.now(grupo).strftime("%H:%M")
+    try:
+        campos = [u for u in auth.list_users(grupo)
+                  if str(u.get("Role", "")) == "field"
+                  and str(u.get("Active", "SI")).strip().upper() in auth._ACTIVE_OK]
+    except Exception:
+        campos = []
+    # El fichaje: HOY, el de «Today's crew» (las sesiones abiertas y quién fichó hoy); un día PASADO, dónde fichó cada
+    # uno (el dato de «Cumplimiento» del Panel, v307); un día futuro, nada que leer.
+    from core import timeclock
+    fich, real = None, {}
+    if fecha == hoy:
+        from core import operaciones_ui as OP
+        fich = OP.fichaje_hoy(grupo, hoy)
+    elif fecha < hoy:
+        try:
+            real = timeclock.proyectos_por_usuario_dia(grupo, fecha)
+        except Exception:
+            real = {}
+    sitios, filas, libres, fuera, otros = {}, [], [], [], []
+    sin_coord = []                   # obras SIN pin, por ID (la cifra «No location» de un día futuro)
+    for u in campos:
+        usr = str(u.get("User", ""))
+        nom = str(u.get("Name", "") or usr)
+        try:
+            aa = roster.asignaciones_dia(grupo, usr, fecha) or []   # v274: varias por día
+        except Exception:
+            aa = []
+        if not aa:
+            libres.append({"usuario": usr, "nombre": nom})
+            continue
+        for a in aa:
+            pid = str(a.get("proyecto_id") or "").strip()
+            if a.get("es_estado"):
+                _a = str(a.get("asig") or "")
+                fuera.append(t("{n} (off)", n=nom) if _a == "OFF" else t("{n} (on leave)", n=nom) if _a == "LEAVE"
+                             else f"{nom} ({str(a.get('etiqueta') or _a).lower()})")
+                continue
+            if not pid:
+                otros.append(f"{nom} — {a.get('etiqueta') or a.get('asig')}")
+                continue
+            prj = P.get_project(pid)
+            if not prj:
+                otros.append(f"{nom} — ({t('site not found')})")
+                continue
+            obra = str(prj.get("Name", ""))
+            franja = roster.franja_label(a.get("ini"), a.get("fin"))
+            _estado, _tono = _estado_dia(usr, nom, pid, a.get("ini") or "", fecha, hoy, hm, fich, real)
+            c = _coords_de(prj)
+            # ⚠️ Una obra SIN pin no se cae (v307): sale en su parada con «Set pin» y en la tabla.
+            if not c and pid not in sin_coord:
+                sin_coord.append(pid)
+            s = sitios.setdefault(pid, {"pid": pid, "nombre": obra, "dir": str(prj.get("Location", "")),
+                                        "lat": c[0] if c else None, "lon": c[1] if c else None, "personas": []})
+            s["personas"].append({"usuario": usr, "nombre": nom, "estado": _estado, "tono": _tono, "franja": franja})
+            filas.append({"Persona": nom,
+                          "Horario": franja or t("full day"),
+                          t("Site"): obra, t("Status"): f"{_EMOJI[_tono]} {_estado}",
+                          t("Address"): str(prj.get("Location", "")) or "—"})
+    # dos obras el día ENTERO = doble turno (con franjas, va de una a otra: eso no se avisa; la regla del Home)
+    _donde = {}
+    for s in sitios.values():
+        for p in s["personas"]:
+            _donde.setdefault(p["usuario"], []).append((s["pid"], p["franja"]))
+    _tonos = {}
+    for s in sitios.values():
+        for p in s["personas"]:
+            _otras = [x for x in _donde[p["usuario"]] if x[0] != s["pid"]]
+            p["doble"] = bool(_otras) and not p["franja"] and any(not x[1] for x in _otras)
+            _tonos.setdefault(p["usuario"], set()).add(p["tono"])
+        s["tono"] = min((p["tono"] for p in s["personas"]), key=_PEOR.index)
+    _no_en = {u for u, ts in _tonos.items() if "verde" not in ts and ts & {"rojo", "ambar"}}
+    return {"today": hoy, "hm": hm, "n": len(campos), "sitios": sitios, "sin_coord": sin_coord, "free": libres,
+            "fuera": fuera, "otros": otros, "gente": set(_tonos), "filas": filas,
+            "dentro": {u for u, ts in _tonos.items() if "verde" in ts}, "no_en": _no_en,
+            "en_otra": {u for u in _no_en if "ambar" in _tonos[u]}}
+
+
+def _pin_parada(n, tono, nombre, inis) -> str:
+    """El pin de una parada, como el del mapa del Home (v713): el número EN el punto, del color de cómo va su gente, y
+    al lado el nombre corto y las iniciales (en un mapa estrecho, solo el punto)."""
+    from core import operaciones_ui as OP
+    badge = (f"<span style='font-size:{T.FS_XS}px;font-weight:700;color:#fff;background:{T.AZUL_OSC};"
+             f"padding:0 5px;border-radius:8px'>{_esc(inis)}</span>") if inis else ""
+    return ("<div style=\"position:relative;width:22px;height:22px;font-family:'Source Sans Pro',sans-serif\">"
+            f"<span style='position:absolute;left:0;top:0;min-width:22px;height:22px;box-sizing:border-box;"
+            f"padding:0 3px;border-radius:11px;background:{_TONO[tono]};border:2px solid #fff;"
+            f"box-shadow:0 0 0 1px rgba(0,0,0,.35);color:#fff;font-size:{T.FS_XS}px;font-weight:800;line-height:18px;"
+            f"text-align:center'>{n}</span>"
+            f"<span class='rt-lbl' style='position:absolute;top:2px;left:25px;display:flex;gap:3px;align-items:center;"
+            f"white-space:nowrap'><span style='font-size:{T.FS_XS}px;font-weight:700;color:{T.TXT};"
+            f"background:rgba(255,255,255,.9);padding:0 4px;border-radius:4px'>{_esc(OP.corto(nombre))}</span>{badge}"
+            "</span></div>")
+
+
+def _clic_parada(ruta, clk):
+    """Tocar un pin abre su obra. ⚠️ `st_folium` devuelve el ÚLTIMO clic en CADA pasada (trampa 34): se descarta el
+    repetido, y la generación de la clave sube al ir, para que al volver el mapa nazca sin clic (como el Home, v544)."""
+    if not clk:
+        st.session_state.pop("_rd_map_click", None)
+        return
+    cc = (round(float(clk["lat"]), 6), round(float(clk["lng"]), 6))
+    if st.session_state.get("_rd_map_click") == cc:
+        return
+    st.session_state["_rd_map_click"] = cc
+    b = min(ruta, key=lambda s: (s["lat"] - cc[0]) ** 2 + (s["lon"] - cc[1]) ** 2)
+    if abs(b["lat"] - cc[0]) < 1e-3 and abs(b["lon"] - cc[1]) < 1e-3:
+        st.session_state["_rd_map_gen"] = st.session_state.get("_rd_map_gen", 0) + 1
+        st.session_state.pop("_rd_map_click", None)
+        _abrir_obra(b["pid"])
+
+
+def _mapa_dia(ruta, height) -> bool:
+    """Las paradas en el mapa, con el estado en el pin y TODAS dentro (margen de 40 px: sin él, `fit_bounds` dejaba 2 de
+    3 en el borde, medido con v739). False si folium no está (para caer al respaldo)."""
+    try:
+        import folium
+        from streamlit_folium import st_folium
+    except Exception:
+        return False
+    from core import operaciones_ui as OP
+    lats, lons = [s["lat"] for s in ruta], [s["lon"] for s in ruta]
+    m = folium.Map(location=[sum(lats) / len(lats), sum(lons) / len(lons)], zoom_start=13)
+    # la atribución a 11 px, como la del Home (v737): a 16 ocupaba dos líneas en un mapa estrecho
+    m.get_root().header.add_child(folium.Element(
+        "<style>@media (max-width:480px){.rt-lbl{display:none!important}}"
+        f".leaflet-control-attribution{{font-size:{OP._ATRIB_PX}px!important}}</style>"))
+    if len(ruta) >= 2:
+        folium.PolyLine([[s["lat"], s["lon"]] for s in ruta], color=T.AZUL, weight=3, opacity=0.6,
+                        dash_array="6,8").add_to(m)
+        m.fit_bounds([[min(lats), min(lons)], [max(lats), max(lons)]], padding=(40, 40))
+    for i, s in enumerate(ruta, 1):
+        _gente = list(dict.fromkeys(p["nombre"] for p in s["personas"]))
+        _inis = " ".join(OP._iniciales(g) for g in _gente[:_MAX_INI]) + (
+            f" +{len(_gente) - _MAX_INI}" if len(_gente) > _MAX_INI else "")
+        _tip = f"{i}. {s['nombre']} — " + ", ".join(f"{p['nombre']} ({p['estado']})" for p in s["personas"])
+        # v710 · `title`: el nombre ACCESIBLE del pin
+        folium.Marker([s["lat"], s["lon"]], tooltip=_tip, title=s["nombre"],
+                      icon=folium.DivIcon(html=_pin_parada(i, s["tono"], s["nombre"], _inis),
+                                          icon_size=(22, 22), icon_anchor=(11, 11), class_name="empty")).add_to(m)
+    # v307: `use_container_width` (el defecto de st_folium es 500 px fijos)
+    out = st_folium(m, key=f"rutadia_map_{st.session_state.get('_rd_map_gen', 0)}", height=height,
+                    use_container_width=True, returned_objects=["last_object_clicked"])
+    _clic_parada(ruta, (out or {}).get("last_object_clicked"))
+    return True
+
+
+def _leyenda(futuro):
+    _it = ([("azul", t("planned"))] if futuro else
+           [("verde", t("in on site")), ("gris", t("starts later")), ("ambar", t("somewhere else")),
+            ("rojo", t("not clocked in"))])
+    st.markdown("<div class='rt-legend'>" + "".join(f"<span><i style='background:{_TONO[k]}'></i>{_esc(v)}</span>"
+                                                     for k, v in _it)
+                + f"<span>· {_esc(t('tap a pin to open the project'))}</span></div>", unsafe_allow_html=True)
+
+
+def render_ruta_dia(grupo):
+    """A dónde va cada persona de campo el día que se mira (según el tablero) y cómo va: las paradas en orden en el
+    mapa y en una lista, con el estado de cada persona (v740)."""
+    from core import roster
     from core import clock
 
     # ⚠️ v314: SIN cabecera propia. `home_ui._sub_header` ya pinta "Planificación ·
-    # Ruta del día" justo encima, así que este `#### Ruta del día de la cuadrilla`
-    # repetía el título en la misma pantalla (mismo caso que el Panel en v291 y el
-    # % de avance duplicado en v212). La explicación se va al `help` del selector:
-    # gastaba una línea entera para decir lo que el título ya dice.
+    # Ruta del día" justo encima.
     from datetime import timedelta as _td
 
+    st.html(_CSS)                     # `st.html` con solo estilo no ocupa sitio
     _hoy = clock.today(grupo)
     # ⚠️ v554 · El día que se miraba se RECUERDA (`_rd_dia`, que no es de ningún widget).
     # Streamlit borra el valor de un widget que una pasada no pinta, así que ir al Panel
@@ -292,25 +542,11 @@ def render_ruta_dia(grupo):
     # Salto de día pendiente: se aplica ANTES de instanciar el date_input, porque
     # escribir la clave de un widget YA creado es un error (regla v111).
     _salto = st.session_state.pop("_rd_salto", 0)
-    if _salto:
+    if _salto == "today":
+        st.session_state["rutadia_fecha"] = _hoy
+    elif _salto:
         st.session_state["rutadia_fecha"] = st.session_state["rutadia_fecha"] + _td(days=_salto)
 
-    # El `date_input` ocupaba los 1340 px de ancho para una fecha. Se acota y a su
-    # lado van los saltos de día (esta pantalla se mira "hoy, y mañana qué").
-    cf, cp, cn, cd = st.columns([1.6, 0.7, 0.7, 4])
-    fecha = cf.date_input(t("Day"), key="rutadia_fecha", format="DD/MM/YYYY",
-                          help=t("Where each field member is going according to the plan."))
-    st.session_state["_rd_dia"] = fecha
-    cp.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
-    cn.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
-    if cp.button(":material/chevron_left:", key="rd_prev", width="stretch",
-                 help=t("Previous day")):
-        st.session_state["_rd_salto"] = -1
-        st.rerun()
-    if cn.button(":material/chevron_right:", key="rd_next", width="stretch",
-                 help=t("Next day")):
-        st.session_state["_rd_salto"] = 1
-        st.rerun()
     _DIAS_L = [t("Monday"), t("Tuesday"), t("Wednesday"), t("Thursday"), t("Friday"),
                t("Saturday"), t("Sunday")]
     # Los meses estaban en espanol mientras los dias ya iban por `t()`: la linea
@@ -319,13 +555,27 @@ def render_ruta_dia(grupo):
     _MES_L = ["", t("January"), t("February"), t("March"), t("April"), t("May"),
               t("June"), t("July"), t("August"), t("September"), t("October"),
               t("November"), t("December")]
-    # v554 · «Friday 9 of October» era el «9 de octubre» calcado: en inglés, «Friday 9
-    # October». Va por plantilla para que el español pueda poner su «de».
-    _fecha_txt = (t("{weekday} {day} {month}").replace("{weekday}", _DIAS_L[fecha.weekday()])
-                  .replace("{day}", str(fecha.day)).replace("{month}", _MES_L[fecha.month]))
-    with cd:
-        st.markdown("<div style='height:30px'></div>", unsafe_allow_html=True)
-        st.markdown(f":gray[{_fecha_txt}]")
+    # v740 · la barra del día en UNA fila, como la de Planning (◀ fecha ▶ · Today · el día en letras): en el móvil
+    # ocupaba 282 px (la fecha, ◀ en su fila, ▶ en otra y el día en letras en otra). En el móvil, sin las letras.
+    with st.container(key="rt_bar"):
+        b1, b2, b3, b4, b5 = st.columns([0.45, 1.3, 0.45, 0.8, 2.2], gap="xxsmall", vertical_alignment="center")
+        if b1.button(":material/chevron_left:", key="rd_prev", width="stretch", help=t("Previous day")):
+            st.session_state["_rd_salto"] = -1
+            st.rerun()
+        fecha = b2.date_input(t("Day"), key="rutadia_fecha", format="DD/MM/YYYY", label_visibility="collapsed")
+        st.session_state["_rd_dia"] = fecha
+        if b3.button(":material/chevron_right:", key="rd_next", width="stretch", help=t("Next day")):
+            st.session_state["_rd_salto"] = 1
+            st.rerun()
+        if b4.button(t("Today"), key="rd_today", width="stretch", disabled=(fecha == _hoy), help=t("Back to today")):
+            st.session_state["_rd_salto"] = "today"
+            st.rerun()
+        # v554 · «Friday 9 of October» era el «9 de octubre» calcado: en inglés, «Friday 9
+        # October». Va por plantilla para que el español pueda poner su «de».
+        _fecha_txt = (t("{weekday} {day} {month}").replace("{weekday}", _DIAS_L[fecha.weekday()])
+                      .replace("{day}", str(fecha.day)).replace("{month}", _MES_L[fecha.month]))
+        b5.markdown(f"<div style='color:{T.GRIS_TXT};font-size:{T.FS_BASE}px;white-space:nowrap'>"
+                    f"{_esc(_fecha_txt)}</div>", unsafe_allow_html=True)
     # ⚠️ v390: el fin de semana ya se puede planificar, así que aquí solo se corta
     # si REALMENTE no hay nada ese día — antes se cortaba por ser sábado y eso
     # ocultaría una ruta que alguien acaba de planificar. (El corte sigue haciendo
@@ -345,91 +595,12 @@ def render_ruta_dia(grupo):
                     .replace("{d}", _DIAS_L[fecha.weekday()]))
             return
 
-    try:
-        campos = [u for u in auth.list_users(grupo)
-                  if str(u.get("Role", "")) == "field"
-                  and str(u.get("Active", "SI")).strip().upper() in auth._ACTIVE_OK]
-    except Exception:
-        campos = []
-    if not campos:
+    d = dia_de_ruta(grupo, fecha)
+    if not d["n"]:
         st.info(t("There are no field users in the group."))
         return
-
-    # ── Dónde ficharon DE VERDAD (v307) ──────────────────────────
-    # El mismo dato que usa «Cumplimiento» en el Panel (v161/v293), ya cacheado: sin
-    # esto la pantalla solo dice el PLAN, y la pregunta del admin a las 9 de la mañana
-    # es si cada uno está donde debe. {clave_usuario: [{pid, nombre}]}
-    from core import timeclock
-    try:
-        real = timeclock.proyectos_por_usuario_dia(grupo, fecha)
-    except Exception:
-        real = {}
-
-    sitios = {}        # pid -> {nombre, lat, lon, personas:[], dir, pid}
-    en_obra = []       # filas de la tabla
-    sin_coord, sin_prj, sin_plan = [], [], []
-    # v554 · PERSONAS con obra ese día (el KPI contaba filas: una persona en dos obras
-    # contaba dos — «2 of 2 people» con otra sin plan) y las obras SIN pin, por ID.
-    con_obra, pids_sin_coord = set(), []
-    for u in campos:
-        usr = str(u.get("User", ""))
-        nom = str(u.get("Name", "") or usr)
-        try:
-            aa = roster.asignaciones_dia(grupo, usr, fecha)   # v274: varias por día
-        except Exception:
-            aa = []
-        if not aa:
-            sin_plan.append(nom)
-            continue
-        # lo FICHADO por esta persona ese día (la clave es el login; nombre de respaldo)
-        _fich = real.get(usr) or real.get(nom) or []
-        _fich_pids = {str(x.get("pid", "")) for x in _fich if x.get("pid")}
-        _fich_noms = [str(x.get("nombre", "")) for x in _fich if x.get("nombre")]
-        for a in aa:
-            pid = str(a.get("proyecto_id", "")).strip()
-            if not pid:
-                sin_prj.append(f"{nom} — {a.get('etiqueta') or a.get('asig')}")
-                continue
-            prj = P.get_project(pid)
-            if not prj:
-                sin_prj.append(f"{nom} — ({t('site not found')})")
-                continue
-            obra = str(prj.get("Name", ""))
-            con_obra.add(usr)
-            # Plan vs real, con las MISMAS lecturas que el Panel. ⚠️ v554 · un día FUTURO
-            # salía «⚠️ not clocked in» para todos (visto en producción el martes 13): ahí
-            # nadie ha podido fichar todavía. Y HOY es «yet», como Compliance (v551).
-            if fecha > _hoy:
-                _estado = t("🗓️ planned")
-            elif pid in _fich_pids:
-                _estado = t("🟢 clocked in here")
-            elif _fich_noms:
-                _estado = t("🔴 clocked in at") + " " + ", ".join(_fich_noms[:2])
-            elif fecha == _hoy:
-                _estado = t("⚠️ not clocked in yet")
-            else:
-                _estado = t("⚠️ not clocked in")
-            c = _coords_de(prj)
-            if not c:
-                sin_coord.append(f"{nom} → {obra}")
-                if pid not in pids_sin_coord:
-                    pids_sin_coord.append(pid)
-            else:
-                s = sitios.setdefault(pid, {"nombre": obra, "lat": c[0], "lon": c[1],
-                                            "personas": [], "pid": pid,
-                                            "dir": str(prj.get("Location", ""))})
-                s["personas"].append(nom)
-            # ⚠️ La fila entra AUNQUE la obra no tenga ubicación: antes se hacía
-            # `continue` y esa persona desaparecía de la tabla — el KPI decía "1 sin
-            # ubicación" y no había forma de ver de quién se trataba.
-            en_obra.append({"Persona": nom,
-                            "Horario": roster.franja_label(a.get("ini"), a.get("fin")) or t("full day"),
-                            t("Site"): obra, t("Status"): _estado,
-                            t("Address"): str(prj.get("Location", "")) or "—"})
-
-    # ── KPIs ACTIVOS, con contexto (mismo criterio que HOME en v303) ──
-    _n_pers = len(campos)
-    _es_hoy = fecha == _hoy
+    futuro, es_hoy = fecha > _hoy, fecha == _hoy
+    _n_pers, n_plan = d["n"], len(d["gente"])
 
     def _al_panel():
         # v554 · el Panel, en la SEMANA del día que se mira (abría en la que tuviera
@@ -437,97 +608,129 @@ def render_ruta_dia(grupo):
         st.session_state["ros_lunes"] = roster.lunes_de(fecha).isoformat()
         _KPI_NAV("planificacion", "🎛 Panel")
 
-    k1, k2, k3, k4 = st.columns(4)
-    # v554 · «Planned» y no «On site»: es lo PLANIFICADO (un día futuro nadie está en
-    # obra), y cuenta PERSONAS, no asignaciones.
-    if k1.button(t(":material/engineering: Planned") + f"\n\n{len(con_obra)}\n\n"
-                 f"{t('of')} {_n_pers} {t('person') if _n_pers == 1 else t('people')}",
-                 key="cpxkpi_rd_obra", width="stretch"):
-        _al_panel()
-    _pie_sitios = ((t("with people today") if _es_hoy else t("with people that day"))
-                   if sitios else (t("none today") if _es_hoy else t("none that day")))
-    if k2.button(f"{t(':material/location_on: Sites')}\n\n{len(sitios)}\n\n" + _pie_sitios,
-                 key="cpxkpi_rd_sitios", width="stretch"):
-        # v554 · con UNA obra, a esa obra; con varias, la cartera
-        if len(sitios) == 1:
-            _abrir_obra(next(iter(sitios)))
+    # ── Las cuatro cifras, ACTIVAS (v303), de dos en dos en el móvil ──
+    with st.container(key="rt_kpis"):
+        k1, k2, k3, k4 = st.columns(4)
+        # v554 · «Planned» y no «On site»: es lo PLANIFICADO, y cuenta PERSONAS, no asignaciones.
+        if k1.button(t(":material/engineering: Planned") + f"\n\n{n_plan}\n\n"
+                     f"{t('of')} {_n_pers} {t('person') if _n_pers == 1 else t('people')}",
+                     key="cpxkpi_rd_obra", width="stretch"):
+            _al_panel()
+        if futuro:
+            # un día futuro: a cuántas obras se va y cuáles no tienen pin (v554: con UNA, a esa obra)
+            if k2.button(f"{t(':material/location_on: Sites')}\n\n{len(d['sitios'])}\n\n"
+                         + (t("to visit") if d["sitios"] else t("none that day")),
+                         key="cpxkpi_rd_sitios", width="stretch"):
+                if len(d["sitios"]) == 1:
+                    _abrir_obra(next(iter(d["sitios"])))
+                else:
+                    _KPI_NAV("proyectos", "📊 Proyectos")
+            if k3.button(t(":material/wrong_location: No location") + f"\n\n{len(d['sin_coord'])}\n\n"
+                         + (t("set the pin") if d["sin_coord"] else t("all located")),
+                         key="cpxkpi_rd_sinubic", width="stretch"):
+                if len(d["sin_coord"]) == 1:
+                    _abrir_obra(d["sin_coord"][0])
+                else:
+                    _KPI_NAV("proyectos", "📊 Proyectos")
         else:
-            _KPI_NAV("proyectos", "📊 Proyectos")
-    # v554 · cuenta OBRAS sin pin (antes, filas persona→obra) y, con una, la abre:
-    # el pie dice «set the pin» y el pin se pone en la obra, no en la cartera
-    if k3.button(t(":material/wrong_location: No location") + f"\n\n{len(pids_sin_coord)}\n\n"
-                 + (t("set the pin") if pids_sin_coord else t("all located")),
-                 key="cpxkpi_rd_sinubic", width="stretch"):
-        if len(pids_sin_coord) == 1:
-            _abrir_obra(pids_sin_coord[0])
-        else:
-            _KPI_NAV("proyectos", "📊 Proyectos")
-    # ⚠️ El pie NO se corta a lo bruto: `", ".join(nombres)[:18]` partía un nombre por
-    # la mitad. Con una persona se dice quién es; con varias, cuántas.
-    _sub_plan = (t("all planned") if not sin_plan
-                 else (sin_plan[0] if len(sin_plan) == 1
-                       else f"{len(sin_plan)} {t('people')}"))
-    if k4.button(t(":material/help: No plan") + f"\n\n{len(sin_plan)}\n\n{_sub_plan}",
-                 key="cpxkpi_rd_sinplan", width="stretch"):
-        _al_panel()
+            # hoy o un día pasado: quién está (o estuvo) en su obra y quién no; las dos, al fichaje
+            _pie_dentro = t("of {n} planned", n=n_plan) + (" · " + t("now {h}", h=d["hm"]) if es_hoy else "")
+            if k2.button(t(":material/where_to_vote: On site") + f"\n\n{len(d['dentro'])}\n\n{_pie_dentro}",
+                         key="cpxkpi_rd_onsite", width="stretch", help=t("Who is clocked in: Timeclock")):
+                _KPI_NAV("fichaje", None)
+            _no, _otra = d["no_en"], d["en_otra"]
+            _pie_no = (t("{a} elsewhere · {b} not in", a=len(_otra), b=len(_no) - len(_otra)) if _otra else
+                       (t("not clocked in") if _no else t("nobody missing")))
+            if k3.button(t(":material/person_alert: Not there") + f"\n\n{len(_no)}\n\n{_pie_no}",
+                         key="cpxkpi_rd_away", width="stretch", help=t("Who is clocked in: Timeclock")):
+                _KPI_NAV("fichaje", None)
+        # «Free» (era «No plan»): CON NOMBRE, el primero y «+N» (v554: el pie no se corta a lo bruto)
+        _libres = [x["nombre"] for x in d["free"]]
+        _pie_libres = (_libres[0] + (f" +{len(_libres) - 1}" if len(_libres) > 1 else "")) if _libres \
+            else t("all planned")
+        if k4.button(t(":material/person_off: Free") + f"\n\n{len(_libres)}\n\n{_pie_libres}",
+                     key="cpxkpi_rd_sinplan", width="stretch"):
+            _al_panel()
 
-    if not sitios:
-        st.info(t("Nobody has a site with a location assigned for that day."))
+    if not d["sitios"]:
+        st.info(t("Nobody has a site assigned on {d}.", d=_fecha_txt))
     else:
-        # ── Mapa + sitios, lado a lado (v307) ────────────────────
-        # Antes el mapa iba a ancho completo (dibujándose a 500 px) y la mitad derecha
-        # de la pantalla quedaba vacía. Además se ORDENAN las paradas y se ofrece la
-        # navegación: `ordenar_ruta`/`gmaps_dir_url` existen desde v270 y esta vista,
-        # que se llama «Ruta del día», no las usaba — solo las usaba el campo.
-        ruta = ordenar_ruta(list(sitios.values()))
-        col_map, col_side = st.columns([3, 2], gap="large")
-        with col_map:
-            marcs = [{"lat": s["lat"], "lon": s["lon"],
-                      "label": f"{i}. {s['nombre']} ({len(s['personas'])})",
-                      "popup": f"{i}. {s['nombre']} — " + ", ".join(s["personas"])}
-                     for i, s in enumerate(ruta, 1)]
-            if not _folium_map(marcs, ruta_coords=[[s["lat"], s["lon"]] for s in ruta],
-                               numerado=True, key="rutadia_map", height=420):
-                _mapa_respaldo(marcs)
-        with col_side:
-            # v554 · «Today's» solo si ES hoy (el 13/10 decía «Today's sites»)
-            st.markdown(t("**Today's sites** — in travel order") if _es_hoy else
-                        t("**Sites on {d}** — in travel order").replace("{d}", _fecha_txt))
-            for i, s in enumerate(ruta, 1):
-                with st.container(border=True, key=f"rdsitio_{i}"):
-                    _n = len(s["personas"])
-                    # v554 · el nombre de la obra la ABRE (nada pasivo)
-                    if st.button(f"**{i}. {s['nombre']}**", key=f"rd_prj_{i}",
-                                 type="tertiary", icon=":material/open_in_new:",
-                                 help=t("Open the project")):
-                        _abrir_obra(s["pid"])
-                    st.markdown(
-                        f":gray[{s['dir'] or t('no address')}]  \n"
-                        f":material/group: {_n} "
-                        + (t("person") if _n == 1 else t("people")) + " · "
-                        + ", ".join(s["personas"]))
-                    st.link_button(t("Directions"), gmaps_dir_url([s], desde_actual=True),
-                                   icon=":material/navigation:",
-                                   width="stretch")
-            if len(ruta) > 1:
-                st.link_button(t("Open the full route in Google Maps"),
-                               gmaps_dir_url(ruta, desde_actual=False),
-                               icon=":material/route:", width="stretch",
-                               type="primary")
+        # ── El mapa y las paradas, lado a lado (v307); en el móvil, las paradas primero ──
+        ruta = ordenar_ruta([s for s in d["sitios"].values() if s["lat"] is not None])
+        orden = ruta + [s for s in d["sitios"].values() if s["lat"] is None]
+        _np = len({p["usuario"] for s in orden for p in s["personas"]})
+        # el mapa, tan alto como la caja de las paradas (medido en la maqueta: 64 px por obra y 32 por persona)
+        alto = max(380, min(720, 64 * len(orden) + 32 * sum(len(s["personas"]) for s in orden) + 140))
+        with st.container(key="rt_main"):
+            cm, cs = st.columns([3, 2], gap="medium")
+            with cm:
+                if ruta:
+                    if not _mapa_dia(ruta, alto):
+                        _mapa_respaldo(ruta)
+                    _leyenda(futuro)
+                else:
+                    st.info(t("None of these sites has a pin on the map yet: set it on each project."))
+            with cs, st.container(key="rt_stops"):
+                _h = (f"{len(orden)} {t('site') if len(orden) == 1 else t('sites')} · "
+                      f"{_np} {t('person') if _np == 1 else t('people')}")
+                st.markdown(f"<div class='rt-h'><b>{_esc(t('Stops in travel order'))}</b><span>{_esc(_h)}</span></div>",
+                            unsafe_allow_html=True)
+                # el número y el color de cada parada (el del pin), por variables que lee su CSS
+                st.html("<style>" + "".join(
+                    f'.st-key-rt_s_{i}{{--rt-c:{_TONO[s["tono"]] if s["lat"] is not None else T.GRIS_TXT};'
+                    f'--rt-n:"{i if s["lat"] is not None else "?"}"}}' for i, s in enumerate(orden, 1)) + "</style>")
+                for i, s in enumerate(orden, 1):
+                    with st.container(key=f"rt_s_{i}"):
+                        c1, c2 = st.columns([5, 1.3], gap="xxsmall", vertical_alignment="center")
+                        # v554 · el nombre de la obra la ABRE (nada pasivo)
+                        if c1.button(f"**{s['nombre']}**", key=f"rd_prj_{i}", type="tertiary",
+                                     help=t("Open the project")):
+                            _abrir_obra(s["pid"])
+                        if s["lat"] is not None:
+                            c2.link_button(t("Go"), gmaps_dir_url([s], desde_actual=True), icon=":material/navigation:",
+                                           width="stretch", wrap=False, help=t("Directions to this site in Google Maps"))
+                        elif c2.button(t("Set pin"), key=f"rt_pin_{i}", width="stretch", type="tertiary",
+                                       help=t("Open the project to set its pin on the map")):
+                            _abrir_obra(s["pid"])
+                        st.markdown(f"<div class='rt-addr'>{_esc(s['dir'] or t('no address'))}</div>",
+                                    unsafe_allow_html=True)
+                        # cada persona con su estado (la regla del Home) → su día en el tablero
+                        with st.container(horizontal=True, gap="small", key=f"rt_g_{i}"):
+                            for k, p in enumerate(s["personas"]):
+                                _l = f"**{p['nombre']}** · :{_MD[p['tono']]}[● {p['estado']}]"
+                                if p["franja"]:
+                                    _l += f" · {p['franja']}"
+                                if p["doble"]:
+                                    _l += " · :orange[:material/call_split: " + t("two sites") + "]"
+                                if st.button(_l, key=f"rt_p_{i}_{k}", width="content",
+                                             help=t("Open {n}'s day on the board", n=p["nombre"])):
+                                    _dia_persona(p["usuario"], fecha)
+                if len(ruta) > 1:
+                    st.link_button(t("Open the full route in Google Maps"),
+                                   gmaps_dir_url(ruta, desde_actual=False),
+                                   icon=":material/route:", width="stretch", type="primary")
 
-    if en_obra:
+    # ── Debajo: quién está libre (con nombre → su día en el tablero, para asignarle) y quién no trabaja ──
+    if d["free"]:
+        _tl = t("Free today") if es_hoy else t("Free on {d}", d=_fecha_txt)
+        st.markdown(f"<div class='rt-sub'>{_esc(_tl)} · {len(d['free'])}</div>", unsafe_allow_html=True)
+        with st.container(horizontal=True, gap="small", key="rt_free"):
+            for k, x in enumerate(d["free"]):
+                if st.button(x["nombre"], key=f"rt_f_{k}", width="content",
+                             help=t("Open {n}'s day on the board", n=x["nombre"])):
+                    _dia_persona(x["usuario"], fecha)
+    if d["fuera"]:
+        st.caption(t("Not working today: {l}", l=", ".join(d["fuera"])) if es_hoy else
+                   t("Not working on {d}: {l}", d=_fecha_txt, l=", ".join(d["fuera"])))
+    if d["otros"]:
+        st.caption(t(":material/info: Not on a site: {l}", l=" · ".join(d["otros"])))
+    # D1 · la tabla de antes se queda, PLEGADA: lo dice todo la caja de las paradas (con clave, trampa 35)
+    if d["filas"]:
         import pandas as pd
-        st.markdown(t("**Who goes where**"))
-        st.dataframe(pd.DataFrame(en_obra), hide_index=True,
-                     width="stretch", column_config=tabla.cfg())
-        st.caption(t(":material/info: 'Status' compares the plan against the actual clock-ins for that day."))
-
-    if sin_coord:
-        st.caption(t(":orange[:material/warning:] Site with no map location (left out of "
-                     "the route)") + ": " + " · ".join(sin_coord))
-    if sin_prj:
-        st.caption(t(":material/info: Assigned to a status/other (not a site)") + ": "
-                   + " · ".join(sin_prj))
+        with st.expander(f":material/table_rows: {t('Who goes where')}", key="exp_rd_table"):
+            st.dataframe(pd.DataFrame(d["filas"]), hide_index=True,
+                         width="stretch", column_config=tabla.cfg())
+            st.caption(t(":material/info: 'Status' compares the plan against the actual clock-ins for that day."))
 
 
 def _KPI_NAV(seccion, sub):
@@ -542,3 +745,15 @@ def _abrir_obra(pid):
     Contactos: `_prjsel_pending` lo recoge `projects_ui._panel_proyectos`."""
     st.session_state["_prjsel_pending"] = str(pid)
     _KPI_NAV("proyectos", "📊 Proyectos")
+
+
+def _dia_persona(usuario, fecha):
+    """A SU día en el tablero (Planning → Panel → «View the day», v387), en la semana del día que se mira, y la vista
+    baja hasta él (v710): el mismo camino que «Today's crew» del Home (`operaciones_ui._dia_de`). v740."""
+    from core import roster
+    _lunes = roster.lunes_de(fecha).isoformat()
+    st.session_state["ros_lunes"] = _lunes
+    st.session_state["cpxseg_vista"] = "📋 Tablero"
+    st.session_state["_dia_abierto"] = {"u": usuario, "d": roster.DIAS_TODOS[fecha.weekday()], "wk": _lunes}
+    st.session_state["_ros_dia_bajar"] = True
+    _KPI_NAV("planificacion", "🎛 Panel")

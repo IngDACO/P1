@@ -76,9 +76,10 @@ ROTURAS = [
      [('                "doble": doble, "doble_aviso"', '                "doble": "", "doble_aviso"')]),
     ("la credencial vencida no se dice en la persona", HO,
      [('"aviso": f"{c[\'tipo\']} {plazo(c[\'dias\'])}" if c else ""', '"aviso": ""')]),
+    # v740 · re-anclada: la regla salió de `crew._persona` a `estado_hoy` (la comparte Day route); la misma rotura
     ("quien fichó en la obra sale como «not clocked in»", HO,
-     [('        if u in en_obra and str(en_obra[u].get("proyecto_id", "")) == str(pid):\n',
-       '        if False:\n')]),
+     [('    if u in en_obra and str(en_obra[u].get("proyecto_id", "")) == str(pid):\n',
+       '    if False:\n')]),
     ("⚠️ v711 · vuelve «Today is sun»", HO,
      [('the Board when it is needed.", d=t(DIAS[eq["hoy"].weekday()])))',
        'the Board when it is needed.", d=DIAS[eq["hoy"].weekday()][:3].lower()))')]),

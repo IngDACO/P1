@@ -78,34 +78,37 @@ check("link de la ruta lleva origen, destino y waypoint",
       all(k in _u3 for k in ("origin=", "destination=", "waypoints=")), True)
 
 print("\n== 3) plan vs real: las 3 lecturas ==")
-# Se replica la decision tal y como esta escrita en render_ruta_dia (misma cadena)
+# ⚠️ CADUCADO por v740: aquí se REPLICABA la decisión (una copia que podía divergir) con sus emojis. Desde v740 el
+# estado es una función (`_estado_dia`; hoy, la regla de «Today's crew» del Home) y se prueba la de VERDAD: un día
+# PASADO, que es donde se compara el plan con lo fichado ese día (hoy lo dice la sesión abierta: verif_v554/v740).
+import datetime as _dt
+_H, _A = _dt.date(2026, 10, 7), _dt.date(2026, 10, 6)
+
+
 def _estado(pid, fich):
-    _pids = {str(x.get("pid", "")) for x in fich if x.get("pid")}
-    _noms = [str(x.get("nombre", "")) for x in fich if x.get("nombre")]
-    if pid in _pids:
-        return "🟢 clocked in here"
-    if _noms:
-        return "🔴 clocked in at " + ", ".join(_noms[:2])
-    return "⚠️ not clocked in"
+    return R._estado_dia("ana", "Ana", pid, "", _A, _H, "09:30", None, {"ana": fich} if fich else {})
+
 
 check("fichó donde tocaba", _estado("PRJ-1", [{"pid": "PRJ-1", "nombre": "Torre"}]),
-      "🟢 clocked in here")
+      ("clocked in here", "verde"))
 check("fichó en OTRA obra", _estado("PRJ-1", [{"pid": "PRJ-2", "nombre": "Otra"}]),
-      "🔴 clocked in at Otra")
-check("no ficha nada", _estado("PRJ-1", []), "⚠️ not clocked in")
+      ("clocked in at Otra", "ambar"))
+check("no ficha nada", _estado("PRJ-1", []), ("did not clock in", "rojo"))
 check("fichó en dos sitios, uno es el bueno",
       _estado("PRJ-1", [{"pid": "PRJ-2", "nombre": "Otra"}, {"pid": "PRJ-1", "nombre": "Torre"}]),
-      "🟢 clocked in here")
-# el texto de la fila corresponde con el codigo real (no con una copia que diverja)
-for _t in ("🟢", "⚠️", "🔴"):
+      ("clocked in here", "verde"))
+# y la fila de la tabla lleva el emoji de su color (el de la parada y el pin)
+for _t in ("🟢", "🟠", "🔴"):
     check(f"el codigo real contiene {_t!r}", _t in _src)
 
 print("\n== 4) nadie desaparece de la tabla ==")
 # ANTES: si la obra no tenia coordenadas se hacia `continue` y esa persona no salia
 # en `en_obra`. Se comprueba por AST que dentro del bucle ya NO hay un `continue`
 # despues de `sin_coord.append`.
+# ⚠️ v740 · el bucle vive en `dia_de_ruta` (los datos del día, aparte de lo que se pinta)
+_dd = next(n for n in ast.walk(_a) if isinstance(n, ast.FunctionDef) and n.name == "dia_de_ruta")
 _bucle = None
-for n in ast.walk(_rd):
+for n in ast.walk(_dd):
     if isinstance(n, ast.For):
         if any(isinstance(x, ast.Attribute) and x.attr == "append"
                and getattr(getattr(x, "value", None), "id", "") == "sin_coord"

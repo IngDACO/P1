@@ -15,6 +15,12 @@ Recorrido en producción (09/10/2026, cuenta admin). Lo arreglado («Dale»):
      semana por `t()` y sin minúscula; las etiquetas de las tarjetas por `t()`.
 
 AppTest con datos inventados; ninguna hoja se toca. «Hoy» = miércoles 07/10/2026.
+
+⚠️ v740 · la pantalla se rediseñó (diseño visual, parte 6): el estado de HOY sigue la regla de «Today's crew» del Home
+(«in since 07:02», «clocked in at Torre», «not clocked in»; un día pasado «did not clock in»), «No plan» pasó a «Free» con
+nombre, «Sites» y «No location» son las cifras de un día FUTURO (hoy son «On site» y «Not there») y la lista de obras es
+la caja «Stops in travel order» (sin «Today's»). Lo que v554 arregló se sigue comprobando con esos textos; lo nuevo, en
+verif_v740.
 """
 import io
 import os
@@ -76,6 +82,7 @@ HOY = dt.date(2026, 10, 7)                                   # miércoles
 if not hasattr(clock, "_v554_today"):
     clock._v554_today = clock.today
 clock.today = lambda *a, **k: HOY
+clock.now = lambda *a, **k: dt.datetime(2026, 10, 7, 9, 30)     # v740 · la regla del Home mira la hora
 LU.geocode = lambda *a, **k: None
 auth.list_users = lambda *a, **k: [
     {"User": u, "Name": n, "Role": "field", "Active": "SI"}
@@ -97,6 +104,11 @@ P.get_project = lambda pid: {
     "PRJ-3": {"Name": "Sinpin", "Lat": "", "Lng": "", "Location": ""}}.get(pid)
 TC.proyectos_por_usuario_dia = lambda g, f: (
     {"ana": [{"pid": "PRJ-1", "nombre": "Torre"}]} if (f == HOY and st.session_state.get("_FICH")) else {})
+# v740 · HOY se lee como «Today's crew»: la sesión abierta de Ana en Torre (y nada más en la hoja)
+TC.open_now = lambda g: ([{"usuario": "ana", "nombre": "Ana", "tipo": "project", "proyecto": "Torre",
+                           "proyecto_id": "PRJ-1", "clock_in": "2026-10-07 07:02:00", "segundos": 0}]
+                         if st.session_state.get("_FICH") else [])
+TC._cached_records = lambda: []
 if st.session_state.get("_OTRA"):
     st.write("otra pantalla")                                # el widget de la fecha NO se pinta
 else:
@@ -138,21 +150,19 @@ chk("la fecha dice «Wednesday 7 October» (sin «of»)", "Wednesday 7 October" 
 chk("⚠️ «Planned» cuenta PERSONAS: Ana (2 obras), Beto y Dani = 3 de 4",
     lbl(at, "cpxkpi_rd_obra") == ":material/engineering: Planned | 3 | of 4 people",
     lbl(at, "cpxkpi_rd_obra"))
-chk("«No location» cuenta OBRAS sin pin: 1 (Beto y Dani van a la misma)", (lbl(at, "cpxkpi_rd_sinubic") or "").split(" | ")[1:2] == ["1"],
-    lbl(at, "cpxkpi_rd_sinubic"))
-chk("«No plan» = Carl", lbl(at, "cpxkpi_rd_sinplan") == ":material/help: No plan | 1 | Carl",
+# ⚠️ v740 · «No plan» es «Free» (con nombre); «Sites» y «No location» se miran en el día FUTURO (d)
+chk("«Free» = Carl (era «No plan»)", lbl(at, "cpxkpi_rd_sinplan") == ":material/person_off: Free | 1 | Carl",
     lbl(at, "cpxkpi_rd_sinplan"))
-chk("«Sites» hoy: «with people today»", (lbl(at, "cpxkpi_rd_sitios") or "").endswith("with people today"),
-    lbl(at, "cpxkpi_rd_sitios"))
-chk("la lista se titula «Today's sites»", "**Today's sites** — in travel order" in textos(at))
+chk("la caja de las paradas no dice «Today's» (v740: «Stops in travel order»)",
+    "Stops in travel order" in textos(at) and "Today's sites" not in textos(at))
 _est = [r["Status"] for r in tabla(at)]
-chk("⚠️ hoy, sin fichar: «not clocked in yet»",
-    bool(_est) and all(e == "⚠️ not clocked in yet" for e in _est), _est)
+chk("⚠️ hoy a las 09:30, sin fichar: «not clocked in» (la regla del Home, v740)",
+    bool(_est) and all(e == "🔴 not clocked in" for e in _est), _est)
 at.session_state["_FICH"] = True
 at.run()
 _est = {r["Site"]: r["Status"] for r in tabla(at) if r["Persona"] == "Ana"}
-chk("hoy, fichada en Torre: Torre «clocked in here» y Redfen «clocked in at Torre»",
-    _est.get("Torre") == "🟢 clocked in here" and _est.get("Redfen") == "🔴 clocked in at Torre", _est)
+chk("hoy, dentro en Torre: Torre «in since 07:02» y Redfen «clocked in at Torre»",
+    _est.get("Torre") == "🟢 in since 07:02" and _est.get("Redfen") == "🟠 clocked in at Torre", _est)
 at.session_state["_FICH"] = False
 
 print("   b) las obras se abren")
@@ -163,25 +173,16 @@ chk("⚠️ el nombre de la obra 1 en su tarjeta la abre en Proyectos",
     at.session_state["_prjsel_pending"] in ("PRJ-1", "PRJ-2")
     and at.session_state["_admin_nav_pending"] == ("proyectos", "📊 Proyectos"))
 limpia(at)
-b(at, "cpxkpi_rd_sinubic").click()
-at.run()
-chk("⚠️ «No location» con UNA obra sin pin abre ESA obra (PRJ-3)",
-    "_prjsel_pending" in at.session_state and at.session_state["_prjsel_pending"] == "PRJ-3")
-limpia(at)
-b(at, "cpxkpi_rd_sitios").click()
-at.run()
-chk("«Sites» con DOS obras lleva a la cartera (sin abrir ninguna)",
-    "_prjsel_pending" not in at.session_state
-    and at.session_state["_admin_nav_pending"] == ("proyectos", "📊 Proyectos"))
-limpia(at)
 
 print("   c) un día PASADO (martes 06/10)")
 b(at, "rd_prev").click()
 at.run()
 _est = [r["Status"] for r in tabla(at)]
-chk("pasado: «not clocked in» (sin «yet»)", bool(_est) and all(e == "⚠️ not clocked in" for e in _est), _est)
-chk("…y la lista dice el día («Sites on Tuesday 6 October»)",
-    "**Sites on Tuesday 6 October** — in travel order" in textos(at), textos(at)[:300])
+chk("pasado: «did not clock in» (v740)", bool(_est) and all(e == "🔴 did not clock in" for e in _est), _est)
+chk("…y lo de debajo dice el día («Free on Tuesday 6 October», no «today»)",
+    "Free on Tuesday 6 October" in textos(at) and "Free today" not in textos(at), textos(at)[:300])
+chk("…y «On site» no dice la hora de ahora (v740: «now» solo hoy)",
+    (lbl(at, "cpxkpi_rd_onsite") or "").endswith("of 3 planned"), lbl(at, "cpxkpi_rd_onsite"))
 
 print("   d) un día FUTURO (jueves 08/10)")
 b(at, "rd_next").click()
@@ -190,8 +191,22 @@ b(at, "rd_next").click()
 at.run()
 _est = [r["Status"] for r in tabla(at)]
 chk("⚠️ futuro: «planned», sin aviso", bool(_est) and all(e == "🗓️ planned" for e in _est), _est)
-chk("…«Sites» dice «with people that day»", (lbl(at, "cpxkpi_rd_sitios") or "").endswith("with people that day"),
-    lbl(at, "cpxkpi_rd_sitios"))
+chk("…«Sites» dice cuántas hay que visitar (v740: «to visit»)", lbl(at, "cpxkpi_rd_sitios")
+    == ":material/location_on: Sites | 3 | to visit", lbl(at, "cpxkpi_rd_sitios"))
+chk("«No location» cuenta OBRAS sin pin: 1 (Beto y Dani van a la misma)",
+    (lbl(at, "cpxkpi_rd_sinubic") or "").split(" | ")[1:2] == ["1"], lbl(at, "cpxkpi_rd_sinubic"))
+limpia(at)
+b(at, "cpxkpi_rd_sinubic").click()
+at.run()
+chk("⚠️ «No location» con UNA obra sin pin abre ESA obra (PRJ-3)",
+    "_prjsel_pending" in at.session_state and at.session_state["_prjsel_pending"] == "PRJ-3")
+limpia(at)
+b(at, "cpxkpi_rd_sitios").click()
+at.run()
+chk("«Sites» con TRES obras lleva a la cartera (sin abrir ninguna)",
+    "_prjsel_pending" not in at.session_state
+    and at.session_state["_admin_nav_pending"] == ("proyectos", "📊 Proyectos"))
+limpia(at)
 
 print("   e) el viernes 09/10 (una sola obra)")
 b(at, "rd_next").click()
