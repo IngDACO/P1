@@ -129,3 +129,216 @@ def belting_svg(results: list, proyecto: str = "") -> str:
 
     p.append("</svg>")
     return "".join(p)
+
+
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# CASO II (v738) · el contrapeso ARRIBA y la cabina ABAJO (spec del usuario, 08/12/2026: «Belting Case II —
+# CW striker distance»). Se deja el contrapeso a DTFFLCWS por debajo del FFL del último piso antes de instalar las STM:
+#
+#   DTFFLCWS = [HSG − (HSS2 + HP)] − [E + HGP] ± DCSFFLP
+#   B = HSG − (HSS2 + HP)      FFL del foso → parte de arriba del buffer del contrapeso
+#   A = B − (E + HGP)          la fórmula de Schindler (STM installation, preparation), antes del ajuste
+#   E = la elongación de las STM, por TABLA con HQ en METROS (no la HQ/1000 del caso I: decidido, «solo el caso 2»)
+#   DCSFFLP = lo MEDIDO: el sill de la cabina contra el del rellano del foso; + encima, − debajo, 0 a nivel
+# Con la tolerancia del HGP («250 −30/0»: puede bajar a 220) el resultado sube lo mismo: A + tol.
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+TABLA_E = ((30, 45), (60, 70), (90, 95), (120, 115), (150, 140))     # HQ ≤ m → E mm (Schindler, STM prep.)
+HQ_MAX_TABLA_M = TABLA_E[-1][0]                                       # más arriba: aviso y E a mano (decidido)
+POSICIONES = ("Above", "Level", "Below")       # DATO (como `rc_caso`): la pantalla los traduce con `t()`
+_SIGNO = {"Above": 1, "Level": 0, "Below": -1}
+
+
+def elongacion(hq_mm) -> tuple:
+    """`(E mm, tope m)` del primer tramo de la tabla con HQ —en METROS— ≤ tope. Sin HQ, o pasados los 150 m de la
+    tabla: `(None, None)` (la E va a mano)."""
+    try:
+        hq_m = float(hq_mm) / 1000.0
+    except (TypeError, ValueError):
+        return None, None
+    if hq_m <= 0:
+        return None, None
+    for tope, e in TABLA_E:
+        if hq_m <= tope:
+            return float(e), tope
+    return None, None
+
+
+def dcs_medido(pos, dcs) -> float:
+    """El DCSFFLP que cuenta: 0 a nivel (aunque la casilla traiga otra cosa), y siempre en positivo."""
+    return 0.0 if pos == "Level" else abs(float(dcs or 0))
+
+
+def compute_caso2(hsg, hss2, hp, hgp, hgp_tol, e, lifts) -> dict:
+    """El caso II por ascensor. `lifts` = [(posición del sill de la cabina, DCSFFLP)], uno por ascensor; `e` = la
+    elongación (de `elongacion` o a mano). Todo en mm, al décimo."""
+    hsg, hss2, hp, hgp, e = (float(x or 0) for x in (hsg, hss2, hp, hgp, e))
+    tol = abs(float(hgp_tol or 0))
+    buf = hss2 + hp
+    b = hsg - buf
+    a = b - (e + hgp)
+    a_tol = a + tol                                  # = B − (E + (HGP − tol)): el HGP en su mínimo
+    filas = []
+    for i, (pos, dcs) in enumerate(lifts):
+        m = dcs_medido(pos, dcs)
+        s = _SIGNO.get(pos, 0) * m
+        filas.append({"elevador": i + 1, "pos": pos, "dcs": round(m, 1),
+                      "dtf": round(a + s, 1), "dtf_tol": round(a_tol + s, 1)})
+    return {"buf": round(buf, 1), "b": round(b, 1), "a": round(a, 1), "a_tol": round(a_tol, 1),
+            "e": e, "tol": round(tol, 1), "filas": filas}
+
+
+def mm_txt(x) -> str:
+    """Una medida tal cual: «410» si es entera, «410.5» si no (en el dibujo y las cifras: un «410» de un 410,5
+    escondería medio milímetro que la tabla sí enseña)."""
+    v = round(float(x or 0), 1)
+    return f"{v:.0f}" if v.is_integer() else f"{v:.1f}"
+
+
+# Del cuadro «Set the CW striker at» del dibujo caben estas líneas sin pisar el corte del recorrido; con más
+# ascensores, las primeras y «+N more» (la tabla y el PDF los traen todos).
+_LINEAS_CUADRO = 4
+
+
+def caso2_svg(r: dict, hsg, hss2, hp, hgp, hq_mm, proyecto: str = "", e_tope=None) -> str:
+    """El dibujo del caso II (la maqueta del 08/12, `C:\\CopeX\\diseno\\belting_caso2`): arriba el FFL del último piso,
+    el contrapeso y la cota DTFFLCWS; un corte (el recorrido, HQ, no va a escala); abajo, A ESCALA, el FFL del foso,
+    la cabina con su sill (DCSFFLP), el foso (HSG), el pedestal (HSS2) y el buffer (HP), B y la A medida desde el FFL
+    del foso hasta donde queda el striker con la cabina arriba (HGP + E sobre el buffer). `e_tope` = el tramo de la
+    tabla (None = E a mano). Sin <marker>/<defs> (compat. svglib, como el caso I)."""
+    RED, AMBER, CABF, CABS = "#c0392b", "#b5731a", "#dbe6f2", "#2e6da4"
+    INK, MUT, NAVY = "#333333", "#8a8f99", "#1a3a5c"
+    VW, VH = 540, 500
+    XL, XR = 96, 430                                  # las paredes del hueco
+    hsg, hss2, hp, hgp, hq_mm = (float(x or 0) for x in (hsg, hss2, hp, hgp, hq_mm))
+    tol = float(r.get("tol") or 0)
+    _a, _at, _b, _e = mm_txt(r["a"]), mm_txt(r["a_tol"]), mm_txt(r["b"]), mm_txt(r["e"])
+    p = [f'<svg viewBox="0 0 {VW} {VH}" xmlns="http://www.w3.org/2000/svg" style="width:100%;'
+         f'max-width:{int(VW * 1.4)}px;font-family:Arial,Helvetica,sans-serif;display:block;margin:0 auto">',
+         f'<rect x="0" y="0" width="{VW}" height="{VH}" fill="#ffffff"/>',
+         f'<text x="18" y="22" font-size="12" fill="{NAVY}" font-weight="bold">'
+         f'{_d("BELTING CASE II — counterweight at the top, car at the bottom")}</text>',
+         f'<text x="18" y="36" font-size="8.5" fill="{MUT}">'
+         f'{_d("DTFFLCWS = from the FFL of the top floor down to the CW striker · pit to scale, travel not to scale")}'
+         f'</text>']
+    if proyecto:
+        _nom = texto_svg.cabe(proyecto, VW - 36, 9, True)      # (escapado, como en el caso I)
+        p.append(f'<text x="{VW-18}" y="50" text-anchor="end" font-size="9" fill="#1f2937" font-weight="bold">'
+                 f'{_nom}</text>')
+    for x in (XL, XR):
+        p.append(f'<line x1="{x}" y1="62" x2="{x}" y2="202" stroke="{INK}" stroke-width="1.6"/>')
+        p.append(f'<line x1="{x}" y1="222" x2="{x}" y2="440" stroke="{INK}" stroke-width="1.6"/>')
+    # ── arriba: el FFL del último piso y el contrapeso
+    yT = 96
+    p.append(f'<line x1="40" y1="{yT}" x2="{VW-40}" y2="{yT}" stroke="{NAVY}" stroke-width="1.2" '
+             f'stroke-dasharray="6 4"/>')
+    p.append(f'<text x="18" y="{yT-5}" font-size="9" fill="{NAVY}" font-weight="bold">FFL TOP</text>')
+    xc0, xc1 = 330, 392
+    xb = (xc0 + xc1) / 2
+    p.append(f'<line x1="{xb}" y1="62" x2="{xb}" y2="122" stroke="{MUT}" stroke-width="1.2"/>')
+    p.append(f'<text x="{xb+4}" y="74" font-size="7.5" fill="{MUT}">STM</text>')
+    p.append(f'<rect x="{xc0}" y="122" width="{xc1-xc0}" height="54" fill="#eef0f3" stroke="#555" stroke-width="1.2"/>')
+    p.append(f'<text x="{xb}" y="152" text-anchor="middle" font-size="9" fill="{INK}" font-weight="bold">CW</text>')
+    p.append(f'<rect x="{xb-9}" y="176" width="18" height="7" fill="{RED}"/>')
+    p.append(f'<text x="{xc0-4}" y="183" text-anchor="end" font-size="8" fill="{RED}">{_d("CW striker")}</text>')
+    xa = 412
+    p.append(f'<line x1="{xa}" y1="{yT}" x2="{xa}" y2="183" stroke="{RED}" stroke-width="1.4"/>')
+    for y, s in ((yT, 1), (183, -1)):
+        p.append(f'<polygon points="{xa},{y} {xa-4},{y+7*s} {xa+4},{y+7*s}" fill="{RED}"/>')
+    p.append(f'<text x="{XR+8}" y="132" font-size="10" fill="{RED}" font-weight="bold">DTFFLCWS</text>')
+    p.append(f'<text x="{XR+8}" y="146" font-size="9.5" fill="{RED}">{_a} ± DCSFFLP</text>')
+    if tol > 0:
+        p.append(f'<text x="{XR+8}" y="159" font-size="8" fill="{MUT}">(HGP −{mm_txt(tol)}: {_at})</text>')
+    # el resultado por ascensor, en el hueco libre de arriba a la izquierda (la cabina está abajo)
+    filas = r.get("filas") or []
+    _ver = filas if len(filas) <= _LINEAS_CUADRO else filas[:_LINEAS_CUADRO - 1]
+    _n = len(_ver) + (1 if len(_ver) < len(filas) else 0)
+    p.append(f'<rect x="{XL+10}" y="108" width="196" height="{22+14*_n}" rx="5" fill="#fbf3f2" stroke="#e7c3bf"/>')
+    p.append(f'<text x="{XL+20}" y="124" font-size="9" fill="{RED}" font-weight="bold">'
+             f'{_d("Set the CW striker at:")}</text>')
+    for i, f in enumerate(_ver):
+        _pos = {"Above": _d("car sill {x} above", x=mm_txt(f["dcs"])),
+                "Below": _d("car sill {x} below", x=mm_txt(f["dcs"]))}.get(f["pos"], _d("car sill level"))
+        p.append(f'<text x="{XL+20}" y="{139+14*i}" font-size="9" fill="{INK}">'
+                 f'{_d("Lift {n}", n=f["elevador"])}: <tspan font-weight="bold">{float(f["dtf"]):.1f} mm</tspan>'
+                 f' · {_pos}</text>')
+    if len(_ver) < len(filas):
+        p.append(f'<text x="{XL+20}" y="{139+14*len(_ver)}" font-size="8.5" fill="{MUT}">'
+                 f'{_d("+{n} more — see the table", n=len(filas) - len(_ver))}</text>')
+    # el corte: el recorrido no va a escala
+    for y in (204, 212):
+        p.append(f'<polyline points="{XL-14},{y} {XL+40},{y} {XL+48},{y-6} {XL+56},{y+6} {XL+64},{y} {XR+14},{y}" '
+                 f'fill="none" stroke="{MUT}" stroke-width="1"/>')
+    p.append(f'<text x="{(XL+XR)/2+30}" y="200" text-anchor="middle" font-size="8.5" fill="{MUT}">'
+             f'HQ = {hq_mm:,.0f} mm ({hq_mm/1000:.3f} m) · {_d("travel")}</text>')
+    # ── abajo, A ESCALA: el FFL del foso, la cabina, el foso y el buffer del contrapeso
+    yP = 300
+    k = 120.0 / hsg if hsg > 0 else 0.0               # px por mm: el foso, 120 px
+
+    def _y(v):                                        # dentro del dibujo, aunque los datos no cuadren
+        return max(226.0, min(440.0, v))
+    yF = yP + 120.0
+    yBT = _y(yF - (hss2 + hp) * k)                    # la parte de arriba del buffer
+    yPed = _y(yF - hss2 * k)
+    p.append(f'<line x1="40" y1="{yP}" x2="{VW-40}" y2="{yP}" stroke="{NAVY}" stroke-width="1.2" '
+             f'stroke-dasharray="6 4"/>')
+    p.append(f'<text x="18" y="{yP-5}" font-size="9" fill="{NAVY}" font-weight="bold">FFL PIT</text>')
+    xk0, xk1, dy = 116, 236, 7                        # la cabina, con el sill un poco por encima (DCSFFLP)
+    p.append(f'<rect x="{xk0}" y="{yP-dy-62}" width="{xk1-xk0}" height="62" fill="{CABF}" stroke="{CABS}" '
+             f'stroke-width="1.4"/>')
+    p.append(f'<text x="{(xk0+xk1)/2}" y="{yP-dy-30}" text-anchor="middle" font-size="10" fill="{CABS}" '
+             f'font-weight="bold">{_d("CAR")}</text>')
+    p.append(f'<line x1="{xk1-34}" y1="{yP-dy}" x2="{xk1+4}" y2="{yP-dy}" stroke="{CABS}" stroke-width="2.4"/>')
+    p.append(f'<text x="{xk1-38}" y="{yP-dy-4}" text-anchor="end" font-size="7.5" fill="{CABS}">'
+             f'{_d("car sill")}</text>')
+    p.append(f'<line x1="{xk1+10}" y1="{yP-dy}" x2="{xk1+10}" y2="{yP}" stroke="{AMBER}" stroke-width="1.4"/>')
+    p.append(f'<text x="{xk1+15}" y="{yP-dy-12}" font-size="8" fill="{AMBER}" font-weight="bold">DCSFFLP</text>')
+    p.append(f'<text x="{xk1+15}" y="{yP-dy-2}" font-size="7.5" fill="{AMBER}">{_d("above + · below −")}</text>')
+    p.append(f'<line x1="{XL}" y1="{yF}" x2="{XR}" y2="{yF}" stroke="{INK}" stroke-width="2"/>')
+    for x in range(XL, XR, 14):
+        p.append(f'<line x1="{x}" y1="{yF}" x2="{x-8}" y2="{yF+8}" stroke="{MUT}" stroke-width="0.8"/>')
+    p.append(f'<text x="{XL+6}" y="{yF-5}" font-size="8" fill="{MUT}">{_d("pit floor")}</text>')
+    xh = 66                                           # HSG
+    p.append(f'<line x1="{xh}" y1="{yP}" x2="{xh}" y2="{yF}" stroke="{INK}" stroke-width="1.1"/>')
+    for y, s in ((yP, 1), (yF, -1)):
+        p.append(f'<polygon points="{xh},{y} {xh-3.5},{y+6*s} {xh+3.5},{y+6*s}" fill="{INK}"/>')
+    p.append(f'<text x="{xh-6}" y="{(yP+yF)/2-2}" text-anchor="end" font-size="9" fill="{INK}" '
+             f'font-weight="bold">HSG</text>')
+    p.append(f'<text x="{xh-6}" y="{(yP+yF)/2+10}" text-anchor="end" font-size="9" fill="{INK}">{mm_txt(hsg)}</text>')
+    p.append(f'<rect x="{xb-22}" y="{yPed}" width="44" height="{yF-yPed}" fill="#d9dde3" stroke="#555"/>')
+    p.append(f'<rect x="{xb-12}" y="{yBT}" width="24" height="{yPed-yBT}" fill="#f6e7cc" stroke="{AMBER}"/>')
+    p.append(f'<text x="{xb-28}" y="{(yPed+yF)/2+3}" text-anchor="end" font-size="8.5" fill="{INK}">'
+             f'HSS2 {mm_txt(hss2)}</text>')
+    p.append(f'<text x="{xb-18}" y="{(yBT+yPed)/2+3}" text-anchor="end" font-size="8.5" fill="{AMBER}" '
+             f'font-weight="bold">HP {mm_txt(hp)}</text>')
+    p.append(f'<text x="{xb}" y="{yF+20}" text-anchor="middle" font-size="7.5" fill="{MUT}">{_d("CW buffer")}</text>')
+    p.append(f'<line x1="{xa}" y1="{yP}" x2="{xa}" y2="{yBT}" stroke="{NAVY}" stroke-width="1.3"/>')      # B
+    for y, s in ((yP, 1), (yBT, -1)):
+        p.append(f'<polygon points="{xa},{y} {xa-3.5},{y+6*s} {xa+3.5},{y+6*s}" fill="{NAVY}"/>')
+    p.append(f'<line x1="{xb+12}" y1="{yBT}" x2="{xa+6}" y2="{yBT}" stroke="{NAVY}" stroke-width="0.8" '
+             f'stroke-dasharray="3 3"/>')
+    p.append(f'<text x="{XR+8}" y="{(yP+yBT)/2+3}" font-size="9.5" fill="{NAVY}" font-weight="bold">B {_b}</text>')
+    p.append(f'<text x="{XR+8}" y="{(yP+yBT)/2+15}" font-size="7.5" fill="{MUT}">{_d("FFL pit → top of")}</text>')
+    p.append(f'<text x="{XR+8}" y="{(yP+yBT)/2+25}" font-size="7.5" fill="{MUT}">{_d("the CW buffer")}</text>')
+    # el striker con la cabina ARRIBA: HGP + E por encima del buffer → la misma A, desde el FFL del foso
+    yS = _y(yBT - (hgp + float(r["e"] or 0)) * k)
+    p.append(f'<line x1="{xb-26}" y1="{yS}" x2="{xb+26}" y2="{yS}" stroke="{RED}" stroke-width="1.1" '
+             f'stroke-dasharray="4 3"/>')
+    xA = xb - 34
+    p.append(f'<line x1="{xA}" y1="{yP}" x2="{xA}" y2="{yS}" stroke="{RED}" stroke-width="1.2"/>')
+    p.append(f'<text x="{xA-5}" y="{(yP+yS)/2+3}" text-anchor="end" font-size="9" fill="{RED}" '
+             f'font-weight="bold">A {_a}</text>')
+    p.append(f'<text x="{xA-5}" y="{yS+11}" text-anchor="end" font-size="7.5" fill="{RED}">'
+             f'{_d("CW striker with the car at the top")}</text>')
+    p.append(f'<text x="{xA-5}" y="{yS+21}" text-anchor="end" font-size="7.5" fill="{MUT}">'
+             f'{_d("= HGP {h} + E {e} above the buffer", h=mm_txt(hgp), e=_e)}</text>')
+    # la cuenta, abajo
+    p.append(f'<text x="18" y="{VH-26}" font-size="9" fill="{INK}">A = B − (E + HGP) = {_b} − ({_e} + {mm_txt(hgp)})'
+             f' = <tspan font-weight="bold">{_a}</tspan> · B = HSG − (HSS2 + HP) = {mm_txt(hsg)} − '
+             f'({mm_txt(hss2)} + {mm_txt(hp)})</text>')
+    _orig = (_d("HQ {h} m ≤ {t} m", h=f"{hq_mm/1000:.1f}", t=e_tope) if e_tope else
+             _d("by hand: HQ {h} m, over the {t} m of the table", h=f"{hq_mm/1000:.1f}", t=HQ_MAX_TABLA_M))
+    _rango = (" · " + _d("with HGP −{t}: {x} ± DCSFFLP", t=mm_txt(tol), x=_at)) if tol > 0 else ""
+    p.append(f'<text x="18" y="{VH-12}" font-size="9" fill="{INK}">E = {_e} mm ({_orig}) · DTFFLCWS = A ± DCSFFLP'
+             f'{_rango}</text>')
+    p.append("</svg>")
+    return "".join(p)

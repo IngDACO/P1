@@ -1402,6 +1402,117 @@ _CONFIRMAR_OFICINA = {"ausencia_decidir": _confirmar_ausencia, "fichaje_decidir"
                       "tablero": _confirmar_cambio_tablero}          # v678 · H10
 
 
+def _belting_caso2(entrada, ctx) -> dict:
+    """v738 · Belting caso II (el contrapeso ARRIBA, la cabina abajo), decidido el 08/12: el asistente también lo calcula.
+    DTFFLCWS = [HSG − (HSS2 + HP)] − [E + HGP] ± DCSFFLP, con la MISMA cuenta que la pantalla (`belting.compute_caso2` y
+    la tabla de E, `belting.elongacion`). Solo lectura: no guarda nada. Del plano de la obra salen HSG, HSS2, HP, HGP, su
+    tolerancia y HQ; lo que diga la persona MANDA. Lo medido en obra (el sill de la cabina) no está en ningún plano: sin
+    él no se calcula, se dice qué falta."""
+    from core import belting as BL
+    e_in = entrada or {}
+    plano = {}
+    if str(e_in.get("project_id", "")).strip():
+        prj = _obra(e_in, ctx)                              # ⚠️ solo una obra suya (o de su empresa, la oficina)
+        try:
+            plano = json.loads(prj.get("DrawingJSON") or "{}") or {}
+        except Exception:
+            plano = {}
+    fuente = {}
+
+    def _val(k_in, k_plano):
+        for v, de in ((e_in.get(k_in), "given"), (plano.get(k_plano) if k_plano else None, "drawing")):
+            if v not in (None, ""):
+                try:
+                    fuente[k_in] = de
+                    return float(v)
+                except (TypeError, ValueError):
+                    pass
+        return None
+    hsg, hss2, hp = _val("hsg_mm", "hsg"), _val("hss2_mm", "hss2"), _val("hp_mm", "hp")
+    hgp, tol, hq = _val("hgp_mm", "hgp"), _val("hgp_tolerance_mm", "hgp_tol"), _val("hq_mm", "hq")
+    e_mano = _val("e_mm", None)
+    falta = [k for k, v in (("hsg_mm", hsg), ("hss2_mm", hss2), ("hp_mm", hp), ("hgp_mm", hgp), ("hq_mm", hq))
+             if v is None or v <= 0]
+    if hq and 0 < hq < 1000:
+        falta.append("hq_mm in millimetres (%s looks like metres)" % BL.mm_txt(hq))
+    e_tab, tope = BL.elongacion(hq) if hq and hq >= 1000 else (None, None)
+    if e_mano is not None and e_mano > 0:
+        e, por_que = e_mano, "given by the person"
+    elif e_tab is not None:
+        e, por_que = e_tab, "HQ %.3f m ≤ %s m in Schindler's table (STM installation, preparation)" % (hq / 1000, tope)
+    else:
+        e, por_que = None, ""
+        if hq and hq > BL.HQ_MAX_TABLA_M * 1000:
+            falta.append("e_mm: HQ is over the %s m of Schindler's table, so E (the STM elongation) is given by hand"
+                         % BL.HQ_MAX_TABLA_M)
+    _pos = {"above": "Above", "level": "Level", "below": "Below"}
+    lifts = []
+    for i, x in enumerate(e_in.get("lifts") or []):
+        p = _pos.get(str((x or {}).get("position", "")).strip().lower())
+        v = abs(_num((x or {}).get("dcsfflp_mm")))         # «below 12» o «−12»: la misma medida
+        if p is None:
+            falta.append("lift %d: where the car sill is (above, level or below the pit landing sill)" % (i + 1))
+        elif p != "Level" and v <= 0:
+            falta.append("lift %d: dcsfflp_mm, measured on site" % (i + 1))
+        lifts.append((p, v))
+    if not lifts:
+        falta.append("lifts: for each lift, where the car sill is against the FFL of the pit landing sill (above, "
+                     "level or below) and that distance (DCSFFLP), measured on site")
+    datos = {"HSG": hsg, "HSS2": hss2, "HP": hp, "HGP": hgp, "HGP_tolerance_minus": tol or 0.0, "HQ": hq}
+    entradas = {k: {"mm": v, "from": fuente.get(c, "missing")} for (k, v), c in
+                zip(datos.items(), ("hsg_mm", "hss2_mm", "hp_mm", "hgp_mm", "hgp_tolerance_mm", "hq_mm"))}
+    base = {"case": "Belting case II: counterweight at the top, car at the bottom",
+            "formula": "DTFFLCWS = [HSG − (HSS2 + HP)] − [E + HGP] ± DCSFFLP", "inputs": entradas}
+    if falta:
+        base.update({"missing": falta, "calculated": False,
+                     "how_to_read": "Nothing was calculated: ask the person for what is missing (the car sill is "
+                                    "measured on site, never on a drawing). Do not guess a value."})
+        return base
+    r = BL.compute_caso2(hsg, hss2, hp, hgp, tol or 0.0, e, lifts)
+    base.update({
+        "calculated": True, "E": {"mm": e, "why": por_que}, "buffer_total_mm": r["buf"], "B_mm": r["b"],
+        "A_before_DCSFFLP_mm": r["a"],
+        "per_lift": [dict({"lift": f["elevador"], "car_sill": ("level" if f["pos"] == "Level" else
+                                                               "%s %s" % (BL.mm_txt(f["dcs"]), f["pos"].lower())),
+                           "DTFFLCWS_mm": f["dtf"]},
+                          **({"with_HGP_at_its_minimum_mm": f["dtf_tol"]} if r["tol"] > 0 else {}))
+                     for f in r["filas"]],
+        "how_to_read": "DTFFLCWS = how far BELOW the FFL of the top floor to set the counterweight striker before "
+                       "installing the STMs, with the car at the bottom. B = pit FFL to the top of the CW buffer; A = "
+                       "B − (E + HGP). Car sill above the pit landing sill: + DCSFFLP; below: −; level: 0. With an HGP "
+                       "tolerance (like −30/0) HGP can be lower, so the striker may go down to the "
+                       "with_HGP_at_its_minimum value. Nothing is saved: the person saves it from Tools → Belting → "
+                       "Case II."})
+    if r["tol"] > 0:
+        base["A_with_HGP_at_its_minimum_mm"] = r["a_tol"]
+    return base
+
+
+_BELTING2 = {
+    "name": "calc_belting_case2", "fn": _belting_caso2,
+    "input_schema": {"type": "object", "additionalProperties": False, "properties": {
+        "project_id": {"type": "string", "description": "Optional. The project ID, like PRJ-0027: HSG, HSS2, HP, HGP, "
+                                                        "its tolerance and HQ come from its drawing."},
+        "hsg_mm": {"type": "number", "description": "Pit depth HSG, only if the person gives it."},
+        "hss2_mm": {"type": "number", "description": "CW buffer pedestal HSS2, only if the person gives it."},
+        "hp_mm": {"type": "number", "description": "CW buffer fully extended HP, only if the person gives it."},
+        "hgp_mm": {"type": "number", "description": "HGP, the CW buffer clearance, only if the person gives it."},
+        "hgp_tolerance_mm": {"type": "number", "description": "The minus tolerance of HGP (30 for «250 −30/0»)."},
+        "hq_mm": {"type": "number", "description": "Travel height HQ in millimetres, only if the person gives it."},
+        "e_mm": {"type": "number", "description": "STM elongation E, only if the person gives it (needed over 150 m)."},
+        "lifts": {"type": "array", "description": "One per lift, as the person measured it on site.",
+                  "items": {"type": "object", "additionalProperties": False, "required": ["position"],
+                            "properties": {"position": {"type": "string", "enum": ["above", "level", "below"],
+                                                        "description": "The car sill against the pit landing sill."},
+                                           "dcsfflp_mm": {"type": "number", "description": "That distance, in mm."}}}}}},
+    "description": "Belting Case II (counterweight at the top, car at the bottom): works out DTFFLCWS, how far below the "
+                   "FFL of the top floor to set the counterweight striker before installing the STMs, per lift. Read "
+                   "only, it saves nothing. It takes the drawing values from the project; what the person says "
+                   "overrides them. It needs, per lift, where the car sill is against the pit landing sill and that "
+                   "distance, measured on site: ask for it if they have not said. Call it when they ask where to set "
+                   "the counterweight or its striker for belting with the counterweight on top."}
+
+
 _SIN_ENTRADA = {"type": "object", "properties": {}, "additionalProperties": False}
 _POR_OBRA = {"type": "object", "additionalProperties": False, "required": ["project_id"],
              "properties": {"project_id": {"type": "string", "description": "The project ID, like PRJ-0027."}}}
@@ -1440,6 +1551,7 @@ LECTURA = [
      "description": "Company equipment signed out to this person or in their custody: what it is, where it is and when "
                     "it is due back, plus what they told the office about an asset that is still waiting. Read only. "
                     "Call it for anything about tools, hoists or equipment they have or have to return."},
+    _BELTING2,                                                  # v738 · el belting caso II (solo lectura)
 ]
 _ID_OBRA = {"type": "string", "description": "The project ID, like PRJ-0027."}
 DIRECTAS = [
@@ -1546,6 +1658,10 @@ def _calculos(entrada, ctx) -> dict:
             fila.update({"HKP": res.get("HKP"), "per_buffer": res.get("buffers")})
         elif k == "belting":
             fila.update({"HGP": res.get("hgp"), "HQ": res.get("hq"), "per_lift": res.get("results")})
+            if res.get("caso") == 2:                            # v738 · el caso II: otra cuenta, otros datos
+                fila.update({"case": "II (counterweight at the top)", "HSG": res.get("hsg"), "HSS2": res.get("hss2"),
+                             "HP": res.get("hp"), "HGP_tolerance_minus": res.get("hgp_tol"), "E": res.get("e"),
+                             "B": res.get("b"), "A_before_DCSFFLP": res.get("a")})
         herr[k] = fila
     out["site_tools"] = {TR.HERRAMIENTAS.get(k, k): v for k, v in herr.items()}
     out["how_to_read"] = (
@@ -1555,6 +1671,9 @@ def _calculos(entrada, ctx) -> dict:
         "(nothing to cut: check the measurement and the sub-case); in Case 1 negative = trim, positive = add. Buffers: "
         "a negative cut means the actual HKPR is greater than the drawing's HKP (nothing to cut, check on site). "
         "Belting: positive DSTS = below the top floor level, negative = above it. Nothing saved = null. "
+        # v738 · el caso II del belting
+        "Belting case II (case = II): DTFFLCWS per lift = how far below the top floor level to set the counterweight "
+        "striker, with the car at the bottom. "
         # v684 · leyó «within_its_limit: false» como «el muro sigue fuera» y contó los buffers como ascensores
         "limiting_wall: how_it_is_handled says how the solution clears it; needs_attention false = nothing to check "
         "about the wall. Buffer cutting lists buffers (a pit can have more than one per lift), not lifts.")
@@ -1616,6 +1735,7 @@ LECTURA_OFICINA = [
                     "out of limit, the landing door openings to cut, the limiting wall and the plumb line check; and the "
                     "latest plumb lines, rail cutting (negative values flagged), buffer cutting and belting results. Call it "
                     "for anything about a project's survey, setting out, plumb lines or cuts."},
+    _BELTING2,                                                  # v738 · el belting caso II (solo lectura)
 ]
 _NOTA = {"type": "string", "description": "Optional. A short note the person sees."}
 PREPARAR_OFICINA = [

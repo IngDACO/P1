@@ -48,7 +48,7 @@ ROTURAS = [
      EV, [('    "rc_n2500": 0, "rc_n5000": 0,', '    "rc_n5000": 0,')]),
 
     ("el HGPR de cada ascensor sin valor por defecto",
-     EV, [('_DEFECTO_PREFIJO = (("belt_hgpr_", 0.0),)', "_DEFECTO_PREFIJO = ()")]),
+     EV, [('_DEFECTO_PREFIJO = (("belt_hgpr_", 0.0), ("belt_dcs_", 0.0), ("belt_pos_", None))', '_DEFECTO_PREFIJO = (("belt_dcs_", 0.0), ("belt_pos_", None))')]),
 
     ("⚠️ las tablas de lo medido no se olvidan (lo de antes de v540)",
      EV, [("    for k in TABLAS.get(h, ()):\n        st.session_state.pop(k, None)\n", "")]),

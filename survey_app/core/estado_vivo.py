@@ -63,7 +63,9 @@ HERRAMIENTAS = {
              "claves": ("rc_lfkk", "rc_lfgk", "rc_n", "rc_caso", "rc_n2500", "rc_n5000",
                         "rc_sub")},
     "bc":   {"prefijos": (), "claves": ("bc_hkp", "bc_n")},
-    "belt": {"prefijos": ("belt_hgpr_",), "claves": ("belt_hq", "belt_hgp", "belt_ns")},
+    "belt": {"prefijos": ("belt_hgpr_", "belt_pos_", "belt_dcs_"),          # v738 · + el caso II
+             "claves": ("belt_hq", "belt_hgp", "belt_ns", "belt_caso", "belt_hsg", "belt_hss2", "belt_hp",
+                        "belt_hgptol", "belt_e")},
 }
 
 # ⚠️ v540 · El valor por DEFECTO de cada entrada de las cuatro herramientas de cálculo, el
@@ -82,12 +84,20 @@ DEFECTOS = {
     "rc_n2500": 0, "rc_n5000": 0, "rc_sub": "Above the FFL (subtract)",
     "bc_hkp": 0.0, "bc_n": 1,
     "belt_hq": 0.0, "belt_hgp": 0.0, "belt_ns": 1,
+    # v738 · el caso II: el caso (el I, el de siempre), el foso, el buffer, la tolerancia y la E a mano (> 150 m)
+    "belt_caso": "Case I", "belt_hsg": 0.0, "belt_hss2": 0.0, "belt_hp": 0.0, "belt_hgptol": 0.0, "belt_e": 0.0,
     # v541 · El nº de paradas del Survey (el 2 neutro de `survey_ui.init_state`). Sin él,
     # volver al Survey con otra obra BORRABA `ns` y el plano lo ponía como 5.0: `aplicar`
     # solo lo deja entero si lo que había era entero, y no había nada.
     "ns": 2,
 }
-_DEFECTO_PREFIJO = (("belt_hgpr_", 0.0),)
+# v738 · la posición del sill de cada ascensor nace SIN elegir (None): «a nivel» también es una medida
+_DEFECTO_PREFIJO = (("belt_hgpr_", 0.0), ("belt_dcs_", 0.0), ("belt_pos_", None))
+# ⚠️ v738 · Lo que se elige ANTES de la obra y no es de ella: el caso del Belting va ENCIMA del selector de obra (la
+# maqueta del 08/12), así que ya está pintado cuando el selector olvida — asignarlo ahí tumbaría la pantalla («cannot
+# be modified after the widget is instantiated») y, además, el caso recién elegido no es de la obra anterior. Se
+# guarda y se reabre con el cálculo y sobrevive a cambiar de sección como cualquier entrada; solo `olvidar` lo salta.
+NO_OLVIDAR = frozenset({"belt_caso"})
 # v540 · Las TABLAS de lo medido también son de una obra (HKPR de cada buffer, BSR de cada
 # ascensor, L de cada ascensor y la matriz del caso 2): hasta v540 no se olvidaban nunca.
 # Su contenido vive en estas claves; la tabla editable lleva una clave con GENERACIÓN
@@ -182,7 +192,7 @@ def olvidar(herramienta) -> int:
     h = str(herramienta)
     n = 0
     for k in list(st.session_state.keys()):
-        if de_herramienta(h, k):
+        if de_herramienta(h, k) and k not in NO_OLVIDAR:          # v738
             d = _defecto(k)
             if d is _SIN:
                 del st.session_state[k]

@@ -65,7 +65,7 @@ ROTURAS = [
      EV, [('"rc_n2500", ', "")]),
 
     ("⚠️ el HGPR por ascensor de Belting se cae de la lista",
-     EV, [('"belt": {"prefijos": ("belt_hgpr_",),', '"belt": {"prefijos": (),')]),
+     EV, [('"belt": {"prefijos": ("belt_hgpr_", "belt_pos_", "belt_dcs_"),', '"belt": {"prefijos": ("belt_pos_", "belt_dcs_"),')]),
 
     ("los parametros del Survey se caen de la lista",
      EV, [('"sv":   {"prefijos": ("inp_", "cfg_"),', '"sv":   {"prefijos": ("cfg_",),')]),

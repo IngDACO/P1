@@ -61,8 +61,10 @@ def resoluble(m: str, vecinos: set) -> bool:
     """¿Se puede resolver ese nombre desde la carpeta de la suite?"""
     if m in vecinos:                       # otro fichero de la propia carpeta
         return True
-    if m == "core":                        # los módulos de la app (cwd = survey_app)
-        return (APP / "core").is_dir()
+    # Los paquetes de la app (cwd = survey_app). ⚠️ v738 · antes solo `core`: verif_v738 fue el primero en
+    # importar `extractors` como código (verif_v595 lo hace dentro de un guion de texto) y salió «no está».
+    if (APP / m / "__init__.py").is_file():
+        return True
     if m in sys.builtin_module_names:
         return True
     try:

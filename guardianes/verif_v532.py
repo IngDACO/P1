@@ -97,8 +97,10 @@ chk("la sonda SÍ encuentra una llamada y un import cuando los hay (trampa nº12
 # ⚠️ v717 · CADUCADO a propósito: los dos cronómetros (Timeclock y menú lateral) ya no van en un recuadro
 # (`incrustar.dibujo`, 'Courier New'): cuentan en la página con `st.html` y la letra de la app (§ 3.1 del
 # manual), sin altura fija ni componente que relance la página al montarse. Lo vigila verif_v717 (sección 10).
-chk("los 17 dibujos van por `incrustar.dibujo` (los 2 cronómetros, desde v717, por `st.html`)",
-    sum(_dib.values()) == 17, _dib)
+# v738 · un 18º, a propósito: el dibujo del Belting case II (`belting_ui._render_caso2`, en una caja con
+# desplazamiento lateral y ancho mínimo para el móvil). El inventario sigue EXACTO.
+chk("los 18 dibujos van por `incrustar.dibujo` (los 2 cronómetros, desde v717, por `st.html`)",
+    sum(_dib.values()) == 18, _dib)
 # v553 · un 4º, a propósito: llevar la vista a la ficha rápida recién abierta en el Panel
 # (`roster_ui._ficha_rapida`, una vez por apertura). El inventario sigue siendo EXACTO: un
 # script nuevo tiene que entrar aquí con su razón, no colarse.

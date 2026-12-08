@@ -392,27 +392,137 @@ _HQ_RE  = re.compile(r"\bHQ\s*=\s*(\d+(?:\.\d+)?)")
 _VAL_TOL = re.compile(r"(\d+)\s*[-+]?\d+\s*/\s*[-+]?\d*")
 
 
+# ── v738 · Belting caso II: HSG, HSS2, HP, la tolerancia del HGP y el HQ en metros ──────────────────────────────────
+# Medido en 5 planos Schindler del PC (F3 y S2600; el de Chatswood no está): «HSG=1100», «HSG= 2610», «HSS2=167 3251»
+# (el 3251 es otra cota), «HQ= 18940»; en la hoja de datos el recorrido va en METROS justo antes de la velocidad
+# («18.940  m 1.00 m/s»; en el de Chatswood, según el spec, «101,325 m»): sin «HQ=» (el de Manly), sale de ahí.
+_HSG_RE = re.compile(r"\bHSG\s*=\s*(\d+(?:\.\d+)?)")
+_HSS2_RE = re.compile(r"\bHSS2\s*=\s*(\d+(?:\.\d+)?)")
+_HP_RE = re.compile(r"\bHP\s*=\s*(\d+(?:\.\d+)?)")
+_HQ_M_RE = re.compile(r"(?<![\d.,])(\d{1,3}[.,]\d{3})\s*m\s+\d+(?:[.,]\d+)?\s*m/s")
+# Un valor con su tolerancia: «85 -20/0», «250 −30/0», «70 -10/+10» → (nominal, menos, más). «72 / 72» (HPH) no casa.
+_TOL_RE = re.compile(r"(\d+(?:\.\d+)?)\s*[-−–](\d+(?:\.\d+)?)\s*/\s*\+?(\d+(?:\.\d+)?)")
+# Sin tolerancia (un S5500: «HKP/HGP 70 85», la tabla con «85» solo y «HGP=85» suelto): dos números JUSTO detrás
+_DOS_NUM_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(?![\d./])")
+_HGP_RE = re.compile(r"\bHGP\s*=\s*(\d+(?:\.\d+)?)")
+
+
+def hq_de_texto(txt: str):
+    """HQ en mm: «HQ= 18940»; si no está, el recorrido en metros de la hoja de datos («18.940  m 1.00 m/s»)."""
+    m = _HQ_RE.search(txt or "")
+    if m:
+        return float(m.group(1))
+    m = _HQ_M_RE.search(txt or "")
+    if m:
+        return round(float(m.group(1).replace(",", ".")) * 1000.0, 1)
+    return None
+
+
+def hgp_de_fila(linea: str):
+    """`(HGP, tolerancia de menos)` de la fila «HKP/HGP [mm] 70 -5/0 85 -20/0»: el 2º valor (el 1º es el HKP de la
+    cabina); un valor solo, ese. `(None, None)` sin valores (hay planos donde la fila sale vacía: van en el texto plano)."""
+    resto = (linea or "").upper().split("HKP/HGP", 1)[-1]
+    tol = _TOL_RE.findall(resto)
+    if tol:
+        nom, menos, _mas = tol[1] if len(tol) >= 2 else tol[0]
+        return float(nom), float(menos)
+    vals = _VAL_TOL.findall(resto)                    # lo de antes de v738 (sin la tolerancia)
+    if vals:
+        return float(vals[1] if len(vals) >= 2 else vals[0]), None
+    m = _DOS_NUM_RE.match(resto)                      # «70 85»: sin tolerancia en el plano (un S5500)
+    if m:
+        return float(m.group(2)), None
+    return None, None
+
+
+def hgp_de_tabla(plano: str):
+    """`(HGP, tolerancia de menos)` de la tabla de buffers en el texto PLANO: la fila del contrapeso va entre la línea
+    «Car buffer» y la de «Counterweight buffer» («85 -20/0 | 72 / 72 | 8 | 167»), con su HGP primero (medido en los 5
+    planos: la fila «HKP/HGP» salía vacía en 2). `(None, None)` si la tabla no está."""
+    lineas = (plano or "").split("\n")
+    i = next((j for j, x in enumerate(lineas) if x.strip().lower() == "car buffer"), None)
+    k = next((j for j, x in enumerate(lineas) if x.strip().lower() == "counterweight buffer"), None)
+    if i is None or k is None or k <= i:
+        return None, None
+    for x in lineas[i + 1:k]:
+        m = _TOL_RE.search(x)
+        if m:
+            return float(m.group(1)), float(m.group(2))
+    # sin tolerancia (un S5500: «Car buffer | 85 | 72 / 72 | 8 | 390»): la primera línea que sea un número solo
+    for x in lineas[i + 1:k]:
+        if re.fullmatch(r"\d+(?:\.\d+)?", x.strip()):
+            return float(x.strip()), None
+    return None, None
+
+
+def hp_de_tabla(pos: str, plano: str):
+    """HP —el buffer del contrapeso del todo extendido— de la tabla de buffers: «HP= …» si lo trae (S5500); si no, la
+    columna «(HP) [mm]», que pone el de la cabina y el del contrapeso EN ESE ORDEN: «(HP) [mm] 80  80» en el texto
+    posicional (→ el último), o la línea que sigue a los modelos en el plano («80 80», o pegados, «8080» / «575575» →
+    la mitad, solo si las dos mitades son iguales: si no, no se sabe dónde parte y va a mano). Medido en 7 planos."""
+    m = _HP_RE.search(pos or "") or _HP_RE.search(plano or "")
+    if m:
+        return float(m.group(1))
+    for x in (pos or "").split("\n"):
+        # solo los números que van JUSTO detrás («(HP) [mm] 80  80 Fully extended Overall Height HSG=1817»: el 1817 es
+        # el HSG de al lado, medido en un S5500); con «[mm]» o sin él («(HP) 80  80», otro S5500)
+        m = re.search(r"\(HP\)\s*(?:\[MM\])?((?:\s*\d+(?:\.\d+)?)+)(?![\d.])", x.upper())
+        if m:
+            return float(m.group(1).split()[-1])
+    lineas = [x.strip() for x in (plano or "").split("\n")]
+    k = next((j for j, x in enumerate(lineas) if x.lower() == "counterweight buffer"), None)
+    if k is None:
+        return None
+    for j in range(k + 1, min(len(lineas), k + 6)):
+        if re.fullmatch(r"\d+(?:\.\d+)?(\s+\d+(?:\.\d+)?)+", lineas[j]):
+            return float(lineas[j].split()[-1])
+        if re.fullmatch(r"\d+", lineas[j]) and len(lineas[j]) % 2 == 0 and len(lineas[j]) >= 4:
+            mitad = len(lineas[j]) // 2
+            if lineas[j][:mitad] == lineas[j][mitad:]:
+                return float(lineas[j][:mitad])
+    return None
+
+
 def extract_belting(pdf_file) -> dict:
-    """Datos para el belting. Devuelve {'HQ': mm|None, 'HGP': mm|None}.
-    HQ del texto 'HQ= 14045'. HGP = 2º valor de la fila 'HKP/HGP [mm]' (el 1º es HKP)."""
-    out = {"HQ": None, "HGP": None}
+    """Datos para el belting. Devuelve {'HQ', 'HGP', 'HGP_TOL', 'HSG', 'HSS2', 'HP'} (mm o None).
+    HQ del texto 'HQ= 14045' (o, sin él, en metros de la hoja de datos). HGP = 2º valor de la fila 'HKP/HGP [mm]' (el 1º
+    es HKP), o la fila del contrapeso de la tabla de buffers. v738: lo del caso II (HSG, HSS2, HP y la tolerancia)."""
+    out = {"HQ": None, "HGP": None, "HGP_TOL": None, "HSG": None, "HSS2": None, "HP": None}
     try:
+        _hq_m = None
         for txt, _plano in page_texts(pdf_file):
             if out["HQ"] is None:
                 m = _HQ_RE.search(txt) or _HQ_RE.search(_plano)
                 if m:
                     out["HQ"] = float(m.group(1))
+                elif _hq_m is None:
+                    _hq_m = hq_de_texto(txt) or hq_de_texto(_plano)
             if out["HGP"] is None:
                 for line in txt.split("\n"):
                     if "HKP/HGP" in line.upper():
-                        vals = _VAL_TOL.findall(line.upper().split("HKP/HGP", 1)[1])
-                        if len(vals) >= 2:
-                            out["HGP"] = float(vals[1])   # HGP = 2º (HKP es el 1º)
-                        elif vals:
-                            out["HGP"] = float(vals[0])
+                        out["HGP"], out["HGP_TOL"] = hgp_de_fila(line)
                         break
-            if out["HQ"] is not None and out["HGP"] is not None:
+                if out["HGP"] is None:
+                    out["HGP"], out["HGP_TOL"] = hgp_de_tabla(_plano)
+                if out["HGP"] is None:                # «HGP=85» suelto en el alzado (un S5500)
+                    m = _HGP_RE.search(txt) or _HGP_RE.search(_plano)
+                    if m:
+                        out["HGP"] = float(m.group(1))
+            elif out["HGP_TOL"] is None:
+                _h, _t = hgp_de_tabla(_plano)
+                if _h == out["HGP"]:
+                    out["HGP_TOL"] = _t
+            for k, rx in (("HSG", _HSG_RE), ("HSS2", _HSS2_RE)):
+                if out[k] is None:
+                    m = rx.search(txt) or rx.search(_plano)
+                    if m:
+                        out[k] = float(m.group(1))
+            if out["HP"] is None:
+                out["HP"] = hp_de_tabla(txt, _plano)
+            if all(v is not None for v in out.values()):
                 break
+        if out["HQ"] is None:
+            out["HQ"] = _hq_m
     except Exception as e:
         logger.warning("extract_belting: %s", e)
     return out
@@ -427,6 +537,9 @@ def extract_hkp(pdf_file) -> dict:
             for line in txt.split("\n"):
                 if "HKP/HGP" in line.upper():
                     vals = _VAL_TOL.findall(line.upper().split("HKP/HGP", 1)[1])
+                    if not vals:                      # v738 · «HKP/HGP 70 85», sin tolerancia (un S5500)
+                        m = _DOS_NUM_RE.match(line.upper().split("HKP/HGP", 1)[1])
+                        vals = [m.group(1)] if m else []
                     if vals:
                         out["HKP"] = float(vals[0])   # HKP = 1º (HGP es el 2º)
                     break

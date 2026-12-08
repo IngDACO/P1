@@ -231,14 +231,18 @@ _n = [h["name"] for h in CT.definiciones("administrator", "Admin2")]
 # una obra), de solo lectura. Las que cambian algo empiezan ahora en la 7ª (`_d[6:]`, abajo).
 # ⚠️ v692 · CADUCADO A PROPÓSITO: dos consultas más, `get_quotes` y `get_assets` (H20 del ciclo 5), de solo lectura.
 # Las que cambian algo empiezan ahora en la 9ª (`_d[8:]`, abajo).
-chk("la oficina: las ocho consultas, To-do y las cinco con tarjeta, en ese orden",
+# ⚠️ v738 · CADUCADO A PROPÓSITO: una consulta más, `calc_belting_case2` (el belting caso II, decidido el 08/12), de solo
+# lectura. Y escrito sobre el PRINCIPIO (trampa 16): las que cambian algo empiezan detrás de TODAS las consultas (`_NL`).
+_NL = len(CT.LECTURA_OFICINA)
+chk("la oficina: las nueve consultas, To-do y las cinco con tarjeta, en ese orden",
     _n == ["get_portfolio", "get_job_details", "get_team", "get_inbox", "get_money", "get_quotes", "get_assets",
-           "get_calculations", "add_todo", "mark_todo"] + NUEVAS, _n)
+           "get_calculations", "calc_belting_case2", "add_todo", "mark_todo"] + NUEVAS
+    and _n[:_NL] == [h["name"] for h in CT.LECTURA_OFICINA], _n)
 _d = CT.definiciones("administrator", "Admin2")
 chk("a la API no le llega la función", all(set(h) == {"name", "description", "input_schema"} for h in _d) and bool(json.dumps(_d)))
 chk("cada una dice cuándo usarla", all("Call it" in h["description"] for h in _d))
 chk("⚠️ cada una que cambia algo dice si espera o no", all(("no confirmation" in h["description"]) or ("card" in h["description"] and "nothing yet" in h["description"])
-                                                         for h in _d[8:]), [h["name"] for h in _d[8:]])   # v692
+                                                         for h in _d[_NL:]), [h["name"] for h in _d[_NL:]])   # v692 · v738
 chk("⚠️ ninguna recibe quién la pide ni de qué empresa", all(not ({"usuario", "user", "grupo", "group", "rol", "role", "author"} & set(h["input_schema"].get("properties", {}))) for h in _d))
 _c = [h["name"] for h in CT.definiciones("field", "campo000")]
 chk("⚠️ el campo no recibe ninguna de la oficina", not (set(NUEVAS) & set(_c)), _c)

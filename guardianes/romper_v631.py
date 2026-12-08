@@ -44,7 +44,7 @@ ROTURAS = [
     ("⚠️ cambia HKP en Buffers", "core/buffer_cut_ui.py",
      [("HKP (mm) — car striker ↔ buffer serving the 1st level", "HKP (mm) — car plate ↔ buffer serving the 1st level")]),
     ("⚠️ el plano aporta una sigla que el bloque no explica", "core/plan_data.py",
-     [("""("HQ", _v("hq")), ("HGP", _v("hgp"))]},""", """("HQ", _v("hq")), ("HGP", _v("hgp")), ("HXY", _v("hq"))]},""")]),
+     [("""("HQ", _v("hq")), ("HGP", _v("hgp")),""", """("HQ", _v("hq")), ("HGP", _v("hgp")), ("HXY", _v("hq")),""")]),   # v738 · re-anclada
     # ── El motor deja de hacer lo que dice la guía ──
     ("⚠️ Case 1: LFKK pasa al contrapeso", R,
      [("        rc  = L + float(lfkk)\n", "        rc  = L + float(lfgk)\n")]),

@@ -24,6 +24,10 @@ USA = {
     "rail":    "Survey (RAIL from the catalogue)",
     "hq":      "Belting",
     "hgp":     "Belting",
+    "hgp_tol": "Belting (case II)",      # v738 · el caso II: la tolerancia del HGP, el foso y el buffer
+    "hsg":     "Belting (case II)",
+    "hss2":    "Belting (case II)",
+    "hp":      "Belting (case II)",
     "hkp":     "Buffer cutting",
     "lfkk":    "Rail cutting",
     "lfgk":    "Rail cutting",
@@ -43,6 +47,7 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
 
     out = {"params": {}, "ns": None, "rail": None, "modelo": None,
            "hq": None, "hgp": None, "hkp": None, "lfkk": None, "lfgk": None,
+           "hgp_tol": None, "hsg": None, "hss2": None, "hp": None,          # v738 · Belting caso II
            "archivo": getattr(pdf_file, "name", ""), "leido": "", "faltan": []}
 
     pasos = [
@@ -72,6 +77,9 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
         elif clave == "belting":
             out["hq"] = (r or {}).get("HQ")
             out["hgp"] = (r or {}).get("HGP")
+            # v738 · el caso II. ⚠️ No van a `faltan`: solo los pide el caso II, y un plano sin ellos no está «a medias»
+            for _k in ("hgp_tol", "hsg", "hss2", "hp"):
+                out[_k] = (r or {}).get(_k.upper())
         elif clave == "hkp":
             out["hkp"] = (r or {}).get("HKP")
         elif clave == "lf":
@@ -234,8 +242,9 @@ def por_herramienta(datos: dict) -> list:
          "items": [("LFKK", _v("lfkk")), ("LFGK", _v("lfgk"))]},
         {"tool": t("Buffer cutting"),
          "items": [("HKP", _v("hkp"))]},
-        {"tool": "Belting",
-         "items": [("HQ", _v("hq")), ("HGP", _v("hgp"))]},
+        {"tool": "Belting",          # v738 · y lo del caso II (el contrapeso arriba)
+         "items": [("HQ", _v("hq")), ("HGP", _v("hgp")), ("HSG", _v("hsg")), ("HSS2", _v("hss2")),
+                   ("HP", _v("hp"))]},
     ]
 
 

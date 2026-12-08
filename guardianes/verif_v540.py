@@ -94,7 +94,8 @@ def _olvidar_v539(herramienta):
     """La de v539, copiada: BORRA. La sonda tiene que ver el fallo con ella."""
     n = 0
     for k in list(st.session_state.keys()):
-        if estado_vivo.de_herramienta(herramienta, k):
+        # v738 · el caso del Belting no existía en v539 (y borrarlo ya pintado deja a AppTest sin su estado)
+        if estado_vivo.de_herramienta(herramienta, k) and k not in estado_vivo._no_olvidar_real:
             del st.session_state[k]
             n += 1
     return n
@@ -105,6 +106,11 @@ if not hasattr(estado_vivo, "_olvidar_real"):
     estado_vivo._olvidar_real = estado_vivo.olvidar
 estado_vivo.olvidar = (_olvidar_v539 if st.session_state.get("v539")
                        else estado_vivo._olvidar_real)
+# v738 · la sonda del caso del Belting: sin `NO_OLVIDAR`, el selector de obra lo asignaría ya pintado
+if not hasattr(estado_vivo, "_no_olvidar_real"):
+    estado_vivo._no_olvidar_real = estado_vivo.NO_OLVIDAR
+estado_vivo.NO_OLVIDAR = (frozenset() if st.session_state.get("sin_no_olvidar")
+                          else estado_vivo._no_olvidar_real)
 estado_vivo.pasada()
 _tabla = st.session_state.pop("sembrar_tabla", None)
 if _tabla:                       # lo que deja una tabla editada (su contenido vive aquí)
@@ -135,8 +141,8 @@ def elige(at, pg, pid):
 
 
 def widget(at, k):
-    """El widget de entrada con esa clave (número o radio), o None si no se pintó."""
-    for lst in (at.number_input, at.radio):
+    """El widget de entrada con esa clave (número, radio o, desde v738, botones segmentados), o None si no se pintó."""
+    for lst in (at.number_input, at.radio, at.button_group):
         for w in lst:
             if w.key == k:
                 return w
@@ -161,11 +167,16 @@ chk("toda entrada de la lista cerrada de las cuatro herramientas tiene su valor 
     "(y el HGPR por prefijo)", _cubiertas == set(_DEF4)
     and EV._defecto("belt_hgpr_7") == 0.0, _cubiertas ^ set(_DEF4))
 _vistos, _distintos = set(), {}
+# ⚠️ v738 · CADUCADO A PROPÓSITO: el Belting tiene un caso II (decisión del usuario, 08/12) con sus entradas (el caso,
+# HSG, HSS2, HP, la tolerancia del HGP, la E a mano sobre 150 m de HQ y, por ascensor, la posición del sill y el
+# DCSFFLP): se pinta también en caso II y con HQ > 150 m, y el caso va en botones segmentados (`widget` los busca).
+_PREF = {"belt_hgpr_": (float, 0.0), "belt_dcs_": (float, 0.0), "belt_pos_": (type(None), None)}
 for pg, extra in (("rieles", {}), ("rieles", {"rc_caso": "Case 2 — last installed (the top one)"}),
-                  ("buffers", {}), ("belting", {}), ("plomada", {})):
+                  ("buffers", {}), ("belting", {}), ("belting", {"belt_caso": "Case II"}),
+                  ("belting", {"belt_caso": "Case II", "belt_hq": 160000.0}), ("plomada", {})):
     at = nuevo(pg)
     for k, v in extra.items():
-        at.radio(key=k).set_value(v)
+        widget(at, k).set_value(v)
         corre(at)
     for k, d in _DEF4.items():
         w = widget(at, k)
@@ -174,13 +185,17 @@ for pg, extra in (("rieles", {}), ("rieles", {"rc_caso": "Case 2 — last instal
         _vistos.add(k)
         if not (type(w.value) is type(d) and w.value == d):
             _distintos[k] = (w.value, d)
-    for w in at.number_input:
-        if w.key and w.key.startswith("belt_hgpr_"):
-            _vistos.add("belt_hgpr_")
-            if not (type(w.value) is float and w.value == 0.0):
+    for w in list(at.number_input) + list(at.button_group):
+        _pf = next((x for x in _PREF if str(w.key or "").startswith(x)), None)
+        if _pf:
+            _vistos.add(_pf)
+            _ti, _va = _PREF[_pf]
+            if not (type(w.value) is _ti and w.value == _va):
                 _distintos[w.key] = w.value
+            if EV._defecto(w.key) != _va:
+                _distintos[w.key + " (DEFECTO)"] = EV._defecto(w.key)
 chk("se pintaron TODAS las entradas con valor por defecto (no es un paso en vacío)",
-    _vistos >= set(_DEF4) | {"belt_hgpr_"}, set(_DEF4) - _vistos)
+    _vistos >= set(_DEF4) | set(_PREF), (set(_DEF4) | set(_PREF)) - _vistos)
 chk("⚠️ cada valor por defecto coincide en VALOR y TIPO con el de su widget (un 1.0 donde va "
     "un 1 cambiaría el tipo del widget; un valor bajo su mínimo lo tumbaría)", not _distintos,
     _distintos)
@@ -253,6 +268,41 @@ elige(at, "rieles", "PRJ-C")
 _w = widget(at, "rc_caso")
 chk("también las opciones (el caso de corte de A no se queda para C), en el navegador",
     _w.value == EV.DEFECTOS["rc_caso"] and _w.proto.set_value is True, (_w.value, _w.proto.set_value))
+
+# ⚠️ v738 · el caso II: el caso va ENCIMA del selector de obra, ya pintado cuando este olvida. Cambiar de obra no lo
+# toca (`NO_OLVIDAR`) y lo demás del caso II vuelve a su valor por defecto, en el navegador.
+def caso2(**flags):
+    at = nuevo("belting", **flags)
+    widget(at, "belt_caso").set_value("Case II")
+    corre(at)
+    elige(at, "belting", "PRJ-A")
+    for k, v in (("belt_pos_0", "Above"), ("belt_dcs_0", 12.0), ("belt_hsg", 2300.0), ("belt_hp", 1125.0)):
+        widget(at, k).set_value(v)
+        corre(at)
+    at.selectbox(key="pl_prj_belt").set_value("Obra C (PRJ-C)")
+    at.run()
+    return at
+
+
+at = caso2()
+chk("caso II: de A a C sin salir, sin excepción", not at.exception, [e.value for e in at.exception][:1])
+if not at.exception:
+    _m = {k: (widget(at, k).value, widget(at, k).proto.set_value) for k in
+          ("belt_pos_0", "belt_dcs_0", "belt_hsg", "belt_hp")}
+    chk("⚠️ …la posición, el DCSFFLP, el HSG y el HP de A vuelven a su valor por defecto, en el navegador",
+        _m == {"belt_pos_0": (None, True), "belt_dcs_0": (0.0, True), "belt_hsg": (0.0, True),
+               "belt_hp": (0.0, True)}, _m)
+    chk("…y el caso elegido se queda (no es de la obra)", widget(at, "belt_caso").value == "Case II",
+        widget(at, "belt_caso").value)
+# La sonda, validada (trampa nº12): sin `NO_OLVIDAR` ya revienta al elegir la PRIMERA obra tras el caso (de «sin obra»
+# a una obra real también se olvida, v541): el fallo que habría salido en producción.
+at = nuevo("belting", sin_no_olvidar=True)
+widget(at, "belt_caso").set_value("Case II")
+corre(at)
+at.selectbox(key="pl_prj_belt").set_value("Obra A (PRJ-A)")
+at.run()
+chk("la sonda VE el fallo: sin `NO_OLVIDAR`, elegir la obra con el caso II puesto tumba la pantalla",
+    bool(at.exception) and "belt_caso" in str(at.exception[0].value), [e.value for e in at.exception][:1])
 
 at = cambio("belting", v539=True)
 _sv = {k: widget(at, k).proto.set_value for k in ("belt_hgpr_0", "belt_hq")}

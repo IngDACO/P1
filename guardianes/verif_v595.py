@@ -203,10 +203,12 @@ def _sueltos(nodo):
 _tp = [c for c in ast.walk(_arb) if isinstance(c, ast.Call) and getattr(c.func, "id", "") == "tool_pdf"]
 _rg = [c for c in ast.walk(_arb) if isinstance(c, ast.Call) and getattr(c.func, "id", "") == "render_guardar"]
 _tit = [k.value for c in _rg for k in c.keywords if k.arg == "titulo_pdf"]
-chk("el PDF entero por `d()` (título, cifras y notas iban sueltos)",
-    len(_tp) == 1 and not _sueltos(_tp[0]), [_sueltos(c) for c in _tp])
-chk("…y el nombre del PDF del botón (`titulo_pdf=d(\"belting\")`)",
-    len(_tit) == 1 and isinstance(_tit[0], ast.Call) and getattr(_tit[0].func, "id", "") == "d")
+# ⚠️ v738 · CADUCADO A PROPÓSITO: el caso II (decidido el 08/12) tiene su PDF y su guardado, con la misma regla:
+# dos `tool_pdf` y dos `render_guardar`, y ninguno con un literal fuera de `d()`.
+chk("el PDF entero por `d()` (título, cifras y notas iban sueltos) — los dos casos",
+    len(_tp) == 2 and not any(_sueltos(c) for c in _tp), [_sueltos(c) for c in _tp])
+chk("…y el nombre del PDF del botón (`titulo_pdf=d(\"belting\")`, y `d(\"belting case II\")`)",
+    len(_tit) == 2 and all(isinstance(x, ast.Call) and getattr(x.func, "id", "") == "d" for x in _tit))
 _inf = [c for c in ast.walk(_arb) if isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "info"]
 chk("el aviso de reabrir, por `t()` (era un f-string)",
     len(_inf) == 1 and isinstance(_inf[0].args[0], ast.Call)

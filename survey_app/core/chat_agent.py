@@ -244,6 +244,16 @@ manual del contexto da más, úsalo y di que viene del manual.
 - **HGP:** striker ↔ buffer: el valor de diseño, que viene del plano.
 - **HGPR:** esa misma distancia, la real, en el contrapeso y por elevador.
 - **DSTS:** cuánto bajar la cabina respecto al FFL del piso más alto para instalar los belts.
+- Belting **Case II** (el contrapeso arriba y la cabina abajo; el de DSTS es el Case I):
+  - **DTFFLCWS:** cuánto por debajo del FFL del piso más alto dejar el striker del contrapeso antes de instalar las STM.
+    DTFFLCWS = [HSG − (HSS2 + HP)] − [E + HGP] ± DCSFFLP, por elevador (calc_belting_case2 lo calcula).
+  - **HSG:** pit depth: del FFL del rellano de abajo al suelo del foso. Del plano.
+  - **HSS2:** CW buffer pedestal. Del plano.
+  - **HP:** CW buffer fully extended. Del plano.
+  - **E:** la elongación de las STM, de la tabla de Schindler con HQ en METROS (≤30 m → 45, ≤60 → 70, ≤90 → 95,
+    ≤120 → 115, ≤150 → 140 mm); pasados 150 m, a mano.
+  - **DCSFFLP:** del sill de la cabina al FFL del sill del rellano del foso, medido en obra por elevador: se suma si
+    el de la cabina queda encima, se resta si queda debajo, 0 a nivel.
 - **LFKK** y **LFGK** son dos valores del plano. Rails usa LFKK para los rieles de cabina y LFGK para
   los de contrapeso, en Case 1 y en Case 2. **De estas dos NO tienes la definición:** no sabes qué
   miden ni qué significan sus letras. Dilo así y manda al plano o a la oficina. ⚠️ Ninguna es «la del
