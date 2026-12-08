@@ -659,6 +659,11 @@ def _plano_herramientas_html(datos) -> str:
                     '<span style="display:inline-block;background:#e8f5e9;color:#1b5e20;'
                     'border-radius:6px;padding:2px 8px;margin:2px 3px;font-size:12px;">'
                     f'{label}: <b>{val}</b></span>')
+            elif label in (h.get("opcionales") or ()):     # v739 · no es una falta: gris y sin ⚠
+                chips.append(
+                    '<span style="display:inline-block;background:#f1f3f5;color:#6b7280;'
+                    'border-radius:6px;padding:2px 8px;margin:2px 3px;font-size:12px;">'
+                    f'{label}: {t("not read · case II only")}</span>')
             else:
                 chips.append(
                     '<span style="display:inline-block;background:#fdecea;color:#b71c1c;'

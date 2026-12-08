@@ -198,6 +198,48 @@ def mm_txt(x) -> str:
 # ascensores, las primeras y «+N more» (la tabla y el PDF los traen todos).
 _LINEAS_CUADRO = 4
 
+# v739 · lo mínimo que se DIBUJA (px) del pedestal (HSS2), del buffer (HP), del tramo HGP + E sobre el buffer y de A:
+# a escala salían de 1 a 14 px con los planos reales. Con estos mínimos las 2 líneas del striker, HP y HSS2 caben
+# debajo de la línea del striker sin moverse (HSS2 en yF − 3), y la etiqueta de A dentro del foso.
+_MIN_PED, _MIN_BUF, _MIN_SOBRE, _MIN_A = 12.0, 12.0, 26.0, 20.0
+
+
+def _alturas_foso(reales, minimos, total: float) -> list:
+    """Las alturas DIBUJADAS de los tramos del foso: cada uno al menos su mínimo (si mide algo) y, si así se pasan del
+    foso (`total`), lo que sobra se descuenta de los tramos que tienen holgura, en proporción a ella.
+
+    ⚠️ Sin el descuento, ampliar HGP + E con A de 5 mm (foso de 1100 con 965 de buffer) subía el striker POR ENCIMA
+    del FFL del foso, encima de la cota DCSFFLP."""
+    h = [max(v, m) if v > 0 else 0.0 for v, m in zip(reales, minimos)]
+    exceso = sum(h) - total
+    holgura = [max(0.0, x - m) for x, m in zip(h, minimos)]
+    if exceso > 0 and sum(holgura) > 0:
+        f = min(1.0, exceso / sum(holgura))
+        h = [x - f * hg for x, hg in zip(h, holgura)]
+    return h
+
+
+def _pila_etiquetas(items, arriba: float, abajo: float) -> list:
+    """Las líneas base de unas etiquetas apiladas en vertical (`items` = [(y deseada, tamaño de letra)], de arriba
+    abajo) repartidas sin montarse y dentro de [arriba, abajo]: cada una lo más cerca posible de lo suyo.
+
+    La caja de un texto en Arial va de 0,905·tam por encima de la línea base a 0,212·tam por debajo (lo que mide
+    `getBBox` en el navegador); entre dos, 1 px de aire. Primero baja las que pisan a la de encima, luego sube desde
+    `abajo` y por último vuelve a bajar desde `arriba` (si no caben, gana no montarse)."""
+    ys = [float(y) for y, _ in items]
+    sep = [0.212 * items[i - 1][1] + 0.905 * items[i][1] + 1.0 for i in range(1, len(items))]
+    for i in range(1, len(ys)):
+        ys[i] = max(ys[i], ys[i - 1] + sep[i - 1])
+    if ys:
+        ys[-1] = min(ys[-1], abajo)
+    for i in range(len(ys) - 2, -1, -1):
+        ys[i] = min(ys[i], ys[i + 1] - sep[i])
+    if ys:
+        ys[0] = max(ys[0], arriba)
+    for i in range(1, len(ys)):
+        ys[i] = max(ys[i], ys[i - 1] + sep[i - 1])
+    return ys
+
 
 def caso2_svg(r: dict, hsg, hss2, hp, hgp, hq_mm, proyecto: str = "", e_tope=None) -> str:
     """El dibujo del caso II (la maqueta del 08/12, `C:\\CopeX\\diseno\\belting_caso2`): arriba el FFL del último piso,
@@ -277,8 +319,24 @@ def caso2_svg(r: dict, hsg, hss2, hp, hgp, hq_mm, proyecto: str = "", e_tope=Non
     def _y(v):                                        # dentro del dibujo, aunque los datos no cuadren
         return max(226.0, min(440.0, v))
     yF = yP + 120.0
-    yBT = _y(yF - (hss2 + hp) * k)                    # la parte de arriba del buffer
-    yPed = _y(yF - hss2 * k)
+    # ⚠️ v739 · con los buffers de los planos reales (HSS2 de 15 a 390, HP de 80, HGP + E de 130 en fosos de 1100 a
+    # 2610) el pedestal, el buffer y el tramo HGP + E quedaban de 1 a 14 px A ESCALA y sus 5 etiquetas caían en la
+    # misma franja, montadas (y HP/HSS2 sobre la línea de A): el guardián solo probaba el ejemplo de la spec. Las
+    # piezas finas se AMPLÍAN a un mínimo (y el subtítulo lo dice) y las etiquetas van en una pila (`_pila_etiquetas`).
+    _reales = [float(r["a"] or 0) * k, (hgp + float(r["e"] or 0)) * k, hp * k, hss2 * k]   # A, HGP + E, HP, HSS2
+    _mins = [_MIN_A, _MIN_SOBRE, _MIN_BUF, _MIN_PED]
+    if _reales[0] > 0:                                # cuadran: los 4 tramos suman el foso (120 px)
+        _h = _alturas_foso(_reales, _mins, yF - yP)
+    else:                                             # A ≤ 0 (avisado en pantalla): sin foso que repartir
+        _h = [0.0] + _alturas_foso(_reales[1:], _mins[1:], 10 ** 9)
+    h_sob, h_buf, h_ped = _h[1:]
+    ampliado = any(v > 0 and abs(h - v) > 0.5 for h, v in zip(_h, _reales))
+    yPed = _y(yF - h_ped)
+    yBT = _y(yPed - h_buf)                            # la parte de arriba del buffer
+    if ampliado:                                      # p[3] = el subtítulo (y=36): no todo el foso va a escala
+        p[3] = (f'<text x="18" y="36" font-size="8.5" fill="{MUT}">'
+                f'{_d("DTFFLCWS = from the FFL of the top floor down to the CW striker · pit to scale (thin parts enlarged), travel not to scale")}'
+                f'</text>')
     p.append(f'<line x1="40" y1="{yP}" x2="{VW-40}" y2="{yP}" stroke="{NAVY}" stroke-width="1.2" '
              f'stroke-dasharray="6 4"/>')
     p.append(f'<text x="18" y="{yP-5}" font-size="9" fill="{NAVY}" font-weight="bold">FFL PIT</text>')
@@ -306,10 +364,6 @@ def caso2_svg(r: dict, hsg, hss2, hp, hgp, hq_mm, proyecto: str = "", e_tope=Non
     p.append(f'<text x="{xh-6}" y="{(yP+yF)/2+10}" text-anchor="end" font-size="9" fill="{INK}">{mm_txt(hsg)}</text>')
     p.append(f'<rect x="{xb-22}" y="{yPed}" width="44" height="{yF-yPed}" fill="#d9dde3" stroke="#555"/>')
     p.append(f'<rect x="{xb-12}" y="{yBT}" width="24" height="{yPed-yBT}" fill="#f6e7cc" stroke="{AMBER}"/>')
-    p.append(f'<text x="{xb-28}" y="{(yPed+yF)/2+3}" text-anchor="end" font-size="8.5" fill="{INK}">'
-             f'HSS2 {mm_txt(hss2)}</text>')
-    p.append(f'<text x="{xb-18}" y="{(yBT+yPed)/2+3}" text-anchor="end" font-size="8.5" fill="{AMBER}" '
-             f'font-weight="bold">HP {mm_txt(hp)}</text>')
     p.append(f'<text x="{xb}" y="{yF+20}" text-anchor="middle" font-size="7.5" fill="{MUT}">{_d("CW buffer")}</text>')
     p.append(f'<line x1="{xa}" y1="{yP}" x2="{xa}" y2="{yBT}" stroke="{NAVY}" stroke-width="1.3"/>')      # B
     for y, s in ((yP, 1), (yBT, -1)):
@@ -320,17 +374,28 @@ def caso2_svg(r: dict, hsg, hss2, hp, hgp, hq_mm, proyecto: str = "", e_tope=Non
     p.append(f'<text x="{XR+8}" y="{(yP+yBT)/2+15}" font-size="7.5" fill="{MUT}">{_d("FFL pit → top of")}</text>')
     p.append(f'<text x="{XR+8}" y="{(yP+yBT)/2+25}" font-size="7.5" fill="{MUT}">{_d("the CW buffer")}</text>')
     # el striker con la cabina ARRIBA: HGP + E por encima del buffer → la misma A, desde el FFL del foso
-    yS = _y(yBT - (hgp + float(r["e"] or 0)) * k)
-    p.append(f'<line x1="{xb-26}" y1="{yS}" x2="{xb+26}" y2="{yS}" stroke="{RED}" stroke-width="1.1" '
-             f'stroke-dasharray="4 3"/>')
+    yS = _y(yBT - h_sob)
     xA = xb - 34
+    # la línea del striker llega hasta la de A (en v738 empezaba 8 px a su derecha y A no «aterrizaba» en nada)
+    p.append(f'<line x1="{xA}" y1="{yS}" x2="{xb+26}" y2="{yS}" stroke="{RED}" stroke-width="1.1" '
+             f'stroke-dasharray="4 3"/>')
     p.append(f'<line x1="{xA}" y1="{yP}" x2="{xA}" y2="{yS}" stroke="{RED}" stroke-width="1.2"/>')
-    p.append(f'<text x="{xA-5}" y="{(yP+yS)/2+3}" text-anchor="end" font-size="9" fill="{RED}" '
-             f'font-weight="bold">A {_a}</text>')
-    p.append(f'<text x="{xA-5}" y="{yS+11}" text-anchor="end" font-size="7.5" fill="{RED}">'
-             f'{_d("CW striker with the car at the top")}</text>')
-    p.append(f'<text x="{xA-5}" y="{yS+21}" text-anchor="end" font-size="7.5" fill="{MUT}">'
-             f'{_d("= HGP {h} + E {e} above the buffer", h=mm_txt(hgp), e=_e)}</text>')
+    # las 5 etiquetas, de arriba abajo, TODAS a la izquierda de la línea de A (en v738 HP y HSS2 la cruzaban) y
+    # repartidas sin montarse dentro del foso; HP y HSS2 con una guía a su bloque
+    xT = xA - 6
+    _et = [((yP + yS) / 2 + 3, 9, RED, True, f"A {_a}"),
+           (yS + 11, 7.5, RED, False, _d("CW striker with the car at the top")),
+           (yS + 21, 7.5, MUT, False, _d("= HGP {h} + E {e} above the buffer", h=mm_txt(hgp), e=_e)),
+           ((yBT + yPed) / 2 + 3, 8.5, AMBER, True, f"HP {mm_txt(hp)}"),
+           ((yPed + yF) / 2 + 3, 8.5, INK, False, f"HSS2 {mm_txt(hss2)}")]
+    _ys = _pila_etiquetas([(y, tam) for y, tam, *_ in _et], min(yP, yS) + 10, yF - 3)
+    for (_o, tam, col, neg, txt), y in zip(_et, _ys):
+        _neg = ' font-weight="bold"' if neg else ""
+        p.append(f'<text x="{xT}" y="{y:.1f}" text-anchor="end" font-size="{tam}" fill="{col}"{_neg}>{txt}</text>')
+    for y, (y0, y1, xbl) in zip(_ys[3:], ((yBT, yPed, xb - 12), (yPed, yF, xb - 22))):
+        if y1 - y0 > 0:                               # la guía: del final del texto al borde de su bloque
+            p.append(f'<line x1="{xT+3}" y1="{y-3:.1f}" x2="{xbl-2}" y2="{(y0+y1)/2:.1f}" stroke="{MUT}" '
+                     f'stroke-width="0.6"/>')
     # la cuenta, abajo
     p.append(f'<text x="18" y="{VH-26}" font-size="9" fill="{INK}">A = B − (E + HGP) = {_b} − ({_e} + {mm_txt(hgp)})'
              f' = <tspan font-weight="bold">{_a}</tspan> · B = HSG − (HSS2 + HP) = {mm_txt(hsg)} − '

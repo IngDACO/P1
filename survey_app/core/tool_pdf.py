@@ -16,7 +16,7 @@ from reportlab.lib.units import mm
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_LEFT
 from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table,
-                                TableStyle)
+                                TableStyle, KeepTogether, CondPageBreak)
 
 from core.report import _svg_flowable
 from core import clock
@@ -27,6 +27,10 @@ C_ZEBRA = colors.HexColor("#f4f7fb")
 
 
 from core.pdf_texto import esc_pdf       # v653 · el texto de la hoja, escapado
+
+
+# v739 · lo que pide libre en la página una tabla larga para empezar en ella: su título, la cabecera y ~2 filas (pt)
+_TITULO_Y_FILAS = 72
 
 
 def _estilos():
@@ -109,12 +113,19 @@ def tool_pdf(titulo: str, meta: dict = None, svgs: list = None,
             story += [d, Spacer(1, 10)]
 
     for sub, filas in (tablas or []):
-        if sub:
-            story.append(Paragraph(f"<b>{sub}</b>", ss["TCell"]))
-            story.append(Spacer(1, 4))
+        # ⚠️ v739 · el título se quedaba SOLO al pie de una página y su tabla en la siguiente (visto en el PDF
+        # del belting caso II; pasa en las 4 herramientas): una tabla que cabe en una página va ENTERA con su
+        # título; una más larga, con el título, la cabecera y ~2 filas juntos (sin dejar media página en blanco).
+        bloque = [Paragraph(f"<b>{sub}</b>", ss["TCell"]), Spacer(1, 4)] if sub else []
         t = _tabla(filas, ss, W)
         if t is not None:
-            story += [t, Spacer(1, 10)]
+            bloque.append(t)
+        if t is not None and t.wrap(W, doc.height)[1] <= doc.height - 30:
+            story.append(KeepTogether(bloque))
+        else:
+            story += [CondPageBreak(_TITULO_Y_FILAS)] + bloque
+        if t is not None:
+            story.append(Spacer(1, 10))
 
     for n in (notas or []):
         story.append(Paragraph(n, ss["TNota"]))

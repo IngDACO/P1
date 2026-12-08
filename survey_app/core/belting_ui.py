@@ -418,9 +418,17 @@ def _render_caso2(_prj, _pr):
             _fila[_c_tol] = f["dtf_tol"]
         filas2.append(_fila)
     st.subheader(t(":material/table_rows: Results (DTFFLCWS per lift)"))
+    # ⚠️ v739 · a 375 px la tabla pedía 362 px en 351 (la última cifra, cortada) y la cabecera «With HGP −30 (mm)»
+    # sola pide ~129: anchos FIJOS que suman 340 (a 1280 se estiran igual que antes, medido) y, EN PANTALLA, la
+    # cabecera corta «HGP −30 (mm)» (como el pie de la cifra A) con su ayuda; el PDF y el CSV siguen con la clave.
+    _x = BL.mm_txt(_tol)
     st.dataframe(pd.DataFrame(filas2), width="stretch", hide_index=True,
-                 column_config=tabla.cfg(extra={"DTFFLCWS (mm)": tabla.mm1(t("DTFFLCWS (mm)")),
-                                                _c_tol: tabla.mm1(t("With HGP −{x} (mm)", x=BL.mm_txt(_tol)))}))
+                 column_config=tabla.cfg(extra={
+                     d("Lift"): st.column_config.Column(t("Lift"), width=40),
+                     d("Car sill"): st.column_config.Column(t("Car sill"), width=84),
+                     "DTFFLCWS (mm)": tabla.mm1(t("DTFFLCWS (mm)"), width=108),
+                     _c_tol: tabla.mm1(t("HGP −{x} (mm)", x=_x), width=108,
+                                       help=t("DTFFLCWS with the HGP at its minimum (HGP −{x})", x=_x))}))
     _formula2 = d("DTFFLCWS = [{hsg} − ({hss2} + {hp})] − [{e} + {hgp}] ± DCSFFLP = {a} ± DCSFFLP mm · car sill "
                   "above: + · below: − · level: ±0", hsg=BL.mm_txt(est2["hsg"]), hss2=BL.mm_txt(est2["hss2"]),
                   hp=BL.mm_txt(est2["hp"]), e=BL.mm_txt(r["e"]), hgp=BL.mm_txt(est2["hgp"]), a=BL.mm_txt(r["a"]))

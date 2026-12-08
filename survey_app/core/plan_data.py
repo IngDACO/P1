@@ -211,7 +211,8 @@ def por_herramienta(datos: dict) -> list:
 
     Un solo plano alimenta las cinco: no hay unos valores "del survey" y otros
     "extra", son de igual importancia. Devuelve
-    [{'tool': etiqueta, 'items': [(label, valor|None)]}] — valor None = no leído.
+    [{'tool': etiqueta, 'items': [(label, valor|None)], 'opcionales': {label}}] — valor None = no leído;
+    `opcionales` (v739) = los que no son una falta si no se leyeron.
     """
     if not datos:
         return []
@@ -244,7 +245,10 @@ def por_herramienta(datos: dict) -> list:
          "items": [("HKP", _v("hkp"))]},
         {"tool": "Belting",          # v738 · y lo del caso II (el contrapeso arriba)
          "items": [("HQ", _v("hq")), ("HGP", _v("hgp")), ("HSG", _v("hsg")), ("HSS2", _v("hss2")),
-                   ("HP", _v("hp"))]},
+                   ("HP", _v("hp"))],
+         # ⚠️ v739 · solo los pide el caso II y un plano leído antes de v738 no los trae: salían «⚠ missing» en
+         # rojo justo encima de «The drawing gave everything the tools need» (no cuentan en `faltan`, v738)
+         "opcionales": {"HSG", "HSS2", "HP"}},
     ]
 
 

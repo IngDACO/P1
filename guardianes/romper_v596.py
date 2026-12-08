@@ -24,9 +24,10 @@ TB = "core/tabla.py"
 ROTURAS = [
     ("⚠️ la columna DSTS vuelve sin formato («21» junto a «21.0»)", BE,
      [('"DSTS (mm)": tabla.mm1(t("DSTS (mm)"))', '"DSTS (mm)": st.column_config.Column(t("DSTS (mm)"))')]),
+    # ⚠️ v739 · re-anclada con su razón: `mm1` lleva ahora `width`/`help` (la tabla del belting caso II a 375 px)
     ("…o con otro formato (sin decimal)", TB,
-     [('    return st.column_config.NumberColumn(label, format="%.1f")\n',
-       '    return st.column_config.NumberColumn(label, format="%.0f")\n')]),
+     [('    return st.column_config.NumberColumn(label, format="%.1f", width=width, help=help)\n',
+       '    return st.column_config.NumberColumn(label, format="%.0f", width=width, help=help)\n')]),
     ("…o pierde su etiqueta (la regla de v579)", TB,
      [('    return st.column_config.NumberColumn(label, format=', '    return st.column_config.NumberColumn(format=')]),
     ("⚠️ el diagrama vuelve a «DSTS 21 mm»", BL,
