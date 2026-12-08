@@ -43,7 +43,8 @@ ROTURAS = [
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", HO,
-           [("def _fin_html(f) -> str:\n", "# (control) comentario inocuo\ndef _fin_html(f) -> str:\n")])
+           [("def _fin_html(f, clase=\"\") -> str:\n",
+             "# (control) comentario inocuo\ndef _fin_html(f, clase=\"\") -> str:\n")])
 
 
 def corre():

@@ -46,6 +46,19 @@ MAX_SIN_NADIE = 8       # obras atrasadas sin nadie que se nombran en Today's cr
 # ⚠️ v715 · lo que se toca, al menos 36 px de alto (v326; IDENTIDAD_VISUAL.md § 8): en v713 las píldoras del resumen
 # medían 30 px y las de personas, obras y verbos 28; se tocan con el dedo, en obra
 ALTO_TOQUE = 36
+# v736 · En la TABLETA, las tres parejas del Home a partes iguales (la opción A de la maqueta del 08/12,
+# `C:\CopeX\diseno\home_tableta`, elegida por el usuario): con 1,55 : 1, a 768 «Needs you today» medía 256 px (títulos
+# en 2 líneas) y quedaba un hueco bajo Projects. Va por el ancho de la FILA (contenedor `opsrow`), medido en producción:
+# 578 px a 641 de pantalla, 693 a 768, 825 a 900, 949 a 1024 y 1205 a 1280. Hasta `_FILA_IGUAL_PX`, a medias (a 900,
+# 396 | 396: «Needs you today» con 367 px de contenido y los títulos en una línea); a 1024, 1,55 : 1 (todo cabe).
+# Y solo con la pantalla por ENCIMA de `_APILA_ST_PX`: hasta ahí Streamlit APILA las columnas (medido: a 640, una
+# fila de 618 px apilada; a 641, de 578 en dos), y de 578 a 618 el ancho de la fila no lo distingue. Sin el corte, la
+# regla le ganaba al apilado: en el móvil, la tabla de obras a 144 px (medido con un estilo temporal).
+_FILA_IGUAL_PX = 880
+_APILA_ST_PX = 640
+_PAREJAS = ("ops_jobs", "ops_necesita", "ops_mapa", "ops_proximos", "ops_equipo", "ops_cash_caja")
+_FILA_PAR = ('[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] :is('
+             + ",".join(".st-key-" + k for k in _PAREJAS) + "))")
 
 
 def _esc(s) -> str:
@@ -139,6 +152,13 @@ _CSS = f"""<style>
   border-bottom:1px solid {T.PISTA};padding:1px 0}}
 .st-key-ops_tabla [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{{min-width:0!important}}
 @container (max-width:520px){{.st-key-ops_tabla [data-testid="stColumn"]:nth-child(4){{display:none!important}}}}
+.ops-end2,.ops-colh-end{{display:none}}
+@container (max-width:520px){{.st-key-ops_tabla .ops-end2{{display:block!important;color:{T.GRIS_TXT}!important;margin-top:1px}}
+ .st-key-ops_tabla .ops-colh-end{{display:inline!important}}}}
+{_FILA_PAR}{{container:opsrow/inline-size}}
+@media (min-width:{_APILA_ST_PX + 1}px){{@container opsrow (max-width:{_FILA_IGUAL_PX}px){{
+ {_FILA_PAR} > [data-testid="stColumn"]{{flex:1 1 0%!important;width:auto!important;min-width:0!important}}
+}}}}
 [class*="st-key-opsp_"] button{{justify-content:flex-start!important;padding:0!important;min-height:{ALTO_TOQUE}px!important}}
 [class*="st-key-opsp_"] button p{{font-size:{T.FS_MD}px!important;font-weight:700!important;color:{T.TXT}!important}}
 [class*="st-key-opsp_"] button:hover p{{color:{T.AZUL}!important}}
@@ -552,10 +572,14 @@ def _barra(f) -> str:
             "</div>")
 
 
-def _fin_html(f) -> str:
+def _fin_html(f, clase="") -> str:
     """⚠️ v716 · «Finish»: el fin del plan y, si la previsión es otra, «plan → previsto» (en rojo si se va más tarde).
     Sustituye a «Next step», que repetía lo de otras cajas (medido con las 16 obras de cliente1: 8 «should have started»
-    = Needs you today, 4 hitos = Next 7 days). Era lo único de la obra que no se veía en el Home."""
+    = Needs you today, 4 hitos = Next 7 days). Era lo único de la obra que no se veía en el Home.
+    v736 · `clase`: la misma fecha, DEBAJO de la barra de avance (`ops-end2`), para cuando la tabla mide menos de 520 px
+    y la 4ª columna se esconde (la tableta con las parejas a medias, el móvil y ~900 px de pantalla). Medido con un
+    estilo temporal en producción: «21/10 → 13/01» cabe en la columna del avance (92 px a 768, 99 a 375) y la fila
+    sigue en 39 px."""
     from core.num import parse_date
     plan, prev = parse_date(f["fin"]), f.get("prev")
     if prev and plan and prev.strftime("%Y%m%d") != plan.strftime("%Y%m%d"):
@@ -567,7 +591,8 @@ def _fin_html(f) -> str:
         html = x.strftime("%d/%m") if x else "—"
     _tit = t("Planned end {p} · forecast {f}", p=dmy(plan) if plan else "—",
              f=prev.strftime("%d/%m/%Y") if prev else "—")
-    return (f"<div style='font-size:{T.FS_SM}px;color:{T.TXT};white-space:nowrap;overflow:hidden;"
+    _cl = f" class='{_esc(clase)}'" if clase else ""
+    return (f"<div{_cl} style='font-size:{T.FS_SM}px;color:{T.TXT};white-space:nowrap;overflow:hidden;"
             f"text-overflow:ellipsis' title='{_esc(_tit)}'>{html}</div>")
 
 
@@ -584,16 +609,18 @@ def _tabla_obras(filas):
             return
         with st.container(key="ops_tabla"):
             _sp = [2.3, 1.6, 1.05, 2.1]
-            for col, tx in zip(st.columns(_sp, vertical_alignment="center"),
-                               (t("Project"), t("Progress"), t("Schedule"), t("Finish"))):
-                col.markdown(f"<span class='ops-colh'>{_esc(tx)}</span>", unsafe_allow_html=True)
+            for j, (col, tx) in enumerate(zip(st.columns(_sp, vertical_alignment="center"),
+                                              (t("Project"), t("Progress"), t("Schedule"), t("Finish")))):
+                # v736 · estrecha, la cabecera del avance dice también «· Finish» (la fecha va debajo de la barra)
+                _mas = f"<span class='ops-colh-end'> · {_esc(t('Finish'))}</span>" if j == 1 else ""
+                col.markdown(f"<span class='ops-colh'>{_esc(tx)}{_mas}</span>", unsafe_allow_html=True)
             for i, f in enumerate(ordenar(filas, modo)[:FILAS_OBRAS]):
                 c1, c2, c3, c4 = st.columns(_sp, vertical_alignment="center")
                 # v716 · lo siguiente del plan (la antigua «Next step»), en la ayuda: no se pierde
                 if c1.button(f["nombre"], key=f"opsp_{i}", type="tertiary", wrap=False,
                              help=t("{s} — open the project", s=f["sig"]["texto"])):
                     _abrir_obra(f["pid"])
-                c2.markdown(_barra(f), unsafe_allow_html=True)
+                c2.markdown(_barra(f) + _fin_html(f, "ops-end2"), unsafe_allow_html=True)
                 c3.markdown(_pildora(f), unsafe_allow_html=True)
                 c4.markdown(_fin_html(f), unsafe_allow_html=True)
 
