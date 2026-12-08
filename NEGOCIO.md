@@ -20,7 +20,9 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 **Técnico de obra (el diferenciador)**
 - **Survey + optimizador**: lee el plano (PDF), calcula límites y la mejor posición del elevador.
 - **Cinco herramientas técnicas**: Survey · Plomadas · Corte de rieles · Corte de buffers · Belting,
-  todas con diagramas a escala, PDF propio y guardado en el proyecto.
+  todas con diagramas a escala, PDF propio y guardado en el proyecto. El Belting cubre los dos casos de
+  Schindler (v738): cabina arriba (DSTS) y contrapeso arriba (DTFFLCWS, con la tabla de elongación de los STM
+  por recorrido), y el asistente también lo calcula.
 - **El plano se lee UNA vez** al crear la obra y alimenta a las cinco.
 - **Informes con IA**: uno para el cliente (descargable) y uno técnico interno (auto por correo).
 
@@ -420,4 +422,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 08/12/2026 (v532-v737).*
+*Última puesta al día del estado de hecho: 08/12/2026 (v532-v738).*
