@@ -59,6 +59,15 @@ _APILA_ST_PX = 640
 _PAREJAS = ("ops_jobs", "ops_necesita", "ops_mapa", "ops_proximos", "ops_equipo", "ops_cash_caja")
 _FILA_PAR = ('[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] :is('
              + ",".join(".st-key-" + k for k in _PAREJAS) + "))")
+# v737 · El nombre de la obra en la tabla, ENTERO: hasta `_NOMBRE_LINEAS` líneas con interlineado `_NOMBRE_LH`
+# (era una sola línea con «…»; medido con v736: cortados 6 de 8 a 1024 y 7 de 8 a 768). Dos líneas de FS_MD
+# (2 × 13 × 1,25 = 32,5 px) caben en el alto del botón (ALTO_TOQUE, 36): la fila sigue de 39 px. Solo un nombre que
+# pide TRES crece (a 52 px): a 641 de pantalla, los dos de 35 caracteres en 97 px (desde ~700 caben en dos). El botón,
+# arriba (`vertical-align:top`): en la línea base, con dos líneas su caja ganaba el descendente y la fila pasaba a 43
+# (medido a 375).
+_NOMBRE_LINEAS = 3
+_NOMBRE_LH = 1.25
+_ATRIB_PX = 11
 
 
 def _esc(s) -> str:
@@ -162,6 +171,10 @@ _CSS = f"""<style>
 [class*="st-key-opsp_"] button{{justify-content:flex-start!important;padding:0!important;min-height:{ALTO_TOQUE}px!important}}
 [class*="st-key-opsp_"] button p{{font-size:{T.FS_MD}px!important;font-weight:700!important;color:{T.TXT}!important}}
 [class*="st-key-opsp_"] button:hover p{{color:{T.AZUL}!important}}
+.st-key-ops_tabla [class*="st-key-opsp_"] button{{vertical-align:top!important}}
+.st-key-ops_tabla [class*="st-key-opsp_"] button p{{white-space:normal!important;display:-webkit-box!important;-webkit-box-orient:vertical!important;
+ -webkit-line-clamp:{_NOMBRE_LINEAS}!important;overflow:hidden!important;line-height:{_NOMBRE_LH}!important;
+ overflow-wrap:anywhere!important;text-align:left!important}}
 
 .st-key-ops_necesita [data-testid="stHorizontalBlock"]{{flex-wrap:nowrap!important;gap:.5rem!important}}
 .st-key-ops_necesita [data-testid="stColumn"]{{min-width:0!important}}
@@ -617,7 +630,8 @@ def _tabla_obras(filas):
             for i, f in enumerate(ordenar(filas, modo)[:FILAS_OBRAS]):
                 c1, c2, c3, c4 = st.columns(_sp, vertical_alignment="center")
                 # v716 · lo siguiente del plan (la antigua «Next step»), en la ayuda: no se pierde
-                if c1.button(f["nombre"], key=f"opsp_{i}", type="tertiary", wrap=False,
+                # v737 · sin `wrap=False`: el nombre parte línea (hasta `_NOMBRE_LINEAS`, por el CSS), no se corta
+                if c1.button(f["nombre"], key=f"opsp_{i}", type="tertiary",
                              help=t("{s} — open the project", s=f["sig"]["texto"])):
                     _abrir_obra(f["pid"])
                 c2.markdown(_barra(f) + _fin_html(f, "ops-end2"), unsafe_allow_html=True)
@@ -718,8 +732,12 @@ def _mapa(filas, eq):
             m = folium.Map(location=[sum(p["plat"] for p in pins) / len(pins),
                                      sum(p["plng"] for p in pins) / len(pins)], zoom_start=11)
             # en un mapa estrecho (el móvil), solo los círculos: los nombres se pisarían
+            # v737 · la atribución a `_ATRIB_PX` (salía a 16 px, Leaflet la trae a 12): en el mapa de 243 px (641 de pantalla,
+            # a medias desde v736) ocupaba 2 líneas y 45 px; a 11, una línea de 15 px y 215 de ancho (medido). Se queda: la
+            # pide la licencia de OpenStreetMap
             m.get_root().header.add_child(folium.Element(
-                "<style>@media (max-width:480px){.ops-lbl{display:none!important}}</style>"))
+                "<style>@media (max-width:480px){.ops-lbl{display:none!important}}"
+                f".leaflet-control-attribution{{font-size:{_ATRIB_PX}px!important}}</style>"))
             if len(pins) > 1:
                 m.fit_bounds([[min(p["plat"] for p in pins), min(p["plng"] for p in pins)],
                               [max(p["plat"] for p in pins), max(p["plng"] for p in pins)]], padding=(30, 30))
