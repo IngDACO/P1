@@ -43,7 +43,9 @@ ROTURAS = [
      CU, [('f"@container clis (max-width:{_TARJETAS_PX}px){{.st-key-cpx_clis_wide',
            'f"@media (max-width:{_TARJETAS_PX}px){{.st-key-cpx_clis_wide')]),
     ("las tarjetas no se ocultan hasta 1040 px (tabla y tarjetas a la vez)",
-     CU, [("(min-width:{_TARJETAS_PX + 1}px)", "(min-width:{_TARJETAS_PX + 400}px)")]),
+     # v746 · re-anclada: «(min-width:{_TARJETAS_PX + 1}px)» sale ahora DOS veces (la regla de la envoltura de las
+     # tarjetas, v746); el ancla es la regla del BLOQUE de las tarjetas. La misma rotura.
+     CU, [("(min-width:{_TARJETAS_PX + 1}px){{.st-key-cpx_clis_cards", "(min-width:{_TARJETAS_PX + 400}px){{.st-key-cpx_clis_cards")]),
     ("la tabla fuera de su contenedor (el CSS no la oculta)",
      CU, [('    with st.container(key="cpx_clis_wide"):', '    with st.container(key="cpx_clis_ancha"):')]),
     ("el nombre de la tarjeta, por debajo de 36 px de toque",

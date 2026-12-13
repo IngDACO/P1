@@ -580,6 +580,7 @@ _TARJETAS_PX = 640
 _MAX_TARJETAS = 15
 _ALTO_TOQUE = 36          # lo que se toca, ≥ 36 px (IDENTIDAD_VISUAL § 8)
 _ALTO_ACCION = 40         # Call · Email · Map: con el dedo, en la obra
+_ENVOLTURA = '[data-testid="stLayoutWrapper"]'    # v746 · lo que envuelve un bloque con clave (Streamlit 1.67)
 
 
 def _css_contactos() -> str:
@@ -589,8 +590,20 @@ def _css_contactos() -> str:
         ".st-key-cpx_clis_tabla{container-type:inline-size;container-name:clis}"
         f"@container clis (max-width:{_TARJETAS_PX}px){{.st-key-cpx_clis_wide{{display:none!important}}}}"
         f"@container clis (min-width:{_TARJETAS_PX + 1}px){{.st-key-cpx_clis_cards{{display:none!important}}}}"
+        # v746 · lo visto al medir v745: la vista oculta dejaba su ENVOLTURA (`stLayoutWrapper`) y el bloque del
+        # `<style>`, cada uno con el hueco del bloque (~10 px): dos huecos vacíos bajo la tabla o sobre las tarjetas.
+        # Se ocultan los dos (un `<style>` dentro de algo oculto sigue aplicando).
+        f"@container clis (max-width:{_TARJETAS_PX}px){{{_ENVOLTURA}:has(> .st-key-cpx_clis_wide)"
+        "{display:none!important}}"
+        f"@container clis (min-width:{_TARJETAS_PX + 1}px){{{_ENVOLTURA}:has(> .st-key-cpx_clis_cards)"
+        "{display:none!important}}"
+        '.st-key-cpx_clis_tabla > [data-testid="stElementContainer"]:has(style){display:none!important}'
         ".st-key-cpx_clis_cards{gap:10px!important}"
         '[class*="st-key-cli_card_"][data-testid="stVerticalBlock"]{gap:4px!important;padding:12px 14px!important}'
+        # v746 · el markdown de Streamlit lleva −16 px abajo (por el margen del último párrafo): sin párrafos, las
+        # píldoras se salían 3 px por debajo de la tarjeta (medido a 768 y a 375)
+        '[class*="st-key-cli_card_"] [data-testid="stMarkdown"] [data-testid="stMarkdownContainer"]'
+        "{margin-bottom:0!important}"
         '[class*="st-key-cli_card_open_"] button,[class*="st-key-cli_card_open_"] button > div'
         "{justify-content:flex-start!important;text-align:left!important;width:100%;padding:0!important;"
         f"min-height:{_ALTO_TOQUE}px!important}}"
