@@ -318,7 +318,9 @@ def recortar_jornada_oficina(grupo, usuario, nombre, entrada, salida_actual, sal
                                      + [(timeclock.TIPO_GENERAL, "", res["jornada"][0], res["jornada"][1])]):
         okr, cid = registrar(grupo, usuario, nombre, tipo, proy, CAMPO_OUT, vieja, nueva, motivo=_nota)
         if okr:
-            aprobar(cid, revisor, nota=_nota)
+            _oka, _ma = aprobar(cid, revisor, nota=_nota)
+            if not _oka:            # v742 · el fichaje YA está corregido: queda «pending» en la bandeja, se apunta
+                logger.warning("recortar_jornada_oficina: %s apuntada y sin aprobar: %s", cid, _ma)
         else:
             logger.warning("recortar_jornada_oficina: el fichaje se corrigió pero no se apuntó: %s", cid)
     from datetime import datetime
@@ -352,7 +354,9 @@ def anadir_dia_oficina(grupo, usuario, nombre, entrada, salida, proyecto, proyec
     _v = entrada.strftime(timeclock.FMT) + _SEP_DIA + salida.strftime(timeclock.FMT)
     okr, cid = registrar(grupo, usuario, nombre, timeclock.TIPO_GENERAL, proyecto, CAMPO_DIA, "", _v, motivo=_mot)
     if okr:
-        aprobar(cid, revisor, nota=_mot)
+        _oka, _ma = aprobar(cid, revisor, nota=_mot)
+        if not _oka:                # v742 · el día YA está añadido: queda «pending» en la bandeja, se apunta
+            logger.warning("anadir_dia_oficina: %s apuntada y sin aprobar: %s", cid, _ma)
     else:
         logger.warning("anadir_dia_oficina: el día se añadió pero no se apuntó: %s", cid)
     from core.num import dmy as _dmy

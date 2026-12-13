@@ -758,8 +758,15 @@ def anular(fid: str, destino_cobros: str = None, quien: str = "", _desde_reclama
     res = _anular_factura(f, fid, destino_cobros, quien)
     if res[0] and _cids:
         from core import claims as _CL
+        # ⚠️ v742 · se dice lo que PASÓ: «Its claim was cancelled too» salía aunque la certificación siguiera contando
+        _no = []
         for _c in _cids:
-            _CL.anular(_c, _con_factura=False)
+            _okc, _mc = _CL.anular(_c, _con_factura=False)
+            if not _okc:
+                _no.append(f"{_c} ({_mc})")
+        if _no:
+            return True, res[1] + " " + t("⚠️ Its claim was NOT cancelled and still counts: {l}. Cancel it from the "
+                                          "project's claims.", l="; ".join(_no))
         return True, res[1] + " " + t("Its claim was cancelled too.")
     return res
 

@@ -64,7 +64,9 @@ def _contacto_uno(sel, key_prefix="cc"):
     elif tg:
         st.success(t(":material/check_circle: Telegram linked."))
         if st.button(t("Unlink Telegram"), key=f"{key_prefix}_tgu"):
-            auth.set_contact(sel, telegram="")
+            _okt, _mt = auth.set_contact(sel, telegram="")
+            if not _okt:                    # v742 · decía nada y seguía vinculado
+                flash.error(t("Telegram was not unlinked: {e}", e=_mt))
             st.rerun()
     else:
         bot  = notify.bot_username()
@@ -91,8 +93,10 @@ def _contacto_uno(sel, key_prefix="cc"):
         st.caption(t("2) Once they have, press:"))
         if st.button(t(":material/link: Link this user's Telegram"), key=f"{key_prefix}_tgl"):
             _d = notify.telegram_diagnostico(code)
-            if _d.get("chat_id"):
-                auth.set_contact(sel, telegram=_d["chat_id"])
+            _okt, _mt = (auth.set_contact(sel, telegram=_d["chat_id"]) if _d.get("chat_id") else (False, ""))
+            if _d.get("chat_id") and not _okt:  # v742 · lo encontró y NO se guardó: decía «linked»
+                st.error(t("Telegram found, but it could not be saved: {e}. Press it again.", e=_mt))
+            elif _d.get("chat_id"):
                 st.session_state.pop(_kcod, None)       # v653 · de un solo uso
                 # v653 · de QUIÉN es el chat que quedó, para que se vea si no es esa persona
                 flash.exito(t(":material/check_circle: Telegram linked: {n}.",
@@ -1009,11 +1013,13 @@ def _owner_usuarios():
                     st.error(_err)
                 else:
                     ok, msg = auth.add_user(u, pw, rl, nm, gr)
-                    if ok and em.strip():
-                        auth.set_contact(u, email=em)
+                    _okc, _mc = (auth.set_contact(u, email=em) if ok and em.strip() else (True, ""))
                     if ok:
                         st.session_state["_fo_gen"] = _g + 1
                         flash.exito(msg)
+                        if not _okc:        # v742 · la cuenta existe; el email NO quedó (se decía nada)
+                            flash.aviso(t("User created, but the email was not saved: {e}. Add it in the user's "
+                                          "contact.", e=_mc))
                         st.rerun()
                     else:
                         st.error(msg)
@@ -1751,9 +1757,12 @@ def _crear_usuario_form(grupo):
                 # podia dar de alta a NADIE de campo — el fallo que se reporto.
                 ok, msg = auth.add_user(u, pw, "field", nm, grupo)
                 if ok:
-                    auth.set_contact(u, email=em)
+                    _okc, _mc = auth.set_contact(u, email=em)
                     st.session_state["_fc_gen"] = _g + 1
                     flash.exito(msg)
+                    if not _okc:            # v742 · sin email el campo no recibe avisos: se dice
+                        flash.aviso(t("User created, but the email was not saved: {e}. Add it in the user's "
+                                      "contact.", e=_mc))
                     st.rerun()
                 else:
                     st.error(msg)

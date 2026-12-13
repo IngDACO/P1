@@ -49,7 +49,9 @@ ROTURAS = [
     ("⚠️ la firma tardía sin login", M,
      [('        _nuevo["usuario"] = str(usuario).strip()\n', "        pass\n")]),
     ("⚠️ el documento muerto vuelve a quedarse en «Files»", M,
-     [('            projects.delete_document_record(str(fila.get("ProjectID", "")), drive_id)\n', "")]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [('            _okr, _mr = projects.delete_document_record(str(fila.get("ProjectID", "")), drive_id)\n',
+       "            _okr, _mr = True, ''\n")]),
     ("⚠️ dice archivado aunque no lo esté", M, [('    res["archivado"] = bool(nuevo_id)\n', '    res["archivado"] = True\n')]),
     ("⚠️ el historial vuelve a bajar los PDF al pintar", U,
      [("                       data=lambda: drive_store.download(_did),\n",

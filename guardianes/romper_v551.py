@@ -58,9 +58,10 @@ ROTURAS = [
            '"wk": lunes.isoformat()}\n')]),
     ("«Save» no sube la generación",
      # v725 · re-anclada: en `_editor_celda`, 12 espacios menos
-     RU, [('                        pass\n'
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     RU, [('p=_pv))\n'
            '            st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra\n',
-           '                        pass\n')]),
+           'p=_pv))\n')]),
     ("⚠️ las tarjetas KPI vuelven a ser pasivas (el clic no lleva a ningún sitio)",
      RU, [('            st.session_state["_pnl_ir"] = accion\n', '            pass\n')]),
     # v725 · re-anclada: el Radar es «Needs attention» (`{"atencion": True}`), en una línea

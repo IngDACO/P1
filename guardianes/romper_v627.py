@@ -90,7 +90,8 @@ ROTURAS = [
     ("⚠️ se puede tocar lo de otra persona", U,
      [('    if str(r.get("User", "")) != str(usuario):\n        flash.error(t("Request not found."))\n        st.rerun()\n', '')]),
     ("⚠️ cancelar no quita del tablero", U,
-     [('            AU.aplicar_al_roster(r, quitar=True)\n            # ⚠️ v432', '            # ⚠️ v432')]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [('            _okr, _mr = AU.aplicar_al_roster(r, quitar=True)\n', "            _okr, _mr = True, ''\n")]),
     ("⚠️ retirar una pendiente avisa a todos", U,
      [('    ok, msg = AU.cancelar(aid, usuario)\n    if ok:\n        flash.exito(msg)\n        if _estaba:\n',
        '    ok, msg = AU.cancelar(aid, usuario)\n    if ok:\n        flash.exito(msg)\n        if True:\n')]),

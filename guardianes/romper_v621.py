@@ -37,8 +37,9 @@ ROTURAS = [
     ("⚠️ el lateral vuelve a ofrecer cerrar con un olvido", TU,
      [("    elif timeclock.olvidos(sess):\n        _sidebar_olvido()\n    elif gen or prj:\n", "    elif gen or prj:\n")]),
     ("⚠️ el olvido dice cerrado aunque falle", TU,
-     [("        if _mal:\n            flash.error(_mal[0])\n        else:\n            flash.exito(t(\"Session closed at the time given. Your supervisor will review it.\"))\n",
-       "        flash.exito(t(\"Session closed at the time given. Your supervisor will review it.\"))\n")]),
+     # v742 · re-anclada: entre el fallo y el «cerrado» va ahora el aviso sin apunte. La misma rotura
+     [("        if _mal:\n            flash.error(_mal[0])\n        elif _sin_nota:\n",
+       "        if False:\n            flash.error(_mal[0])\n        elif _sin_nota:\n")]),
     ("⚠️ un cierre antes de la entrada a la obra (horas negativas)", TU,
      [("    ok_rango = ci_max is not None and ci_max < fin <= clock.now()\n",
        "    ok_rango = ci_min is not None and ci_min < fin <= clock.now()\n")]),

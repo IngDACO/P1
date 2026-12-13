@@ -40,7 +40,8 @@ ROTURAS = [
     ("H6: el estado de la orden vuelve a minúscula", PU,
      [("{_est_txt(_est)} · ordered", "{_etq(_est)} · ordered")]),
     ("H7: «Order received…» sin «$»", OR,
-     [("(${valor:,.2f}).", "({valor:,.2f}).")]),
+     # v742 · re-anclada: «(${valor:,.2f}). » sale ahora también en el aviso del gasto sin enlazar. La misma rotura
+     [("(${valor:,.2f}).\"", "({valor:,.2f}).\"")]),
     ("H9: la vista previa de la nómina sin las ausencias pagadas", PY,
      [("        _aus = _AUP.horas_pagadas_grupo(grupo, desde, hasta) or {}", "        _aus = {}")]),
     ("H10: el día antes del inicio de la obra ya no avisa", PU,

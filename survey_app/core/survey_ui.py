@@ -1876,7 +1876,7 @@ def render_survey_tab(_ROL, _GRUPO):
                                         if pb and not _ya_plano:
                                             _n_pl = f"Drawing_{_nom_f}.pdf"
                                             fid = drive_store.upload(_pid, _n_pl, pb, "application/pdf")
-                                            projects_data.add_document(_pid, _n_pl, "plano", fid, _usr)
+                                            projects_data.registrar_documento(_pid, _n_pl, "plano", fid, _usr)
                                     except Exception:
                                         _fallos.append(t("the drawing"))
                                     try:
@@ -1884,7 +1884,7 @@ def render_survey_tab(_ROL, _GRUPO):
                                         csv = csv_seguro.tabla(r["survey_orig"]).to_csv(index=False).encode("utf-8")   # v654
                                         _n_mx = f"Survey_matrix_{_nom_f}_{_marca_f}.csv"
                                         fid = drive_store.upload(_pid, _n_mx, csv, "text/csv")
-                                        projects_data.add_document(_pid, _n_mx, "matriz_survey", fid, _usr)
+                                        projects_data.registrar_documento(_pid, _n_mx, "matriz_survey", fid, _usr)
                                     except Exception:
                                         _fallos.append(t("the matrix"))
                                     try:
@@ -1899,7 +1899,7 @@ def render_survey_tab(_ROL, _GRUPO):
                                                 schedule=r.get("schedule"), plumb=r.get("plumb"))
                                             _n_ic = f"Client_report_{_nom_f}_{_marca_f}.pdf"
                                             fid = drive_store.upload(_pid, _n_ic, pdfb, "application/pdf")
-                                            projects_data.add_document(_pid, _n_ic, "informe_cliente", fid, _usr)
+                                            projects_data.registrar_documento(_pid, _n_ic, "informe_cliente", fid, _usr)
                                     except Exception:
                                         _fallos.append(t("the client report"))
                                 # v542 · Por `flash`: el guardado termina en `st.rerun()`

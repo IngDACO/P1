@@ -102,7 +102,9 @@ ROTURAS = [
     ("⚠️ la alarma no dice qué puntos", M,
      [("""pid, grupo, "False car check with %d item(s) marked X: %s" % (len(fallos), _txt),\n""", """pid, grupo, "False car check with X",\n""")]),
     ("⚠️ se archiva como Pre-Start", M,
-     [("""            projects.add_document(pid, fname, "falsecar", drive_id, usuario)\n""", """            projects.add_document(pid, fname, "prestart", drive_id, usuario)\n""")]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [("""            _okd, _md = projects.add_document(pid, fname, "falsecar", drive_id, usuario)\n""",
+       """            _okd, _md = projects.add_document(pid, fname, "prestart", drive_id, usuario)\n""")]),
     ("no queda qué falló", M,
      [("""                      ",".join(str(n) for n in fallos),\n""", """                      "",\n""")]),
     ("sin Drive no se registra", M,
@@ -137,9 +139,13 @@ ROTURAS = [
     ("⚠️ el anexo reemplaza al original", M,
      [("""            for _b in (drive_store.download(drive_id), anexo):\n""", """            for _b in (anexo,):\n""")]),
     ("⚠️ el PDF viejo no se quita", M,
-     [("""            projects.delete_document_record(pid, drive_id)
-            drive_store.delete(drive_id)
-""", """            pass
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [("""            _okr, _mr = projects.delete_document_record(pid, drive_id)
+            if _okr:
+                drive_store.delete(drive_id)
+""", """            _okr, _mr = True, ""
+            if False:
+                drive_store.delete(drive_id)
 """)]),
     ("⚠️ el del Pre-Start cambia de texto", "core/prestart_pdf.py",
      [("""    ref = [[Paragraph("<b>" + _esc(info.get("etiqueta") or "Pre-Start") + "</b><br/>"\n""", """    ref = [[Paragraph("<b>" + _esc(info.get("etiqueta") or "Check") + "</b><br/>"\n""")]),

@@ -77,9 +77,10 @@ ROTURAS = [
      [('    if _donde(st.session_state.get("_admin_sec", ""))[0] != "fichaje" and not _banda_prestart():',
        "    if not _banda_prestart():")]),
     ("⚠️ R3: la corrección no dice qué faltaba ese día", TU,
-     [('                        motivo=t("Forgotten clock out (session left open)")\n'
-       '                        + (f" · {_texto_falta(_sin[tipo])}" if _sin.get(tipo) else ""))',
-       '                        motivo=t("Forgotten clock out (session left open)"))')]),
+     # v742 · re-anclada: el apunte va por `_anotar` (4 espacios menos y un paréntesis más). La misma rotura
+     [('                    motivo=t("Forgotten clock out (session left open)")\n'
+       '                    + (f" · {_texto_falta(_sin[tipo])}" if _sin.get(tipo) else "")):',
+       '                    motivo=t("Forgotten clock out (session left open)")):')]),
     ("R3 mira el día de HOY, no el de la entrada", TU,
      [("grupo, nombre, usuario, dia=_d)\n", "grupo, nombre, usuario)\n")]),
     ("la ventana al fichar no dice que sin firmarlo no se sale", TU,

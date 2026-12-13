@@ -217,7 +217,8 @@ def render_guardar(herramienta: str, titulo_pdf: str, pdf_bytes: bytes,
             # botón pasa a «Saved» mientras el cálculo sea el mismo.
             st.session_state[_kg] = {"firma": firma, "pid": str(prj.get("ID", "")),
                                      "id": res.get("id", ""), "nombre": str(prj.get("Name", "")),
-                                     "drive": bool(res.get("drive_id"))}
+                                     "drive": bool(res.get("drive_id")),
+                                     "sin_files": bool(res.get("sin_files"))}           # v742
             st.rerun()
         else:
             st.error(t("It could not be saved: {e}", e=res.get("error")))
@@ -226,7 +227,9 @@ def render_guardar(herramienta: str, titulo_pdf: str, pdf_bytes: bytes,
         c2.success(t(":green[:material/check_circle:] Saved as **{i}** in {x}.", i=hecho.get("id"),
                      x=literal_md(hecho.get("nombre")))
                    + ("" if hecho.get("drive") else " " + t("(The PDF was not filed in Drive: "
-                                                             "check the connection.)")))
+                                                             "check the connection.)"))
+                   + (" " + t("(The PDF is in Drive, but it did not reach the project Files.)")
+                      if hecho.get("drive") and hecho.get("sin_files") else ""))
 
     # ── Campo: destino AUTOMÁTICO = el proyecto donde fichó ──
     # No lo elige de una lista; ya está trabajando allí. Mismo criterio que el plano

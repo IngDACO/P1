@@ -413,6 +413,7 @@ def firmar(ps_id: str, grupo: str, nombre: str, iniciales: str = "",
     #    el Pre-Start se quedaría sin documento. Así, en el peor caso hay un archivo
     #    de más — visible y recuperable — en vez de uno de menos.
     nuevo_id = ""
+    _reg = True                     # v742 · ¿el PDF nuevo tiene su línea en Files?
     try:
         from core import drive_store
         from core import projects
@@ -420,7 +421,9 @@ def firmar(ps_id: str, grupo: str, nombre: str, iniciales: str = "",
         fname = str(fila.get("File", "")) or f"{ps_id}.pdf"
         if nuevo_pdf and pid and drive_store.is_available():
             nuevo_id = drive_store.upload(pid, fname, nuevo_pdf, "application/pdf")
-            projects.add_document(pid, fname, "prestart", nuevo_id, usuario or nombre)
+            _reg, _md = projects.add_document(pid, fname, "prestart", nuevo_id, usuario or nombre)
+            if not _reg:
+                logger.warning("prestart.firmar: el PDF nuevo %s no entró en Files: %s", nuevo_id, _md)
     except Exception as e:                                        # noqa: BLE001
         logger.warning("prestart.firmar: no se pudo archivar el PDF: %s", e)
 
@@ -447,20 +450,26 @@ def firmar(ps_id: str, grupo: str, nombre: str, iniciales: str = "",
         return res
 
     # 4) ya con la fila apuntando al nuevo, el viejo sobra (best-effort)
-    if nuevo_id and drive_id and nuevo_id != drive_id:
+    # ⚠️ v742 · solo si el nuevo ENTRÓ en Files (si no, Files se quedaba sin ninguno: el viejo se queda), y el archivo
+    # viejo solo se borra si su línea se fue (si no, Files enseñaría uno que ya no se puede abrir).
+    if nuevo_id and drive_id and nuevo_id != drive_id and _reg:
         try:
             # ⚠️ v623 · También su línea en Documents: se borraba el archivo y la línea se quedaba,
             # y en «Files» de la obra salía un documento que ya no se podía abrir.
             from core import drive_store
             from core import projects
-            projects.delete_document_record(str(fila.get("ProjectID", "")), drive_id)
-            drive_store.delete(drive_id)
+            _okr, _mr = projects.delete_document_record(str(fila.get("ProjectID", "")), drive_id)
+            if _okr:
+                drive_store.delete(drive_id)
+            else:
+                logger.warning("prestart.firmar: el PDF anterior %s se queda (su línea no se borró: %s)", drive_id, _mr)
         except Exception as e:                                    # noqa: BLE001
             logger.warning("prestart.firmar: no se pudo borrar el PDF anterior: %s", e)
 
     res["ok"] = True
     res["drive_id"] = nuevo_id or drive_id
     res["archivado"] = bool(nuevo_id)
+    res["sin_files"] = bool(nuevo_id) and not _reg
     return res
 
 
@@ -612,7 +621,11 @@ def submit(data: dict) -> dict:
         from core import projects
         if pid and drive_store.is_available():
             drive_id = drive_store.upload(pid, fname, pdf, "application/pdf")
-            projects.add_document(pid, fname, "prestart", drive_id, creado_por)
+            # v742 · en Drive y en la fila, pero sin su línea en Files: se dice (`sin_files`), no se calla
+            _okd, _md = projects.add_document(pid, fname, "prestart", drive_id, creado_por)
+            if not _okd:
+                logger.warning("prestart: %s está en Drive pero no en Files: %s", drive_id, _md)
+                res["sin_files"] = True
     except Exception as e:
         logger.warning("prestart: archivado en Drive falló: %s", e)
     res["drive_id"] = drive_id

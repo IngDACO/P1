@@ -59,8 +59,9 @@ ROTURAS = [
     # ── los textos ──
     # (v602 · re-ancladas las dos: el plural va por `_plural` y el aviso de archivados es un BOTÓN)
     ("⚠️ «… projects linked.» vuelve a un f-string sin `t()`", CU,
-     [('flash.exito(_plural(len(_sel), "{n} project linked.", "{n} projects linked."))',
-       'flash.exito(f"{len(_sel)} projects linked.")')]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [('flash.exito(_plural(_hechos, "{n} project linked.", "{n} projects linked."))',
+       'flash.exito(f"{_hechos} projects linked.")')]),
     ("el aviso de archivados vuelve sin `t()`", CU,
      [('st.button(":material/inventory_2: " + _plural(_n_arch, "{n} archived client hidden — show it",',
        'st.button(f":material/inventory_2: {_n_arch} archived clients hidden") if False else '

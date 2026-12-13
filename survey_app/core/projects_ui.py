@@ -603,8 +603,9 @@ def _cargar_plano(pid: str):
                         if drive_store.is_configured():
                             _fid = drive_store.upload(pid, _pdf.name, _pdf.getvalue(),
                                                       "application/pdf")
-                            P.add_document(pid, _pdf.name, "plano", _fid,
-                                           st.session_state.get("auth", {}).get("usuario", ""))
+                            # v742 · LANZA si la fila no se escribe: es el mismo «no se archivó» de abajo
+                            P.registrar_documento(pid, _pdf.name, "plano", _fid,
+                                                  st.session_state.get("auth", {}).get("usuario", ""))
                     except Exception as e:
                         # Los DATOS del plano (PlanoJSON) ya se guardaron arriba, que es
                         # lo que leen las herramientas; archivar el PDF es accesorio y no
@@ -637,7 +638,7 @@ def _cargar_plano(pid: str):
                                       "If the drawing is right, change it in Data.", a=_dif_ns[0], b=_dif_ns[1]))
                 if _sin_drive:
                     flash.aviso(t(":material/info: The drawing data was saved, but **the PDF could not be filed** "
-                                  "in Drive."))
+                                  "in the project Files."))
                 st.rerun()
             except Exception as e:
                 _barra.empty()
@@ -773,9 +774,13 @@ def _archivos_section(pid: str):
     _pend = st.session_state.pop(_kb, None)
     if _pend:
         try:
-            if _pend.get("did"):
-                drive_store.delete(_pend["did"])
-            _ok, _msg = P.delete_document_record(pid, _pend.get("did"))
+            # ⚠️ v742 · si Drive NO lo borra, la fila se queda: se borraba igual y el archivo seguía en Drive sin que
+            # Files lo enseñara (OL04 de Codex). `delete` da True también si ya no existía (404): el reintento sirve.
+            if _pend.get("did") and not drive_store.delete(_pend["did"]):
+                _ok, _msg = False, t("Drive did not delete «{x}»: it is still in Files. Try again.",
+                                     x=_pend.get("nombre") or t("file"))
+            else:
+                _ok, _msg = P.delete_document_record(pid, _pend.get("did"))
             if _ok:
                 flash.exito(t("«{x}» deleted.", x=_pend.get("nombre") or t("file")))
                 if _pend.get("did"):
@@ -1105,19 +1110,45 @@ def _subir_documento(pid, es_campo, sube_tipos, usuario):
             # v616 · por su etiqueta (salían los valores internos: «informe_cliente», «foto»…)
             tipo = st.selectbox(t("Type"), sube_tipos, key=f"uptipo_{pid}",
                                 format_func=lambda x: _TIPO_LABEL.get(x, x))
+        # ⚠️ v742 · el archivo ya en Drive y SIN su fila (OL02 de Codex): se queda en la sesión y se reintenta SOLO el
+        # registro, con el MISMO archivo (subirlo otra vez dejaba dos en Drive). O se descarta, y se borra de Drive.
+        _kreg = f"_updoc_sinreg_{pid}"
+        _sinreg = st.session_state.get(_kreg)
+        if _sinreg:
+            st.warning(t("«{x}» is in Drive, but it is not in Files yet: {e}", x=_sinreg["nombre"], e=_sinreg["error"]))
+            _r1, _r2 = st.columns(2)
+            if _r1.button(t(":material/refresh: Retry registering"), key=f"upreg_{pid}", type="primary"):
+                ok, msg = P.add_document(pid, _sinreg["nombre"], _sinreg["tipo"], _sinreg["fid"], usuario)
+                if ok:
+                    st.session_state.pop(_kreg, None)
+                    flash.exito(t("Document uploaded."))
+                    st.rerun()
+                _sinreg["error"] = msg
+                st.error(msg)
+            if _r2.button(t(":material/delete: Discard it"), key=f"updesc_{pid}"):
+                if drive_store.delete(_sinreg["fid"]):
+                    st.session_state.pop(_kreg, None)
+                    flash.info(t("«{x}» was removed from Drive.", x=_sinreg["nombre"]))
+                    st.rerun()
+                st.error(t("Drive did not delete it. Try again."))
         if st.button(t("Upload"), key=f"upbtn_{pid}"):
             if up is None:
                 st.error(t("Choose a file first."))
             else:
+                fid = None
                 try:
                     fid = drive_store.upload(pid, up.name, up.getvalue(),
                                              up.type or "application/octet-stream")
-                    P.add_document(pid, up.name, tipo, fid, usuario)
-                    flash.exito(t("Document uploaded."))
-                    st.session_state[f"_updoc_gen_{pid}"] = _ug + 1
-                    st.rerun()
                 except Exception as ex:
                     st.error(t("It could not be uploaded: {e}", e=ex))          # v616 · traducible
+                if fid:
+                    ok, msg = P.add_document(pid, up.name, tipo, fid, usuario)
+                    st.session_state[f"_updoc_gen_{pid}"] = _ug + 1
+                    if ok:
+                        flash.exito(t("Document uploaded."))
+                    else:
+                        st.session_state[_kreg] = {"fid": fid, "nombre": up.name, "tipo": tipo, "error": msg}
+                    st.rerun()
 
 
 def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
@@ -1438,10 +1469,10 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
                     try:
                         # v590 · «drawing.pdf» (el tipo «plano» es la CLAVE y no cambia)
                         fid = drive_store.upload(res, "drawing.pdf", _pb, "application/pdf")
-                        P.add_document(res, "drawing.pdf", "plano", fid,
-                                       st.session_state.get("auth", {}).get("usuario", ""))
+                        P.registrar_documento(res, "drawing.pdf", "plano", fid,      # v742 · lanza si no queda
+                                              st.session_state.get("auth", {}).get("usuario", ""))
                     except Exception:
-                        flash.info(t(":material/attach_file: The drawing could not be filed in Drive."))
+                        flash.info(t(":material/attach_file: The drawing could not be filed in the project Files."))
                 for _k in (_kd, f"{_kd}_bytes", f"{_kd}_id"):
                     st.session_state.pop(_k, None)
 
@@ -2550,7 +2581,12 @@ def _guardar_datos_obra(pid, grupo, prj, campos, ctx, cierre="", liberar=False):
     _parada = ("On hold", "Cancelled")
     _reanuda = bool(not cierre and str(prj.get("ManualStatus", "") or "") in _parada
                     and str(campos.get("ManualStatus", "") or "") not in _parada)
-    P.update_project(pid, campos)
+    # ⚠️ v742 · si no se guarda, se dice y NADA más: decía «Changes saved.» y avisaba a la cuadrilla de un cambio que
+    # la hoja no tenía.
+    _okg, _msgg = P.update_project(pid, campos)
+    if not _okg:
+        flash.error(t("The changes were NOT saved: {e}", e=_msgg))
+        st.rerun()
     # Notificar a los usuarios de campo recién asignados
     nuevos = [x for x in asignados if x not in actuales]
     _sent, _avisados = 0, []

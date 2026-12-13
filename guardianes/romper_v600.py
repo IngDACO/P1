@@ -47,12 +47,14 @@ ROTURAS = [
     ("⚠️ un activo de baja vuelve a poder pasar a «available» editándolo", IN,
      [("        if (_est == BAJA) != (_act in (\"NO\", \"FALSE\", \"0\")):\n", "        if False:\n")]),
     ("⚠️ la baja vuelve a escribir «baja»", IN,
-     [('        _log_mov(grupo or str(a.get("Group", "")), aid, "written off", ubic_str(a), BAJA,\n',
-       '        _log_mov(grupo or str(a.get("Group", "")), aid, "written off", ubic_str(a), "baja",\n')]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [('        _m = _log_mov(grupo or str(a.get("Group", "")), aid, "written off", ubic_str(a), BAJA,\n',
+       '        _m = _log_mov(grupo or str(a.get("Group", "")), aid, "written off", ubic_str(a), "baja",\n')]),
     ("…la reactivación también", IN,
      # v691 · re-anclada: la reactivación vuelve a un almacén (H11 del ciclo 5). La misma rotura
-     [('        _log_mov(_g, aid, "reactivated", BAJA, f"warehouse: {_bod}", "", "", "", creado_por=creado_por)\n',
-       '        _log_mov(_g, aid, "reactivated", "baja", f"warehouse: {_bod}", "", "", "", creado_por=creado_por)\n')]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [('        _m = _log_mov(_g, aid, "reactivated", BAJA, f"warehouse: {_bod}", "", "", "", creado_por=creado_por)\n',
+       '        _m = _log_mov(_g, aid, "reactivated", "baja", f"warehouse: {_bod}", "", "", "", creado_por=creado_por)\n')]),
     ("⚠️ la devolución vuelve a escribir «bodega: …»", IN,
      [('(f"warehouse: {bodega}" if bodega else "warehouse")', '(f"bodega: {bodega}" if bodega else "bodega")')]),
     ("⚠️ un 2º toque de salida vuelve a valer", IN,

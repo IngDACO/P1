@@ -227,7 +227,10 @@ if _src_av and "out_ts=fin" in _src_av:
     ok("_aviso_olvido conserva el cierre con hora explícita (v164)")
 else:
     fallo("_aviso_olvido perdió el cierre con hora: volverían las horas fantasma")
-if _src_av and "correcciones.registrar" in _src_av:
+# v742 · CADUCADO con su razón: el apunte va por `_anotar` (que llama a `correcciones.registrar` y devuelve si quedó, para
+# decir «tell them» en vez de «Your supervisor will review it» cuando no queda). Se mira el camino entero.
+_src_an = ast.get_source_segment(fuente("timeclock_ui"), func("timeclock_ui", "_anotar")) or ""
+if _src_av and "_anotar(" in _src_av and "correcciones.registrar" in _src_an:
     ok("el cierre de una sesión olvidada queda anotado para el admin")
 else:
     fallo("cerrar una sesión olvidada no deja rastro para el admin")

@@ -162,7 +162,7 @@ def _out(*a, **k):
     st.session_state.setdefault("_cierres", []).append(k.get("out_ts"))
     return E.get("out", (True, "ok"))
 T.clock_out = _out
-C.registrar = lambda *a, **k: None
+C.registrar = lambda *a, **k: (True, "COR-1")  # v742 · CADUCADO: la real devuelve (ok, …) y ahora la app lo LEE (antes lo tiraba)
 prestart.hecho_hoy = lambda *a, **k: True
 prestart.pendiente_de_firma = lambda *a, **k: {}
 U._proyectos_para = lambda rol, u, g: (E["proys"], True)

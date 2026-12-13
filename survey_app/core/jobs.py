@@ -553,7 +553,9 @@ def al_fichar(jid, usuario) -> None:
     try:
         job = get(jid)
         if job and estado(job) in (POR_PROGRAMAR, PROGRAMADO):
-            _cambiar(jid, usuario, EN_CURSO, "clocked in")
+            _okc, _mc = _cambiar(jid, usuario, EN_CURSO, "clocked in")
+            if not _okc:            # v742 · el fichaje vale igual; el trabajo sigue en su estado: se apunta
+                logger.warning("jobs.al_fichar %s: no pasó a «In progress»: %s", jid, _mc)
     except Exception as e:
         logger.warning("jobs.al_fichar %s: %s", jid, e)
 
@@ -568,7 +570,7 @@ def marcar_hecho(jid, usuario, nota, fotos=(), marcados=None) -> tuple:
         return False, t("This job is «{e}»: that can't be done now.", e=t(ETIQUETA_ESTADO.get(estado(job), "")))
     if not str(nota or "").strip():
         return False, t("Write one line about how it went (what was done, who signed).")
-    ids = []
+    ids, sin_files = [], 0
     if fotos:
         try:
             from core import drive_store
@@ -576,7 +578,11 @@ def marcar_hecho(jid, usuario, nota, fotos=(), marcados=None) -> tuple:
                 for nom, data, mime in fotos:
                     _n = P.nombre_libre(jid, f"{clock.now().strftime('%Y-%m-%d %H-%M')} {nom}")
                     fid = drive_store.upload(jid, _n, data, mime or "image/jpeg")
-                    P.add_document(jid, _n, "foto", fid, usuario)
+                    # v742 · subida y SIN su línea en Files: va con el trabajo igual (no se vuelve a subir) y se dice
+                    _okd, _md = P.add_document(jid, _n, "foto", fid, usuario)
+                    if not _okd:
+                        logger.warning("jobs.marcar_hecho: la foto %s de %s no entró en Files: %s", fid, jid, _md)
+                        sin_files += 1
                     ids.append(fid)
         except Exception as e:
             logger.warning("jobs.marcar_hecho: fotos de %s: %s", jid, e)
@@ -586,7 +592,10 @@ def marcar_hecho(jid, usuario, nota, fotos=(), marcados=None) -> tuple:
     if marcados is not None:
         d["hecho"]["checklist"] = [str(x) for x in marcados]
     _hist(d, HECHO, usuario, str(nota).strip())
-    return _guardar(jid, d, {"Status": HECHO})
+    ok, msg = _guardar(jid, d, {"Status": HECHO})
+    if ok and sin_files:
+        msg = str(msg) + " " + t("{n} photo(s) are saved with the job, but did not reach its Files.", n=sin_files)
+    return ok, msg
 
 
 def reabrir(jid, usuario) -> tuple:

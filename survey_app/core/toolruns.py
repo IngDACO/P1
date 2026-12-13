@@ -237,7 +237,11 @@ def registrar(pid: str, grupo: str, herramienta: str, resumen: str,
             from core import drive_store, projects
             if drive_store.is_available():
                 drive_id = drive_store.upload(pid, filename, pdf, mime)
-                projects.add_document(pid, filename, "calculo", drive_id, usuario)
+                # v742 · sin su fila en Files, el PDF no se encuentra: se apunta y se dice (`sin_files`)
+                _okd, _md = projects.add_document(pid, filename, "calculo", drive_id, usuario)
+                if not _okd:
+                    logger.warning("toolruns: el PDF %s está en Drive pero no en Files: %s", drive_id, _md)
+                    res["sin_files"] = True
         except Exception as e:
             logger.warning("toolruns: archivado en Drive falló: %s", e)
     res["drive_id"] = drive_id

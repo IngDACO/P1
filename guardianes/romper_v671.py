@@ -36,7 +36,8 @@ ROTURAS = [
      [("        okr, cid = registrar(grupo, usuario, nombre, tipo, proy, CAMPO_OUT, vieja, nueva, motivo=_nota)\n",
        '        okr, cid = False, ""\n')]),
     ("la oficina no las deja aprobadas", CO,
-     [("            aprobar(cid, revisor, nota=_nota)\n", "            pass\n")]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [("            _oka, _ma = aprobar(cid, revisor, nota=_nota)\n", "            _oka, _ma = True, ''\n")]),
     ("⚠️ Hours deja de enseñar las jornadas imposibles", PU,
      # v677 · re-anclada: detrás va «Add a missed day» (H9 del ciclo 3). La misma rotura
      [("    jornadas_largas_section(grupo)\n    dia_olvidado_section(grupo)", "    dia_olvidado_section(grupo)")]),

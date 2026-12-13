@@ -34,7 +34,16 @@ CARPETA = os.environ.get("COPEX_WHATSAPP", r"C:\CopeX\whatsapp")
 GDRIVE = os.path.join(os.path.expanduser("~"), "gdrive_para_streamlit.toml")
 LOTE = 2000
 CUENTAS = ("eventos", "filas", "archivos", "archivos_pendientes", "sin_grupo", "fallos", "ocupado",
-           "propuestas", "agente_centimos", "agente_fallos", "con_obra")
+           "propuestas", "agente_centimos", "agente_fallos", "con_obra", "sin_files")
+
+
+class SinFiles(Exception):
+    """v742 · El archivo SUBIÓ a Drive (`fid`) y su fila de Files no se escribió: no se vuelve a subir (otra copia), se
+    cuenta en `sin_files` y el chat lo enlaza igual."""
+
+    def __init__(self, fid, motivo):
+        super().__init__(motivo)
+        self.fid = fid
 LOTES_AGENTE = 3         # lotes del agente por chat y pasada (el resto, en la siguiente: acota tiempo y gasto)
 _TIPO_CHAT = {"group": "group", "direct": "person", "self": "test"}      # de chats.json al alta en COPEX
 
@@ -199,8 +208,10 @@ def subir_archivo(grupo, pid, ruta, ev, gdrive=GDRIVE) -> str:
             usados = []                  # sin la lista, se sube igual: un nombre repetido no pierde nada
         nombre = nombre_libre(nombre, usados)
         fid = dr.upload(pid, nombre, datos, mime)
-        P.add_document(pid, nombre, "foto" if mime.startswith("image/") else "otro", fid,
-                       subido_por="WhatsApp · %s" % (ev.get("sender") or ""))
+        _ok, _m = P.add_document(pid, nombre, "foto" if mime.startswith("image/") else "otro", fid,
+                                 subido_por="WhatsApp · %s" % (ev.get("sender") or ""))
+        if not _ok:   # v742 · en Drive y en su chat, pero no en Files: se cuenta; subirlo otra vez lo duplicaría
+            raise SinFiles(fid, _m)
     return fid
 
 
@@ -317,6 +328,11 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
             cuentas["archivos"] += 1
             est["subidos"][str(ev.get("seq"))] = fid
             return fid
+        except SinFiles as e:
+            cuentas["archivos"] += 1
+            cuentas["sin_files"] += 1
+            est["subidos"][str(ev.get("seq"))] = e.fid
+            return e.fid
         except Exception:
             cuentas["fallos"] += 1
             return ""

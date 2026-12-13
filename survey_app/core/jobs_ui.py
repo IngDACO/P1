@@ -517,6 +517,9 @@ def _nuevo(grupo) -> None:
                 st.error(res)
                 return
             _subidos = _subir_adjuntos(res, adj)
+            if adj and _subidos < len(adj):          # v742 · decirlo: antes solo contaba los que sí
+                flash.aviso(t("{n} attachment(s) could not be saved: add them from the job's Files.",
+                              n=len(adj) - _subidos))
             st.session_state["_jobn_gen"] = g + 1          # el alta nace vacía la próxima vez (trampa 31)
             st.session_state.pop("_job_nuevo", None)
             st.session_state["_job_open"] = res
@@ -539,6 +542,8 @@ def _coords(direccion) -> tuple:
 
 
 def _subir_adjuntos(jid, archivos) -> int:
+    """Los que quedaron en Files. ⚠️ v742 · uno que falla no corta los demás, y uno subido a Drive sin su línea en
+    Files no cuenta (decía «2 attachment(s) saved» con uno sin registrar); quien llama compara con los elegidos."""
     n = 0
     if not archivos:
         return 0
@@ -546,14 +551,21 @@ def _subir_adjuntos(jid, archivos) -> int:
         from core import drive_store
         if not drive_store.is_configured():
             return 0
-        for f in archivos:
+    except Exception as e:
+        logger.warning("jobs_ui: adjuntos de %s: %s", jid, e)
+        return 0
+    for f in archivos:
+        try:
             _mime = getattr(f, "type", "") or "application/octet-stream"
             _n = P.nombre_libre(jid, f.name)
             fid = drive_store.upload(jid, _n, f.getvalue(), _mime)
-            P.add_document(jid, _n, "foto" if _mime.startswith("image/") else "otro", fid, _yo())
-            n += 1
-    except Exception as e:
-        logger.warning("jobs_ui: adjuntos de %s: %s", jid, e)
+            _ok, _m = P.add_document(jid, _n, "foto" if _mime.startswith("image/") else "otro", fid, _yo())
+            if _ok:
+                n += 1
+            else:
+                logger.warning("jobs_ui: %s de %s está en Drive (%s) pero no en Files: %s", _n, jid, fid, _m)
+        except Exception as e:
+            logger.warning("jobs_ui: adjunto %s de %s: %s", getattr(f, "name", "?"), jid, e)
     return n
 
 

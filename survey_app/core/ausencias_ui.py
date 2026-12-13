@@ -256,7 +256,10 @@ def _accion_mia(grupo, usuario, nombre):
         flash.exito(msg)
         if _estaba:
             # si ya estaba en el tablero, hay que quitarla de ahí
-            AU.aplicar_al_roster(r, quitar=True)
+            _okr, _mr = AU.aplicar_al_roster(r, quitar=True)
+            if not _okr:            # ⚠️ v742 · cancelada y los días SIGUEN «off» en el tablero: se dice
+                flash.aviso(t("Cancelled, but its days are still marked off on the board ({e}): tell the office.",
+                              e=_mr))
             # ⚠️ v432: cancelar una APROBADA devuelve esos días al tablero, y quien la aprobó pudo
             # haber reorganizado la cuadrilla contando con la ausencia. Solo para las aprobadas:
             # retirar una pendiente no cambia nada que nadie hubiera planificado.

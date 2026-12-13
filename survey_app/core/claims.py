@@ -469,9 +469,11 @@ def crear_reclamacion(pid, grupo, pct=None, periodo_hasta="", nota="",
     if not ok_f:
         # la certificación no se queda a medias: sin su factura no se cobraría
         _f, _ = _fila(w, RECLAMACIONES, _cid_n)
-        if _f:
-            _set(w, _CCOL, _f, {"Status": ANULADA})
+        _anulada = bool(_f) and _set(w, _CCOL, _f, {"Status": ANULADA})[0]
         _invalidate()
+        if not _anulada:   # ⚠️ v742 · se queda emitida SIN factura (y cuenta): se dice
+            return False, t("The claim could not be issued: its invoice failed ({e}). ⚠️ Claim #{n} stays issued "
+                            "without its invoice: cancel it.", e=num_f, n=n)
         return False, t("The claim could not be issued: its invoice failed ({e}).", e=num_f)
     return True, "%s %d: %s %s · %s" % (t("Claim"), n, t("net payable"), _dinero(d["neto"]),   # v672 · H14: $ y miles
                                         t("invoice No. {n} issued.", n=num_f))
@@ -597,9 +599,11 @@ def crear_liberacion(pid, grupo, importe=None, nota="", creado_por="", prj=None)
         "proyecto_id": str(pid), "tipo": L_LIBERACION, "reclamacion": _cid_n}], prj, creado_por, nota)
     if not ok_f:
         _f, _ = _fila(w, RECLAMACIONES, _cid_n)
-        if _f:
-            _set(w, _CCOL, _f, {"Status": ANULADA})
+        _anulada = bool(_f) and _set(w, _CCOL, _f, {"Status": ANULADA})[0]
         _invalidate()
+        if not _anulada:   # ⚠️ v742 · como la certificación
+            return False, t("The release could not be issued: its invoice failed ({e}). ⚠️ Release #{n} stays "
+                            "issued without its invoice: cancel it.", e=num_f, n=n)
         return False, t("The release could not be issued: its invoice failed ({e}).", e=num_f)
     return True, "%s %d: %s %s · %s" % (t("Retention release"), n, t("net payable"), _dinero(_imp),   # v672 · H14
                                         t("invoice No. {n} issued.", n=num_f))

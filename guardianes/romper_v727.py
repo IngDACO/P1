@@ -106,14 +106,9 @@ ROTURAS = [
        '    lineas = lineas_de(c)\n    if not lineas:\n        return False, t("The quote has no lines.")\n'
        '    _tot = totales(lineas, _num(c.get("TaxPct")))\n    from core import jobs as J\n')]),
     ("la cotización no apunta al trabajo", QS,
-     [('    _set(w, row, {"Status": ACEPTADA, "ProjectID": res})\n    _invalidate()\n    try:\n'
-       '        from core import auditoria\n        auditoria.registrar("cotizacion", cid, {"Status": [estado_de(c), ACEPTADA], '
-       '"ProjectID": ["", res]},\n                            grupo=str(c.get("Group", "")))\n'
-       '    except Exception as e:\n        logger.warning("quotes: no se pudo auditar la aceptación de %s (trabajo): %s", cid, e)\n',
-       '    _invalidate()\n    try:\n'
-       '        from core import auditoria\n        auditoria.registrar("cotizacion", cid, {"Status": [estado_de(c), ACEPTADA], '
-       '"ProjectID": ["", res]},\n                            grupo=str(c.get("Group", "")))\n'
-       '    except Exception as e:\n        logger.warning("quotes: no se pudo auditar la aceptación de %s (trabajo): %s", cid, e)\n')]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [('    if row is None or not _set(w, row, {"Status": ACEPTADA, "ProjectID": res})[0]:\n',
+       '    if row is None:\n')]),
     ("«Create the job» no pasa la dirección", QU,
      [('            ok, msg = Q.aceptar_y_crear_trabajo(c.get("ID"), tipo_id=tipo, titulo=titulo, ubicacion=ubic,',
        '            ok, msg = Q.aceptar_y_crear_trabajo(c.get("ID"), tipo_id=tipo, titulo=titulo, ubicacion="",')]),

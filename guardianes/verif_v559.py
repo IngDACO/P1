@@ -316,7 +316,7 @@ st.session_state.setdefault("auth", {"usuario": "jefa", "rol": "administrator", 
 st.session_state.setdefault("_LOG", [])
 LOG = st.session_state["_LOG"]
 D.is_configured = lambda: True
-D.delete = lambda did: LOG.append(("drive", did))
+D.delete = lambda did: LOG.append(("drive", did)) or True  # v742 · CADUCADO: la real devuelve True/False y la app lo LEE (sin True, la fila se queda)
 D.download = lambda did: b"x"
 toolruns.is_configured = lambda: False
 auth.list_users = lambda *a, **k: [{"User": "ana", "Name": "Ana Ruiz"}]

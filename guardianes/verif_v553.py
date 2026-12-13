@@ -98,7 +98,7 @@ PRJ = [{"ID": "PRJ-1", "Name": "Torre", "Group": "G", "Status": "In progress"},
 P.list_projects = lambda *a, **k: PRJ
 P.get_project = lambda pid: dict(next((p for p in PRJ if p["ID"] == pid), {}),
                                  RequiredCerts=("White Card" if pid == "PRJ-9" else ""))
-P.add_field_user = lambda *a, **k: None
+P.add_field_user = lambda *a, **k: (True, True)  # v742 · CADUCADO: la real devuelve (ok, …) y ahora la app lo LEE (antes lo tiraba)
 C.compliance = lambda usr, certs: {"cumple": False, "por_tipo": {"White Card": "vencido"}}
 C.list_for = lambda u: []
 C.status = lambda d: "vigente"

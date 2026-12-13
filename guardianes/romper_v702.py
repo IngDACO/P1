@@ -26,8 +26,11 @@ ROTURAS = [
      [('    ok_f, num_f = _emitir_factura(pid, grupo, _ls, prj, creado_por, nota)',
        '    ok_f, num_f = True, "—"')]),
     ("si la factura falla, la certificación se queda", CLs,
-     [('            _set(w, _CCOL, _f, {"Status": ANULADA})\n        _invalidate()\n        return False, t("The claim could not',
-       '            pass\n        _invalidate()\n        return False, t("The claim could not')]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [('        _anulada = bool(_f) and _set(w, _CCOL, _f, {"Status": ANULADA})[0]\n        _invalidate()\n'
+       '        if not _anulada:   # ⚠️ v742 · se queda emitida SIN factura',
+       '        _anulada = bool(_f)\n        _invalidate()\n'
+       '        if not _anulada:   # ⚠️ v742 · se queda emitida SIN factura')]),
     ("anular con cobros en su factura no se para", CLs,
      [('        if round(_num(_fac.get("Collected")), 2) > 0:', '        if False:')]),
     ("anular la certificación deja viva su factura", CLs,
@@ -36,7 +39,8 @@ ROTURAS = [
     ("Invoices anula la factura de una certificación que no es la última", IN,
      [('            if _r and not _ok_u and str(_r.get("Status", "")) != _CL.ANULADA:', '            if False:')]),
     ("anular en Invoices no cancela su certificación", IN,
-     [('            _CL.anular(_c, _con_factura=False)', '            pass')]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [('            _okc, _mc = _CL.anular(_c, _con_factura=False)\n', "            _okc, _mc = True, ''\n")]),
     ("el PDF pierde «Less deposit recovered»", PD,
      [('        if _mdep > 0:\n            _filas_c.append', '        if False:\n            _filas_c.append')]),
     ("el neto del PDF no resta el depósito", PD,

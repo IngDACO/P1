@@ -89,7 +89,11 @@ def _bloque_firmar(d, pid, grupo, nombre, usuario) -> None:
                 if not r.get("ok"):
                     st.error(r.get("error") or t("Could not sign."))
                 else:
-                    if r.get("archivado"):
+                    if r.get("archivado") and r.get("sin_files"):          # v742
+                        flash.aviso(t("Signed. Your signature was added to {i}, but the new PDF did not reach the "
+                                      "project Files (the previous one stays there). Tell your administrator.",
+                                      i=d["id"]))
+                    elif r.get("archivado"):
                         flash.exito(t("Signed. Your signature was added to {i} as an annex sheet, "
                                       "without touching the original.", i=d["id"]))
                     else:
@@ -103,6 +107,9 @@ def _resultado(r) -> None:
     st.success(t(":material/check_circle: Checklist **{i}** saved as `{f}`.", i=r["id"], f=r["filename"]))
     if not r.get("drive_id"):
         st.caption(t(":orange[:material/warning:] It was not filed to Drive (check the connection); the record was saved."))
+    elif r.get("sin_files"):                                    # v742 · en Drive, sin su línea en Files
+        st.caption(t(":orange[:material/warning:] The PDF is in Drive and on this record, but it did not reach the project "
+                     "Files. Tell your administrator."))
     if r.get("fallos"):
         _no_usar([{"n": n} for n in r["fallos"]])
         if r.get("alarma"):

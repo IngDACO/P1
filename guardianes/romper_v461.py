@@ -45,7 +45,8 @@ ROTURAS = [
     ("core/correcciones_ui.py", '        _nota = st.text_input(t("Note (optional)"), key=f"cor_nota_{_id}")',
      '        _nota = st.text_input("Nota (opcional)", key=f"cor_nota_{_id}")',
      "una etiqueta se queda sin t()"),
-    ("core/timeclock_ui.py", "                    correcciones.registrar(", "                    _ = (",
+    # v742 · re-anclada: el apunte va por `_anotar` (la forma vieja ya no existe)
+    ("core/timeclock_ui.py", "            if _ok and not _anotar(", "            if _ok and not (lambda *a, **k: True)(",
      "cerrar una sesión olvidada deja de avisar al admin"),
 ]
 

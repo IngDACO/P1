@@ -214,7 +214,12 @@ with st.form(f"f_{g}", enter_to_submit=False):
     print("\nD. H6, H7, H9 y H10")
     chk("H6: el estado de la orden por `i18n.estado` («Pending»)", "{_est_txt(_est)} · ordered" in _os)
     _mr = seg(fuente("core/orders.py"), "marcar_recibida")
-    chk("H7: «Order received and charged to the project ($39,000.00).»", "(${valor:,.2f})." in _mr, _mr[-300:])
+    # v742 · CADUCADO con su razón: desde v742 el mensaje sale DOS veces (también cuando el gasto no queda enlazado),
+    # y «está en la función» seguía verde con una de las dos sin «$». Ahora: TODAS llevan el «$».
+    _n_or = _mr.count("t('Order received and charged to the project')}")
+    chk("H7: «Order received and charged to the project ($39,000.00).» — en cada sitio donde sale",
+        _n_or >= 2 and _mr.count("t('Order received and charged to the project')} (${valor:,.2f}).") == _n_or,
+        (_n_or, _mr[-600:]))
     _pay = fuente("core/payroll_ui.py")
     chk("H9: la vista previa suma las ausencias pagadas, de la MISMA función que `generar`",
         "_AUP.horas_pagadas_grupo(grupo, desde, hasta)" in _pay and '"LeavePay"' in _pay
@@ -230,7 +235,7 @@ with st.form(f"f_{g}", enter_to_submit=False):
     RE = r'''
 import streamlit as st
 from core import projects_ui as PU, projects as P, alerts, notify, auth
-P.update_project = lambda pid, campos: st.session_state.setdefault("_UPD", []).append(dict(campos))
+P.update_project = lambda pid, campos: st.session_state.setdefault("_UPD", []).append(dict(campos)) or (True, "")  # v742 · CADUCADO: la real devuelve (ok, …) y ahora la app lo LEE (antes lo tiraba)
 alerts.notify_change = lambda pid, g, txt, quien, dest, nombre: st.session_state.setdefault("_AV", []).append(
     (txt, list(dest)))
 notify.notify_assignment = lambda u, info: {"email": True}

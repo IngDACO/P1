@@ -349,8 +349,13 @@ def marcar_recibida(oid, valor_real=None, creado_por="") -> tuple:
         # obra lo avisa y se puede completar. Duplicar el gasto sería peor.
         return False, (f"{t('Marked as received, but the expense was NOT recorded')} ({msg_g}). "
                        + t("Complete it from the orders list."))
-    _set(w, row, {"ExpenseID": msg_g})
+    _okx, _ = _set(w, row, {"ExpenseID": msg_g})
     _invalidate()
+    if not _okx:
+        # ⚠️ v742 · el gasto EXISTE: si la orden no lo apunta, «complete it» crearía OTRO (duplicado). Se dice cuál.
+        return True, (f"{t('Order received and charged to the project')} (${valor:,.2f}). "
+                      + t("The expense {e} was recorded but not linked to the order: «Record the cost now» links "
+                          "it (it is not recorded twice).", e=msg_g))
     # v703 · H7 del ciclo 7: con su «$» («(39,000.00)» salía sin él; la familia de v674)
     return True, f"{t('Order received and charged to the project')} (${valor:,.2f})."
 
@@ -375,6 +380,24 @@ def _crear_gasto(r, valor, creado_por="") -> tuple:
     return True, str(gid)
 
 
+def gasto_de_la_orden(r: dict) -> str:
+    """v742 · El ID del gasto que `_crear_gasto` escribió para esta orden (misma obra y «Order <ID>» al principio de
+    la descripción), o "". Para no cargarla dos veces cuando la orden no llegó a apuntarlo."""
+    from core import expenses as E
+    oid, pid = str(r.get("ID", "")).strip(), str(r.get("ProjectID", "")).strip()
+    if not oid:
+        return ""
+    try:
+        for x in E._records():
+            _d = str(x.get("Description", "") or "").strip()
+            if (str(x.get("ProjectID", "")).strip() == pid and str(x.get("ID", "")).startswith("G-")
+                    and (_d == f"Order {oid}" or _d.startswith(f"Order {oid} ·"))):
+                return str(x.get("ID", ""))
+    except Exception as e:
+        logger.warning("orders.gasto_de_la_orden(%s): %s", oid, e)
+    return ""
+
+
 def completar_gasto(oid, creado_por="") -> tuple:
     """Crea el gasto de una orden que quedó `recibida` sin él."""
     w = _ws()
@@ -385,11 +408,21 @@ def completar_gasto(oid, creado_por="") -> tuple:
         return False, t("Order not found.")
     if str(r.get("ExpenseID", "")).strip():
         return False, t("That order already has its expense recorded.")
+    # ⚠️ v742 · si su gasto YA existe (se escribió y la orden no llegó a apuntarlo), se ENLAZA: crearlo otra vez era
+    # un doble cargo. Se reconoce por su descripción («Order ORD-… · …», `_crear_gasto`) en la misma obra.
+    _gid = gasto_de_la_orden(r)
+    if _gid:
+        _okx, _mx = _set(w, row, {"ExpenseID": _gid})
+        _invalidate()
+        return (True, t("The expense {e} was already recorded: now it is linked to the order.", e=_gid)) if _okx             else (False, _mx)
     ok, msg = _crear_gasto(r, _num(r.get("Amount")), creado_por)
     if not ok:
         return False, msg
-    _set(w, row, {"ExpenseID": msg})
+    _okx, _ = _set(w, row, {"ExpenseID": msg})
     _invalidate()
+    if not _okx:                    # v742 · como al recibir: el gasto existe, que no se cree otro
+        return True, t("Expense recorded, but the expense {e} was not linked to the order: do not record it again.",
+                       e=msg)
     return True, t("Expense recorded.")
 
 

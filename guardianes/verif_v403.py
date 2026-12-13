@@ -194,7 +194,11 @@ _bak_attr = getattr(core, "drive_store", None)
 _bak_add = _P_real.add_document
 sys.modules["core.drive_store"] = _fake_drive
 core.drive_store = _fake_drive
-_P_real.add_document = lambda *a, **k: orden.append("add_document")
+_P_real.add_document = lambda *a, **k: orden.append("add_document") or (True, "")
+# v742 · CADUCADO: el PDF viejo solo se borra de Drive si su línea de Files se fue (si no, Files enseñaría uno que ya no
+# abre); sin este doble, la real buscaba «drv-viejo» en la hoja de verdad, no lo encontraba y el viejo se quedaba.
+_bak_del_rec = _P_real.delete_document_record
+_P_real.delete_document_record = lambda pid, did: orden.append("delete_record") or (True, "")  # v742 · CADUCADO: la real devuelve (ok, …) y ahora la app lo LEE (antes lo tiraba)
 
 try:
     r = PS.firmar("PS-0009", "cliente1", "Luis Gómez", "LG", None, "lgomez")
@@ -217,6 +221,7 @@ try:
 finally:
     PS._ws, PS._invalidate = _bak
     _P_real.add_document = _bak_add
+    _P_real.delete_document_record = _bak_del_rec
     if _bak_drive is not None:
         sys.modules["core.drive_store"] = _bak_drive
     else:

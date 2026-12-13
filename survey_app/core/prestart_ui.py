@@ -334,7 +334,11 @@ def _bloque_firmar(info: dict, grupo: str, nombre: str, usuario: str):
                 if r.get("ok"):
                     # ⚠️ por `flash`: lo que sigue es un rerun y se llevaría el mensaje (v365)
                     # ⚠️ v623 · Decía «added as an annex» aunque el PDF no se hubiera rehecho
-                    if r.get("archivado"):
+                    if r.get("archivado") and r.get("sin_files"):          # v742
+                        flash.aviso(t("Signed. Your signature was added to {i}, but the new PDF did not reach the "
+                                      "project Files (the previous one stays there). Tell your administrator.",
+                                      i=info.get("id", "")))
+                    elif r.get("archivado"):
                         flash.exito(t("Signed. Your signature was added to {i} as an annex sheet, "
                                       "without touching the original.", i=info.get("id", "")))
                     else:
@@ -363,7 +367,10 @@ def _resultado(r):
     """Lo que dejó el último «Generate». v623 · Vive en la sesión: era un aviso de una pasada, y el
     primer toque —incluida la descarga— se lo llevaba."""
     st.success(t(":material/check_circle: Pre-Start **{i}** saved as `{f}`.", i=r["id"], f=r["filename"]))
-    if r.get("drive_id"):
+    if r.get("drive_id") and r.get("sin_files"):               # v742 · en Drive, sin su línea en Files
+        st.caption(t(":orange[:material/warning:] The PDF is in Drive and on this record, but it did not reach the project "
+                     "Files. Tell your administrator."))
+    elif r.get("drive_id"):
         st.caption(t(":material/attach_file: Filed in the project documents."))
     else:
         st.caption(t(":orange[:material/warning:] It was not filed to Drive (check the connection); the record was saved."))

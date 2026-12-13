@@ -71,6 +71,19 @@ def _chrono_mini(clock_in_str, label, color, key):
     _crono(clock_in_str, color, key, size=theme.FS_H3, etiqueta=label)
 
 
+def _anotar(*a, **k) -> bool:
+    """v742 · Apunta la corrección para el supervisor. El fichaje ya cambió y NO se deshace (criterio de v342: la sesión
+    abierta sangraba horas); pero sin este apunte el supervisor no la ve, así que quien llama dice «tell them» en vez
+    de «Your supervisor will review it». Antes se tiraba el `(False, …)`."""
+    try:
+        ok, msg = correcciones.registrar(*a, **k)
+    except Exception as e:
+        ok, msg = False, e
+    if not ok:
+        logger.warning("no se pudo anotar la corrección: %s", msg)
+    return bool(ok)
+
+
 def _ir_a_prestart(pid=""):
     """Salta a la pantalla del Pre-Start, que NO está en el mismo sitio según el rol.
 
@@ -689,7 +702,7 @@ def _aviso_olvido(nombre, grupo, usuario, sess) -> bool:
         st.caption(t(":orange[:material/warning:] The finish time must be between the clock-in and now."))
     if st.button(t(":material/cancel: Close forgotten session"), key="olv_btn", width="stretch",
                  disabled=not ok_rango):
-        _mal = []
+        _mal, _sin_nota = [], False
         for tipo in stale:
             _s = stale[tipo]
             _ok, _m = timeclock.clock_out(nombre, grupo, tipo=tipo, usuario=usuario,
@@ -699,18 +712,18 @@ def _aviso_olvido(nombre, grupo, usuario, sess) -> bool:
             # ⚠️ Se anota DESPUÉS de cerrar y su fallo no deshace el cierre: la
             # sesión ya estaba sangrando horas contra el reloj y pararla es lo
             # urgente. Si el apunte falla, queda en el log (criterio de v342).
-            if _ok:
-                try:
-                    correcciones.registrar(
-                        grupo, usuario, nombre, tipo, _s.get("proyecto", ""),
-                        correcciones.CAMPO_OUT, "", fin.strftime(timeclock.FMT),
-                        motivo=t("Forgotten clock out (session left open)")
-                        + (f" · {_texto_falta(_sin[tipo])}" if _sin.get(tipo) else ""))
-                except Exception as _e:
-                    logger.warning("no se pudo anotar la corrección: %s", _e)
+            if _ok and not _anotar(
+                    grupo, usuario, nombre, tipo, _s.get("proyecto", ""),
+                    correcciones.CAMPO_OUT, "", fin.strftime(timeclock.FMT),
+                    motivo=t("Forgotten clock out (session left open)")
+                    + (f" · {_texto_falta(_sin[tipo])}" if _sin.get(tipo) else "")):
+                _sin_nota = True
         # ⚠️ v621 · El «cerrado» se decía aunque el cierre hubiera fallado.
         if _mal:
             flash.error(_mal[0])
+        elif _sin_nota:
+            flash.aviso(t("Session closed at the time given.") + " "
+                        + t("The time was changed, but the note for your supervisor was not saved: tell them."))
         else:
             flash.exito(t("Session closed at the time given. Your supervisor will review it."))
         st.rerun()
@@ -785,14 +798,16 @@ def _corregir_horas(nombre, grupo, usuario, sess):
                     nombre, "", "", grupo, tipo=timeclock.TIPO_GENERAL,
                     usuario=usuario, in_ts=_ini)
                 if _ok:
-                    correcciones.registrar(
-                        grupo, usuario, nombre, timeclock.TIPO_GENERAL, "",
-                        correcciones.CAMPO_IN,
-                        clock.now(grupo).strftime(timeclock.FMT),
-                        _ini.strftime(timeclock.FMT),
-                        motivo=t("Forgot to clock in"))
-                    flash.exito(t("Clocked in at the time given. Your supervisor "
-                                  "will review it."))
+                    if _anotar(grupo, usuario, nombre, timeclock.TIPO_GENERAL, "",
+                               correcciones.CAMPO_IN,
+                               clock.now(grupo).strftime(timeclock.FMT),
+                               _ini.strftime(timeclock.FMT),
+                               motivo=t("Forgot to clock in")):
+                        flash.exito(t("Clocked in at the time given. Your supervisor "
+                                      "will review it."))
+                    else:
+                        flash.aviso(t("Clocked in at the time given.") + " "
+                                    + t("The time was changed, but the note for your supervisor was not saved: tell them."))
                 else:
                     flash.error(_msg)
                 st.rerun()
@@ -867,6 +882,7 @@ def _corregir_horas(nombre, grupo, usuario, sess):
                 value=True, key="cor_mover_jornada")
         if st.button(t(":material/save: Apply the correct time"), key="cor_btn",
                      width="stretch", disabled=not _valido):
+            _jornada_sin_nota = False
             if _jor and _mover:
                 _jact = str(_jor.get("entrada" if _cual == correcciones.CAMPO_IN else "salida"))
                 _okj, _msgj = timeclock.corregir_fichaje(
@@ -875,7 +891,7 @@ def _corregir_horas(nombre, grupo, usuario, sess):
                 if not _okj:
                     flash.error(_msgj)
                     st.rerun()
-                correcciones.registrar(
+                _jornada_sin_nota = not _anotar(
                     grupo, usuario, nombre, timeclock.TIPO_GENERAL, "",
                     _cual, _jact, _nuevo.strftime(timeclock.FMT), motivo=_motivo)
             _ok, _msg = timeclock.corregir_fichaje(
@@ -883,10 +899,12 @@ def _corregir_horas(nombre, grupo, usuario, sess):
                 tipo=_r.get("tipo"), campo=_cual, valor_actual=_act,
                 valor_nuevo=_nuevo)
             if _ok:
-                correcciones.registrar(
-                    grupo, usuario, nombre, _r.get("tipo"), _r.get("proyecto", ""),
-                    _cual, _act, _nuevo.strftime(timeclock.FMT), motivo=_motivo)
-                flash.exito(t("Time corrected. Your supervisor will review it."))
+                if _anotar(grupo, usuario, nombre, _r.get("tipo"), _r.get("proyecto", ""),
+                           _cual, _act, _nuevo.strftime(timeclock.FMT), motivo=_motivo) and not _jornada_sin_nota:
+                    flash.exito(t("Time corrected. Your supervisor will review it."))
+                else:
+                    flash.aviso(t("Time corrected.") + " "
+                                + t("The time was changed, but the note for your supervisor was not saved: tell them."))
             else:
                 flash.error(_msg)
             st.rerun()

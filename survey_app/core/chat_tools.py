@@ -1387,13 +1387,19 @@ def _confirmar_cambio_tablero(d, ctx) -> tuple:
     _n = len([x for x in res if not x["ausente"]])
     if not _n:
         return False, t("{who}'s board no longer has those days: nothing was changed.", who=quien)
+    _sin_acceso = ""
     if a_pid and u not in _logins(dest):
+        # ⚠️ v742 · si no queda en su cuenta, la respuesta lo DICE (no la verá en My projects)
         try:
-            P.add_field_user(a_pid, u)
+            _oka = P.add_field_user(a_pid, u)[0]
         except Exception as e:
             logger.warning("chat_tools: asignar al mover el tablero: %r", e)
-    return True, (t("{who}: {n} day(s) moved to {o}.", who=quien, n=_n, o=dest.get("Name", a_pid)) if a_pid else
-                  t("{who}: {n} day(s) freed on the board.", who=quien, n=_n))
+            _oka = False
+        if not _oka:
+            _sin_acceso = " " + t("But the project was not added to {who}'s account: they will not see it in My "
+                                  "projects until the office assigns them in its Data.", who=quien)
+    return True, ((t("{who}: {n} day(s) moved to {o}.", who=quien, n=_n, o=dest.get("Name", a_pid)) if a_pid else
+                   t("{who}: {n} day(s) freed on the board.", who=quien, n=_n)) + _sin_acceso)
 
 
 _CONFIRMAR_OFICINA = {"ausencia_decidir": _confirmar_ausencia, "fichaje_decidir": _confirmar_fichaje,

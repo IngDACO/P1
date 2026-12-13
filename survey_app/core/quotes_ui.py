@@ -863,9 +863,10 @@ def _ubicar_obra(pid: str, direccion: str) -> None:
     try:
         from core import location_ui as LU, projects as _P
         _ll = LU.geocode(direccion)
-        if _ll:
-            _P.update_project(pid, {"Lat": _ll[0], "Lng": _ll[1]})
-        else:
+        if _ll and not _P.update_project(pid, {"Lat": _ll[0], "Lng": _ll[1]})[0]:      # v742 · también si no se guarda
+            flash.aviso(t(":material/wrong_location: The address was found, but its point could not be saved: set "
+                          "it in the project's Data."))
+        elif not _ll:
             flash.aviso(t(":material/wrong_location: The address could not be placed on the map: set the point in "
                           "the project's Data."))
     except Exception as e:

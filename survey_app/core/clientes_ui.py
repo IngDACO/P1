@@ -480,9 +480,18 @@ def _detalle_cliente(grupo, key):
                                       key=f"cli_link_{cid}")
                 if st.button(t(":material/link: Link selected"), key=f"cli_linkbtn_{cid}"):
                     if _sel:
+                        # ⚠️ v742 · se cuentan los que de verdad quedaron enlazados (decía «2 projects linked» siempre)
+                        _hechos, _fallos = 0, []
                         for _lbl in _sel:
-                            P.update_project(_opts[_lbl], {"ClientID": cid, "Client": disp})
-                        flash.exito(_plural(len(_sel), "{n} project linked.", "{n} projects linked."))
+                            _okl, _ml = P.update_project(_opts[_lbl], {"ClientID": cid, "Client": disp})
+                            if _okl:
+                                _hechos += 1
+                            else:
+                                _fallos.append(f"{_opts[_lbl]} ({_ml})")
+                        if _hechos:
+                            flash.exito(_plural(_hechos, "{n} project linked.", "{n} projects linked."))
+                        if _fallos:
+                            flash.error(t("Not linked: {l}. Try again.", l="; ".join(_fallos)))
                         st.rerun()
                     else:
                         st.warning(t("Choose at least one project."))

@@ -51,11 +51,13 @@ ROTURAS = [
      [('UBIC_TIPOS_ALTA = ["warehouse", REPARACION]\n', "UBIC_TIPOS_ALTA = UBIC_TIPOS\n")]),
     ("reactivar vuelve a no dejar movimiento", IN,
      # v691 · re-anclada: vuelve a un almacén (H11 del ciclo 5). La misma rotura
-     [('        _log_mov(_g, aid, "reactivated", BAJA, f"warehouse: {_bod}", "", "", "", creado_por=creado_por)\n',
-       "        pass\n")]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [('        _m = _log_mov(_g, aid, "reactivated", BAJA, f"warehouse: {_bod}", "", "", "", creado_por=creado_por)\n',
+       "        _m = (True, '')\n")]),
     ("…o a decir «Asset updated.»", IN,
      # v691 · re-anclada: dice además a qué almacén vuelve. La misma rotura
-     [('        return True, t("Asset reactivated: back in the store ({b}).", b=_bod)\n',
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [('        return True, _historial(_m, t("Asset reactivated: back in the store ({b}).", b=_bod))\n',
        '        return True, t("Asset updated.")\n')]),
     # ── la lista ──
     ("«Service overdue» deja de filtrar", IU,

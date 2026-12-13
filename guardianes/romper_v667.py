@@ -82,7 +82,8 @@ ROTURAS = [
     ("⚠️ la obra desde una cotización vuelve a nacer sin punto", QU,
      [("                _ubicar_obra(str(msg), ubic)          # v667", "                pass          # v667")]),
     ("el punto no se guarda", QU,
-     [('            _P.update_project(pid, {"Lat": _ll[0], "Lng": _ll[1]})', "            pass")]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [('not _P.update_project(pid, {"Lat": _ll[0], "Lng": _ll[1]})[0]', "False")]),
     # ── H17/H42 ──
     ("⚠️ los códigos del inventario vuelven en minúscula", IUI,
      [("    return s[:1].upper() + s[1:] if s and (str(v) in _CODIGOS or s in _CODIGOS) else s", "    return s")]),

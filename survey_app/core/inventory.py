@@ -170,10 +170,18 @@ def del_categoria(grupo: str, nombre: str, mover_a: str = "") -> tuple:
     if _uso:
         if not mover_a or mover_a == nombre or mover_a not in categorias(grupo):
             return False, t("{n} asset(s) use it: choose the category to move them to.", n=len(_uso))
+        _hechos = []
         for a in _uso:
             ok, msg = update_activo(str(a.get("ID", "")), {"Category": mover_a})
             if not ok:
-                return False, msg
+                # ⚠️ v742 · cuántos y cuáles (PL07 de Codex: solo salía el error). Reintentar REANUDA solo: `en_uso`
+                # se recalcula y quedan los que faltan.
+                _faltan = [str(x.get("ID", "")) for x in _uso if str(x.get("ID", "")) not in _hechos]
+                return False, (t("{a} of {b} moved to {c}{h}. Still in {d}: {f}. Try again.",
+                                 a=len(_hechos), b=len(_uso), c=mover_a,
+                                 h=(" (" + ", ".join(_hechos) + ")") if _hechos else "", d=nombre,
+                                 f=", ".join(_faltan)) + " (" + str(msg) + ")")
+            _hechos.append(str(a.get("ID", "")))
     w, err = _ws(CAT_SHEET)
     if err:
         return False, err
@@ -348,9 +356,9 @@ def dar_de_baja(aid: str, grupo: str = "", motivo: str = "", creado_por: str = "
     ok, msg = update_activo(aid, {"Active": "NO", "Status": BAJA, "AssignedTo": "", "ReturnDate": ""})
     if ok:
         # ⚠️ v600 · el destino en INGLÉS, el dato canónico (escribía «baja»)
-        _log_mov(grupo or str(a.get("Group", "")), aid, "written off", ubic_str(a), BAJA,
-                 str(a.get("AssignedTo", "") or ""), "", motivo, creado_por=creado_por)
-        return True, t("Asset written off.")
+        _m = _log_mov(grupo or str(a.get("Group", "")), aid, "written off", ubic_str(a), BAJA,
+                      str(a.get("AssignedTo", "") or ""), "", motivo, creado_por=creado_por)
+        return True, _historial(_m, t("Asset written off."))
     return ok, msg
 
 
@@ -369,8 +377,8 @@ def reactivar(aid: str, grupo: str = "", creado_por: str = "", bodega: str = "")
     ok, msg = update_activo(aid, {"Active": "SI", "Status": DISPONIBLE, "LocationType": "warehouse",
                                   "LocationRef": _bod, "AssignedTo": "", "ReturnDate": ""})
     if ok:
-        _log_mov(_g, aid, "reactivated", BAJA, f"warehouse: {_bod}", "", "", "", creado_por=creado_por)
-        return True, t("Asset reactivated: back in the store ({b}).", b=_bod)
+        _m = _log_mov(_g, aid, "reactivated", BAJA, f"warehouse: {_bod}", "", "", "", creado_por=creado_por)
+        return True, _historial(_m, t("Asset reactivated: back in the store ({b}).", b=_bod))
     return ok, msg
 
 
@@ -544,13 +552,24 @@ def _log_mov(grupo, aid, tipo, desde="", hacia="", usuario="", costo="", nota=""
     w, err = _ws(MOV_SHEET)
     if err:
         return False, err
-    row = [_next_mov_id(), grupo, aid, tipo, str(fecha or clock.today().isoformat()),
-           str(desde or ""), str(hacia or ""), str(usuario or ""),
-           (str(_num(costo)) if str(costo).strip() != "" else ""), str(nota or ""),
-           str(creado_por or ""), clock.now().strftime("%Y-%m-%d %H:%M:%S")]
-    w.append_row(row, value_input_option="RAW")
+    # ⚠️ v742 · NO lanza (una caída llegaba como traza roja), y quien llama MIRA el `ok` (verif_v742): el aviso del
+    # campo decía «Sent: the office has your note» con la hoja caída y la nota se perdía (PL12 de Codex).
+    try:
+        row = [_next_mov_id(), grupo, aid, tipo, str(fecha or clock.today().isoformat()),
+               str(desde or ""), str(hacia or ""), str(usuario or ""),
+               (str(_num(costo)) if str(costo).strip() != "" else ""), str(nota or ""),
+               str(creado_por or ""), clock.now().strftime("%Y-%m-%d %H:%M:%S")]
+        w.append_row(row, value_input_option="RAW")
+    except Exception as e:
+        logger.warning("inventory._log_mov(%s, %s): %s", aid, tipo, e)
+        return False, f"{t('Error saving')}: {e}"
     _invalidate()
     return True, "ok"
+
+
+def _historial(res, msg) -> str:
+    """v742 · El activo YA cambió (no se deshace por esto): si su línea del historial no se escribió, se dice."""
+    return msg if res[0] else msg + " " + t("(Its line in the history could not be written.)")
 
 
 def salida(aid, grupo, usuario="", hacia_tipo="user", hacia_ref="",
@@ -579,8 +598,8 @@ def salida(aid, grupo, usuario="", hacia_tipo="user", hacia_ref="",
                                   "ReturnDate": fecha_devolucion})
     if not ok:
         return ok, msg
-    _log_mov(grupo, aid, "check-out", desde, hacia, usuario, "", nota, creado_por=creado_por)
-    return True, t("Check-out recorded.")
+    _m = _log_mov(grupo, aid, "check-out", desde, hacia, usuario, "", nota, creado_por=creado_por)
+    return True, _historial(_m, t("Check-out recorded."))
 
 
 def ultima_bodega(grupo, aid) -> str:
@@ -616,9 +635,9 @@ def entrada(aid, grupo, bodega="", nota="", creado_por="") -> tuple:
     if not ok:
         return ok, msg
     # ⚠️ v600 · el destino en INGLÉS, el dato canónico (escribía «bodega: Store»)
-    _log_mov(grupo, aid, "check-in", desde, (f"warehouse: {bodega}" if bodega else "warehouse"),
-             a.get("AssignedTo", ""), "", nota, creado_por=creado_por)
-    return True, t("Return recorded.")
+    _m = _log_mov(grupo, aid, "check-in", desde, (f"warehouse: {bodega}" if bodega else "warehouse"),
+                  a.get("AssignedTo", ""), "", nota, creado_por=creado_por)
+    return True, _historial(_m, t("Return recorded."))
 
 
 def traslado(aid, grupo, hacia_tipo, hacia_ref, nota="", creado_por="") -> tuple:
@@ -647,8 +666,8 @@ def traslado(aid, grupo, hacia_tipo, hacia_ref, nota="", creado_por="") -> tuple
     ok, msg = update_activo(aid, cambios)
     if not ok:
         return ok, msg
-    _log_mov(grupo, aid, "transfer", desde, hacia, "", "", nota, creado_por=creado_por)
-    return True, t("Transfer recorded.")
+    _m = _log_mov(grupo, aid, "transfer", desde, hacia, "", "", nota, creado_por=creado_por)
+    return True, _historial(_m, t("Transfer recorded."))
 
 
 def servicio_con_datos(a: dict, costo="", proximo="", nota="", en_mant=False) -> bool:
@@ -682,8 +701,8 @@ def mantenimiento(aid, grupo, costo="", proximo="", nota="", en_mant=False, crea
         ok, msg = update_activo(aid, campos)
         if not ok:
             return ok, msg
-    _log_mov(grupo, aid, "maintenance", ubic_str(a), ubic_str(a), "", costo, nota, creado_por=creado_por)
-    return True, t("Maintenance recorded.")
+    _m = _log_mov(grupo, aid, "maintenance", ubic_str(a), ubic_str(a), "", costo, nota, creado_por=creado_por)
+    return True, _historial(_m, t("Maintenance recorded."))
 
 
 # ── v691 · Lo que el CAMPO dice de un equipo (D3 del usuario, ciclo 5 H15) ──────────────────
@@ -739,7 +758,10 @@ def avisar_desde_campo(aid, grupo, usuario, tipo, nota="") -> tuple:
         return False, t("Say what the problem is.")
     if any(x["usuario"] == str(usuario) and x["tipo"] == tipo for x in avisos_pendientes(grupo, aid)):
         return False, t("You already told the office: it is waiting for them to confirm.")
-    _log_mov(grupo, aid, f"field: {tipo}", ubic_str(a), "", usuario, "", str(nota or "").strip(), creado_por=usuario)
+    _m = _log_mov(grupo, aid, f"field: {tipo}", ubic_str(a), "", usuario, "", str(nota or "").strip(), creado_por=usuario)
+    if not _m[0]:
+        return False, (t("Not sent: your note is still in the box. Try again.") if tipo == "problem"
+                       else t("Not sent. Try again."))
     return True, {"has it": t("Sent: the office will confirm that you have it."),
                   "returned": t("Sent: the office will confirm that it is back."),
                   "problem": t("Sent: the office has your note about the problem.")}[tipo]
@@ -750,7 +772,9 @@ def dar_por_visto(aid, grupo, aviso_id, creado_por="") -> tuple:
     if not any(x["id"] == str(aviso_id) for x in avisos_pendientes(grupo, aid)):
         return False, t("That notice is no longer pending.")
     _a = get_activo(aid) or {}
-    _log_mov(grupo, aid, VISTO, ubic_str(_a), "", "", "", str(aviso_id), creado_por=creado_por)
+    _m = _log_mov(grupo, aid, VISTO, ubic_str(_a), "", "", "", str(aviso_id), creado_por=creado_por)
+    if not _m[0]:                   # v742 · sin la línea, el aviso sigue pendiente: no se dice «dismissed»
+        return False, _m[1]
     return True, t("Notice dismissed.")
 
 
@@ -775,8 +799,8 @@ def pasar_a(aid, grupo, usuario, creado_por="") -> tuple:
     if not ok:
         return ok, msg
     _hacia = f"user: {usuario}" if "LocationRef" in _c else desde
-    _log_mov(grupo, aid, "transfer", desde, _hacia, usuario, "", "custody", creado_por=creado_por)   # dato: sin t()
-    return True, t("Recorded: the asset is now with that person.")
+    _m = _log_mov(grupo, aid, "transfer", desde, _hacia, usuario, "", "custody", creado_por=creado_por)   # dato: sin t()
+    return True, _historial(_m, t("Recorded: the asset is now with that person."))
 
 
 def de_la_persona(grupo, usuario) -> list:

@@ -1254,8 +1254,10 @@ def update_activity_progress(pid: str, orden, avance, fecha_inicio="", fecha_fin
     prj    = get_project(pid)                       # cacheado
     manual = str(prj.get("ManualStatus", "")) if prj else ""
     _tipo  = str(prj.get("Type", "")) if prj else ""
-    update_project(pid, {"Progress": nuevo, "Status": derive_estado(nuevo, manual, _tipo)})
+    _okp, _mp = update_project(pid, {"Progress": nuevo, "Status": derive_estado(nuevo, manual, _tipo)})
     # update_project ya invalida el caché de lecturas
+    if not _okp:   # ⚠️ v742 · la actividad SÍ quedó; el % de la obra no: se dice (salía «Project: 40%»)
+        return False, t("The activity was saved, but the project progress could not be updated: {e}", e=_mp)
     return True, f"{t('Progress updated. Project')}: {nuevo}%"
 
 
@@ -1266,7 +1268,9 @@ def _recompute_project_avance(pid):
     prj    = get_project(pid)
     manual = str(prj.get("ManualStatus", "")) if prj else ""
     _tipo  = str(prj.get("Type", "")) if prj else ""
-    update_project(pid, {"Progress": nuevo, "Status": derive_estado(nuevo, manual, _tipo)})
+    _okp, _mp = update_project(pid, {"Progress": nuevo, "Status": derive_estado(nuevo, manual, _tipo)})
+    if not _okp:   # v742 · las actividades ya están guardadas; el % se recalcula en la próxima escritura
+        logger.warning("projects._recompute_project_avance(%s): %s", pid, _mp)
     return nuevo
 
 
@@ -1787,15 +1791,33 @@ def nombre_libre(pid, nombre) -> str:
 
 
 def add_document(pid, nombre, tipo, drive_id, subido_por="", handover_item="") -> tuple:
+    """`(ok, mensaje)`. ⚠️ v742 · NO lanza, y quien llama MIRA el `ok` (lo vigila verif_v742): el archivo ya está en
+    Drive cuando se llega aquí, y la pantalla decía «Document uploaded.» con la fila sin escribir (OL02 de Codex: el
+    archivo quedaba en Drive y no salía en Files). Cuando lanzaba, la pantalla decía «could not be uploaded» y otro clic
+    lo subía DOS veces."""
     dws, err = _documents_ws()
     if err:
+        logger.warning("projects.add_document(%s, %s): sin hoja: %s", pid, drive_id, err)
         return False, err
-    dws.append_row([pid, nombre, tipo, drive_id, subido_por,
-                    clock.now().strftime("%Y-%m-%d %H:%M:%S"),
-                    str(handover_item or "")],     # v506: qué acredita en la entrega
-                   value_input_option="RAW")
+    try:
+        dws.append_row([pid, nombre, tipo, drive_id, subido_por,
+                        clock.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        str(handover_item or "")],     # v506: qué acredita en la entrega
+                       value_input_option="RAW")
+    except Exception as e:
+        logger.warning("projects.add_document(%s, %s): %s", pid, drive_id, e)
+        return False, t("The file is in Drive, but it could not be registered in Files: {e}", e=e)
     _invalidate()
     return True, t("Document recorded.")
+
+
+def registrar_documento(pid, nombre, tipo, drive_id, subido_por="") -> str:
+    """v742 · `add_document` que LANZA si la fila no se escribe: para los `try` que ya cuentan ese fallo como «no se
+    archivó» (Survey, cálculos, el plano). Devuelve el `drive_id`."""
+    ok, msg = add_document(pid, nombre, tipo, drive_id, subido_por)
+    if not ok:
+        raise RuntimeError(msg)
+    return drive_id
 
 
 def delete_document_record(pid, drive_id) -> tuple:

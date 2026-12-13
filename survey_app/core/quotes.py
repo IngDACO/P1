@@ -965,8 +965,9 @@ def aceptar_y_crear_proyecto(cid, nombre="", tipo="Installation", fecha_inicio=N
 
     w = _ws()
     row, _r = _fila(w, cid)
-    if row is not None:
-        _set(w, row, {"Status": ACEPTADA, "ProjectID": res})
+    # ⚠️ v742 · el `_set` también puede fallar: la cotización seguía «sin obra» y otro clic creaba OTRA obra
+    _okl = row is not None and _set(w, row, {"Status": ACEPTADA, "ProjectID": res})[0]
+    if _okl:
         _invalidate()
     else:
         # el proyecto ya existe: decirlo, no fingir que no pasó nada
@@ -1017,9 +1018,9 @@ def aceptar_y_crear_trabajo(cid, tipo_id, titulo, ubicacion="", creado_por="") -
         return False, res
     w = _ws()
     row, _r = _fila(w, cid)
-    if row is None:
+    # ⚠️ v742 · también si el `_set` falla (otro clic creaba otro trabajo)
+    if row is None or not _set(w, row, {"Status": ACEPTADA, "ProjectID": res})[0]:
         return False, (t("Job {j} was created, but it could not be linked to the quote. Link it by hand.", j=res))
-    _set(w, row, {"Status": ACEPTADA, "ProjectID": res})
     _invalidate()
     try:
         from core import auditoria

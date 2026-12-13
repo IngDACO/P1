@@ -599,15 +599,17 @@ def _asignacion_inteligente(grupo, lunes, staff, tidx, dias=None):
             if st.button(t(":material/check: Assign {n} to «{p}»").replace("{n}", str(len(_pick)))
                          .replace("{p}", _nom_prj), key="ai_go",
                          type="primary", width="stretch", disabled=not _pick):
-                _hechos, _mal = [], []
+                _hechos, _mal, _sin_acceso = [], [], []
                 for _lbl in _pick:
                     _u = _opts[_lbl]
                     ok, _ = _asignar_dias(grupo, lunes, _u, datos.get(_u, {}), _dsel_l, pid, ini, fin)
                     if ok:
+                        # ⚠️ v742 · en el tablero y SIN la obra en su cuenta (no la ve en My projects): se dice
                         try:
-                            P.add_field_user(pid, _u)
+                            if not P.add_field_user(pid, _u)[0]:
+                                _sin_acceso.append(_et.get(_u) or _u)
                         except Exception:
-                            pass
+                            _sin_acceso.append(_et.get(_u) or _u)
                         _hechos.append(_et.get(_u) or _u)
                     else:
                         _mal.append(_et.get(_u) or _u)
@@ -622,6 +624,10 @@ def _asignacion_inteligente(grupo, lunes, staff, tidx, dias=None):
                     flash.aviso(t("Assigned without {c}: {who}.", c=" · ".join(certs), who=", ".join(_sin)))
                 if _mal:
                     flash.error(t("Could not save the board of: {who}.", who=", ".join(_mal)))
+                if _sin_acceso:
+                    flash.aviso(t("On the board, but the project was not added to their account (they will not see it "
+                                  "in My projects): {who}. Assign them in the project's Data.",
+                                  who=", ".join(_sin_acceso)))
                 st.rerun()
         if ocupados:
             st.caption(":material/block: " + t("Busy in that slot") + ": "
@@ -1655,10 +1661,14 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _g
                     except Exception:
                         pass
                 elif _pv:
+                    # ⚠️ v742 · sin la obra en su cuenta no la ve en My projects: se dice
                     try:
-                        P.add_field_user(_pv, usuario)
+                        _oka = P.add_field_user(_pv, usuario)[0]
                     except Exception:
-                        pass
+                        _oka = False
+                    if not _oka:
+                        flash.aviso(t("Saved on the board, but {p} was not added to their account (they will not "
+                                      "see it in My projects). Assign them in the project's Data.", p=_pv))
             st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra
             st.rerun()
         else:

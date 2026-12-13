@@ -46,7 +46,8 @@ ROTURAS = [
     ("⚠️ H9 · sin motivo también se añade", CO,
      [("    if not _mot:\n        return False, t(\"Say why the day is added", "    if False:\n        return False, t(\"Say why the day is added")]),
     ("⚠️ H9 · la corrección queda sin aprobar (rastro a medias)", CO,
-     [("    if okr:\n        aprobar(cid, revisor, nota=_mot)\n", "    if okr:\n        pass\n")]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [("    if okr:\n        _oka, _ma = aprobar(cid, revisor, nota=_mot)\n", "    if okr:\n        _oka, _ma = True, ''\n")]),
     ("H9 · la corrección se apunta como una salida corregida", CO,
      [("proyecto, CAMPO_DIA, \"\", _v, motivo=_mot)", "proyecto, CAMPO_OUT, \"\", _v, motivo=_mot)")]),
     ("H9 · no dice la colilla que ya cubre ese día", CO,

@@ -57,8 +57,9 @@ ROTURAS = [
      [("    ok, res = R.cambiar_dias(ctx[\"grupo\"], u, d.get(\"from\"), d.get(\"to\"), pid, a_pid, aplicar=True)",
        "    ok, res = R.cambiar_dias(ctx[\"grupo\"], u, d.get(\"from\"), d.get(\"to\"), pid, a_pid, aplicar=False)")]),
     ("H10 · al moverla no la asigna a la obra nueva", CT,
-     [("            P.add_field_user(a_pid, u)\n        except Exception as e:\n            logger.warning(\"chat_tools: asignar al mover",
-       "            pass\n        except Exception as e:\n            logger.warning(\"chat_tools: asignar al mover")]),
+     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
+     [("            _oka = P.add_field_user(a_pid, u)[0]\n        except Exception as e:\n            logger.warning(\"chat_tools: asignar al mover",
+       "            _oka = True\n        except Exception as e:\n            logger.warning(\"chat_tools: asignar al mover")]),
     ("H10 · el asistente no sabe que puede", CA,
      [("alguien a una obra, mover o quitar días del tablero de alguien y mandar", "alguien a una obra y mandar")]),
     # ── H14 ──
