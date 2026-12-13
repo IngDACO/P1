@@ -139,6 +139,13 @@ de verdad y están arreglados: el selector de obra que se perdía (v526-v527), l
 se vaciaba al guardar (v529) y, en el Survey, **elegir otra solución activa dejaba la página en un
 bucle sin fin desde el 19/07** (v530).
 
+✅ **La app dice la verdad cuando algo no se guarda (v742, 13/12).** Una revisión externa de la app
+encontró pantallas que decían «hecho» con la escritura fallida: un archivo subido a Drive que no salía
+en Files, la nota de un técnico «enviada» que se perdía, o un reintento que creaba una obra o un gasto
+DUPLICADO. Se corrigieron todos los caminos —en toda la app, ningún resultado fallido se ignora, y lo
+vigila un guardián— y un fallo ahora se dice con la forma de arreglarlo (p. ej. «Retry registering»
+con el MISMO archivo, sin subirlo dos veces).
+
 ⚠️ **Riesgo técnico vigilado (v531):** Streamlit anuncia que quitará una función que la app usa en
 22 sitios (diagramas del survey, plomado, rieles…). Se fijó la versión exacta que corre en el Cloud
 para que un reinicio no la actualice sola; y en v532 (30/09) se migraron los 22
@@ -422,4 +429,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 13/12/2026 (v532-v741).*
+*Última puesta al día del estado de hecho: 13/12/2026 (v532-v742).*
