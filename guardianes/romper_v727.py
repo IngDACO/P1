@@ -136,9 +136,10 @@ ROTURAS = [
      [('            if ok:\n                from core.projects_ui import _ir_a_facturar\n                _ir_a_facturar(jid, grupo)\n'
        '                msg = t("Job {j} closed. Its invoice, ready to check:", j=jid)\n',
        '            if ok:\n                msg = t("Job {j} closed. Its invoice, ready to check:", j=jid)\n')]),
+    # v743 · re-anclada: la cifra del botón va con `dinero_justo` (A9: céntimos si los hay). La misma rotura.
     ("cerrado y sin facturar: no ofrece «Invoice»", JU,
-     [('        if _pend > 0:\n            if st.button(t(":material/receipt_long: Invoice {x}", x=T.dinero(_pend, 0)),',
-       '        if False:\n            if st.button(t(":material/receipt_long: Invoice {x}", x=T.dinero(_pend, 0)),')]),
+     [('        if _pend > 0:\n            if st.button(t(":material/receipt_long: Invoice {x}", x=T.dinero_justo(_pend)),',
+       '        if False:\n            if st.button(t(":material/receipt_long: Invoice {x}", x=T.dinero_justo(_pend)),')]),
     # ── pantallas de Finance y nombres ──
     ("Profitability sin el bloque de los aislados", PU,
      [('    _rent_trabajos(data, grupo)\n', '')]),

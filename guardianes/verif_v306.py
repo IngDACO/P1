@@ -163,7 +163,9 @@ _claves = [k.value for n in ast.walk(_fl) if isinstance(n, ast.Dict)
            for k in n.keys if isinstance(k, ast.Constant)]
 check("la vista Lista tiene columna ID", "ID" in _claves)
 check("...y columna Tipo", "Type" in _claves)
-check("la busqueda de la cartera incluye el ID", '{_pid}").lower()' in _txt_pu)
+# v743 al dia: la busqueda de la cartera va con `busqueda.contiene` (A7: sin acentos), y el ID sigue en ella
+check("la busqueda de la cartera incluye el ID",
+      "busqueda.contiene(_ql, p.get('Name', ''), p.get('Client', ''), _pid)" in _txt_pu)
 
 print("\n== 6) compila e importa ==")
 mods = sorted((BASE / "core").glob("*.py"))

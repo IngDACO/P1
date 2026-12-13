@@ -250,7 +250,9 @@ _b = _kb(at)
 chk("⚠️ «To invoice» abre lo pendiente, mayor primero, y cada obra prepara SU factura",
     [v for k, v in _b.items() if str(k).startswith("rentfac_")]
     == [":material/receipt: Movil · \\$160", ":material/receipt: Torre (PRJ-1) · \\$100",
-        ":material/receipt: Torre (PRJ-2) · \\$53"],
+        # v743 · al día: lo que queda por facturar es 53.15 y el botón decía «$53» (A9 de la validación del 13/12:
+        # lo que PROMETE una cifra, con céntimos si los hay, `theme.dinero_justo`)
+        ":material/receipt: Torre (PRJ-2) · \\$53.15"],
     [v for k, v in _b.items() if str(k).startswith("rentfac_")])
 at.button(key="rentfac_PRJ-3").click()
 at.run()

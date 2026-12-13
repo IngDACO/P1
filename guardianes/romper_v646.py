@@ -86,7 +86,8 @@ ROTURAS = [
     ("lo cierra sin decir que es la oficina", U, [("""en_nombre_de=_autor),\n                                                 oficina=grupo)\n""", """en_nombre_de=_autor))\n""")]),
     ("no dice que fue por su autor", U, [("""            if _q and _q != str(r.get("Author", "")) else "")\n""", """            if False else "")\n""")]),
     ("⚠️ la oficina no lee los que le esperan", U, [("""             if (DL.para_la_oficina(r, _hoy) if oficina\n""", """             if (False if oficina\n""")]),
-    ("la oficina no lee", U, [("""    _leer_pendientes(pid, _u, _p[:25], oficina=True)\n""", "")]),
+    # v743 · re-anclada: la oficina lee los que ENSEÑA (`_vis`, 25 o todos con «Show all», A8). La misma rotura.
+    ("la oficina no lee", U, [("""    _leer_pendientes(pid, _u, _vis, oficina=True)\n""", "")]),
     ("⚠️ a la oficina, también los de obras sin plan", U, [("""        if _con_plan[pid]:\n            out.append(r)\n""", """        out.append(r)\n""")]),
     # ── Lo pendiente de la oficina y Home ──
     ("⚠️ no cuenta como pendiente", AD, [("""                 "sobre_presupuesto", "partes_por_revisar")\n""", """                 "sobre_presupuesto")\n""")]),

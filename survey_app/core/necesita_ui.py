@@ -445,10 +445,10 @@ def _p_jobs_hechos(c, grupo, k, **_):
     _aisl = J.es_aislado(c)
     _pr = F.precio_trabajo(c) if _aisl else 0.0
     _caso(str(c.get("Name", "")), " · ".join(x for x in (jid, t("done, waiting for the office"),
-                                                         T.dinero(_pr, 0) if _pr > 0 else "") if x))
+                                                         T.dinero_justo(_pr) if _pr > 0 else "") if x))
     a, b = st.columns(2)
     if _aisl and _pr > 0:
-        if a.button(t("Close and invoice {x}", x=T.dinero(_pr, 0)), key=f"{k}_cyf", width="stretch", type="primary",
+        if a.button(t("Close and invoice {x}", x=T.dinero_justo(_pr)), key=f"{k}_cyf", width="stretch", type="primary",
                     help=t("Closes the job and opens the new invoice with its client, its line and its price.")):
             _pedir(a="cerrar_facturar", id=jid)
         if b.button(t("Close"), key=f"{k}_ok", width="stretch",

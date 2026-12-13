@@ -374,12 +374,10 @@ def paginas() -> dict:
 
 
 def _norm(s) -> str:
-    """Sin acentos ni mayúsculas: «grua» tiene que encontrar «grúa» (v330)."""
-    s = str(s or "").lower()
-    for a, b in (("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u"),
-                 ("ñ", "n"), ("ü", "u")):
-        s = s.replace(a, b)
-    return s
+    """Sin acentos ni mayúsculas: «grua» tiene que encontrar «grúa» (v330).
+    v743 · la regla de `busqueda` (aquí solo se conocían siete letras: «à», «ç» o «ö» no se quitaban)."""
+    from core import busqueda
+    return busqueda.normalizar(s)
 
 
 def _palabras(qn) -> list:

@@ -878,10 +878,9 @@ def _banda_falsecar():
 
 
 def _norm_busq(s) -> str:
-    """Minúsculas y sin acentos: buscar «grua» tiene que encontrar «grúa»."""
-    import unicodedata
-    _s = unicodedata.normalize("NFD", str(s or "").strip().lower())
-    return "".join(c for c in _s if unicodedata.category(c) != "Mn")
+    """Minúsculas y sin acentos: buscar «grua» tiene que encontrar «grúa». v743 · la regla de `busqueda`."""
+    from core import busqueda
+    return busqueda.normalizar(str(s or "").strip())
 
 
 def _num_documento(qn: str):

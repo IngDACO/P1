@@ -15,6 +15,7 @@ import pandas as pd
 import streamlit as st
 
 from core import flash
+from core import busqueda
 
 from core import tenant
 from core import clock
@@ -283,7 +284,7 @@ def render_inventario(grupo):
         return
 
     q = st.text_input(t(":material/search: Search"), key="inv_q", persist_state="session",
-                      placeholder=t("name, serial, brand, location…")).strip().lower()
+                      placeholder=t("name, serial, brand, location…")).strip()
     # ⚠️ Las opciones son el DATO (categoría y estado guardados) y se comparan abajo;
     # solo se traduce el display: el «todas/todos» con `t()` y el resto con
     # `etiqueta()`, que es quien sabe traducir un valor de negocio (v442).
@@ -308,8 +309,9 @@ def render_inventario(grupo):
                           key="inv_ubicf", persist_state="session")
     _rows = acts
     if q:
-        _rows = [a for a in _rows if q in (" ".join(
-            str(a.get(k, "")) for k in ("Name", "Serial", "Brand", "Model", "ID")) + " " + _ubic_txt(a)).lower()]
+        # v743 · sin acentos ni mayúsculas (A7), la regla de `busqueda`
+        _rows = [a for a in _rows if busqueda.contiene(
+            q, *(a.get(k, "") for k in ("Name", "Serial", "Brand", "Model", "ID")), _ubic_txt(a))]
     if cat_f != "Todas":
         _rows = [a for a in _rows if str(a.get("Category", "")) == cat_f]
     if est_f == _FILTRO_MANT:

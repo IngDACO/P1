@@ -401,8 +401,8 @@ def _precio(grupo, tp, pref, actual=None) -> dict:
                                 help=t("Cost + profit. You can change it: what you type is the price."))
         horas = CAT.horas_de(it, cant)
         st.caption(t("Cost from the catalogue: {h} h × {r} = **{c}** · the {h} h are what the job is measured "
-                     "against (hours from the time clock).", h=f"{horas:g}", r=T.dinero(it.get("HourlyRate"), 0),
-                     c=T.dinero(costo, 0)))
+                     "against (hours from the time clock).", h=f"{horas:g}", r=T.dinero_justo(it.get("HourlyRate")),
+                     c=T.dinero_justo(costo)))
         return {"origen": "catalogue", "catalogo_id": el, "concepto": str(it.get("Name", "")), "cantidad": cant,
                 "horas": horas, "costo": costo, "ganancia": round(float(precio) - costo, 2),
                 "precio": round(float(precio), 2)}
@@ -689,8 +689,8 @@ def _dinero(job, grupo, obras) -> None:
         T.section(t("Money"), t("a job of a project has no price of its own"))
         k = _cifras(f"jobm_{jid}", [
             ("h", t("Hours"), _hm(c["horas"]), t("from the time clock"), T.AZUL),
-            ("coste", t("Cost so far"), T.dinero(c["total"], 0),
-             t("labour {m} + purchases {c}", m=T.dinero(c["mo"], 0), c=T.dinero(c["compras"], 0)), T.AMBAR),
+            ("coste", t("Cost so far"), T.dinero_justo(c["total"]),
+             t("labour {m} + purchases {c}", m=T.dinero_justo(c["mo"]), c=T.dinero_justo(c["compras"])), T.AMBAR),
             ("obra", t("Goes to"), par, t("its project's costs"), T.GRIS_TXT)])
         if k == "obra":
             _abrir_obra_costes(par)
@@ -711,14 +711,14 @@ def _dinero(job, grupo, obras) -> None:
                 else t("typed on this job") if precio else t("no price yet"))
         gan = rev.get("ganancia", 0.0)
         T.section(t("Money"), t("price, what it cost and what is left"))
-        items = [("precio", t("Price ex GST"), T.dinero(precio, 0) if precio else "—", _org,
+        items = [("precio", t("Price ex GST"), T.dinero_justo(precio) if precio else "—", _org,
                   T.AZUL if precio else T.AMBAR),
-                 ("coste", t("Cost so far"), T.dinero(c["total"], 0), t("labour + receipts"), T.AMBAR),
-                 ("gan", t("Profit"), T.dinero(gan, 0) if precio else "—",
+                 ("coste", t("Cost so far"), T.dinero_justo(c["total"]), t("labour + receipts"), T.AMBAR),
+                 ("gan", t("Profit"), T.dinero_justo(gan) if precio else "—",
                   (t("{p}% of the price", p=f"{100 * gan / precio:.0f}") if precio else t("set its price")),
                   (T.ROJO if gan < 0 else T.VERDE) if precio else T.GRIS_TXT),
-                 ("fac", t("Invoiced"), T.dinero(fact, 0),
-                  (t("{x} to invoice", x=T.dinero(max(0.0, precio - fact), 0)) if precio > fact + 0.005
+                 ("fac", t("Invoiced"), T.dinero_justo(fact),
+                  (t("{x} to invoice", x=T.dinero_justo(max(0.0, precio - fact))) if precio > fact + 0.005
                    else t("{n} invoice(s)", n=len(facs)) if facs else t("nothing yet")), "#8e44ad")]
         k = _cifras(f"jobm_{jid}", items)
         if k == "precio" and pr.get("origen") == "quote" and pr.get("cotizacion"):
@@ -742,7 +742,7 @@ def _dinero(job, grupo, obras) -> None:
         elif sel == "gan":
             st.caption(t(":material/calculate: Profit = the price − what it cost. Until it is done, against the "
                          "larger of what it cost so far and the cost it was priced with ({x}).",
-                         x=T.dinero(rev.get("costo_estimado", c["total"]), 0)))
+                         x=T.dinero_justo(rev.get("costo_estimado", c["total"]))))
     # Las horas, una línea por persona (en columnas el móvil la partía en cuatro renglones)
     noms = _nombres([str(x.get("usuario", "")) for x in c["personas"]])
     T.section(t("Labour"), t("{h} · from the time clock × each person's rate", h=_hm(c["horas"]))
@@ -751,7 +751,7 @@ def _dinero(job, grupo, obras) -> None:
         _u = str(x.get("usuario", ""))
         st.markdown(":material/person: %s <span style='color:%s'>· %s × %s/h</span> = **%s**"
                     % (_esc(noms.get(_u, _u)), T.GRIS_TXT, _esc(_hm(x.get("horas"))),
-                       T.dinero_html(x.get("tarifa"), 0), T.dinero_html(x.get("costo"), 2)), unsafe_allow_html=True)
+                       T.dinero_justo(x.get("tarifa"), html=True), T.dinero_html(x.get("costo"), 2)), unsafe_allow_html=True)
     if not c["personas"]:
         st.caption(t("Nobody has clocked in to it yet."))
     if c["sin_tarifa"]:
@@ -859,7 +859,7 @@ def _acciones(job, grupo) -> None:
             if _abierto and F.precio_trabajo(job) <= 0:
                 _pedir_precio(job, grupo)
             elif _abierto:
-                if st.button(t(":material/receipt_long: Close and invoice {x}", x=T.dinero(F.precio_trabajo(job), 0)),
+                if st.button(t(":material/receipt_long: Close and invoice {x}", x=T.dinero_justo(F.precio_trabajo(job))),
                              width="stretch", key=f"jobd_cyf2_{jid}"):
                     _diferir("cerrar_facturar", jid)
         if st.button(t(":material/check_circle: Close"), type="secondary" if aislado else "primary", width="stretch",
@@ -876,7 +876,7 @@ def _acciones(job, grupo) -> None:
         except Exception:
             _pend = 0.0
         if _pend > 0:
-            if st.button(t(":material/receipt_long: Invoice {x}", x=T.dinero(_pend, 0)), type="primary",
+            if st.button(t(":material/receipt_long: Invoice {x}", x=T.dinero_justo(_pend)), type="primary",
                          width="stretch", key=f"jobd_fac_{jid}",
                          help=t("Opens the new invoice with its client, its line and what is left of its price.")):
                 _diferir("facturar", jid)

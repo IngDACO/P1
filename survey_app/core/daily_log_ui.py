@@ -1197,12 +1197,17 @@ def render_campo(pid, grupo, usuario, key_prefix="fld", ir_avance=None) -> None:
     st.caption(_cuantos(len(_mios), DL.dias_cubiertos(pid)))
     # v607 · ANTES de pintar la lista: lo que pidió «Read it again» y los partes propios que
     # el agente todavía no leyó (solo los que se van a enseñar).
-    _relectura(pid, usuario, _mios[:10])
-    _avisar(pid, grupo, usuario, _mios[:10])
+    # v743 · se cortaba en 10 con «…and N older ones.» y sin manera de abrirlos (la familia de A8): «Show all (n)».
+    # ⚠️ Lo que se ENSEÑA es lo que procesan `_relectura` y `_avisar`: con la lista corta, el botón de un parte de
+    # los de abajo no haría nada.
+    _tk = f"_dl_todos_{key_prefix}_{pid}"
+    _vis = _mios if st.session_state.get(_tk) else _mios[:10]
+    _relectura(pid, usuario, _vis)
+    _avisar(pid, grupo, usuario, _vis)
     _apuntar_tarea(grupo, usuario, set(_asignables(usuario, grupo, pid)))      # v646 · «Add to To-do»
-    _leer_pendientes(pid, usuario, _mios[:10])
+    _leer_pendientes(pid, usuario, _vis)
     _hoy_txt = _hoy.strftime("%Y-%m-%d")
-    for r in _mios[:10]:
+    for r in _vis:
         # Borrar solo lo PROPIO y solo lo de hoy — el módulo lo vuelve a comprobar;
         # aquí es para no ofrecer un botón que va a decir que no (v499).
         _puede = (str(r.get("Author", "")) == str(usuario)
@@ -1213,8 +1218,9 @@ def render_campo(pid, grupo, usuario, key_prefix="fld", ir_avance=None) -> None:
         _linea(r, _puede, key_prefix,
                extra=(lambda r=r: _propuestas(r, pid, grupo, usuario, key_prefix))
                if (_mio and not DL.revisado(r)) else (lambda r=r: _estado_revision(r, pid)))
-    if len(_mios) > 10:
-        st.caption(t("…and {n} older ones.", n=len(_mios) - 10))
+    if len(_mios) > len(_vis) and st.button(t("Show all ({n})", n=len(_mios)), key=f"{key_prefix}_dl_todos_{pid}"):
+        st.session_state[_tk] = True
+        st.rerun()
 
 
 # ═════════════════════════════════════════════════════════════════
@@ -1397,13 +1403,17 @@ def render_admin(pid, grupo, key_prefix="adm") -> None:
     # v646 · ANTES de pintar: «Add to To-do», y la lectura de los que ya esperan a la oficina.
     from core import projects as P
     _apuntar_tarea(grupo, _u, {str(o.get("ID", "")) for o in P.list_projects(grupo=grupo, incluir_internos=True)})
-    _leer_pendientes(pid, _u, _p[:25], oficina=True)
+    # v743 · se cortaba en 25 sin manera de abrir el resto (la familia de A8): «Show all (n)»
+    _tk = f"_dl_todos_{key_prefix}_{pid}"
+    _vis = _p if st.session_state.get(_tk) else _p[:25]
+    _leer_pendientes(pid, _u, _vis, oficina=True)
     _hoy = clock.today(grupo)
-    for r in _p[:25]:
+    for r in _vis:
         # v523 · El admin ve si el autor revisó las propuestas y cuánto acreditó desde el parte. v646 · Y si lleva
         # `DL.DIAS_OFICINA` días sin revisar, su tarjeta, para confirmarlo por él (decisión del usuario).
         _linea(r, False, key_prefix,
                extra=(lambda r=r: _propuestas(r, pid, grupo, _u, key_prefix, oficina=True))
                if DL.para_la_oficina(r, _hoy) else (lambda r=r: _estado_revision(r, pid)))
-    if len(_p) > 25:
-        st.caption(t("…and {n} older ones.", n=len(_p) - 25))
+    if len(_p) > len(_vis) and st.button(t("Show all ({n})", n=len(_p)), key=f"{key_prefix}_dl_todos_{pid}"):
+        st.session_state[_tk] = True
+        st.rerun()

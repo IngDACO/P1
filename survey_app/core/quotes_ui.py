@@ -154,7 +154,7 @@ def render_cotizaciones(grupo):
                      "to issue a new version if it still stands:", n=len(_venc)))
         for c in _venc[:8]:
             if st.button(f":material/open_in_new: {t('No.')} {_num_txt(c)} · "
-                         f"{c.get('ClientName', '') or '—'} · {T.dinero(c.get('Total'), 0)}",
+                         f"{c.get('ClientName', '') or '—'} · {T.dinero_justo(c.get('Total'))}",
                          key=f"cotvenc_{c.get('ID')}", type="tertiary"):
                 st.session_state["_cot_open"] = str(c.get("ID", ""))
                 st.rerun()

@@ -83,8 +83,9 @@ ROTURAS = [
      [('    return t(uno, n=n) if n == 1 else t(varios, n=n)\n', '    return t(varios, n=n)\n')]),
     ("el pie de la tabla vuelve a «client(s)»", CU,
      [('_plural(len(rows), "({n} client)", "({n} clients)")', 't("({n} client(s))", n=len(rows))')]),
+    # v743 · re-anclada: la línea del filtro va ahora con `busqueda.contiene` (A7) y una sangría más. La misma rotura.
     ("⚠️ el teléfono sin espacios vuelve a no encontrarse", CU,
-     [('\n            or (len(_qd) >= 3 and _qd in C.solo_digitos(r["Phone"]))]', ']')]),
+     [('\n                or (len(_qd) >= 3 and _qd in C.solo_digitos(r["Phone"]))]', ']')]),
     ("⚠️ «nada coincide» vuelve a quedarse sin salida", CU,
      [('            st.button(t(":material/filter_alt_off: Show all"), key="cli_ver_todos", on_click=_ver_todos)\n', '')]),
     ("«Show all» deja la búsqueda puesta", CU,

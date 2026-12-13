@@ -11,6 +11,7 @@ from core.i18n import t, etiqueta as _etq
 import streamlit as st
 
 from core import flash
+from core import busqueda
 
 from core import alerts, expenses, maps
 from core import clientes as C
@@ -262,13 +263,13 @@ def render_contactos(grupo):
     # Buscador
     _q = st.text_input(t(":material/search: Search client, contact, phone or email"),
                        key="cli_q", persist_state="session",
-                       placeholder=t("type to filter…")).strip().lower()
+                       placeholder=t("type to filter…")).strip()
     if _q:
         # ⚠️ v602 · el teléfono, con o sin espacios: «0290001003» no encontraba «02 9000 1003»
         _qd = C.solo_digitos(_q)
-        rows = [r for r in rows if _q in " ".join([
-            r["disp"], r["ContactName"], r["Phone"], r["Email"]]).lower()
-            or (len(_qd) >= 3 and _qd in C.solo_digitos(r["Phone"]))]
+        # v743 · sin acentos ni mayúsculas (A7: «alamo» no encontraba «Álamo»), la regla de `busqueda`
+        rows = [r for r in rows if busqueda.contiene(_q, r["disp"], r["ContactName"], r["Phone"], r["Email"])
+                or (len(_qd) >= 3 and _qd in C.solo_digitos(r["Phone"]))]
 
     from core import projects_ui as _PU
     with st.container(key="cpx_clis_tabla"):           # v602 · destino de las cifras

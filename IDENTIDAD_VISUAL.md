@@ -165,6 +165,7 @@ SVG van aparte (escala de dibujo técnico, para el PDF).
 | `theme.section(título, sub)` | kit | Cabecera de sección con línea. |
 | Radio `cpxseg_*` | kit (CSS) | Control segmentado (una opción entre pocas). |
 | `theme.dinero` / `dinero_html` | kit | Importes («-$128»; escapa el `$` para que dos no sean LaTeX). |
+| `theme.dinero_justo` | kit | Lo que PROMETE una cifra (un botón «Invoice $137.50», un precio, lo que queda por facturar): céntimos solo cuando los hay («$138», «$137.50»). `dinero(x, 0)` es para un resumen que redondea a propósito (v743). |
 | `theme.icono` | kit | Icono dentro de HTML. |
 | `theme.dos_por_fila` / `por_fila` | kit | Columnas que se reparten por el ancho de su caja. |
 | Caja blanca + título con nota | Home (`operaciones_ui`) | Fondo blanco, borde, radio 10, título de 18 px y la nota a la derecha en 12 px. |

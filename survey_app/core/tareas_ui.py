@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 _PET = "_td_pet"           # lo que pidió la pantalla: alta / marcar / borrar
 _GEN = "_td_gen"           # generación de la caja de alta: sube al guardar → nace vacía (v602)
-_MAX_HECHAS = 30           # las hechas que se pintan (las más recientes); el resto se cuenta
+_MAX_HECHAS = 30           # las hechas que se pintan (las más recientes); el resto, con «Show all (n)» (v743)
 _CGEN = "_td_cgen"         # generación de la caja de cada comentario (como `_GEN`)
 _CBORRA = "_td_cborra"     # el comentario que espera «Yes, delete it»
 
@@ -207,7 +207,10 @@ def render(pid, grupo, usuario, gestor=False, key_prefix="fld") -> None:
         # con «exp» en ella: el convenio de la app para las claves de desplegable (verif_v547).
         with st.expander(t("Done ({n})", n=len(_h)), icon=":material/task_alt:",
                          key=f"{kp}_td_exp_hechas_{pid}"):
-            for r in _h[:_MAX_HECHAS]:
+            # v743 · A8 (RL02 de Codex): «…and 1 older ones.» y la 31ª no se podía abrir, ni sus comentarios
+            _tk = f"_td_hechas_todas_{kp}_{pid}"
+            _hv = _h if st.session_state.get(_tk) else _h[:_MAX_HECHAS]
+            for r in _hv:
                 _tid = str(r.get("ID", ""))
                 _c = f"{kp}_tdd_{pid}_{_tid}"
                 st.checkbox("~~" + literal_md(r.get("Text", "")) + "~~", value=True, key=_c,
@@ -216,8 +219,9 @@ def render(pid, grupo, usuario, gestor=False, key_prefix="fld") -> None:
                 st.caption(t("Done by {q} · {d}", q=_nombre(r.get("DoneBy")),
                              d=_dmy(_da) + (" " + _da[11:16] if len(_da) >= 16 else "")))
                 _comentarios(kp, pid, _tid, _com.get(_tid, []), usuario, gestor)
-            if len(_h) > _MAX_HECHAS:
-                st.caption(t("…and {n} older ones.", n=len(_h) - _MAX_HECHAS))
+            if len(_h) > len(_hv) and st.button(t("Show all ({n})", n=len(_h)), key=f"{kp}_td_hechas_todas_{pid}"):
+                st.session_state[_tk] = True
+                st.rerun()
 
     # ── Quitar una de la lista: elegirla Y pulsar (dos gestos a propósito: no es un toque suelto) ──
     _mias = [r for r in _p + _h if T.puede_borrar(r, usuario, gestor)]

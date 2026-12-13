@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from core import flash
+from core import busqueda
 
 from core import tenant
 from core import projects as P
@@ -881,7 +882,7 @@ def _archivos_section(pid: str):
 
     c1, c2, c3 = st.columns([2, 1.5, 1.5])
     q = c1.text_input(t(":material/search: Search"), key=f"arch_q_{pid}",
-                      placeholder=t("name, type…")).strip().lower()
+                      placeholder=t("name, type…")).strip()
     tsel = c2.selectbox(t("Type"), tipos, format_func=_tlabel, key=f"arch_t_{pid}")
     orden = c3.selectbox(t("Order"), list(_ORD), format_func=lambda o: t(_ORD[o]),
                          key=f"arch_o_{pid}")
@@ -890,9 +891,9 @@ def _archivos_section(pid: str):
     if tsel != "Todos":
         vis = [e for e in vis if e["tipo"] == tsel]
     if q:
+        # v743 · sin acentos ni mayúsculas (A7), la regla de `busqueda`
         vis = [e for e in vis
-               if q in f"{e['nombre']} {e['label']} {e['resumen']} {e['por']} "
-                       f"{e['por_n']}".lower()]
+               if busqueda.contiene(q, e['nombre'], e['label'], e['resumen'], e['por'], e['por_n'])]
     if orden == "Más reciente":
         vis = sorted(vis, key=lambda e: e["fecha"], reverse=True)
     elif orden == "Más antiguo":
@@ -2202,7 +2203,7 @@ def _panel_proyectos(grupo: str):
                                             "⏸ En pausa": ":material/pause: " + t("On hold")}.get(o, o),
                      horizontal=True, key="cpxseg_cart_filt", label_visibility="collapsed",
                      persist_state="session")
-    _ql = (_q or "").strip().lower()
+    _ql = (_q or "").strip()
     # v558 · lo que llegó del Home (un indicador): solo esas obras, hasta quitarlo.
     _solo = st.session_state.get("_cart_solo") or None
     _ids_solo = {str(x) for x in (_solo or {}).get("ids", [])}
@@ -2213,8 +2214,8 @@ def _panel_proyectos(grupo: str):
             return False
         # El ID entra en la búsqueda: es la identidad del proyecto y ahora se ve, así
         # que tiene que poder buscarse por él (pegar "PRJ-0007" y que salga).
-        if _ql and _ql not in (f"{p.get('Name', '')} {p.get('Client', '')} "
-                               f"{_pid}").lower():
+        # v743 · sin acentos ni mayúsculas (A7), la regla de `busqueda`
+        if _ql and not busqueda.contiene(_ql, p.get('Name', ''), p.get('Client', ''), _pid):
             return False
         if _tsel != "Todos" and (str(p.get("Type", "")).strip() or _SIN_T) != _tsel:
             return False
@@ -5998,7 +5999,7 @@ def render_pnl(grupo: str):
                          "in advance (a deposit):", x=T.dinero(sum(v for _p, _n, v in _sfc), 0), n=len(_sfc)))
             for _pid, _nom, _v in _sfc[:8]:
                 if st.button(f":material/schedule: {_nom_trabajo(_pid, _nom) if P.es_trabajo(_pid) else _nom} · "
-                             f"{T.dinero(_v, 0)}", key=f"pnlcon_{_pid}", type="tertiary"):
+                             f"{T.dinero_justo(_v)}", key=f"pnlcon_{_pid}", type="tertiary"):
                     _ir_a_facturar(_pid, grupo)
                     st.rerun()
 
@@ -6521,13 +6522,16 @@ def render_group_profitability(grupo: str):
                 st.caption(t("Everything estimated has been invoiced."))
             else:
                 st.caption(t("Estimated and not invoiced yet. Tap a project to prepare its invoice:"))
-                for r in _pend[:12]:
-                    if st.button(f":material/receipt: {_rot(r)} · {T.dinero(r['por_facturar'], 0)}",
+                # v743 · se cortaba en 12 sin manera de abrir el resto (la familia de A8): «Show all (n)»
+                _pv = _pend if st.session_state.get("_rent_pdt_todas") else _pend[:12]
+                for r in _pv:
+                    if st.button(f":material/receipt: {_rot(r)} · {T.dinero_justo(r['por_facturar'])}",
                                  key=f"rentfac_{r['id']}", type="tertiary"):
                         _ir_a_facturar(r["id"], grupo)
                         st.rerun()
-                if len(_pend) > 12:
-                    st.caption(t("… and {n} more.", n=len(_pend) - 12))
+                if len(_pend) > len(_pv) and st.button(t("Show all ({n})", n=len(_pend)), key="rentfac_todas"):
+                    st.session_state["_rent_pdt_todas"] = True
+                    st.rerun()
 
     # ── La tabla, de SOLO LECTURA (v455: la ganancia se pone en la obra, no aquí) ──
     # v579 · un toque abre la obra en Costs; cabeceras en inglés (una `NumberColumn` sin
@@ -6788,7 +6792,9 @@ def _subir_arriba(solo_si_aviso_oculto=False):
 def _botones_obras(items, pref: str, sec: str = "💰 Costos"):
     """Un botón por obra que la abre en `sec` (v568, «elementos activos»): los avisos de
     Gastos nombraban las obras como texto. `items` = [(id, etiqueta)]; hasta 8."""
-    for _i, (_pid, _lbl) in enumerate(items[:8]):
+    # v743 · se cortaba en 8 sin manera de abrir el resto (la familia de A8): «Show all (n)»
+    _tk = f"_bo_todas_{pref}"
+    for _i, (_pid, _lbl) in enumerate(items if st.session_state.get(_tk) else items[:8]):
         if st.button(f":material/open_in_new: {_lbl}", key=f"{pref}_{_i}_{_pid}", type="tertiary"):
             if P.es_trabajo(_pid):
                 # v727 · un trabajo (JOB-####) se abre en su ficha: la cartera de obras no lo tiene
@@ -6798,8 +6804,10 @@ def _botones_obras(items, pref: str, sec: str = "💰 Costos"):
             if sec:
                 st.session_state["_prj_sec_pending"] = sec
             _ir_a("proyectos", "📊 Proyectos")
-    if len(items) > 8:
-        st.caption(t("… and {n} more.").replace("{n}", str(len(items) - 8)))
+    if len(items) > 8 and not st.session_state.get(_tk) and st.button(
+            t("Show all ({n})", n=len(items)), key=f"{pref}_todas", type="tertiary"):
+        st.session_state[_tk] = True
+        st.rerun()
 
 
 def _tabla_abre_obra(ev, filas, clave_gen: str, sec: str):
@@ -6982,7 +6990,8 @@ def render_group_expenses(grupo: str):
                                  + (t("job of {p}", p=_par) if _par else t("job")))
             except Exception as _e:
                 logger.warning("render_group_expenses: trabajos para asignar: %s", _e)
-            for r in _orf[:30]:
+            # v743 · se cortaba en 30 sin manera de asignar el resto (la familia de A8): «Show all (n)»
+            for r in (_orf if st.session_state.get("_ge_huerf_todas") else _orf[:30]):
                 _gid = str(r.get("ID", ""))
                 c1, c2, c3 = st.columns([3, 3, 1])
                 c1.markdown(f"**{T.dinero(r.get('Amount'))}** · {_fmt_fecha(r.get('Date'))}  \n"
@@ -6994,8 +7003,10 @@ def render_group_expenses(grupo: str):
                 if c3.button(t("Assign"), key=f"ge_huerf_asg_{_gid}", disabled=not _dest):
                     st.session_state["_ge_asignar"] = (_gid, _dest)
                     st.rerun()
-            if len(_orf) > 30:
-                st.caption(t("… and {n} more.").replace("{n}", str(len(_orf) - 30)))
+            if len(_orf) > 30 and not st.session_state.get("_ge_huerf_todas") and st.button(
+                    t("Show all ({n})", n=len(_orf)), key="ge_huerf_todas"):
+                st.session_state["_ge_huerf_todas"] = True
+                st.rerun()
     if n_over:
         st.error(t(":material/block: **{n} project(s) already over budget:**").replace("{n}", str(n_over)))
         _botones_obras([(f["id"], f["nombre"]) for f in filas if f["over"]], "geerr")
@@ -7176,7 +7187,8 @@ def jornadas_largas_section(grupo: str):
                    "late, so nights or weekends count as work: they inflate the project and job costs, and payroll leaves those "
                    "people out until they are fixed. Put the real end:", n=len(_lg), h=f"{timeclock.JORNADA_MAX_H:g}"))
         _abierta = st.session_state.get("_gh_fix")
-        for i, j in enumerate(_lg[:10]):
+        # v743 · se cortaba en 10 sin manera de arreglar el resto (la familia de A8): «Show all (n)»
+        for i, j in enumerate(_lg if st.session_state.get("_gh_largas_todas") else _lg[:10]):
             _id = f"{j['cuenta'] or j['usuario']}|{j['entrada']}"
             c1, c2 = st.columns([4, 1])
             c1.markdown(f"**{maps.literal_md(j['nombre'])}** · {_fdh(j['entrada'])} → {_fdh(j['salida'])} · "
@@ -7205,8 +7217,10 @@ def jornadas_largas_section(grupo: str):
                 if ok:
                     st.session_state.pop("_gh_fix", None)
                 st.rerun()
-        if len(_lg) > 10:
-            st.caption(t("… and {n} more.", n=len(_lg) - 10))
+        if (len(_lg) > 10 and not st.session_state.get("_gh_largas_todas")
+                and st.button(t("Show all ({n})", n=len(_lg)), key="gh_largas_todas")):
+            st.session_state["_gh_largas_todas"] = True
+            st.rerun()
 
 
 def _ultimo_laborable(hoy):
@@ -7880,7 +7894,9 @@ def _loc_prestarts(pid, prj=None):
     if not regs:
         st.caption(t("No pre-starts recorded at this location yet."))
         return
-    for r in regs[:10]:
+    # v743 · se cortaba en 10 sin manera de ver el resto (la familia de A8): «Show all (n)»
+    _tk = f"_loc_ps_todas_{pid}"
+    for r in (regs if st.session_state.get(_tk) else regs[:10]):
         d = prestart.leer(r)
         # ⚠️ `near_miss` es un BOOL, no la cadena "YES": compararlo con "YES" daba
         # SIEMPRE False y habría pintado en verde un pre-start con incidente — en la
@@ -7895,8 +7911,10 @@ def _loc_prestarts(pid, prj=None):
             _pie.append(":red[" + t("near miss") + "]")
         st.markdown(f"{'🔴' if _mal else '🟢'} **{_fmt_fecha(d.get('fecha', ''))}** "
                     f"{d.get('hora', '')} · " + " · ".join(_pie))
-    if len(regs) > 10:
-        st.caption(t("… and {n} more.").replace("{n}", str(len(regs) - 10)))
+    if len(regs) > 10 and not st.session_state.get(_tk) and st.button(
+            t("Show all ({n})", n=len(regs)), key=f"loc_ps_todas_{pid}"):
+        st.session_state[_tk] = True
+        st.rerun()
 
 
 def _detalle_localizacion(pid: str, grupo: str):

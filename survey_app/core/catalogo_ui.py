@@ -12,6 +12,7 @@ from core.i18n import t, etiqueta as _etq
 import streamlit as st
 
 from core import flash
+from core import busqueda
 
 from core import catalogo as CAT
 from core import quote_from_plan as QP
@@ -106,9 +107,9 @@ def render_catalogo(grupo):
                       horizontal=True, key="cpxseg_cat_tipo", label_visibility="collapsed",
                       persist_state="session")
     if _q.strip():
-        _n = _q.strip().casefold()
+        # v743 · sin acentos (A7: solo `casefold`), la regla de `busqueda`
         items = [i for i in items
-                 if _n in f"{i.get('Name','')} {i.get('Category','')} {i.get('Description','')}".casefold()]
+                 if busqueda.contiene(_q, i.get('Name', ''), i.get('Category', ''), i.get('Description', ''))]
     if _tipo == "Productos":
         items = [i for i in items if str(i.get("Type", "")) == CAT.PRODUCTO]
     elif _tipo == "Servicios":
@@ -276,7 +277,7 @@ def _usos(grupo, cid):
     for c in cots[:8]:
         if st.button(f":material/open_in_new: {t('No.')} {QU._num_txt(c)} · "
                      f"{c.get('ClientName', '') or '—'} · {QU._est_txt(Q.vista(c))} · "
-                     f"{T.dinero(c.get('Total'), 0)}",
+                     f"{T.dinero_justo(c.get('Total'))}",
                      key=f"cat_uso_{c.get('ID')}", type="tertiary"):
             # ⚠️ v583 · el ALTA de cotización, si seguía abierta (p. ej. tras «Set it in
             # Catalogue»), va DELANTE de la cotización pedida: visto en producción, el botón

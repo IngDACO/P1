@@ -644,6 +644,24 @@ def dinero_html(valor, dec: int = 2, simbolo: str = "$") -> str:
     return _importe(valor, dec, simbolo, False)
 
 
+def dec_justos(valor) -> int:
+    """0 si el importe es entero al céntimo, 2 si no (v743)."""
+    try:
+        v = round(float(valor or 0), 2)
+    except (TypeError, ValueError):
+        return 0
+    return 0 if abs(v - round(v)) < 0.005 else 2
+
+
+def dinero_justo(valor, html: bool = False, simbolo: str = "$") -> str:
+    """El importe con céntimos SOLO cuando los tiene: «$138», «$137.50» (v743, A9 de la validación del 13/12).
+
+    Para lo que PROMETE una cifra (un botón «Invoice $138», el precio de un trabajo, lo que queda por facturar): con
+    `dinero(x, 0)` el botón decía $138 y la factura salía de $137.50 (la familia de K08, v730). Un resumen que
+    redondea a propósito (las cifras de la cartera, el P&L) sigue con `dinero(x, 0)`. `html=True` = `dinero_html`."""
+    return _importe(valor, dec_justos(valor), simbolo, not html)
+
+
 def dos_por_fila(clave: str) -> str:
     """<style> para que las columnas del contenedor con clave `clave` vayan 2 POR FILA
     cuando ese contenedor mide ≤700 px (`@container`). v576: sin esto, a ≤640 px Streamlit
