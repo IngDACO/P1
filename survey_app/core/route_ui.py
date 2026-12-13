@@ -277,17 +277,37 @@ def _esc(s) -> str:
     return html.escape(str(s or ""))
 
 
+# v741 · la barra del día se compacta y el bloque mapa | paradas se APILA por el ancho del PROPIO bloque, no de la
+# pantalla: Streamlit apila columnas solo con la pantalla ≤640 px, y con el menú lateral abierto el contenido mide 650 px
+# a 1024 y 394 a 768 (medido en producción con v740: la caja de paradas a 244 y 141 px de ancho y 752 y 2369 de alto,
+# «Today» partido en dos líneas a 768). La barra compacta sigue también con la pantalla ≤640: de 583 a 640 el bloque mide
+# más de 560 y Streamlit ya apila sus columnas. El apilado del bloque lo cubre el contenedor en toda pantalla (el
+# contenido nunca es más ancho que ella). Probado en vivo con un estilo temporal (13/12): a 768 la página de 3106 a 1801 px.
+_BARRA_COMPACTA_PX = 560
+_APILA_RUTA_PX = 820
+_BARRA_COMPACTA = (
+    '.st-key-rt_bar [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:6px!important}'
+    '.st-key-rt_bar [data-testid="stColumn"]{min-width:0!important}'
+    '.st-key-rt_bar [data-testid="stColumn"]:nth-child(1),'
+    '.st-key-rt_bar [data-testid="stColumn"]:nth-child(3){flex:0 0 44px!important}'
+    '.st-key-rt_bar [data-testid="stColumn"]:nth-child(2){flex:1 1 auto!important}'
+    '.st-key-rt_bar [data-testid="stColumn"]:nth-child(4){flex:0 0 72px!important}'
+    '.st-key-rt_bar [data-testid="stColumn"]:nth-child(5){display:none!important}')
+# la fila mapa | paradas, por su columna DIRECTA (dentro de `rt_main` hay otras filas: las de cada parada)
+_FILA_RUTA = '.st-key-rt_main [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-rt_stops)'
+_APILA_RUTA = (
+    f'{_FILA_RUTA}{{flex-wrap:wrap!important;row-gap:1rem!important}}'
+    f'{_FILA_RUTA} > [data-testid="stColumn"]{{flex:1 1 100%!important;width:100%!important;min-width:100%!important}}'
+    f'{_FILA_RUTA} > [data-testid="stColumn"]:has(.st-key-rt_stops){{order:-1}}')
+
 _CSS = f"""<style>
+.st-key-rt_bar{{container:rtbar/inline-size}}
 .st-key-rt_bar [data-testid="stHorizontalBlock"]{{align-items:center;max-width:760px}}
-@media (max-width:640px){{
- .st-key-rt_bar [data-testid="stHorizontalBlock"]{{flex-wrap:nowrap!important;gap:6px!important}}
- .st-key-rt_bar [data-testid="stColumn"]{{min-width:0!important}}
- .st-key-rt_bar [data-testid="stColumn"]:nth-child(1),
- .st-key-rt_bar [data-testid="stColumn"]:nth-child(3){{flex:0 0 44px!important}}
- .st-key-rt_bar [data-testid="stColumn"]:nth-child(2){{flex:1 1 auto!important}}
- .st-key-rt_bar [data-testid="stColumn"]:nth-child(4){{flex:0 0 72px!important}}
- .st-key-rt_bar [data-testid="stColumn"]:nth-child(5){{display:none!important}}
-}}
+.st-key-rt_bar [data-testid="stColumn"]:nth-child(5) [data-testid="stMarkdownContainer"]{{margin-bottom:0!important}}
+@media (max-width:640px){{{_BARRA_COMPACTA}}}
+@container rtbar (max-width:{_BARRA_COMPACTA_PX}px){{{_BARRA_COMPACTA}}}
+.st-key-rt_main{{container:rtmain/inline-size}}
+@container rtmain (max-width:{_APILA_RUTA_PX}px){{{_APILA_RUTA}}}
 .st-key-rt_kpis{{container-type:inline-size}}
 @container (max-width:600px){{
  .st-key-rt_kpis [data-testid="stHorizontalBlock"]{{flex-wrap:wrap!important}}
@@ -296,7 +316,6 @@ _CSS = f"""<style>
 @media (max-width:640px){{
  .st-key-rt_kpis [data-testid="stHorizontalBlock"]{{flex-wrap:wrap!important;gap:8px!important}}
  .st-key-rt_kpis [data-testid="stColumn"]{{min-width:calc(50% - 4px)!important;flex:1 1 calc(50% - 4px)!important}}
- .st-key-rt_main [data-testid="stColumn"]:has(.st-key-rt_stops){{order:-1}}
 }}
 .st-key-rt_stops{{background:#fff;border:1px solid {T.BORDE};border-radius:10px;padding:12px 14px 14px}}
 .rt-h{{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 6px}}

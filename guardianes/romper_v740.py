@@ -64,10 +64,13 @@ ROTURAS = [
      RT, [('fuera.append(t("{n} (off)", n=nom) if _a == "OFF" else', 'fuera.append(nom if _a == "OFF" else')]),
     ("D1 · la tabla vuelve a salir ABIERTA",
      RT, [('key="exp_rd_table"):', 'key="exp_rd_table", expanded=True):')]),
+    # v741 · re-ancladas: la barra compacta y el apilado viven en `_BARRA_COMPACTA` / `_APILA_RUTA` (cadenas sin las
+    # llaves dobles del f-string), que se pintan por la pantalla y por el ancho del bloque
     ("⚠️ móvil: la barra del día vuelve a saltar de fila",
-     RT, [('{{flex-wrap:nowrap!important;gap:6px!important}}', '{{flex-wrap:wrap!important;gap:6px!important}}')]),
+     RT, [('{flex-wrap:nowrap!important;gap:6px!important}', '{flex-wrap:wrap!important;gap:6px!important}')]),
     ("móvil: el mapa vuelve antes que las paradas",
-     RT, [(' .st-key-rt_main [data-testid="stColumn"]:has(.st-key-rt_stops){{order:-1}}\n', '')]),
+     RT, [("    f'{_FILA_RUTA} > [data-testid=\"stColumn\"]:has(.st-key-rt_stops){{order:-1}}')",
+           "    '')")]),
     ("⚠️ «Free» vuelve a no decir quién",
      RT, [('_pie_libres = (_libres[0] + (f" +{len(_libres) - 1}" if len(_libres) > 1 else "")) if _libres',
            '_pie_libres = (str(len(_libres))) if _libres')]),

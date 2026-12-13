@@ -96,8 +96,10 @@ chk("…y el `dataframe` está DENTRO del desplegable",
     len(_df) == 1 and any(w for w in ast.walk(_rr) if isinstance(w, ast.With)
                           and any(isinstance(i.context_expr, ast.Call) and nombre_llamada(i.context_expr) == "expander"
                                   for i in w.items) and _df[0] in list(ast.walk(w))))
-_css = re.search(r'_CSS = f"""<style>(.*?)</style>"""', RT, re.S)
-_css = _css.group(1).replace("{{", "{").replace("}}", "}") if _css else ""   # f-string
+# v741 · el CSS se lee del MÓDULO (lo que de verdad se pinta), no del fuente: desde v741 la barra compacta y el apilado
+# van en variables (`_BARRA_COMPACTA`, `_APILA_RUTA`) que el f-string mete por la pantalla y por el contenedor (trampa 27)
+from core import route_ui as _RU_CSS                                    # noqa: E402
+_css = _RU_CSS._CSS.split("<style>", 1)[-1].split("</style>", 1)[0]
 chk("se encontró el CSS de la pantalla (no es un paso en vacío)", len(_css) > 500, len(_css))
 chk("trampa 61 · sin comentarios dentro del CSS", "/*" not in _css)
 _claves = set(re.findall(r"st-key-([a-z_]+)", _css)) | set(re.findall(r"\.(rt-[a-z-]+)", _css))
@@ -109,8 +111,10 @@ chk("móvil: la barra en UNA fila (sin saltar) y sin el día en letras",
     and ':nth-child(5){display:none!important}' in _css)
 chk("móvil: las cifras de DOS en dos (contenedor y pantalla)",
     _css.count("calc(50% - ") >= 4 and "@container (max-width:600px)" in _css)
-chk("móvil: las paradas ANTES que el mapa",
-    '.st-key-rt_main [data-testid="stColumn"]:has(.st-key-rt_stops){order:-1}' in _css)
+# v741 · CADUCADA la regla de la PANTALLA (`@media` ≤640 con `.st-key-rt_main [data-testid="stColumn"]:has(...)`):
+# el apilado va por el ancho del bloque (`@container rtmain`), que también cubre el móvil. verif_v741 vigila los umbrales.
+chk("móvil: las paradas ANTES que el mapa (por el ancho del bloque, también en el móvil)",
+    '[data-testid="stColumn"]:has(.st-key-rt_stops){order:-1}' in _css and "@container rtmain (max-width:" in _css)
 
 # ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n2. Los datos del día y la regla (llamadas directas)")
