@@ -72,9 +72,11 @@ ROTURAS = [
     ("⚠️ vuelve el «📍» del enlace (dos iconos)", "core/maps.py",
      [('    return f"[{literal_md(lbl)}]({url})"           # v603 · la dirección, TAL CUAL\n',
        '    return f"[📍 {literal_md(lbl)}]({url})"\n')]),
-    ("un sitio pinta el enlace sin su icono", "core/clientes_ui.py",
-     [('            st.markdown(":material/place: " + maps.maps_link_md(f.get("Address"), t("See the address on the map")))\n',
-       '            st.markdown(maps.maps_link_md(f.get("Address"), t("See the address on the map")))\n')]),
+    # v745 · re-anclada: el enlace de la ficha del cliente se fue con D3 (ahora «Map», en HTML). La misma rotura en
+    # otro sitio que pinta el mismo enlace (la cabecera de la obra), y la misma red: verif_v589 § 9 barre toda la app.
+    ("un sitio pinta el enlace sin su icono", "core/projects_ui.py",
+     [('            st.markdown(":material/place: " + maps.maps_link_md(prj.get("Location")))\n',
+       '            st.markdown(maps.maps_link_md(prj.get("Location")))\n')]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", PL,
            [("def es_de_herramientas(prj: dict) -> bool:\n", "def es_de_herramientas(prj: dict) -> bool:   # (control)\n")])

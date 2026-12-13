@@ -227,7 +227,7 @@ def render_contactos(grupo):
         rows.append({"key": k, "disp": disp, "ficha": bool(f), "cid": str(f.get("ID", "")),
                      "archivado": str(f.get("Active", "SI")).upper() in ("NO", "FALSE", "0"),
                      "ContactName": f.get("ContactName", ""), "Phone": f.get("Phone", ""),
-                     "Email": f.get("Email", ""), "total": len(pr), "activos": activos,
+                     "Email": f.get("Email", ""), "Address": f.get("Address", ""), "total": len(pr), "activos": activos,
                      "av": av, "hrs": hrs, "cost": cost, "al": al})
     rows.sort(key=lambda r: (-r["activos"], -r["total"], r["disp"].lower()))
 
@@ -282,6 +282,10 @@ def render_contactos(grupo):
             st.caption(t("Tap a client to see its record, summary and projects.") + " "
                        + _plural(len(rows), "({n} client)", "({n} clients)"))
             _sel = _tabla_clientes(rows)
+            # v745 · D3 (Q08 de Codex): en una caja estrecha (el móvil), tarjetas con Call · Email · Map
+            _selt = _tarjetas_clientes(rows)
+            if _sel is None:
+                _sel = _selt
     if _sel is not None:
         st.session_state["_cli_open"] = rows[_sel]["cid"] or rows[_sel]["key"]
         st.rerun()
@@ -329,11 +333,12 @@ def _tabla_clientes(rows):
     # GENERACIÓN: soltar el estado del widget (`pop`) no llega al navegador (trampa 31).
     _colcfg["Cliente"] = st.column_config.TextColumn(t("Client"), pinned=True)
     _gen = st.session_state.get("_cli_tbl_gen", 0)
-    _ev = st.dataframe(
-        df, width="stretch", hide_index=True,
-        on_select="rerun", selection_mode="single-cell", key=f"cli_tbl_{_gen}",
-        column_config=tabla.cfg(None, _colcfg),
-    )
+    with st.container(key="cpx_clis_wide"):           # v745 · D3: oculta en una caja estrecha (las tarjetas)
+        _ev = st.dataframe(
+            df, width="stretch", hide_index=True,
+            on_select="rerun", selection_mode="single-cell", key=f"cli_tbl_{_gen}",
+            column_config=tabla.cfg(None, _colcfg),
+        )
     _s = getattr(_ev, "selection", None)
     _sr = [c[0] for c in (getattr(_s, "cells", None) or [])] or list(getattr(_s, "rows", None) or [])
     if _sr and 0 <= _sr[0] < len(rows):
@@ -357,6 +362,7 @@ def _detalle_cliente(grupo, key):
     disp = f.get("Name") or (proys[0].get("Client") if proys else key)
 
     st.markdown(f"## :material/apartment: {disp}")
+    _acciones_ficha(f)          # v745 · D3 (y B4): Call · Email · Map bajo el nombre (estaban bajo el formulario)
     if not f:
         st.info(t(":material/info: This client **has no record yet** — it comes from its projects. Fill in the contact below and save to create the record (and be able to link projects)."))
 
@@ -399,9 +405,6 @@ def _detalle_cliente(grupo, key):
                 st.rerun()
             else:
                 st.error(msg)
-        if f.get("Address"):
-            st.markdown(":material/place: " + maps.maps_link_md(f.get("Address"), t("See the address on the map")))
-        _contactar(f)
 
     # Resumen
     with der:
@@ -570,21 +573,125 @@ def _cotizaciones_del_cliente(grupo, f, cid):
             st.rerun()
 
 
-def _contactar(f):
-    """v602 · Llamar y escribir con un toque (elementos activos): el teléfono y el email de la
-    ficha eran texto. ⚠️ El teléfono en HTML: el markdown de Streamlit 1.64 solo deja pasar
-    http(s), irc, mailto y xmpp, y un enlace `tel:` se perdería.
+# ── Contactar: Call · Email · Map (v745 · D3) ─────────────────────
+# La caja de la LISTA (no la pantalla: con el menú abierto, el contenido mide 650 px a 1024 y 394 a 768). Por debajo,
+# tarjetas; por encima, la tabla de siempre (v602). Lo de la maqueta (C:\CopeX\diseno\contactos), aprobado el 13/12.
+_TARJETAS_PX = 640
+_MAX_TARJETAS = 15
+_ALTO_TOQUE = 36          # lo que se toca, ≥ 36 px (IDENTIDAD_VISUAL § 8)
+_ALTO_ACCION = 40         # Call · Email · Map: con el dedo, en la obra
 
-    ⚠️ v603 · el email, en MARKDOWN (`maps.enlace_md`): dentro de un `<a>` el markdown lo volvía
-    a enlazar y el navegador dejaba un enlace VACÍO delante (medido en producción)."""
+
+def _css_contactos() -> str:
+    from core import theme as _T
+    return (
+        "<style>"
+        ".st-key-cpx_clis_tabla{container-type:inline-size;container-name:clis}"
+        f"@container clis (max-width:{_TARJETAS_PX}px){{.st-key-cpx_clis_wide{{display:none!important}}}}"
+        f"@container clis (min-width:{_TARJETAS_PX + 1}px){{.st-key-cpx_clis_cards{{display:none!important}}}}"
+        ".st-key-cpx_clis_cards{gap:10px!important}"
+        '[class*="st-key-cli_card_"][data-testid="stVerticalBlock"]{gap:4px!important;padding:12px 14px!important}'
+        '[class*="st-key-cli_card_open_"] button,[class*="st-key-cli_card_open_"] button > div'
+        "{justify-content:flex-start!important;text-align:left!important;width:100%;padding:0!important;"
+        f"min-height:{_ALTO_TOQUE}px!important}}"
+        f'[class*="st-key-cli_card_open_"] button p{{font-size:{_T.FS_LG}px!important;font-weight:700!important;'
+        f"color:{_T.AZUL_OSC}!important;text-align:left!important}}"
+        f".cpx-card-l{{font-size:{_T.FS_BASE}px;color:{_T.TXT};margin:2px 0 0}}"
+        f".cpx-card-s{{font-size:{_T.FS_MD}px;color:{_T.GRIS_TXT};margin:2px 0 0}}"
+        ".cpx-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}"
+        f".cpx-act{{display:inline-flex;align-items:center;gap:6px;min-height:{_ALTO_ACCION}px;padding:0 14px;"
+        f"border:1px solid {_T.BORDE};border-radius:999px;background:#fff;color:{_T.AZUL_OSC}!important;"
+        f"text-decoration:none!important;font-weight:600;font-size:{_T.FS_BASE}px;line-height:1}}"
+        f".cpx-act.prim{{background:{_T.AZUL};border-color:{_T.AZUL};color:#fff!important}}"
+        ".cpx-acts-ficha{margin:-4px 0 14px}"
+        "</style>")
+
+
+def _num_tel(tel) -> str:
+    """El número para `tel:`: sus dígitos, con el «+» delante si lo llevaba («02 9000 1001» → «0290001001»)."""
+    tel = str(tel or "").strip()
+    d = C.solo_digitos(tel)
+    return (("+" if tel.startswith("+") else "") + d) if d else ""
+
+
+def acciones_html(tel="", mail="", direccion="", clase="") -> str:
+    """v745 · D3 · Call · Email · Map de un toque, en HTML, cada una solo si hay dato ('' si ninguna). Llamar, en azul
+    lleno: es lo que más se hace desde el móvil.
+
+    ⚠️ En HTML porque el markdown de Streamlit no deja pasar `tel:` (v602). Y el texto de cada enlace es una PALABRA
+    («Email»), nunca la dirección: un `<a>` cuyo texto es un email lo vuelve a enlazar el markdown y deja un enlace
+    VACÍO delante (v603)."""
     import html as _h
-    _tel, _mail = str(f.get("Phone", "") or "").strip(), str(f.get("Email", "") or "").strip()
-    if C.solo_digitos(_tel):
-        _num_tel = ("+" if _tel.startswith("+") else "") + C.solo_digitos(_tel)
-        st.markdown(f':material/call: <a href="tel:{_num_tel}">{_h.escape(_tel)}</a>',
-                    unsafe_allow_html=True)
-    if _mail and C.email_valido(_mail):
-        st.markdown(":material/mail: " + maps.enlace_md(_mail, "mailto:" + _mail))
+    from core import theme as _T
+    _i = f"{_T.FS_XL}px"
+    a = []
+    _n = _num_tel(tel)
+    if _n:
+        a.append(f'<a class="cpx-act prim" href="tel:{_n}">{_T.icono("call", size=_i)} {_h.escape(t("Call"))}</a>')
+    _m = str(mail or "").strip()
+    if _m and C.email_valido(_m):
+        a.append(f'<a class="cpx-act" href="{_h.escape("mailto:" + _m, quote=True)}">{_T.icono("mail", size=_i)} '
+                 f'{_h.escape(t("Email"))}</a>')
+    _u = maps.maps_url(direccion)
+    if _u:
+        a.append(f'<a class="cpx-act" href="{_h.escape(_u, quote=True)}" target="_blank">{_T.icono("map", size=_i)} '
+                 f'{_h.escape(t("Map"))}</a>')
+    if not a:
+        return ""
+    return f'<div class="cpx-acts {clase}">' + "".join(a) + "</div>"
+
+
+def _acciones_ficha(f):
+    """v745 · D3 (y B4) · Call · Email · Map bajo el nombre de la ficha, a cualquier ancho: estaban DEBAJO del
+    formulario, a ~820 px del nombre en el móvil."""
+    _a = acciones_html((f or {}).get("Phone"), (f or {}).get("Email"), (f or {}).get("Address"), "cpx-acts-ficha")
+    if _a:
+        st.markdown(_css_contactos() + _a, unsafe_allow_html=True)
+
+
+def _tarjetas_clientes(rows):
+    """v745 · D3 (Q08 de Codex) · La lista en TARJETAS cuando la caja es estrecha (el móvil): a 390 px la tabla dejaba el
+    contacto, el teléfono y el correo fuera, a la derecha, y para llamar había que abrir la ficha. Cada tarjeta: el
+    nombre (abre la ficha), la persona de contacto, cómo van sus obras y Call · Email · Map. Se pintan las dos vistas
+    y el CSS enseña una por el ancho de la CAJA (`@container`). Devuelve el índice de la fila tocada (o None)."""
+    import html as _h
+    from core import theme as _T
+    st.markdown(_css_contactos(), unsafe_allow_html=True)
+    sel = None
+    _todas = st.session_state.get("_cli_cards_all")
+    with st.container(key="cpx_clis_cards"):
+        for i, r in enumerate(rows if _todas else rows[:_MAX_TARJETAS]):
+            with st.container(border=True, key=f"cli_card_{i}"):
+                if st.button(maps.literal_md(r["disp"]) + "  ›", key=f"cli_card_open_{i}", type="tertiary",
+                             width="stretch"):
+                    sel = i
+                _con = str(r.get("ContactName") or "").strip()
+                if _con:
+                    _l1 = f'{_T.icono("person", _T.GRIS_TXT, f"{_T.FS_LG}px")} {_h.escape(_con)}'
+                else:
+                    _l1 = (f'<span style="color:{_T.GRIS_SUAVE}">'
+                           + _h.escape(t("No contact person saved") if r["ficha"]
+                                       else t("No record yet: it comes from its projects")) + "</span>")
+                _s = [_T.chip(t("{n} active", n=r["activos"]), _T.VERDE) if r["activos"]
+                      else _T.chip(t("No active projects"), _T.GRIS_SUAVE)]
+                _d = []
+                if r["total"]:
+                    _d = [_h.escape(_plural(r["total"], "{n} project", "{n} projects")),
+                          _h.escape(t("{p}% done", p=_pct(r["av"])))]
+                _x = ""
+                if r["al"]:
+                    _x += " " + _T.chip(_plural(r["al"], "{n} open alert", "{n} open alerts"), _T.ROJO)
+                if r.get("archivado"):
+                    _x += " " + _T.chip(t("Archived"), _T.GRIS_SUAVE)
+                st.markdown(f'<div class="cpx-card-l">{_l1}</div>'
+                            f'<div class="cpx-card-s">{_s[0]} {" · ".join(_d)}{_x}</div>'
+                            + acciones_html(r.get("Phone"), r.get("Email"), r.get("Address")),
+                            unsafe_allow_html=True)
+        if not _todas and len(rows) > _MAX_TARJETAS:
+            if st.button(t("Show all ({n})", n=len(rows)), key="cli_cards_all"):
+                st.session_state["_cli_cards_all"] = True
+                st.rerun()
+    return sel
 
 
 # ── Alta de cliente ──────────────────────────────────────────────

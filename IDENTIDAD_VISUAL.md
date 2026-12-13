@@ -175,6 +175,7 @@ SVG van aparte (escala de dibujo técnico, para el PDF).
 | Caja desplegable | Home | Lo largo que no hace falta siempre («Today's crew»): cerrada, su línea dice lo esencial y lo que hay que mirar; con clave `exp_…`. |
 | Caja del reloj | Timeclock (`timeclock_ui._reloj`, v717) | El estado en un rótulo de grupo con su color, la obra a 18 px, el cronómetro a 34 px (la letra de la app, cifras de ancho fijo) y lo que se hace ahora, a 44 px de alto. |
 | «Before you leave this site» | Timeclock (v717) | Fondo `FONDO_SUAVE`: cada documento que falta con su icono (`AMBAR`) y su botón-verbo («Do it», «Sign»), y debajo el candado en `AMBAR_TXT`. Todo hecho: una línea verde. |
+| Tarjeta de lista + Call · Email · Map | Contacts (`clientes_ui`, v745) | Una lista que se usa desde el móvil: cuando su CAJA mide ≤ 640 px (`@container`, nunca la pantalla), tarjetas en lugar de la tabla — el nombre (botón terciario, 16 px, 700, ≥ 36 px de alto) abre la ficha; debajo, la persona, una línea de chips y cifras en gris, y las acciones; 15 y «Show all (n)». Call · Email · Map (`clientes_ui.acciones_html`): píldoras de 40 px de alto, la primera en `AZUL` lleno; cada una solo si hay dato, y el texto es la PALABRA (un email como texto de un `<a>` deja un enlace vacío, v603). Las mismas, bajo el nombre de la ficha. |
 | Bloque de marca | menú lateral, login | Ver § 1. |
 
 ## 7. Texto y formato

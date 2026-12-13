@@ -37,7 +37,10 @@ SEGURAS = {"int", "float", "round", "len", "abs", "bool", "_num", "num", "dinero
 CONSTRUCTORES = {"_kpi_card", "kpi_row", "chip", "section", "_MI", "schedule_svg", "spend_svg",
                  "plumb_svg", "plumb_iso_svg", "plumb_detail_svg", "plumb_card_svg",
                  "maps_link_html", "belting_svg", "buffer_cut_svg", "rail_cut_svg",
-                 "floor_plan_svg", "shaft_iso_svg"}      # los cinco últimos: `texto_svg.cabe` (v590)
+                 "floor_plan_svg", "shaft_iso_svg",      # los cinco últimos: `texto_svg.cabe` (v590)
+                 # v745 · Call · Email · Map de Contacts: el teléfono, solo sus dígitos; el `mailto:` y la URL del
+                 # mapa, `html.escape(…, quote=True)`; sus textos, de la app (lo prueba verif_v745 § 1)
+                 "acciones_html"}
 
 # ⚠️ Los parámetros del Survey van EN MAYÚSCULAS, y estos cinco son TEXTO que teclea la oficina
 # (`survey_ui`: proyecto, ingeniero, cliente, ubicación; el modelo, del plano o a mano).

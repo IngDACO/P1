@@ -51,9 +51,10 @@ ROTURAS = [
        '    lbl = str(label if label is not None else location).strip()\n')]),
     ("la URL de un enlace vuelve sin codificar (un «)» lo corta)", MP,
      [('    return f"[{literal_md(texto)}]({_u})"\n', '    return f"[{literal_md(texto)}]({url})"\n')]),
-    ("⚠️ el email de la ficha vuelve a un <a> (y el enlace VACÍO delante)", CU,
-     [('        st.markdown(":material/mail: " + maps.enlace_md(_mail, "mailto:" + _mail))\n',
-       """        st.markdown(f':material/mail: <a href="mailto:{_mail}">{_mail}</a>', unsafe_allow_html=True)\n""")]),
+    # v745 · re-anclada: `_contactar` se fue con D3; el email va en `acciones_html`, en un <a> cuyo TEXTO es la
+    # palabra «Email». La misma rotura: que el texto vuelva a ser la dirección (y el enlace VACÍO delante).
+    ("⚠️ el email de la ficha vuelve a un <a> con la dirección de texto (y el enlace VACÍO delante)", CU,
+     [("""                 f'{_h.escape(t("Email"))}</a>')""", """                 f'{_h.escape(_m)}</a>')""")]),
     # ── los avisos por correo y Telegram ──
     ("⚠️ los avisos vuelven a mandar el texto SIN escapar", NT,
      [('    text = html_seguro(text)                      # v603 · el texto ajeno, escapado\n', '')]),

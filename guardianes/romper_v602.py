@@ -61,13 +61,13 @@ ROTURAS = [
        '                    (st.error if not ok else (lambda m: None))(msg)\n')]),
     ("⚠️ archivar vuelve a la lista sin decir nada", CU,
      [('                            flash.exito(msg)          # v602 · avisa (volvía a la lista sin decir nada)\n', '')]),
+    # v745 · re-anclada: `_contactar` se fue con D3; Call · Email · Map van en `acciones_html`. La misma rotura.
     ("⚠️ el teléfono vuelve a ser texto (sin `tel:`)", CU,
-     [("""        st.markdown(f':material/call: <a href="tel:{_num_tel}">{_h.escape(_tel)}</a>',""",
-       """        st.markdown(f':material/call: {_h.escape(_tel)}',""")]),
+     [('<a class="cpx-act prim" href="tel:{_n}">', '<a class="cpx-act prim">')]),
     # (v603 · re-anclada: el email va en markdown, `maps.enlace_md`; el <a> dejaba uno VACÍO)
+    # v745 · re-anclada otra vez: en `acciones_html`, con la palabra «Email» de texto. La misma rotura.
     ("el email vuelve a ser texto (sin `mailto:`)", CU,
-     [('        st.markdown(":material/mail: " + maps.enlace_md(_mail, "mailto:" + _mail))\n',
-       '        st.markdown(":material/mail: " + maps.literal_md(_mail))\n')]),
+     [('_h.escape("mailto:" + _m, quote=True)', '_h.escape(_m, quote=True)')]),
     ("⚠️ la ficha vuelve a enviarse con Enter", CU,
      [('with st.form(f"cli_form_{key}", enter_to_submit=False):', 'with st.form(f"cli_form_{key}"):')]),
     # ── la lista ──

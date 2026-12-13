@@ -66,8 +66,8 @@ ROTURAS = [
      [('st.button(":material/inventory_2: " + _plural(_n_arch, "{n} archived client hidden — show it",',
        'st.button(f":material/inventory_2: {_n_arch} archived clients hidden") if False else '
        'st.button(":material/inventory_2: " + _plural(_n_arch, "{n} archived client hidden — show it",')]),
-    ("el enlace al mapa vuelve sin `t()`", CU,
-     [('t("See the address on the map")', '"See the address on the map"')]),
+    # v745 · RETIRADA: el enlace «See the address on the map» se fue con D3 (Call · Email · Map bajo el nombre de la
+    # ficha). «Map» sin `t()` lo caza romper_v745 (con verif_v745, por AST).
     ("el estado de cada obra vuelve a salir CRUDO", CU,
      [("{_etq(p.get('Status', ''))}", "{p.get('Status', '')}")]),
     # ── la lista ──

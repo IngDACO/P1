@@ -63,33 +63,49 @@ chk("⚠️ `maps_link_html`: «<Ground>» ya no se lo traga el navegador (escap
 chk("…y una dirección normal sale igual que antes", maps.maps_link_md("1 Martin Place").startswith("[1 Martin Place]("))
 
 # ═══════════════════════════════════════════════════════════════════════════════════════════
-print("\n2. ⚠️ La ficha del cliente: el email, UN solo enlace (markdown, no un <a>)")
+print("\n2. ⚠️ La ficha del cliente: el email, UN solo enlace (su texto, una palabra; nunca la dirección)")
+# ⚠️ v745 · CADUCADA y al día: `_contactar` (el teléfono en HTML y el email en markdown, DEBAJO del formulario) se fue
+# con D3: Call · Email · Map van bajo el nombre, en `clientes_ui.acciones_html`, todo en HTML. El PRINCIPIO de v603 es
+# lo que se mira: un `<a>` cuyo TEXTO es un email lo re-enlaza el markdown y deja un enlace VACÍO delante → el texto
+# del enlace es la palabra «Email» y la dirección va SOLO en el `href`.
+import re                                                        # noqa: E402
 G2 = r'''
 import streamlit as st
 from core import clientes_ui as CU
-CU._contactar({"Phone": "02 9000 1099", "Email": st.session_state.get("_MAIL", "zz.prueba@example.com")})
+st.markdown(CU.acciones_html("02 9000 1099", st.session_state.get("_MAIL", "zz.prueba@example.com")),
+            unsafe_allow_html=True)
 '''
 at = AppTest.from_string(G2, default_timeout=60)
 at.run()
 _mds = [m for m in at.markdown]
-_mail = [m for m in _mds if "mail" in str(m.value)]
-_tel = [m for m in _mds if "call" in str(m.value)]
+_h0 = str(_mds[0].value) if len(_mds) == 1 else ""
+
+
+def _textos_mailto(h):
+    """El texto VISIBLE de cada `<a href="mailto:…">` (sin las etiquetas de dentro: el icono)."""
+    return [re.sub(r"<[^>]+>", "", x) for x in re.findall(r'<a [^>]*href="mailto:[^"]*"[^>]*>(.*?)</a>', h, re.S)]
+
+
 chk("sin excepción", not at.exception, [e.value for e in at.exception][:1])
-chk("⚠️ el email va en MARKDOWN: `[zz.prueba@example.com](mailto:…)`, sin HTML (el <a> dejaba uno VACÍO)",
-    len(_mail) == 1 and str(_mail[0].value) == ":material/mail: [zz.prueba@example.com](mailto:zz.prueba@example.com)"
-    and not _mail[0].proto.allow_html, [(str(m.value), m.proto.allow_html) for m in _mail])
-chk("…el teléfono sigue en HTML (`tel:` no pasa por el markdown de Streamlit)",
-    len(_tel) == 1 and 'href="tel:0290001099"' in str(_tel[0].value) and _tel[0].proto.allow_html)
+chk("⚠️ la sonda sabe ver un NO: un <a> con el email de TEXTO sí lo detecta",
+    any("@" in x for x in _textos_mailto('<a href="mailto:a@b.co">a@b.co</a>')))
+_tm = _textos_mailto(_h0)
+chk("⚠️ el email: UN enlace, su texto la palabra «Email» y la dirección solo en el href (con el email de texto, el "
+    "markdown dejaba uno VACÍO)", len(_mds) == 1 and _mds[0].proto.allow_html and len(_tm) == 1
+    and "@" not in _tm[0] and _tm[0].strip().endswith("Email")
+    and 'href="mailto:zz.prueba@example.com"' in _h0, (_tm, _h0[:300]))
+chk("…el teléfono en HTML (`tel:` no pasa por el markdown de Streamlit)", 'href="tel:0290001099"' in _h0, _h0[:300])
 at = AppTest.from_string(G2, default_timeout=60)
 at.session_state["_MAIL"] = "zz_prueba+obra*1@ex-ample.com.au"
 at.run()
-_mail = [m for m in at.markdown if "mail" in str(m.value)]
-chk("…y el email difícil, entero en la URL", len(_mail) == 1 and
-    "(mailto:zz_prueba+obra*1@ex-ample.com.au)" in str(_mail[0].value), [str(m.value) for m in _mail])
+_h1 = str(at.markdown[0].value) if len(at.markdown) == 1 else ""
+chk("…y el email difícil, entero en la URL y fuera del texto", 'href="mailto:zz_prueba+obra*1@ex-ample.com.au"' in _h1
+    and not any("@" in x for x in _textos_mailto(_h1)), _h1[:300])
 _ui = ast.parse(fuente("core/clientes_ui.py"))
-_html_mail = [n for n in ast.walk(_ui) if isinstance(n, ast.Constant) and isinstance(n.value, str)
-              and "mailto:" in n.value and "<a" in n.value]
-chk("⚠️ ningún `<a href=\"mailto:` en la pantalla de Contacts", not _html_mail, [n.value for n in _html_mail])
+_fn_mail = sorted({f.name for f in ast.walk(_ui) if isinstance(f, ast.FunctionDef) for n in ast.walk(f)
+                   if isinstance(n, ast.Constant) and isinstance(n.value, str) and "mailto:" in n.value})
+chk("⚠️ en Contacts, `mailto:` solo en `acciones_html` (un sitio, el que se mira arriba)", _fn_mail == ["acciones_html"],
+    _fn_mail)
 
 # ═══════════════════════════════════════════════════════════════════════════════════════════
 print("\n3. ⚠️ Los avisos por correo y Telegram: el texto de las personas, escapado")
