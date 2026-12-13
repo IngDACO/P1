@@ -115,6 +115,8 @@ def _atender(pid, grupo, usuario, gestor) -> None:
             ok, r = T.marcar(pet.get("tid"), pid, pet.get("hecho"), usuario)
             if not ok:
                 flash.error(r)
+            elif r:
+                flash.aviso(r)                    # v744 · reabierta, pero sin su nota en el hilo
         elif pet["accion"] == "comentar":
             ok, r = T.comentar(pet.get("tid"), pid, grupo, pet.get("texto"), usuario)
             if ok:

@@ -480,6 +480,11 @@ NU.render("G", FILAS, {}, EQ)
     at = nuevo(**{NU.ABIERTA: "ausencias"})
     at.text_input(key="opsn_ausencias_0_n").input("covered by Ana")
     at = clic(at, "opsn_ausencias_0_no")
+    # ⚠️ v744 · B7 (validación de Codex del 13/12): «Reject» avisa a la persona al instante, así que PREGUNTA
+    # antes, como en Absences; la llamada a `decidir` va en «Yes, reject» y es la misma de siempre.
+    chk("v744 · Reject pregunta antes: todavía no decide nada", ll(at, "decidir") == []
+        and "opsn_ausencias_0_nook" in [b.key for b in at.button], ll(at, "decidir"))
+    at = clic(at, "opsn_ausencias_0_nook")
     chk("ausencia: Reject → `ausencias_ui.decidir(grupo, id, False, quien, nota)` (la de Absences)",
         ll(at, "decidir") == [(("G", "AUS-1", False, "adm", "covered by Ana"), {})], ll(at, "decidir"))
 

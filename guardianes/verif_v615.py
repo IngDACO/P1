@@ -84,10 +84,20 @@ exec(FAKE)
 # ═════════════════════════════════════════════════════════════════
 sec("1. El módulo (la hoja sustituida)")
 _w = HojaFalsa(T.HEADERS)                                          # noqa: F821
+# v744 · B1: reabrir una tarea escribe un comentario en su hilo (quién la había hecho y cuándo). Sin sustituir la hoja de
+# COMENTARIOS, el «desmarcar» de abajo escribiría en la hoja REAL (el arnés lo para en rojo), y el nombre sale de los
+# usuarios (`auth.list_users`, también sustituido).
+from core import auth as _A                                        # noqa: E402
+_wc = HojaFalsa(T.HEADERS_COM)                                     # noqa: F821
 _o = (T._ws, T._records, T._invalidate, H.siguiente_id_libre)
+_oc = (T._ws_com, T._registros_com, T._invalidate_com, _A.list_users)
 T._ws = lambda: _w
 T._records = lambda: _w.get_all_records()
 T._invalidate = lambda: None
+T._ws_com = lambda: _wc
+T._registros_com = lambda: _wc.get_all_records()
+T._invalidate_com = lambda: None
+_A.list_users = lambda grupo=None: [{"User": "helper 1", "Name": "Helena Uno"}]
 H.siguiente_id_libre = lambda pref, n, propia=None, ancho=4: "%s%04d" % (pref, n + 1)
 try:
     ok1, id1 = T.crear("PRJ-1", "cliente1", "  Pick up   the keys ", "campo000")
@@ -118,6 +128,9 @@ try:
         T.crear("PRJ-1", "cliente1", "Pick up the keys", "campo000")[0])
     okq, _m = T.marcar("TSK-0001", "PRJ-1", False, "campo000")
     chk("desmarcar: vuelve a pendiente y se limpia quién/cuándo", okq and _w.filas[0][6:9] == ["", "", ""], _w.filas[0])
+    chk("v744 · ...y deja en su hilo quién la había hecho y cuándo (autor del comentario = quien la reabre)",
+        len(_wc.filas) == 1 and _wc.filas[0][3] == "TSK-0001" and _wc.filas[0][5] == "campo000"
+        and _wc.filas[0][4].startswith("Reopened (it was done by Helena Uno on "), _wc.filas)
     chk("marcar una tarea de OTRA obra (el ID no casa con la obra): no", T.marcar("TSK-0002", "PRJ-1", True, "c")[0] is False)
 
     okb, mb = T.borrar("TSK-0003", "PRJ-1", "campo000", False)
@@ -137,6 +150,7 @@ try:
         and T.marcar("TSK-1", "PRJ-1", True, "u")[0] is False and T.borrar_de_obra("PRJ-1") == 0)
 finally:
     T._ws, T._records, T._invalidate, H.siguiente_id_libre = _o
+    T._ws_com, T._registros_com, T._invalidate_com, _A.list_users = _oc
 
 # ═════════════════════════════════════════════════════════════════
 sec("2. Lo que la rodea")
@@ -185,6 +199,12 @@ if "_hoja" not in ss:
 T._ws = lambda: ss["_hoja"]
 T._records = lambda: ss["_hoja"].get_all_records()
 T._invalidate = lambda: None
+# v744 · B1: desmarcar escribe un comentario (quién la había hecho): la hoja de COMENTARIOS también, sustituida
+if "_hoja_com" not in ss:
+    ss["_hoja_com"] = HojaFalsa(T.HEADERS_COM)
+T._ws_com = lambda: ss["_hoja_com"]
+T._registros_com = lambda: ss["_hoja_com"].get_all_records()
+T._invalidate_com = lambda: None
 T.is_configured = lambda: True
 hojas.siguiente_id_libre = lambda pref, n, propia=None, ancho=4: "%s%04d" % (pref, n + 1)
 auth.list_users = lambda grupo=None: [{"User": "campo000", "Name": "Carlos Campo"},
@@ -253,6 +273,9 @@ _d.uncheck()
 at.run()
 chk("desmarcarla: vuelve a pendientes", at.session_state["_hoja"].filas[0][6] == ""
     and _w_(at.checkbox, "fld_tdp_PRJ-9001_TSK-0001") is not None, at.session_state["_hoja"].filas[0])
+chk("v744 · ...con su comentario «Reopened (it was done by Carlos Campo …)» en la hoja SUSTITUIDA",
+    [f[4][:40] for f in at.session_state["_hoja_com"].filas] == ["Reopened (it was done by Carlos Campo on"],
+    at.session_state["_hoja_com"].filas)
 # borrar: el campo, solo las suyas — la de otra persona ni se le ofrece
 at.session_state["_hoja"].filas.append(["TSK-0003", "cliente1", "PRJ-9001", "Helena's task", "helper 1",
                                         "2026-10-28 09:00:00", "", "", "", "", "", ""])

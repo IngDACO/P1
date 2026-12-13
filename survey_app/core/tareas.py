@@ -266,7 +266,32 @@ def marcar(tid, pid, hecho, quien) -> tuple:
         logger.warning("tareas.marcar(%s): %s", tid, e)
         return False, timeclock.motivo_sin_hoja()
     _invalidate()
+    if not hecho:
+        # ⚠️ v744 · B1 (R07 de Codex): reabrir borraba quién la hizo y cuándo, y nadie sabía quién la había reabierto.
+        # Un comentario en su hilo, con su autor (quien la reabre) y su hora: la hoja de comentarios que ya existe, sin
+        # columna nueva. Si no se escribe, la tarea ya está reabierta (lo pedido es verdad) y se dice lo que falta.
+        okc, _c = comentar(tid, pid, r.get("Group"), texto_reabierta(r), quien)
+        if not okc:
+            return True, t("Reopened, but the note saying who reopened it was not saved: {e}", e=_c)
     return True, ""
+
+
+def texto_reabierta(r) -> str:
+    """v744 · B1 · El comentario al reabrir: quién la había hecho y cuándo (lo que `marcar` borra). Quién la reabre y a
+    qué hora los dice el propio comentario (su autor y su fecha). En el idioma base: es un DATO, como lo que escribe
+    una persona. El nombre, no el login (v559)."""
+    _por = str((r or {}).get("DoneBy", "") or "").strip()
+    if not _por:
+        return "Reopened."
+    try:
+        from core import auth
+        _n = auth.etiqueta_usuarios(auth.list_users()).get(_por, _por)
+    except Exception:
+        _n = _por
+    _cu = str((r or {}).get("DoneAt", "") or "")
+    _f = (_cu[8:10] + "/" + _cu[5:7] + "/" + _cu[:4] + (" " + _cu[11:16] if len(_cu) >= 16 else "")) \
+        if len(_cu) >= 10 else ""
+    return "Reopened (it was done by %s%s)." % (_n, (" on " + _f) if _f else "")
 
 
 def puede_borrar(r, quien, gestor) -> bool:

@@ -1019,6 +1019,8 @@ def _categorias_expander(grupo):
     with st.expander(t(":material/category: Categories"), key="exp_inv_cats"):
         st.caption(t("The default ones are always there; here you add/remove your own. "
                      "Tap one to see its assets in the list."))
+        if st.session_state.get("_inv_cat_etiq"):
+            _etiquetas_nuevas(grupo, st.session_state["_inv_cat_etiq"])
         # ⚠️ v600 · ACTIVAS: cada categoría lleva a la lista filtrada por ella (era una línea de texto)
         _pg = st.session_state.get("_inv_cat_pill_gen", 0)
         st.pills(t("Categories"), INV.categorias(grupo), format_func=_etq, key=f"inv_cat_pills_{_pg}",
@@ -1056,7 +1058,45 @@ def _categorias_expander(grupo):
                                      key="inv_cat_dest")
         if _quitar != "—" and st.button(t(":material/delete: Remove"), key="inv_cat_delbtn",
                                          disabled=bool(_uso) and not _dest):
+            _movidos = [str(a.get("ID", "")) for a in _uso]
             ok, msg = INV.del_categoria(grupo, _quitar, mover_a=_dest or "")
             (flash.exito if ok else st.error)(msg)
             if ok:
+                if _movidos:
+                    # v744 · B5: sus etiquetas pegadas dicen la categoría vieja → las nuevas, arriba
+                    st.session_state["_inv_cat_etiq"] = {"ids": _movidos, "cat": _dest}
                 st.rerun()
+
+
+def _etiquetas_nuevas(grupo, et):
+    """v744 · B5 · Tras retirar una categoría en uso, la etiqueta QR pegada en cada activo movido dice la VIEJA
+    (`asset_label_pdf` imprime la categoría). Aquí las nuevas, todas en un PDF; las de baja no (no están en servicio).
+    El PDF se hace UNA vez y se guarda con la marca: el desplegable se pinta en cada pasada de Inventory."""
+    _act = [a for a in (INV.get_activo(i) for i in et.get("ids", []))
+            if a and str(a.get("Active", "SI")).upper() not in ("NO", "FALSE", "0")]
+    if not _act:
+        st.session_state.pop("_inv_cat_etiq", None)
+        return
+    with st.container(border=True, key="cpx_inv_cat_etiq"):
+        st.markdown(t(":material/qr_code_2: The labels stuck on {n} asset(s) still say the old category: they are "
+                      "in «{c}» now.", n=len(_act), c=_etq(et.get("cat", ""))))
+        c1, c2 = st.columns([3, 1])
+        if "pdf" not in et:
+            try:
+                from core import asset_label_pdf
+                from core import contable as _CB
+                et["pdf"] = asset_label_pdf.generate_labels_pdf(
+                    [(a, INV.qr_png(str(a.get("ID", "")))) for a in _act],
+                    _CB.identidad(grupo).get("legal") or grupo)
+            except Exception as e:
+                et["pdf"] = None
+                logger.warning("inventory_ui._etiquetas_nuevas: %s", e)
+        if et.get("pdf"):
+            c1.download_button(t(":material/download: Download the new labels ({n})", n=len(_act)), data=et["pdf"],
+                               file_name="Asset_labels.pdf", mime="application/pdf", key="inv_cat_etiq_dl",
+                               type="primary")
+        else:
+            c1.caption(t("The labels could not be generated: print them one by one from each asset."))
+        if c2.button(t("Done"), key="inv_cat_etiq_fuera", type="tertiary"):
+            st.session_state.pop("_inv_cat_etiq", None)
+            st.rerun()

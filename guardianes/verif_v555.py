@@ -212,6 +212,12 @@ chk("⚠️ la tarjeta aprobada YA no se pinta en esa pasada (acción antes de l
 chk("…y deja su aviso para arriba", any("Absence approved" in m for _t2, m in flashes(at)), flashes(at))
 b(at, "ausno_AUS-2").click()
 at.run()
+# ⚠️ v744 · B7 (validación de Codex del 13/12): «Reject» avisa a la persona AL INSTANTE, así que primero
+# PREGUNTA; el rechazo va en «Yes, reject». Lo de abajo (aviso en inglés, la tarjeta se va), igual que antes.
+chk("v744 · «Reject» pregunta antes: todavía no avisa a nadie",
+    not [x for x in log(at) if x[0] == "aviso" and x[1] == "beto"] and b(at, "ausnook_AUS-2") is not None)
+b(at, "ausnook_AUS-2").click()
+at.run()
 _av = [x for x in log(at) if x[0] == "aviso" and x[1] == "beto"]
 chk("rechazar: aviso «rejected», en inglés", bool(_av) and "<b>rejected</b>" in _av[0][3]
     and "rechazada" not in _av[0][3], _av)

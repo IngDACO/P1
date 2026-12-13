@@ -233,6 +233,8 @@ def _pedir(grupo, usuario, nombre):
                 if _aviso:
                     flash.aviso(_aviso)
                 st.session_state["_aus_gen"] = _g + 1
+                st.session_state["_aus_recien"] = str(res)          # v744 · B2: la primera, con «Just sent»
+                st.session_state.pop("_aus_mia_filtro", None)       # …y que se vea (un filtro de otro tipo la tapaba)
                 flash.exito(t("{x} recorded ({i}).", x=AU.nombre_tipo(tipo), i=res)
                             if not cfg["aprobacion"] else
                             t("Request sent ({i}). We will let you know when it is resolved.", i=res))
@@ -269,10 +271,29 @@ def _accion_mia(grupo, usuario, nombre):
     st.rerun()
 
 
-def _tarjeta_mia(r, usuario):
+def _recien() -> str:
+    """v744 · B2 (S04 de Codex) · La solicitud recién enviada (su ID) mientras no se salga de esta pantalla. `_vista_ant`
+    es la vista de la pasada ANTERIOR (la apunta la shell al final de cada una): si era otra, se viene de fuera y se
+    olvida. El envío relanza antes de que la shell la apunte, así que la pasada siguiente aún la ve aquí."""
+    _rec = str(st.session_state.get("_aus_recien") or "")
+    if not _rec:
+        return ""
+    from core import home_ui as _H
+    _ant = st.session_state.get("_vista_ant")
+    if _ant is not None and _ant[0] != _H._donde(st.session_state.get("_admin_sec", "")):
+        st.session_state.pop("_aus_recien", None)
+        return ""
+    return _rec
+
+
+def _tarjeta_mia(r, usuario, recien=False):
     aid = str(r.get("ID"))
     with st.container(border=True):
-        st.markdown(_linea(r))
+        if recien:
+            from core import theme as _T
+            st.markdown(_T.chip(t("Just sent"), _T.AZUL), unsafe_allow_html=True)
+        # v744 · B2 · con su ID: el aviso de envío lo dice («Request sent (AUS-0012)») y la tarjeta no
+        st.markdown(f"`{aid}` · " + _linea(r))
         _pie = []
         if str(r.get("Reason", "")).strip():
             _pie.append(literal_md(r.get("Reason")))
@@ -327,6 +348,11 @@ def _mis_solicitudes(grupo, usuario):
     if not mias:
         st.caption(t("You have not requested any absence yet."))
         return
+    # ⚠️ v744 · B2 (S04 de Codex): se ordena por la fecha de INICIO, y la recién enviada (del 12/12) salía debajo de una
+    # cancelada del 16/12. Ahora sale la PRIMERA, con «Just sent», mientras se siga en esta pantalla.
+    _rec = _recien()
+    if _rec:
+        mias = sorted(mias, key=lambda r: str(r.get("ID")) != _rec)       # estable: el resto, como estaba
     _f = st.session_state.get("_aus_mia_filtro", "")
     _lista = [r for r in mias if not _f or str(r.get("Type")) == _f]
     if _f:
@@ -339,7 +365,7 @@ def _mis_solicitudes(grupo, usuario):
     # v627 · Se cortaba en 15 sin decirlo.
     _vis = _lista if st.session_state.get("_aus_mia_todas") else _lista[:_MAX_MIAS]
     for r in _vis:
-        _tarjeta_mia(r, usuario)
+        _tarjeta_mia(r, usuario, recien=bool(_rec) and str(r.get("ID")) == _rec)
     if len(_vis) < len(_lista) and st.button(t("Show all ({n})", n=len(_lista)), key="aus_ver_todas"):
         st.session_state["_aus_mia_todas"] = True
         st.rerun()
@@ -757,7 +783,7 @@ def _tarjeta_pendiente(grupo, r, quien):
     usuario = str(r.get("User"))
     cfg = AU.TIPOS.get(str(r.get("Type", "")), {})
     with st.container(border=True, key=f"auspend_{aid}"):
-        st.markdown(f"**{r.get('Name')}** — " + _linea(r))
+        st.markdown(f"`{aid}` · **{r.get('Name')}** — " + _linea(r))
         if str(r.get("Reason", "")).strip():
             st.caption(f":material/notes: {r.get('Reason')}")
 
@@ -826,12 +852,34 @@ def _tarjeta_pendiente(grupo, r, quien):
         # v555 · los dos botones solo APUNTAN la acción (ver `render_bandeja`)
         if c1.button(t(":material/check_circle: Approve"), key=f"ausok_{aid}",
                      type="primary", width="stretch"):
+            st.session_state.pop("_aus_rechazar", None)
             st.session_state["_aus_accion"] = {"aid": aid, "aprobar": True, "nota": nota}
             st.rerun()
-        if c2.button(t(":material/cancel: Reject"), key=f"ausno_{aid}",
-                     width="stretch"):
+        # ⚠️ v744 · B7 (S05–S08 de Codex): «Reject» era un toque y la persona recibía el aviso al momento. Con el mismo
+        # paso que «Cancel» (v555, v627): a quién, qué días y lo que va a leer.
+        if st.session_state.get("_aus_rechazar") != aid:
+            if c2.button(t(":material/cancel: Reject"), key=f"ausno_{aid}", width="stretch"):
+                st.session_state["_aus_rechazar"] = aid
+                st.rerun()
+            return
+        st.warning(pregunta_rechazo(r, nota))
+        b1, b2 = st.columns(2)
+        if b1.button(t(":material/cancel: Yes, reject"), key=f"ausnook_{aid}", type="primary", width="stretch"):
+            st.session_state.pop("_aus_rechazar", None)
             st.session_state["_aus_accion"] = {"aid": aid, "aprobar": False, "nota": nota}
             st.rerun()
+        if b2.button(t("Back"), key=f"ausnono_{aid}", width="stretch"):
+            st.session_state.pop("_aus_rechazar", None)
+            st.rerun()
+
+
+def pregunta_rechazo(r, nota) -> str:
+    """v744 · B7 · La pregunta antes de rechazar, la MISMA en Absences y en el Home: a quién, qué días y lo que verá."""
+    _q = t("Reject {who}'s request for {x}?", who=literal_md(r.get("Name") or r.get("User") or ""),
+           x=_rango(r.get("From"), r.get("To")))
+    _n = str(nota or "").strip()
+    return _q + " " + (t("They will see your note: «{n}».", n=literal_md(_n)) if _n
+                       else t("They will be told, with no note."))
 
 
 def _avisar_exceso(usuario, r, como):

@@ -471,7 +471,8 @@ def _marcar_tarea(entrada, ctx) -> dict:
                       bool(entrada.get("done", True)), ctx["usuario"])
     if not ok:
         raise _Negado(str(r))
-    return {"done": True, "job": prj.get("Name", "")}
+    # v744 · reabierta sin su nota en el hilo: hecho, y lo que falta, dicho
+    return {"done": True, "job": prj.get("Name", ""), **({"warning": str(r)} if r else {})}
 
 
 # ═════════════════════════════════════════════════════════════════

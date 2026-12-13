@@ -74,9 +74,10 @@ ROTURAS = [
     ("«Resolve its alarm» no abre la fila de las alarmas", NU,
      [('        st.session_state[ABIERTA] = "alarmas"\n', '        st.session_state[ABIERTA] = None\n')]),
     # ── trampas 37 / 41 / 46 ──
+    # v744 · re-anclada: B7 PREGUNTA antes de rechazar y la llamada vive bajo «Yes, reject». La misma rotura
     ("⚠️ trampa 37: un panel escribe directamente", NU,
-     [('        _pedir(a="ausencia", id=str(c.get("ID", "")), aprobar=False, nota=nota)',
-       '        AUI.decidir(grupo, str(c.get("ID", "")), False, _yo(), nota)')]),
+     [('        _pedir(a="ausencia", id=_aid, aprobar=False, nota=nota)',
+       '        AUI.decidir(grupo, _aid, False, _yo(), nota)')]),
     ("la acción pendiente, después de leer las filas", NU,
      [('    _hacer_pendiente(grupo)\n    items, limpio = OU.necesita(grupo, filas, d or {})\n',
        '    items, limpio = OU.necesita(grupo, filas, d or {})\n    _hacer_pendiente(grupo)\n')]),

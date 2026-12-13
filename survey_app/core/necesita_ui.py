@@ -350,11 +350,25 @@ def _p_ausencias(c, grupo, k, **_):
           + (f" · {c.get('Reason')}" if str(c.get("Reason", "")).strip() else ""))
     nota = st.text_input(t("Note (optional)"), key=f"{k}_n", label_visibility="collapsed",
                          placeholder=t("Note for them (optional)"))
+    _aid = str(c.get("ID", ""))
+    # ⚠️ v744 · B7: rechazar, con la misma pregunta que en Absences (avisa a la persona al instante)
+    if st.session_state.get("_nec_rechazar") != _aid:
+        a, b = st.columns(2)
+        if a.button(t("Approve"), key=f"{k}_si", width="stretch", type="primary"):
+            _pedir(a="ausencia", id=_aid, aprobar=True, nota=nota)
+        if b.button(t("Reject"), key=f"{k}_no", width="stretch"):
+            st.session_state["_nec_rechazar"] = _aid
+            st.rerun()
+        return
+    from core import ausencias_ui as AUI
+    st.warning(AUI.pregunta_rechazo(c, nota))
     a, b = st.columns(2)
-    if a.button(t("Approve"), key=f"{k}_si", width="stretch", type="primary"):
-        _pedir(a="ausencia", id=str(c.get("ID", "")), aprobar=True, nota=nota)
-    if b.button(t("Reject"), key=f"{k}_no", width="stretch"):
-        _pedir(a="ausencia", id=str(c.get("ID", "")), aprobar=False, nota=nota)
+    if a.button(t("Yes, reject"), key=f"{k}_nook", width="stretch", type="primary"):
+        st.session_state.pop("_nec_rechazar", None)
+        _pedir(a="ausencia", id=_aid, aprobar=False, nota=nota)
+    if b.button(t("Back"), key=f"{k}_noatras", width="stretch"):
+        st.session_state.pop("_nec_rechazar", None)
+        st.rerun()
 
 
 def _p_correcciones(c, grupo, k, **_):

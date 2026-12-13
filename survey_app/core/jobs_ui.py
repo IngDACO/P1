@@ -751,7 +751,7 @@ def _dinero(job, grupo, obras) -> None:
         _u = str(x.get("usuario", ""))
         st.markdown(":material/person: %s <span style='color:%s'>· %s × %s/h</span> = **%s**"
                     % (_esc(noms.get(_u, _u)), T.GRIS_TXT, _esc(_hm(x.get("horas"))),
-                       T.dinero_justo(x.get("tarifa"), html=True), T.dinero_html(x.get("costo"), 2)), unsafe_allow_html=True)
+                       T.dinero_justo(x.get("tarifa"), html=True), T.dinero_justo(x.get("costo"), html=True)), unsafe_allow_html=True)
     if not c["personas"]:
         st.caption(t("Nobody has clocked in to it yet."))
     if c["sin_tarifa"]:
@@ -760,7 +760,8 @@ def _dinero(job, grupo, obras) -> None:
     if _est_h and c["horas"] > _est_h:
         st.caption(":orange[" + t(":material/schedule: {x} over the {e} estimated in the price.",
                                   x=_hm(c["horas"] - _est_h), e=_hm(_est_h)) + "]")
-    T.section(t("Purchases"), T.dinero(c["compras"], 2) + (" · " + t("they count in {p}", p=par) if par else ""))
+    # v744 · con los céntimos que tiene, como «Cost so far» encima (lo visto al medir v743: «$0.00» junto a «$0»)
+    T.section(t("Purchases"), T.dinero_justo(c["compras"]) + (" · " + t("they count in {p}", p=par) if par else ""))
     try:
         from core.projects_ui import render_expenses
         render_expenses(jid, grupo, can_delete=True, key_prefix=f"jobg_{jid}", ver_costos=False)
@@ -921,7 +922,7 @@ def _pedir_precio(job, grupo) -> None:
         _c = 0.0
     with st.container(border=True, key=f"jobd_precio_box_{jid}"):
         st.markdown(t(":material/sell: **This job has no price yet.** It cost {c} so far: what do you charge for it?",
-                      c=T.dinero(_c, 2)))
+                      c=T.dinero_justo(_c)))     # v744 · como «Cost so far» de la ficha
         v = st.number_input(t("Price ex GST"), min_value=0.0, value=0.0, step=50.0, key=f"jobd_precio_{jid}")
         if st.button(t(":material/receipt_long: Save the price, close and invoice"), type="primary", width="stretch",
                      key=f"jobd_precio_ok_{jid}", disabled=v <= 0):

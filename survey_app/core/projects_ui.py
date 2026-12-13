@@ -520,6 +520,12 @@ _DOC_TIPOS  = _DOC_SUBIR + ["plano"]           # para VER (el plano se sigue mos
 _CAMPO_VER  = {"plano", "informe_cliente", "matriz_survey", "foto",
                "prestart", "falsecar", "calculo"}
 _CAMPO_SUBE = ["foto"]                                                # campo solo sube fotos
+
+
+def _quien_ve(tipo) -> str:
+    """v744 · B6 · Quién ve un archivo de Files: el campo, los tipos de `_CAMPO_VER`; la oficina, todos. No se decía en
+    ningún sitio (ni al subir ni en la lista)."""
+    return t("Visible to field") if str(tipo) in _CAMPO_VER else t("Office only")
 # v616 · lo que el campo puede subir: imágenes (HEIC/HEIF, las del iPhone; WEBP, las de Android)
 _FOTO_EXT = ["jpg", "jpeg", "png", "webp", "heic", "heif"]
 # Etiquetas legibles para el filtro de tipo del buscador (v165).
@@ -920,6 +926,8 @@ def _archivos_section(pid: str):
     if resto:
         _ev = st.dataframe(pd.DataFrame([{
             "Archivo": ("⏳ " if _espera(e) else "") + e["nombre"], "Tipo": e["label"],
+            # v744 · B6: quién lo ve (al campo no le dice nada: solo ve lo suyo)
+            **({} if es_campo else {"Who sees it": _quien_ve(e["tipo"])}),
             "Uploaded by": e["por_n"], "Fecha": _fecha_corta(e["fecha"]),
         } for e in resto]), hide_index=True, width="stretch",
             # ⚠️ v592 · `single-cell`: con `single-row` tocar el nombre solo ENMARCABA la celda
@@ -1111,6 +1119,8 @@ def _subir_documento(pid, es_campo, sube_tipos, usuario):
             # v616 · por su etiqueta (salían los valores internos: «informe_cliente», «foto»…)
             tipo = st.selectbox(t("Type"), sube_tipos, key=f"uptipo_{pid}",
                                 format_func=lambda x: _TIPO_LABEL.get(x, x))
+            # v744 · B6: lo que decide quién lo ve, dicho donde se elige
+            st.caption((":material/visibility: " if tipo in _CAMPO_VER else ":material/lock: ") + _quien_ve(tipo))
         # ⚠️ v742 · el archivo ya en Drive y SIN su fila (OL02 de Codex): se queda en la sesión y se reintenta SOLO el
         # registro, con el MISMO archivo (subirlo otra vez dejaba dos en Drive). O se descarta, y se borra de Drive.
         _kreg = f"_updoc_sinreg_{pid}"

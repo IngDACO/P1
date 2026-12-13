@@ -36,7 +36,8 @@ ROTURAS = [
     ("⚠️ normalizar deja los acentos («alamo» no encuentra «Álamo», Q07)",
      BU, [('    return "".join(c for c in _s if unicodedata.category(c) != "Mn")', "    return _s")]),
     ("normalizar con `lower` en vez de `casefold` («strasse» no encuentra «Straße»)",
-     BU, [('("" if s is None else str(s)).casefold())', '("" if s is None else str(s)).lower())')]),
+     # v744 · re-anclada: `normalizar` pasa antes por `_TIPOGRAFICA` (el apóstrofo del iPhone). La misma rotura
+     BU, [('.translate(_TIPOGRAFICA).casefold())', '.translate(_TIPOGRAFICA).lower())')]),
     ("contiene no recorta lo buscado («  alamo » no encuentra nada)",
      BU, [("    qn = normalizar(q).strip()\n", "    qn = normalizar(q)\n")]),
     ("una búsqueda vacía no encuentra nada",

@@ -166,7 +166,7 @@ def _desglose_obras(key, proys, horas, costos, alarmas, con_coste, con_alertas):
 
 # ── Vista principal ──────────────────────────────────────────────
 def render_contactos(grupo):
-    st.markdown(t("## :material/contacts: Clients"))
+    st.markdown(t("## :material/contacts: Contacts"))     # v744 · B3 (Q01): el menú dice «Contacts»
     if not C.is_configured():
         st.info(t(":material/info: Configure Google Sheets to manage clients."))
         return
