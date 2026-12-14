@@ -23,7 +23,9 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   todas con diagramas a escala, PDF propio y guardado en el proyecto. El Belting cubre los dos casos de
   Schindler (v738): cabina arriba (DSTS) y contrapeso arriba (DTFFLCWS, con la tabla de elongación de los STM
   por recorrido), y el asistente también lo calcula.
-- **El plano se lee UNA vez** al crear la obra y alimenta a las cinco.
+- **El plano se lee UNA vez** al crear la obra y alimenta a las cinco. Desde v751 lo lee en la mitad de
+  tiempo (una pasada por página, con el texto idéntico comprobado en 6393 páginas de 451 planos reales) y
+  trae también el lado del contrapeso, que pone el lado Omega del Survey y de las plomadas.
 - **Informes con IA**: uno para el cliente (descargable) y uno técnico interno (auto por correo).
 
 **Gestión de la obra**
@@ -435,4 +437,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 14/12/2026 (v532-v750).*
+*Última puesta al día del estado de hecho: 14/12/2026 (v532-v751).*
