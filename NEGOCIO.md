@@ -38,6 +38,10 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   él confirma.
 - **Localizaciones internas** (oficina, almacén, taller): se fichan y se les cargan gastos, pero
   **nunca** se facturan — su costo es estructura.
+- **Archivos de la obra con revisiones** (v748): un informe, un certificado o una matriz puede tener
+  versiones (Rev A, B, C…). La cuadrilla ve solo la vigente; la oficina guarda las anteriores, puede
+  volver a una sin borrar nada, y antes de guardar se le dice quién verá la versión nueva. El expediente
+  de entrega y los asistentes usan siempre la vigente.
 
 **Seguridad y personal**
 - **Pre-Start diario** digitalizado, con **firma dibujada** por asistente, PDF archivado y alarma
@@ -431,4 +435,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 14/12/2026 (v532-v747).*
+*Última puesta al día del estado de hecho: 14/12/2026 (v532-v748).*
