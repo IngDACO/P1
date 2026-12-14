@@ -27,11 +27,13 @@ ROTURAS = [
      '            _e = (OK, "Uploaded: %s" % _doc) if _doc else (OK, "Assumed present")'),
 
     # ── la hoja ──
-    ('«HandoverItem» deja de ser la ULTIMA columna', "core/projects.py",
-     '                     "HandoverItem"]', '                     "HandoverItem", "Zzz"]'),
+    # v748 · re-anclada: detrás de «HandoverItem» van ahora `DocID` y `Rev` (D2); la rotura, una columna en medio
+    ('«HandoverItem» deja de ir donde va (una columna en medio)', "core/projects.py",
+     '                     "HandoverItem",\n', '                     "HandoverItem", "Zzz",\n'),
     ('falta el valor en la fila posicional de add_document', "core/projects.py",
-     '                    str(handover_item or "")],     # v506: qué acredita en la entrega',
-     '                    ],'),
+     # v748 · re-anclada: la fila sigue con `DocID` y `Rev` vacías detrás
+     'str(handover_item or ""),     # v506: qué acredita en la entrega',
+     '# (falta)'),
 
     # ── los estados, y los falsos rojos ──
     ('⚠️ un certificado SIN vencimiento se cuenta como vencido (falso rojo)',

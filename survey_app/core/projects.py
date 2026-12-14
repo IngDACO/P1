@@ -259,7 +259,11 @@ DOCUMENTS_HEADERS = ["ProjectID", "Name", "Type", "DriveID", "UploadedBy", "Date
                      # un documento sin ítem se comporta exactamente como hasta v505.
                      # Va aquí y no en `Type` porque son dos preguntas distintas: qué
                      # ES el fichero (foto, plano) y QUÉ ACREDITA en la entrega.
-                     "HandoverItem"]
+                     "HandoverItem",
+                     # v748 · D2 · las REVISIONES de un documento (decididas el 14/12: D2a–D2d). ⚠️ AL FINAL (v363) y
+                     # opcionales: una fila sin `DocID` es un documento ella sola (su `DriveID` le hace de identidad) y
+                     # su revisión es la A, así que las filas de antes siguen igual. Ver `documentos()`.
+                     "DocID", "Rev"]
 
 _PCOL = {h: i + 1 for i, h in enumerate(PROJECTS_HEADERS)}
 _ACOL = {h: i + 1 for i, h in enumerate(ACTIVITIES_HEADERS)}
@@ -1802,7 +1806,8 @@ def add_document(pid, nombre, tipo, drive_id, subido_por="", handover_item="") -
     try:
         dws.append_row([pid, nombre, tipo, drive_id, subido_por,
                         clock.now().strftime("%Y-%m-%d %H:%M:%S"),
-                        str(handover_item or "")],     # v506: qué acredita en la entrega
+                        str(handover_item or ""),     # v506: qué acredita en la entrega
+                        "", ""],     # v748 · DocID y Rev vacías: un documento él solo, su revisión A
                        value_input_option="RAW")
     except Exception as e:
         logger.warning("projects.add_document(%s, %s): %s", pid, drive_id, e)
@@ -1820,17 +1825,149 @@ def registrar_documento(pid, nombre, tipo, drive_id, subido_por="") -> str:
     return drive_id
 
 
-def delete_document_record(pid, drive_id) -> tuple:
+def _documentos_frescos(dws):
+    """Las filas de Documents leídas AHORA (no la lectura en caché): para escribir con lo que hay.
+    ⚠️ v748 · con los valores de DOCUMENTS (ninguno que traducir), como la lectura en caché: el borrado de antes
+    canonizaba con los de PROJECTS, que cambian el tipo «otro» por «other» (es el `Type` de un trabajo). Ahí no hacía
+    daño (compara obra y DriveID); para revisar el tipo y COPIARLO a una revisión, sí."""
+    return valores.canonizar(columnas.canonizar(dws.get_all_records(numericise_ignore=["all"])), DOCUMENTS_SHEET)
+
+
+def delete_document_record(pid, drive_id, rev=None) -> tuple:
+    """Borra la fila de `drive_id` en la obra. ⚠️ v748 · con `rev` (la letra TAL CUAL está en la hoja, vacía en una fila
+    de antes), solo la de esa revisión: «Make current» copia una revisión con el MISMO `DriveID`, y sin la letra se
+    borraba la primera que casara, que era la vieja."""
     dws, err = _documents_ws()
     if err:
         return False, err
-    recs = valores.canonizar(columnas.canonizar(dws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
+    recs = _documentos_frescos(dws)
     for i, r in enumerate(recs):
-        if str(r.get("ProjectID", "")) == str(pid) and str(r.get("DriveID", "")) == str(drive_id):
+        if str(r.get("ProjectID", "")) == str(pid) and str(r.get("DriveID", "")) == str(drive_id) \
+                and (rev is None or str(r.get("Rev", "") or "").strip() == str(rev or "").strip()):
             dws.delete_rows(i + 2)
             _invalidate()
             return True, t("Document deleted.")
     return False, t("Record not found.")
+
+
+# ── v748 · D2 · Las revisiones de un documento ──
+# Una fila de Documents es UNA revisión; un documento, las filas con el mismo `DocID`. Una fila sin él es un documento
+# ella sola, con su `DriveID` de identidad (todas las de antes de v748), y es la revisión A. La VIGENTE es la de letra más
+# alta y las anteriores se guardan (D2a: las ve solo la oficina); «Make current» vuelve a poner una anterior como
+# revisión NUEVA, sin borrar nada (D2b); borrar quita solo la vigente y vuelve la anterior (D2c); letras A, B, C… (D2d),
+# y tras la Z, AA, como las columnas. Solo los tipos que se suben a mano (`REVISABLES`): fotos, Pre-Start, false car,
+# cálculos y el plano no tienen revisiones.
+REVISABLES = ("informe_cliente", "informe_admin", "matriz_survey", "certificado", "otro")
+
+
+def rev_num(letra) -> int:
+    """«A» → 1 … «Z» → 26, «AA» → 27. Vacía o rara → 1: una fila de antes de v748 es la A."""
+    s = str(letra or "").strip().upper()
+    if not s or not s.isascii() or not s.isalpha():
+        return 1
+    n = 0
+    for ch in s:
+        n = n * 26 + (ord(ch) - 64)
+    return n
+
+
+def rev_de(r) -> str:
+    """La letra de una revisión (`Rev`), o «A» si la fila no la tiene."""
+    return _col_letter(rev_num((r or {}).get("Rev", "")))
+
+
+def rev_siguiente(letra) -> str:
+    """La letra que va detrás: «A» → «B», «Z» → «AA»."""
+    return _col_letter(rev_num(letra) + 1)
+
+
+def documentos(pid, filas=None) -> list:
+    """Las filas de la obra agrupadas por documento, en el orden de la hoja: `[{"id", "actual", "anteriores", "revs"}]`.
+    `revs` de la A en adelante; `actual` la vigente (la última); `anteriores` el resto, de la más nueva a la más vieja.
+    `id` es el `DocID` que lleva (o llevará) cada revisión: el de la fila, o el `DriveID` de una fila de antes."""
+    filas = list(list_documents(pid) if filas is None else filas)
+    _explicitos = {str(r.get("DocID", "") or "").strip() for r in filas} - {""}
+    grupos, orden = {}, []
+    for i, r in enumerate(filas):
+        _id = str(r.get("DocID", "") or "").strip()
+        if not _id:
+            _did = str(r.get("DriveID", "") or "").strip()
+            # una fila de antes solo se junta con otras si alguna revisión la nombra por su DriveID
+            _id = _did if _did and _did in _explicitos else "#%d" % i
+        if _id not in grupos:
+            grupos[_id] = []
+            orden.append(_id)
+        grupos[_id].append(r)
+    out = []
+    for _id in orden:
+        revs = sorted(grupos[_id], key=lambda r: (rev_num(r.get("Rev", "")), str(r.get("Date", ""))))
+        out.append({"id": str(revs[-1].get("DriveID", "") or "").strip() if _id.startswith("#") else _id,
+                    "actual": revs[-1], "anteriores": revs[-2::-1], "revs": revs})
+    return out
+
+
+def documentos_vigentes(pid) -> list:
+    """v748 · La revisión VIGENTE de cada documento de la obra (las mismas filas que `list_documents`, sin las anteriores):
+    lo que se lista, se busca, se manda al expediente o se le enseña al asistente."""
+    return [d["actual"] for d in documentos(pid)]
+
+
+def _siguiente(pid, doc_id, filas):
+    _d = next((d for d in documentos(pid, filas) if d["id"] and d["id"] == str(doc_id or "").strip()), None)
+    if _d is None:
+        return None, None
+    return _d, rev_siguiente(rev_de(_d["actual"]))
+
+
+def add_revision(pid, doc_id, nombre, tipo, drive_id, subido_por="") -> tuple:
+    """v748 · D2a · `(ok, letra o mensaje)`. El archivo (ya en Drive) pasa a ser la revisión VIGENTE del documento
+    `doc_id`; las anteriores se quedan. Lee la hoja AHORA para dar la letra. No lanza, como `add_document`: quien llama
+    mira el `ok` (el archivo ya está en Drive)."""
+    if str(tipo) not in REVISABLES:
+        return False, t("That type of file has no revisions.")
+    dws, err = _documents_ws()
+    if err:
+        return False, err
+    try:
+        _filas = [r for r in _documentos_frescos(dws) if str(r.get("ProjectID", "")) == str(pid)]
+        _d, letra = _siguiente(pid, doc_id, _filas)
+        if _d is None:
+            return False, t("That document is no longer in Files.")
+        if str(_d["actual"].get("Type", "")) not in REVISABLES:
+            return False, t("That type of file has no revisions.")
+        dws.append_row([pid, nombre, tipo, drive_id, subido_por, clock.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        str(_d["actual"].get("HandoverItem", "") or ""),     # lo que acredita es del DOCUMENTO
+                        _d["id"], letra], value_input_option="RAW")
+    except Exception as e:
+        logger.warning("projects.add_revision(%s, %s): %s", pid, doc_id, e)
+        return False, t("The file is in Drive, but it could not be registered in Files: {e}", e=e)
+    _invalidate()
+    return True, letra
+
+
+def make_current(pid, doc_id, rev, usuario="") -> tuple:
+    """v748 · D2b · `(ok, letra nueva o mensaje)`. La revisión `rev` (una ANTERIOR) vuelve a ser la vigente como una
+    revisión NUEVA: el mismo archivo y su tipo, con la letra siguiente. No se borra ni se reordena nada."""
+    dws, err = _documents_ws()
+    if err:
+        return False, err
+    try:
+        _filas = [r for r in _documentos_frescos(dws) if str(r.get("ProjectID", "")) == str(pid)]
+        _d, letra = _siguiente(pid, doc_id, _filas)
+        if _d is None:
+            return False, t("That document is no longer in Files.")
+        _r = next((r for r in _d["anteriores"] if rev_de(r) == str(rev or "").strip().upper()), None)
+        if _r is None:
+            return False, t("That revision is no longer there, or it is already the current one.")
+        dws.append_row([pid, str(_r.get("Name", "")), str(_r.get("Type", "")), str(_r.get("DriveID", "")),
+                        str(usuario or ""), clock.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        str(_d["actual"].get("HandoverItem", "") or ""), _d["id"], letra],
+                       value_input_option="RAW")
+    except Exception as e:
+        logger.warning("projects.make_current(%s, %s, %s): %s", pid, doc_id, rev, e)
+        return False, t("It could not be saved: {e}", e=e)
+    _invalidate()
+    return True, letra
 
 
 # ── Ganancia por trabajador y hora (v360) ────────────────────────

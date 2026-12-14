@@ -167,7 +167,10 @@ ck("una fecha con basura no lanza",
 
 # ═════ 5 · la hoja: la columna nueva no descuadra la fila (v363) ═════════════
 print("\n[5] Documentos")
-ck("«HandoverItem» es la ULTIMA columna", P.DOCUMENTS_HEADERS[-1], "HandoverItem")
+# v748 · CADUCADO: «HandoverItem» era la ÚLTIMA columna; D2 (las revisiones) pone detrás `DocID` y `Rev`, también al
+# final (v363). Lo que importa sigue igual: detrás de las 6 de siempre y nada nuevo en medio.
+ck("«HandoverItem» detrás de las 6 de siempre, y detrás de ella SOLO las de v748 (DocID, Rev)",
+   P.DOCUMENTS_HEADERS[6:], ["HandoverItem", "DocID", "Rev"])
 _tr = ast.parse(_fuente("core/projects.py"))
 _ad = next(n for n in ast.walk(_tr) if isinstance(n, ast.FunctionDef) and n.name == "add_document")
 _ap = next((n for n in ast.walk(_ad) if isinstance(n, ast.Call)

@@ -269,7 +269,7 @@ def _meter_obra(z, pid, grupo, prj, preparado, fecha, bajar, prefijo="", acumula
     res = H.resumen(filas)
     malos = H.incoherencias(ctx)
     try:
-        docs = P.list_documents(pid) or []
+        docs = P.documentos_vigentes(pid) or []        # v748 · solo la revisión vigente de cada documento (D2a)
     except Exception as e:
         logger.warning("handover_pack: documentos de %s: %s", pid, e)
         docs = []

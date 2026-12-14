@@ -158,7 +158,8 @@ ROTURAS = [
     ("⚠️ la campana no baja al aviso", "core/home_ui.py",
      [("""        st.session_state["_bajar_cpx_arch_espera"] = True    # v633 · al aviso, no arriba de la obra\n""", "")]),
     ("⚠️ se pierde la marca de la tabla", P,
-     [("""            "Archivo": ("⏳ " if _espera(e) else "") + e["nombre"], "Tipo": e["label"],\n""", """            "Archivo": e["nombre"], "Tipo": e["label"],\n""")]),
+     # v748 · re-anclada: entre el nombre y el tipo va la columna «Rev»
+     [("""            "Archivo": ("⏳ " if _espera(e) else "") + e["nombre"],\n""", """            "Archivo": e["nombre"],\n""")]),
     ("el campo ve la marca", P,
      [("""        return (puede_borrar and bool(e.get("run")) and bool(e.get("did"))\n""", """        return (bool(e.get("run")) and bool(e.get("did"))\n""")]),
     # ── La guía ──

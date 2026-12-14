@@ -47,8 +47,9 @@ ROTURAS = [
      PU, [('                if drive_store.delete(_sinreg["fid"]):\n',
            '                if drive_store.delete(_sinreg["fid"]) or True:\n')]),
     ("⚠️ Delete borra la fila aunque Drive no borre el archivo (OL04)",
-     PU, [('if _pend.get("did") and not drive_store.delete(_pend["did"]):',
-           'if _pend.get("did") and not (drive_store.delete(_pend["did"]) or True):')]),
+     # v748 · re-anclada: el DriveID en `_did`, y si otra revisión usa el archivo no se borra de Drive
+     PU, [('if _did and not _otras and not drive_store.delete(_did):',
+           'if _did and not _otras and not (drive_store.delete(_did) or True):')]),
     ("⚠️ Pre-Start: firmar borra el PDF viejo aunque el nuevo no entrara en Files",
      PS, [("    if nuevo_id and drive_id and nuevo_id != drive_id and _reg:\n",
            "    if nuevo_id and drive_id and nuevo_id != drive_id:\n")]),

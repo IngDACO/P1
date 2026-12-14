@@ -270,7 +270,7 @@ auth.list_users = lambda *a, **k: [{"User": "ana", "Name": "Ana Ruiz"}]
 DOCS = [{"ProjectID": "P1", "Name": "plano.pdf", "Type": "plano", "DriveID": "D1",
          "UploadedBy": "ana", "Date": "2026-10-08 05:54:00"}]
 P.list_documents = lambda pid: list(DOCS)
-P.delete_document_record = lambda pid, did: (LOG.append(("hoja", did)) or (True, "Document deleted."))
+P.delete_document_record = lambda pid, did, rev=None: (LOG.append(("hoja", did)) or (True, "Document deleted."))  # v748 · CADUCADO: Files borra SOLO la revisión elegida y pasa su letra (`rev`, vacía en una fila de antes); un doble de dos argumentos revienta y la app dice «It could not be deleted»
 PU._archivos_section("P1")
 PU._acciones_archivo("P1", {"did": "D1", "nombre": "plano.pdf", "doc": DOCS[0], "run": None}, True)
 '''

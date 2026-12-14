@@ -118,7 +118,7 @@ def contexto(pid, grupo, prj) -> dict:
     # Documentos subidos contra un ítem del expediente
     docs = {}
     try:
-        for d in (P.list_documents(pid) or []):
+        for d in (P.documentos_vigentes(pid) or []):       # v748 · la revisión vigente (D2a)
             _it = str(d.get("HandoverItem", "") or "").strip()
             if _it:
                 docs[_it] = str(d.get("Name", "") or "")

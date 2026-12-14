@@ -181,8 +181,8 @@ ROTURAS = [
      [("    if puede_borrar and did and bool(run) and toolruns.es_survey_a_decidir(run):\n",
        "    if did and bool(run) and toolruns.es_survey_a_decidir(run):\n")]),
     ("⚠️ borrar el archivo no avisa al motor", PU,
-     [('                    toolruns.decidir_por_drive(_pend["did"],\n'
-       '                                               st.session_state.get("auth", {}).get("usuario", ""))\n',
+     # v748 · re-anclada: el borrado lee el DriveID una vez (`_did`)
+     [('                    toolruns.decidir_por_drive(_did, st.session_state.get("auth", {}).get("usuario", ""))\n',
        "                    pass\n")]),
     ("⚠️ «Rebuild» pierde su carga", PU,
      [('                    _cargar_en_survey(pid, prj, grupo, params, matriz)\n', "                    pass\n")]),

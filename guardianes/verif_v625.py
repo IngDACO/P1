@@ -695,7 +695,8 @@ chk("⚠️ solo la oficina decide (`puede_borrar`), y solo con archivo",
     "if puede_borrar and did and bool(run) and toolruns.es_survey_a_decidir(run):" in _ac)
 _as = _src("projects_ui.py")
 chk("borrar el archivo cierra la decisión (en el borrado confirmado)",
-    "toolruns.decidir_por_drive(_pend[\"did\"]" in _as)
+    # v748 · CADUCADO: el borrado lee el DriveID una vez (`_did`) y no cierra nada si otra revisión usa el archivo
+    "toolruns.decidir_por_drive(_did, " in _as and "_did = _pend.get(\"did\")" in _as)
 chk("«Rebuild» y la decisión cargan con la MISMA función",
     _as.count("_cargar_en_survey(") == 3 and "_ev.respetar(\"sv\", pid)" in inspect.getsource(
         __import__("core.projects_ui", fromlist=["x"])._cargar_en_survey))

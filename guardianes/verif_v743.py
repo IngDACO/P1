@@ -94,7 +94,9 @@ chk("Inventory: `busqueda.contiene(q, …)` sobre nombre, serie, marca, modelo, 
     in _inv, _inv[-1200:])
 _arch = func_con("core/projects_ui.py", 'key=f"arch_q_{pid}"')
 chk("Files de la obra: `busqueda.contiene(q, …)`",
-    "busqueda.contiene(q, e['nombre'], e['label'], e['resumen'], e['por'], e['por_n'])" in _arch)
+    # v748 · CADUCADO: la oficina también encuentra un documento por el nombre de una revisión anterior
+    "busqueda.contiene(q, e['nombre'], e['label'], e['resumen'], e['por'], e['por_n'],\n"
+    "                                    *e.get(\"antes_nombres\", []))" in _arch)
 _cart = func_con("core/projects_ui.py", "def _pasa_sin_ritmo(p)")
 chk("la cartera de Projects: `busqueda.contiene(_ql, nombre, cliente, ID)`",
     "busqueda.contiene(_ql, p.get('Name', ''), p.get('Client', ''), _pid)" in _cart)

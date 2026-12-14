@@ -117,7 +117,9 @@ ROTURAS = [
     ("vuelve el selector «foto» al campo", PU,
      [('        if es_campo:\n            tipo = "foto"\n', '        if False:\n            tipo = "foto"\n')]),
     ("la oficina ve los tipos internos", PU,
-     [('format_func=lambda x: _TIPO_LABEL.get(x, x))', 'format_func=str)')]),
+     # v748 · re-anclada: el tipo de una revisión lleva la MISMA etiqueta; esta es la de subir
+     [('key=f"uptipo_{pid}",\n                                format_func=lambda x: _TIPO_LABEL.get(x, x))',
+       'key=f"uptipo_{pid}",\n                                format_func=str)')]),
     ("el error de subida sin traducir", PU,
      [('st.error(t("It could not be uploaded: {e}", e=ex))', 'st.error(f"It could not be uploaded: {ex}")')]),
     # ⚠️ v687 · re-anclada: tras la clave va `on_change="rerun"` (el mapa solo se pinta con el desplegable abierto)

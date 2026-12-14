@@ -246,7 +246,8 @@ def _detalle_obra(entrada, ctx) -> dict:
                          "activities_left": [a.get("nombre", "") for a in _acts if _num(a.get("pct")) < 100]}
     _oficina = ctx.get("rol") == "administrator"
     _docs = {}
-    for d in P.list_documents(pid) or []:
+    # v748 · solo la revisión VIGENTE de cada documento (D2a): las anteriores no son lo que vale, y al campo ni se le enseñan
+    for d in P.documentos_vigentes(pid) or []:
         if _oficina or str(d.get("Type", "")) in _CAMPO_VER:
             _docs.setdefault(str(d.get("Type", "")), []).append(str(d.get("Name", "")))
     _extra = {}

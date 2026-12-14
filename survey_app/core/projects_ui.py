@@ -781,18 +781,25 @@ def _archivos_section(pid: str):
     _pend = st.session_state.pop(_kb, None)
     if _pend:
         try:
+            _did = _pend.get("did")
+            # ⚠️ v748 · D2b · «Make current» copia una revisión con el MISMO archivo: si otra fila lo usa, el archivo
+            # se queda en Drive y solo se quita esta revisión
+            _otras = bool(_did) and sum(1 for r in P.list_documents(pid)
+                                        if str(r.get("DriveID", "")).strip() == str(_did)) > 1
             # ⚠️ v742 · si Drive NO lo borra, la fila se queda: se borraba igual y el archivo seguía en Drive sin que
             # Files lo enseñara (OL04 de Codex). `delete` da True también si ya no existía (404): el reintento sirve.
-            if _pend.get("did") and not drive_store.delete(_pend["did"]):
+            if _did and not _otras and not drive_store.delete(_did):
                 _ok, _msg = False, t("Drive did not delete «{x}»: it is still in Files. Try again.",
                                      x=_pend.get("nombre") or t("file"))
             else:
-                _ok, _msg = P.delete_document_record(pid, _pend.get("did"))
+                # v748 · D2c · SOLO esta revisión (su letra tal cual está en la hoja): la anterior vuelve a ser la vigente
+                _ok, _msg = P.delete_document_record(pid, _did, rev=_pend.get("rev"))
             if _ok:
-                flash.exito(t("«{x}» deleted.", x=_pend.get("nombre") or t("file")))
-                if _pend.get("did"):
-                    toolruns.decidir_por_drive(_pend["did"],
-                                               st.session_state.get("auth", {}).get("usuario", ""))
+                flash.exito(t("«{x}» deleted.", x=_pend.get("nombre") or t("file"))
+                            + (" " + t("Rev {r} is the current one again.", r=_pend["antes"])
+                               if _pend.get("antes") else ""))
+                if _did and not _otras:
+                    toolruns.decidir_por_drive(_did, st.session_state.get("auth", {}).get("usuario", ""))
             else:
                 flash.error(_msg)
         except Exception as ex:
@@ -801,6 +808,41 @@ def _archivos_section(pid: str):
         st.rerun()
     a = st.session_state.get("auth", {})
     rol, usuario = a.get("rol", ""), a.get("usuario", "")
+    _oficina = rol in ("administrator", "owner")
+    # v748 · D2a · «Save as Rev X», diferido como el borrado (trampa 37): el botón guarda el archivo y relanza; aquí,
+    # antes de pintar la lista, se sube y se registra
+    _rn = st.session_state.pop(f"_arch_revnueva_{pid}", None)
+    if _rn and _oficina:
+        fid = None
+        try:
+            fid = drive_store.upload(pid, _rn["nombre"], _rn["bytes"], _rn["mime"])
+        except Exception as ex:
+            flash.error(t("It could not be uploaded: {e}", e=ex))
+        if fid:
+            ok, res = P.add_revision(pid, _rn["doc"], _rn["nombre"], _rn["tipo"], fid, usuario)
+            st.session_state[f"_arch_revgen_{pid}"] = st.session_state.get(f"_arch_revgen_{pid}", 0) + 1
+            if ok:
+                flash.exito(t("«{x}» is now Rev {r}, the current one. The earlier ones are under «Earlier "
+                              "revisions».", x=_rn["nombre"], r=res))
+                st.session_state[f"_arch_gen_{pid}"] = st.session_state.get(f"_arch_gen_{pid}", 0) + 1
+            else:
+                # el archivo ya está en Drive: se reintenta SOLO el registro (v742), arriba de la lista
+                st.session_state[f"_arch_revsinreg_{pid}"] = {
+                    "fid": fid, "nombre": _rn["nombre"], "tipo": _rn["tipo"], "doc": _rn["doc"], "de": _rn["de"],
+                    "error": res}
+        st.rerun()
+    # v748 · D2b · «Make current», diferido como el borrado (trampa 37): el botón solo apunta y relanza
+    _hz = st.session_state.pop(f"_arch_hacer_{pid}", None)
+    if _hz and _oficina:
+        _ok, _res = P.make_current(pid, _hz.get("doc"), _hz.get("rev"), usuario)
+        if _ok:
+            flash.exito(t("Rev {r} («{x}») is the current one again, as Rev {n}. Nothing was deleted.",
+                          r=_hz.get("rev"), x=_hz.get("nombre") or t("file"), n=_res))
+        else:
+            flash.error(_res)
+        st.session_state[f"_arch_gen_{pid}"] = st.session_state.get(f"_arch_gen_{pid}", 0) + 1
+        st.rerun()
+    _revision_sin_registro(pid, usuario)
     es_campo     = rol == "field"
     # Admin/propietario: ver_tipos = None -> SIN filtro (un tipo nuevo generado por
     # la app no vuelve a desaparecer de la vista, v134). El campo ve lo suyo.
@@ -809,13 +851,17 @@ def _archivos_section(pid: str):
     puede_borrar = rol in ("administrator", "owner")
 
     # ── Unir documentos + cálculos reabribles sin PDF (casados por DriveID) ──
-    docs = [d for d in P.list_documents(pid)
-            if ver_tipos is None or str(d.get("Type", "")) in ver_tipos]
+    # v748 · D2 · UNA fila por documento, con su revisión VIGENTE (`P.documentos`). El campo ve un documento solo si su
+    # vigente es de lo suyo, y nunca las anteriores (D2a): una vieja «Visible to field» no se cuela por debajo de una
+    # vigente «Office only».
+    grupos = [g for g in P.documentos(pid)
+              if ver_tipos is None or str(g["actual"].get("Type", "")) in ver_tipos]
     runs = toolruns.list_for(pid) if toolruns.is_configured() else []
     runs_by_drive = {str(r.get("DriveID", "")).strip(): r
                      for r in runs if str(r.get("DriveID", "")).strip()}
     entries, casados = [], set()
-    for d in docs:
+    for g in grupos:
+        d    = g["actual"]
         tipo = str(d.get("Type", ""))
         did  = str(d.get("DriveID", "")).strip()
         run  = runs_by_drive.get(did) if tipo == "calculo" else None
@@ -826,7 +872,11 @@ def _archivos_section(pid: str):
             "nombre": str(d.get("Name", "")), "fecha": str(d.get("Date", "")),
             "por": str(d.get("UploadedBy", "")), "did": did,
             "resumen": str(run.get("Summary", "")) if run else "",
-            "doc": d, "run": run})
+            "doc": d, "run": run,
+            # v748 · las anteriores solo viajan para la oficina (el campo no las ve ni las busca)
+            "grupo": g if not es_campo else {**g, "anteriores": []},
+            "rev": P.rev_de(d), "n_revs": len(g["revs"]),
+            "antes_nombres": [] if es_campo else [str(r.get("Name", "")) for r in g["anteriores"]]})
     # Cálculos con entradas guardadas pero SIN PDF archivado (Drive estaba caído):
     # no son un "archivo" descargable, pero sí se pueden reabrir. No se pierden.
     if ver_tipos is None or "calculo" in ver_tipos:
@@ -844,10 +894,14 @@ def _archivos_section(pid: str):
                 "fecha": str(r.get("Date", "")), "por": str(r.get("User", "")),
                 "did": did, "resumen": str(r.get("Summary", "")),
                 "doc": None, "run": r})
-    # v559 · quién lo subió, por su NOMBRE (el login se queda para buscar por él).
-    _nom_por = _etq_us(sorted({e["por"] for e in entries if e["por"]}))
+    # v559 · quién lo subió, por su NOMBRE (el login se queda para buscar por él). v748 · también el de cada revisión
+    # anterior, para su línea del historial.
+    _nom_por = _etq_us(sorted({e["por"] for e in entries if e["por"]}
+                              | {str(r.get("UploadedBy", "")) for e in entries
+                                 for r in (e.get("grupo") or {}).get("anteriores", []) if r.get("UploadedBy")}))
     for e in entries:
         e["por_n"] = _nom_por.get(e["por"], e["por"])
+        e["noms"] = _nom_por
 
     if not entries:
         st.caption(t("No files yet."))
@@ -899,7 +953,8 @@ def _archivos_section(pid: str):
     if q:
         # v743 · sin acentos ni mayúsculas (A7), la regla de `busqueda`
         vis = [e for e in vis
-               if busqueda.contiene(q, e['nombre'], e['label'], e['resumen'], e['por'], e['por_n'])]
+               if busqueda.contiene(q, e['nombre'], e['label'], e['resumen'], e['por'], e['por_n'],
+                                    *e.get("antes_nombres", []))]   # v748 · el nombre de una revisión anterior
     if orden == "Más reciente":
         vis = sorted(vis, key=lambda e: e["fecha"], reverse=True)
     elif orden == "Más antiguo":
@@ -923,9 +978,19 @@ def _archivos_section(pid: str):
     # renderizar, así que un botón por fila bajaría TODO Drive en cada pasada (el
     # problema de v147). Con selección de fila, solo se descarga la elegida.
     resto = [e for e in vis if e["tipo"] != "foto"]
+    # v748 · D2 · la columna «Rev» solo si algún documento tiene más de una: «B · 2 revs» (al campo, solo la letra)
+    _con_rev = any(e.get("n_revs", 1) > 1 for e in resto)
+
+    def _rev_txt(e):
+        if e.get("n_revs", 1) <= 1:
+            return ""
+        return e["rev"] if es_campo else t("{r} · {n} revs", r=e["rev"], n=e["n_revs"])
+
     if resto:
         _ev = st.dataframe(pd.DataFrame([{
-            "Archivo": ("⏳ " if _espera(e) else "") + e["nombre"], "Tipo": e["label"],
+            "Archivo": ("⏳ " if _espera(e) else "") + e["nombre"],
+            **({"Rev": _rev_txt(e)} if _con_rev else {}),
+            "Tipo": e["label"],
             # v744 · B6: quién lo ve (al campo no le dice nada: solo ve lo suyo)
             **({} if es_campo else {"Who sees it": _quien_ve(e["tipo"])}),
             "Uploaded by": e["por_n"], "Fecha": _fecha_corta(e["fecha"]),
@@ -1052,6 +1117,7 @@ def _acciones_archivo(pid, e, puede_borrar):
     reabrible = bool(run) and h in _CALC_NAV and bool(toolruns.entradas_de(run))
     es_doc = e.get("doc") is not None
 
+    g = e.get("grupo") or {}
     if did:
         try:
             # v540 · Salía «Descargar …» en español en una pantalla en inglés (visto en
@@ -1063,6 +1129,17 @@ def _acciones_archivo(pid, e, puede_borrar):
                                key=f"arch_dl_{pid}_{did}", width="stretch")
         except Exception as ex:
             st.error(f"It could not be downloaded: {ex}")
+    # v748 · D2 · de qué revisión es lo que se descarga, si hay más de una
+    if es_doc and e.get("n_revs", 1) > 1:
+        _igual = next((P.rev_de(r) for r in g.get("anteriores", [])
+                       if did and str(r.get("DriveID", "")).strip() == did), "")
+        st.caption(t("Rev {r}, the current one · since {f} · {p}", r=e["rev"], f=_fmt_fecha(e["fecha"]),
+                     p=e.get("por_n") or e.get("por") or "—")
+                   + (" · " + t("the same file as Rev {x}", x=_igual) if _igual else ""))
+    if puede_borrar and es_doc and did and g.get("id") and e["tipo"] in P.REVISABLES:
+        _nueva_revision(pid, e, g)
+        if g.get("anteriores"):
+            _revisiones_anteriores(pid, e, g)
     if puede_borrar and did and bool(run) and toolruns.es_survey_a_decidir(run):
         _decidir_survey(pid, did, run)
     if reabrible:
@@ -1076,27 +1153,146 @@ def _acciones_archivo(pid, e, puede_borrar):
         # ⚠️ v559 · Borraba el archivo de DRIVE con un solo clic, sin preguntar ni decir
         # nada después, al lado de «Download» (visto en producción). Ahora pregunta, y el
         # borrado se hace arriba, antes de pintar la lista (`_archivos_section`).
-        _id = did or e["nombre"]
+        # v748 · la clave lleva la letra: dos revisiones pueden compartir archivo (D2b)
+        _rev_hoja = str(e["doc"].get("Rev", "") or "").strip()
+        _id = (did or e["nombre"]) + (f"_{_rev_hoja}" if _rev_hoja else "")
         _kc = f"_arch_conf_{pid}"
+        _antes = g.get("anteriores") or []
         if st.session_state.get(_kc) != _id:
             if st.button(t(":material/delete: Delete"), key=f"arch_del_{pid}_{_id}",
                          width="stretch"):
                 st.session_state[_kc] = _id
                 st.rerun()
         else:
-            st.warning(t("Delete «{x}»? It is removed from Drive too and cannot be "
-                         "recovered.", x=e["nombre"] or t("this file")))
+            if _antes:
+                # v748 · D2c · solo la vigente: la anterior vuelve a serlo, y el historial se queda
+                _comp = any(str(r.get("DriveID", "")).strip() == did for r in _antes)
+                st.warning(t("Delete Rev {r} of «{x}»? Rev {p} becomes the current one again.",
+                             r=e["rev"], x=e["nombre"] or t("this file"), p=P.rev_de(_antes[0])) + " "
+                           + (t("The file itself stays: an earlier revision uses it.") if _comp else
+                              t("It is removed from Drive too and cannot be recovered.")))
+            else:
+                st.warning(t("Delete «{x}»? It is removed from Drive too and cannot be "
+                             "recovered.", x=e["nombre"] or t("this file")))
             _ca, _cb = st.columns(2)
             if _ca.button(t(":material/delete: Yes, delete it"), key=f"arch_delok_{pid}_{_id}",
                           type="primary", width="stretch"):
                 st.session_state.pop(_kc, None)
-                st.session_state[f"_arch_borrar_{pid}"] = {"did": did, "nombre": e["nombre"]}
+                st.session_state[f"_arch_borrar_{pid}"] = {
+                    "did": did, "nombre": e["nombre"], "rev": _rev_hoja,
+                    "antes": P.rev_de(_antes[0]) if _antes else ""}
                 st.rerun()
             if _cb.button(t("Keep it"), key=f"arch_delno_{pid}_{_id}", width="stretch"):
                 st.session_state.pop(_kc, None)
                 st.rerun()
     if not did and not reabrible:
         st.caption(t("This calculation has no filed PDF and no inputs to reopen."))
+
+
+def _tipos_revision(actual):
+    """v748 · Los tipos que puede tener una revisión: los de subir a mano menos las fotos, en su orden. ⚠️ El del
+    documento SIEMPRE está en la lista (v487: con `L.index(v) if v in L else 0` se preseleccionaría otro en silencio)."""
+    ops = [x for x in _DOC_SUBIR if x in P.REVISABLES]
+    return ops if actual in ops else ops + [actual]
+
+
+def _audiencia_revision(nuevo, actual, letra, antes) -> str:
+    """v748 · Lo que verá el campo con la revisión nueva, dicho ANTES de guardarla (O04/O09 de Codex)."""
+    _ve_nuevo, _ve_antes = nuevo in _CAMPO_VER, actual in _CAMPO_VER
+    if _ve_nuevo and _ve_antes:
+        return ":material/visibility: " + t("Visible to field — the field will see Rev {r} instead of Rev {p}",
+                                            r=letra, p=antes)
+    if _ve_nuevo:
+        return ":material/visibility: " + t("Visible to field — from Rev {r} the field will see this document", r=letra)
+    if _ve_antes:
+        return ":material/lock: " + t("Office only — the field will no longer see this document")
+    return ":material/lock: " + t("Office only")
+
+
+def _nueva_revision(pid, e, g):
+    """v748 · D2a · «Add revision»: el archivo nuevo pasa a ser la revisión VIGENTE de ESTE documento; las anteriores se
+    quedan. El tipo empieza en el del documento y la línea de debajo dice quién lo verá antes de guardar."""
+    _letra = P.rev_siguiente(e["rev"])
+    _gen = st.session_state.get(f"_arch_revgen_{pid}", 0)
+    _k = f"{pid}_{g['id']}"            # por DOCUMENTO: lo elegido para uno no pasa a otro
+    with st.expander(t("Add revision · it will be Rev {r}", r=_letra), icon=":material/add:",
+                     key=f"exp_arch_rev_{_k}"):
+        up = st.file_uploader(t("New file"), key=f"arch_revup_{_k}_{_gen}")
+        _ops = _tipos_revision(e["tipo"])
+        tipo = st.selectbox(t("Type"), _ops, index=_ops.index(e["tipo"]),
+                            key=f"arch_revtipo_{_k}_{_gen}", format_func=lambda x: _TIPO_LABEL.get(x, x))
+        st.caption(_audiencia_revision(tipo, e["tipo"], _letra, e["rev"]))
+        if st.button(t(":material/save: Save as Rev {r}", r=_letra), key=f"arch_revok_{_k}", type="primary"):
+            if up is None:
+                st.error(t("Choose a file first."))
+                return
+            # ⚠️ trampa 37 · subir y escribir es LENTO y esta caja tiene clave: solo se apunta y se relanza
+            st.session_state[f"_arch_revnueva_{pid}"] = {
+                "bytes": up.getvalue(), "nombre": up.name, "mime": up.type or "application/octet-stream",
+                "tipo": tipo, "doc": g["id"], "de": e["nombre"]}
+            st.rerun()
+
+
+def _revisiones_anteriores(pid, e, g):
+    """v748 · D2a/D2b · Las revisiones anteriores, plegadas y SOLO para la oficina: quién, cuándo y cuándo se reemplazó,
+    «Download» (perezoso: baja solo al pulsar) y «Make current» (vuelve como revisión NUEVA, diferido arriba)."""
+    revs = g["revs"]
+    _noms = e.get("noms") or {}
+    _actual_did = str(e.get("did") or "")
+    _k = f"{pid}_{g['id']}"
+    with st.expander(t("Earlier revisions ({n})", n=len(g["anteriores"])), icon=":material/history:",
+                     key=f"exp_arch_revs_{_k}"):
+        for i in range(len(revs) - 2, -1, -1):
+            r, sig = revs[i], revs[i + 1]
+            _l, _did = P.rev_de(r), str(r.get("DriveID", "")).strip()
+            _nom = str(r.get("Name", "")) or t("file")
+            _tp = str(r.get("Type", ""))
+            _por = _noms.get(str(r.get("UploadedBy", "")), str(r.get("UploadedBy", ""))) or "—"
+            with st.container(key=f"cpx_arch_rev_{_k}_{_l}"):
+                st.markdown(t("**Rev {r}** · {x}", r=_l, x=maps.literal_md(_nom)))
+                st.caption(" · ".join([_TIPO_LABEL.get(_tp, _tp or t("other")), _quien_ve(_tp), _por,
+                                       _fmt_fecha(r.get("Date", "")),
+                                       t("replaced by Rev {s} on {f}", s=P.rev_de(sig),
+                                         f=_fmt_fecha(sig.get("Date", "")))]))
+                c1, c2 = st.columns(2)
+                if _did:
+                    c1.download_button(t(":material/download: Download"),
+                                       data=(lambda _d=_did: drive_store.download(_d)), file_name=_nom,
+                                       key=f"arch_revdl_{_k}_{_l}", width="stretch", on_click="ignore")
+                if _did and _did == _actual_did:
+                    c2.caption(t("The same file as the current one."))
+                elif _did and c2.button(t(":material/restore: Make current"), key=f"arch_revact_{_k}_{_l}",
+                                        width="stretch"):
+                    st.session_state[f"_arch_hacer_{pid}"] = {"doc": g["id"], "rev": _l, "nombre": _nom}
+                    st.rerun()
+
+
+def _revision_sin_registro(pid, usuario):
+    """v748 · Una revisión ya en Drive cuya fila no se escribió: se reintenta SOLO el registro, con el MISMO archivo, o
+    se descarta (la regla de v742 para «Upload»). Arriba de la lista: la caja de la revisión puede no estar a la vista."""
+    _k = f"_arch_revsinreg_{pid}"
+    _rs = st.session_state.get(_k)
+    if not _rs:
+        return
+    st.warning(t("«{x}» is in Drive, but it is not in Files yet as the new revision of «{d}»: {e}",
+                 x=_rs["nombre"], d=_rs["de"], e=_rs["error"]))
+    _r1, _r2 = st.columns(2)
+    if _r1.button(t(":material/refresh: Retry registering"), key=f"arch_revreg_{pid}", type="primary"):
+        ok, res = P.add_revision(pid, _rs["doc"], _rs["nombre"], _rs["tipo"], _rs["fid"], usuario)
+        if ok:
+            st.session_state.pop(_k, None)
+            flash.exito(t("«{x}» is now Rev {r}, the current one. The earlier ones are under «Earlier revisions».",
+                          x=_rs["nombre"], r=res))
+            st.session_state[f"_arch_gen_{pid}"] = st.session_state.get(f"_arch_gen_{pid}", 0) + 1
+            st.rerun()
+        _rs["error"] = res
+        st.error(res)
+    if _r2.button(t(":material/delete: Discard it"), key=f"arch_revdesc_{pid}"):
+        if drive_store.delete(_rs["fid"]):
+            st.session_state.pop(_k, None)
+            flash.info(t("«{x}» was removed from Drive.", x=_rs["nombre"]))
+            st.rerun()
+        st.error(t("Drive did not delete it. Try again."))
 
 
 def _subir_documento(pid, es_campo, sube_tipos, usuario):
@@ -1110,14 +1306,15 @@ def _subir_documento(pid, es_campo, sube_tipos, usuario):
         _ug = st.session_state.get(f"_updoc_gen_{pid}", 0)
         # ⚠️ v616 · El campo: SOLO imágenes (decía «solo fotos» y aceptaba cualquier archivo) y
         # sin el selector de tipo, que le ofrecía UNA opción y en español («foto»).
-        up   = st.file_uploader(t("Photo") if es_campo else t("File"),
+        # v748 · los pasos numerados y «Save to the project» en azul: «Browse files» y «Upload» parecían lo mismo (Codex)
+        up   = st.file_uploader(t("1 · Choose the photo") if es_campo else t("1 · Choose the file"),
                                 key=f"updoc_{pid}" + (f"_{_ug}" if _ug else ""),
                                 type=_FOTO_EXT if es_campo else None)
         if es_campo:
             tipo = "foto"
         else:
             # v616 · por su etiqueta (salían los valores internos: «informe_cliente», «foto»…)
-            tipo = st.selectbox(t("Type"), sube_tipos, key=f"uptipo_{pid}",
+            tipo = st.selectbox(t("2 · Type"), sube_tipos, key=f"uptipo_{pid}",
                                 format_func=lambda x: _TIPO_LABEL.get(x, x))
             # v744 · B6: lo que decide quién lo ve, dicho donde se elige
             st.caption((":material/visibility: " if tipo in _CAMPO_VER else ":material/lock: ") + _quien_ve(tipo))
@@ -1133,6 +1330,7 @@ def _subir_documento(pid, es_campo, sube_tipos, usuario):
                 if ok:
                     st.session_state.pop(_kreg, None)
                     flash.exito(t("Document uploaded."))
+                    st.session_state[f"_arch_gen_{pid}"] = st.session_state.get(f"_arch_gen_{pid}", 0) + 1
                     st.rerun()
                 _sinreg["error"] = msg
                 st.error(msg)
@@ -1142,7 +1340,10 @@ def _subir_documento(pid, es_campo, sube_tipos, usuario):
                     flash.info(t("«{x}» was removed from Drive.", x=_sinreg["nombre"]))
                     st.rerun()
                 st.error(t("Drive did not delete it. Try again."))
-        if st.button(t("Upload"), key=f"upbtn_{pid}"):
+        if not es_campo:
+            st.caption(t("A new version of a file in the list? Tap it and use «Add revision»."))
+        if st.button(t(":material/save: {n} · Save to the project", n=2 if es_campo else 3), key=f"upbtn_{pid}",
+                     type="primary"):
             if up is None:
                 st.error(t("Choose a file first."))
             else:
@@ -1157,6 +1358,8 @@ def _subir_documento(pid, es_campo, sube_tipos, usuario):
                     st.session_state[f"_updoc_gen_{pid}"] = _ug + 1
                     if ok:
                         flash.exito(t("Document uploaded."))
+                        # v748 · la lista cambió: la fila elegida (por su número, trampa 31) señalaría a otro archivo
+                        st.session_state[f"_arch_gen_{pid}"] = st.session_state.get(f"_arch_gen_{pid}", 0) + 1
                     else:
                         st.session_state[_kreg] = {"fid": fid, "nombre": up.name, "tipo": tipo, "error": msg}
                     st.rerun()

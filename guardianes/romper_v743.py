@@ -52,7 +52,9 @@ ROTURAS = [
      "core/inventory_ui.py", [('placeholder=t("name, serial, brand, location…")).strip()',
                                'placeholder=t("name, serial, brand, location…")).strip().lower()')]),
     ("Files de la obra vuelve a solo minúsculas",
-     PU, [("busqueda.contiene(q, e['nombre'], e['label'], e['resumen'], e['por'], e['por_n'])",
+     # v748 · re-anclada: detrás va el nombre de las revisiones anteriores
+     PU, [("busqueda.contiene(q, e['nombre'], e['label'], e['resumen'], e['por'], e['por_n'],\n"
+           "                                    *e.get(\"antes_nombres\", []))",
            "q.lower() in f\"{e['nombre']} {e['label']} {e['resumen']} {e['por']} {e['por_n']}\".lower()")]),
     ("la cartera de Projects vuelve a solo minúsculas",
      PU, [("if _ql and not busqueda.contiene(_ql, p.get('Name', ''), p.get('Client', ''), _pid):",
