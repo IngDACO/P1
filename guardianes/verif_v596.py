@@ -41,7 +41,8 @@ _SVG = st.session_state.setdefault("_SVG", [])
 incrustar.dibujo = lambda html, *a, **k: _SVG.append(html)
 incrustar.script = lambda html, *a, **k: None
 _PRJ = {"ID": "PRJ-1", "Name": "Lift A", "Type": "Installation", "Status": "In progress", "Group": "cliente1"}
-plan_ui.selector_proyecto = lambda key, ayuda="": (_PRJ, {"hq": 14000, "hgp": 85})
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (_PRJ, {"hq": 14000, "hgp": 85})
 P.list_projects = lambda *a, **k: [_PRJ]
 toolruns.is_configured = lambda: True
 def _reg(**k):

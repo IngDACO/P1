@@ -62,7 +62,7 @@ HERRAMIENTAS = {
     "rc":   {"prefijos": (),
              "claves": ("rc_lfkk", "rc_lfgk", "rc_n", "rc_caso", "rc_n2500", "rc_n5000",
                         "rc_sub")},
-    "bc":   {"prefijos": (), "claves": ("bc_hkp", "bc_n")},
+    "bc":   {"prefijos": (), "claves": ("bc_hkp", "bc_n", "bc_tipo", "bc_clase", "bc_hgp", "bc_cw_n")},   # v752 · D2/D4
     "belt": {"prefijos": ("belt_hgpr_", "belt_pos_", "belt_dcs_"),          # v738 · + el caso II
              "claves": ("belt_hq", "belt_hgp", "belt_ns", "belt_caso", "belt_hsg", "belt_hss2", "belt_hp",
                         "belt_hgptol", "belt_e")},
@@ -83,6 +83,7 @@ DEFECTOS = {
     "rc_caso": "Case 1 — first installed (the bottom one)",
     "rc_n2500": 0, "rc_n5000": 0, "rc_sub": "Above the FFL (subtract)",
     "bc_hkp": 0.0, "bc_n": 1,
+    "bc_tipo": "car", "bc_clase": "std", "bc_hgp": 0.0, "bc_cw_n": 1,   # v752 · D2/D4: de cabina, estándar (lo de siempre)
     "belt_hq": 0.0, "belt_hgp": 0.0, "belt_ns": 1,
     # v738 · el caso II: el caso (el I, el de siempre), el foso, el buffer, la tolerancia y la E a mano (> 150 m)
     "belt_caso": "Case I", "belt_hsg": 0.0, "belt_hss2": 0.0, "belt_hp": 0.0, "belt_hgptol": 0.0, "belt_e": 0.0,
@@ -97,13 +98,13 @@ _DEFECTO_PREFIJO = (("belt_hgpr_", 0.0), ("belt_dcs_", 0.0), ("belt_pos_", None)
 # maqueta del 08/12), así que ya está pintado cuando el selector olvida — asignarlo ahí tumbaría la pantalla («cannot
 # be modified after the widget is instantiated») y, además, el caso recién elegido no es de la obra anterior. Se
 # guarda y se reabre con el cálculo y sobrevive a cambiar de sección como cualquier entrada; solo `olvidar` lo salta.
-NO_OLVIDAR = frozenset({"belt_caso"})
+NO_OLVIDAR = frozenset({"belt_caso", "bc_tipo", "bc_clase"})   # v752 · el buffer y su tipo, también encima de la obra
 # v540 · Las TABLAS de lo medido también son de una obra (HKPR de cada buffer, BSR de cada
 # ascensor, L de cada ascensor y la matriz del caso 2): hasta v540 no se olvidaban nunca.
 # Su contenido vive en estas claves; la tabla editable lleva una clave con GENERACIÓN
 # (`clave_tabla`), porque Streamlit conserva sus ediciones mientras la forma de los datos
 # no cambie — ponerla a ceros no bastaría: el navegador volvería a aplicar lo tecleado.
-TABLAS = {"plb": ("plb_bsr_df",), "rc": ("rc_L_df", "rc_in_df"), "bc": ("bc_df",)}
+TABLAS = {"plb": ("plb_bsr_df",), "rc": ("rc_L_df", "rc_in_df"), "bc": ("bc_df", "bc_cw_df")}   # v752 · + contrapeso
 _GEN = "_ev_gen_"
 _SIN = object()
 # v541 · Lo cargado sin obra conocida (`respetar` sin obra): lo adopta la primera obra real.

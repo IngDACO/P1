@@ -337,8 +337,10 @@ cual, en inglés, sin traducirlos.
 - **Rails:** el corte de riel de cada elevador, con LFKK y LFGK del plano. **Case 1:** el corte va
   en el primer riel (el de abajo, el primero instalado). **Case 2:** va en el último, y se rellenan
   RZ, RO, RF y RB. Con diagrama de los cortes.
-- **Buffers:** lee HKP del plano, pide el HKPR real de cada buffer y calcula el corte
-  (HKP − HKPR), con diagrama. Un corte negativo = el buffer real supera al del plano: revisar en obra.
+- **Buffers:** el de la cabina (HKP del plano, el HKPR real de cada buffer) o el del contrapeso (HGP del
+  plano, el HGPR real), con diagrama. Uno **estándar** se corta: corte = HKP − HKPR; si sale negativo, el
+  buffer ya está por debajo: no se corta, revisar en obra. Uno **hidráulico NUNCA se corta**: la misma
+  diferencia son mm de suplementos que quitar (positiva) o poner (negativa) por debajo.
 - **Belting:** a qué altura dejar la cabina (DSTS) para instalar los belts; lee HQ y HGP del plano
   y pide el HGPR real por elevador.
 - **El plano se carga UNA sola vez, al CREAR el proyecto:** ahí se leen todos sus datos —los 17

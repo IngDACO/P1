@@ -95,13 +95,16 @@ h = out.get("site_tools") or {}
 chk("⚠️ Rieles: el ÚLTIMO cálculo, con el negativo señalado (lift 2 RF −290)",
     (h.get("Rail cutting") or {}).get("negative_values") == [{"lift": 2, "rail": "RF", "mm": -290.0}]
     and h["Rail cutting"]["summary"] != "VIEJO", h.get("Rail cutting"))
-chk("Buffers, Belting y la Plomada, con sus valores", (h.get("Buffer cutting") or {}).get("per_buffer", [{}])[0].get("CutBuffer") == -10.0
+# v752 · CADUCADO por D2/D4 del tracker: cada buffer dice su diferencia («difference_mm») y qué hacer («what_to_do»)
+chk("Buffers, Belting y la Plomada, con sus valores", (h.get("Buffer cutting") or {}).get("per_buffer", [{}])[0].get("difference_mm") == -10.0
     and (h.get("Belting") or {}).get("per_lift", [{}])[1].get("dsts") == -26.5
     and (h.get("Plumb lines") or {}).get("template", {}).get("dbp") == 1662.0, h)
 chk("el Survey no sale como herramienta (va arriba, recalculado)", "Lift survey" not in h, list(h))
 chk("cómo leerlo: el muro no se corta, y qué es un negativo en cada herramienta",
-    "NEVER cut" in out.get("how_to_read", "") and "falls short" in out.get("how_to_read", "")
-    and "HKPR is greater" in out.get("how_to_read", ""), out.get("how_to_read"))
+    # v752 · CADUCADO por D4: el hidráulico también dice «NEVER cut»; se busca la frase DEL MURO
+    "a limiting wall is NEVER cut" in out.get("how_to_read", "") and "falls short" in out.get("how_to_read", "")
+    # v752 · CADUCADO por #46: un negativo ya no es «HKPR is greater» sino «already below the drawing's value»
+    and "already below the drawing's value" in out.get("how_to_read", ""), out.get("how_to_read"))
 chk("⚠️ el campo no la puede pedir aunque la nombre el modelo", _err_c and "Unknown tool" in _txt_c, _txt_c[:120])
 chk("una obra sin nada guardado: survey null y sin herramientas", vacio.get("survey") is None and vacio.get("site_tools") == {},
     vacio)

@@ -171,8 +171,11 @@ _vistos, _distintos = set(), {}
 # HSG, HSS2, HP, la tolerancia del HGP, la E a mano sobre 150 m de HQ y, por ascensor, la posición del sill y el
 # DCSFFLP): se pinta también en caso II y con HQ > 150 m, y el caso va en botones segmentados (`widget` los busca).
 _PREF = {"belt_hgpr_": (float, 0.0), "belt_dcs_": (float, 0.0), "belt_pos_": (type(None), None)}
+# v752 · CADUCADO por D2 del tracker: Buffers elige el de cabina o el del CONTRAPESO, con su HGP y su nº de buffers
+# (`bc_hgp`, `bc_cw_n`): se pinta también con «Counterweight buffer».
 for pg, extra in (("rieles", {}), ("rieles", {"rc_caso": "Case 2 — last installed (the top one)"}),
-                  ("buffers", {}), ("belting", {}), ("belting", {"belt_caso": "Case II"}),
+                  ("buffers", {}), ("buffers", {"bc_tipo": "cw"}),
+                  ("belting", {}), ("belting", {"belt_caso": "Case II"}),
                   ("belting", {"belt_caso": "Case II", "belt_hq": 160000.0}), ("plomada", {})):
     at = nuevo(pg)
     for k, v in extra.items():
@@ -380,8 +383,9 @@ for f, h in (("core/rail_cut_ui.py", "rc"), ("core/buffer_cut_ui.py", "bc"),
         if isinstance(n, ast.Call) and ast.unparse(n.func).endswith("data_editor"):
             _kw = {k.arg: ast.unparse(k.value) for k in n.keywords}
             _editores.setdefault(h, []).append(_kw.get("key", ""))
+# v752 · CADUCADO por D2 del tracker: Buffers tiene DOS tablas, la de la cabina y la del contrapeso → 5
 chk("se leyeron las tablas de las herramientas (no es un paso en vacío)",
-    sum(len(x) for x in _escritas.values()) == 4, _escritas)
+    sum(len(x) for x in _escritas.values()) == 5, _escritas)
 chk("toda tabla que escribe una herramienta está en `TABLAS` de esa herramienta",
     all(set(v) == set(EV.TABLAS.get(h, ())) for h, v in _escritas.items()), _escritas)
 chk("⚠️ cada tabla editable usa la clave con generación de SU herramienta",

@@ -1685,7 +1685,15 @@ def _calculos(entrada, ctx) -> dict:
                 for i, x in enumerate(_cuts) if isinstance(x, dict)
                 for c in ("CutRZ", "CutRO", "CutRF", "CutRB", "CutRC", "CutRCW") if _num(x.get(c)) < 0]
         elif k == "buffers":
-            fila.update({"HKP": res.get("HKP"), "per_buffer": res.get("buffers")})
+            # v752 · D2/D4: de cabina o de contrapeso, estándar o hidráulico, y lo que hay que hacer con cada uno
+            from core import buffer_cut as _BC
+            _s, _m = _BC.siglas(res)
+            fila.update({"buffer": "counterweight" if _BC.es_contrapeso(res) else "car",
+                         "type": "hydraulic (never cut: shims under it)" if _BC.es_hidraulico(res) else "standard",
+                         _s: res.get("HKP"),
+                         "per_buffer": [{"buffer": b.get("n"), _m: b.get("HKPR"), "difference_mm": b.get("CutBuffer"),
+                                         "what_to_do": _BC.que_hacer(b, res)} for b in (res.get("buffers") or [])
+                                        if isinstance(b, dict)]})
         elif k == "belting":
             fila.update({"HGP": res.get("hgp"), "HQ": res.get("hq"), "per_lift": res.get("results")})
             if res.get("caso") == 2:                            # v738 · el caso II: otra cuenta, otros datos
@@ -1699,7 +1707,9 @@ def _calculos(entrada, ctx) -> dict:
         "openings to cut (a limiting wall is NEVER cut) and the plumb line check. site_tools = the LATEST saved "
         "calculation of each tool on this project. Rail cutting: in Case 2 a negative value means that top rail falls short "
         "(nothing to cut: check the measurement and the sub-case); in Case 1 negative = trim, positive = add. Buffers: "
-        "a negative cut means the actual HKPR is greater than the drawing's HKP (nothing to cut, check on site). "
+        "what_to_do says it per buffer. A standard buffer is cut by the difference; a negative difference means it is "
+        "already below the drawing's value (nothing to cut, check on site). A hydraulic buffer is NEVER cut: the difference "
+        "is mm of shims to remove under it (positive) or add (negative). HKP/HKPR = car buffer, HGP/HGPR = counterweight. "
         "Belting: positive DSTS = below the top floor level, negative = above it. Nothing saved = null. "
         # v738 · el caso II del belting
         "Belting case II (case = II): DTFFLCWS per lift = how far below the top floor level to set the counterweight "

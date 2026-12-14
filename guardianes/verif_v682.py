@@ -56,7 +56,8 @@ from core import rail_cut_ui
 incrustar.dibujo = lambda html, *a, **k: None
 incrustar.script = lambda html, *a, **k: None
 _PRJ = {"ID": "PRJ-1", "Name": "Lift A", "Type": "Installation", "Status": "In progress", "Group": "cliente1"}
-plan_ui.selector_proyecto = lambda key, ayuda="": (_PRJ, {"lfkk": 1150, "lfgk": 980})
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (_PRJ, {"lfkk": 1150, "lfgk": 980})
 P.list_projects = lambda *a, **k: [_PRJ]
 toolruns.is_configured = lambda: True
 def _reg(**k):
@@ -149,7 +150,8 @@ incrustar.script = lambda html, *a, **k: None
 _P = st.session_state.get("_PAR")
 _PRJ = {"ID": "PRJ-1", "Name": "Lift A", "Type": "Installation", "Status": "In progress", "Group": "cliente1",
         "ParamsJSON": json.dumps(_P) if _P is not None else ""}
-plan_ui.selector_proyecto = lambda key, ayuda="": (_PRJ, {"params": {"BKS": 1600.0}})
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (_PRJ, {"params": {"BKS": 1600.0}})
 _lt = st.session_state.pop("_LT0", None)
 if _lt is not None:
     st.session_state["plb_lt"] = _lt
@@ -181,7 +183,8 @@ chk("una obra sin Survey: nada", float(a.session_state["plb_lt"]) == 0.0 and "Fr
 # ══════════════════════════════════════════════════════════════════════════════
 sec("5. Buffers «Check» y «Last used» con el ID")
 _bc = fuente("core/buffer_cut_ui.py")
-chk("Buffers: «Check», con mayúscula", 'd("Check") if b["warn"] else "OK"' in _bc and 'd("check")' not in _bc)
+# v752 · CADUCADO por D4: un hidráulico con suplementos que cambiar dice «Adjust» (ni «Check» ni «OK»)
+chk("Buffers: «Check», con mayúscula", 'd("Check") if b["warn"] else (d("Adjust")' in _bc and 'd("check")' not in _bc)
 from core import home_ui as H, toolruns as TR, projects as P                     # noqa: E402
 _ult_real, _gp_real, _rol_real = TR.ultimos_por_herramienta, P.get_project, H._rol
 try:

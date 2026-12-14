@@ -29,6 +29,7 @@ from core.i18n import d as _d
 
 from core.diagrams import _hatch, _dim_h, _dim_v
 from core import texto_svg
+from core import svg_geom as G
 
 EPS = 1e-9
 
@@ -261,6 +262,7 @@ def plumb_svg(res: dict, proyecto: str = "") -> str:
     def SY(d):  return py1 - d * esc                # mm de profundidad
 
     mur = 9.0
+    _rot = []                             # v752 · los rótulos que se colocan al final
     p = [f'<svg viewBox="0 0 {VW} {VH}" xmlns="http://www.w3.org/2000/svg" '
          f'style="width:100%;max-width:{VW}px;font-family:Arial,Helvetica,sans-serif;'
          f'display:block;margin:0 auto">',
@@ -300,10 +302,12 @@ def plumb_svg(res: dict, proyecto: str = "") -> str:
         p.append(f'<circle cx="{xp:.1f}" cy="{yC:.1f}" r="4.6" fill="#ffffff" '
                  f'stroke="#1a3a5c" stroke-width="1.8"/>')
         p.append(f'<circle cx="{xp:.1f}" cy="{yC:.1f}" r="1.5" fill="#1a3a5c"/>')
-    p.append(f'<text x="{SX(lines["V1"]["x"]):.1f}" y="{yC-11:.1f}" text-anchor="middle" '
-             f'font-size="8" fill="#1a3a5c" font-weight="bold">C1</text>')
-    p.append(f'<text x="{SX(lines["V2"]["x"]):.1f}" y="{yC-11:.1f}" text-anchor="middle" '
-             f'font-size="8" fill="#1a3a5c" font-weight="bold">C2</text>')
+    # ⚠️ v752 · #47: «C1»/«C2» iban centrados sobre el hilo, que sube hasta yC−14 y los cruzaba. Se colocan al FINAL
+    # (`_rot`), al lado del plomo, hacia dentro y por encima de la cuerda, o donde no toquen nada.
+    _rot.append((G.alrededor(SX(lines["V1"]["x"]), yC, "C1", 8, True, r=5,
+                             orden=("der-arriba", "izq-arriba", "der", "izq")), "C1", 8, True, 'fill="#1a3a5c"'))
+    _rot.append((G.alrededor(SX(lines["V2"]["x"]), yC, "C2", 8, True, r=5,
+                             orden=("izq-arriba", "der-arriba", "izq", "der")), "C2", 8, True, 'fill="#1a3a5c"'))
 
     # ── Plantilla: punto P y las dos cuerdas que se miden con cinta ──
     xP, yP = SX(P[0]), SY(P[1])
@@ -311,16 +315,16 @@ def plumb_svg(res: dict, proyecto: str = "") -> str:
         xc, yc = SX(C[0]), SY(C[1])
         p.append(f'<line x1="{xP:.1f}" y1="{yP:.1f}" x2="{xc:.1f}" y2="{yc:.1f}" '
                  f'stroke="#1a7f5a" stroke-width="1.4"/>')
-        p.append(f'<text x="{(xP+xc)/2 + lado*10:.1f}" y="{(yP+yc)/2:.1f}" '
-                 f'text-anchor="{"end" if lado < 0 else "start"}" font-size="9" '
-                 f'fill="#1a7f5a" font-weight="bold">{_n(dist)}</text>')
+        # v752 · #47: la cifra iba ±10 px en horizontal y, con la cuerda casi plana, encima de ella
+        _rot.append((G.a_lo_largo(xP, yP, xc, yc, _n(dist), 9, True), _n(dist), 9, True, 'fill="#1a7f5a"'))
     p.append(f'<line x1="{xP-9:.1f}" y1="{yP:.1f}" x2="{xP+9:.1f}" y2="{yP:.1f}" '
              f'stroke="#1f2937" stroke-width="1.6"/>')
     p.append(f'<line x1="{xP:.1f}" y1="{yP-9:.1f}" x2="{xP:.1f}" y2="{yP+9:.1f}" '
              f'stroke="#1f2937" stroke-width="1.6"/>')
-    p.append(f'<text x="{xP+11:.1f}" y="{yP+11:.1f}" font-size="9" fill="#1f2937" '
-             f'font-weight="bold">P</text>')
-    p.append(f'<text x="{xP+11:.1f}" y="{yP+21:.1f}" font-size="7" fill="#5b6472">{_d("template")}</text>')
+    # v752 · #47: «P» y «template» van juntos; con la plantilla cerca de la pared frontal caían sobre su rayado
+    _P_tpl = ([(xP + 11, yP + 11, "start"), (xP - 11, yP + 11, "end"), (xP, yP - 23, "middle"),
+               (xP + 11, yP - 21, "start"), (xP - 11, yP - 21, "end"), (xP, yP - 36, "middle")],
+              [("P", 9, True, 'fill="#1f2937"'), (_d("template"), 7, False, 'fill="#5b6472"')])
 
     # ── Cotas ──────────────────────────────────────────────
     p.append(_dim_h(SX(lines["V1"]["x"]), SX(lines["V2"]["x"]), yC - 30,
@@ -329,14 +333,17 @@ def plumb_svg(res: dict, proyecto: str = "") -> str:
     di = vf.get("plomo_izq_pared_izq", 0.0)
     dd = vf.get("plomo_der_pared_der", 0.0)
     yv = py1 + mur + 16
+    # v752 · #47: corta, su valor iba a la IZQUIERDA de la pared, donde cae el de RW (cota corta, valor debajo)
     p.append(_dim_h(px0, SX(lines["V1"]["x"]), yv, f"di {_n(di)}",
-                    color="#b5651d", tcolor="#b5651d", ext_desde=py1, hacia="izq"))
+                    color="#b5651d", tcolor="#b5651d", ext_desde=py1, hacia="der"))
     p.append(_dim_h(SX(lines["V2"]["x"]), px1, yv, f"dd {_n(dd)}",
                     color="#b5651d", tcolor="#b5651d", ext_desde=py1, hacia="der"))
 
     xd = px0 - mur - 22
-    p.append(_dim_v(SY(dbpw), py1, xd, f"DBPW {_n(dbpw)}", ext_desde=px0 - mur))
-    p.append(_dim_v(SY(rw), py1, xd - 22, f"RW {_n(rw)}", ext_desde=px0 - mur))
+    # ⚠️ v752 · #47: cotas ANIDADAS como en un plano, la corta (RW) por dentro y la larga (DBPW) por fuera. Al revés,
+    # la línea de referencia de RW (a la altura del template) atravesaba la cota DBPW y su valor.
+    p.append(_dim_v(SY(rw), py1, xd, f"RW {_n(rw)}", ext_desde=px0 - mur))
+    p.append(_dim_v(SY(dbpw), py1, xd - 22, f"DBPW {_n(dbpw)}", ext_desde=px0 - mur))
     if abs(dbpw - rw) * esc > 6:
         p.append(_dim_v(SY(dbpw), SY(rw), px1 + mur + 18,
                         f"LT {_n(dbpw - rw)}", ext_desde=px1 + mur))
@@ -423,6 +430,8 @@ def plumb_svg(res: dict, proyecto: str = "") -> str:
     p.append(f'<text x="{tx+6}" y="{ty+71}" font-size="7" fill="#5b6472">'
              f'{_d("X origin: left real wall")}</text>')
 
+    G.poner(p, _rot)                      # v752 · #47: los rótulos, al final, donde no tocan nada
+    G.poner_bloque(p, _P_tpl[0], _P_tpl[1], 10)
     p.append("</svg>")
     return "".join(p)
 
@@ -472,6 +481,7 @@ def plumb_iso_svg(res: dict, altura: float = 0.0, proyecto: str = "") -> str:
     oy   = 104 + H * kz
 
     A = lambda x, y, z: _p3(x, y, z, ox, oy, k, kz)
+    _rot = []                             # v752 · los rótulos que se colocan al final
     p = [f'<svg viewBox="0 0 {VW} {VH}" xmlns="http://www.w3.org/2000/svg" '
          f'style="width:100%;max-width:{VW}px;font-family:Arial,Helvetica,sans-serif;'
          f'display:block;margin:0 auto">',
@@ -500,8 +510,8 @@ def plumb_iso_svg(res: dict, altura: float = 0.0, proyecto: str = "") -> str:
                  f'{px_:.1f},{py_+3:.1f}" fill="#1a3a5c"/>')
         p.append(f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="3.4" fill="#ffffff" '
                  f'stroke="#1a3a5c" stroke-width="1.5"/>')
-        p.append(f'<text x="{bx+7:.1f}" y="{by+4:.1f}" font-size="8.5" fill="#1a3a5c" '
-                 f'font-weight="bold">{et}</text>')
+        _rot.append((G.alrededor(bx, by, et, 8.5, True, r=6, orden=("der", "izq", "arriba", "abajo")),
+                     et, 8.5, True, 'fill="#1a3a5c"'))
 
     # Plantilla en la solera + las dos cuerdas que se miden con cinta
     (tx_, ty_) = A(P[0], P[1], 0)
@@ -509,11 +519,10 @@ def plumb_iso_svg(res: dict, altura: float = 0.0, proyecto: str = "") -> str:
         (cx_, cy_) = A(C[0], C[1], 0)
         p.append(f'<line x1="{tx_:.1f}" y1="{ty_:.1f}" x2="{cx_:.1f}" y2="{cy_:.1f}" '
                  f'stroke="#1a7f5a" stroke-width="1.4"/>')
-        p.append(f'<text x="{(tx_+cx_)/2:.1f}" y="{(ty_+cy_)/2-4:.1f}" text-anchor="middle" '
-                 f'font-size="8" fill="#1a7f5a" font-weight="bold">{_n(dist)}</text>')
+        _rot.append((G.a_lo_largo(tx_, ty_, cx_, cy_, _n(dist), 8, True), _n(dist), 8, True, 'fill="#1a7f5a"'))
     p.append(f'<circle cx="{tx_:.1f}" cy="{ty_:.1f}" r="3.6" fill="#1f2937"/>')
-    p.append(f'<text x="{tx_:.1f}" y="{ty_+15:.1f}" text-anchor="middle" font-size="8.5" '
-             f'fill="#1f2937" font-weight="bold">P</text>')
+    _rot.append((G.alrededor(tx_, ty_, "P", 8.5, True, r=6, orden=("abajo", "der", "izq", "arriba")),
+                 "P", 8.5, True, 'fill="#1f2937"'))
 
     # Aristas vivas
     for a, b in (((0, 0, 0), (0, 0, H)), ((bsr, 0, 0), (bsr, 0, H))):
@@ -539,6 +548,7 @@ def plumb_iso_svg(res: dict, altura: float = 0.0, proyecto: str = "") -> str:
                  f'fill="#5b6472">{et}</text>')
         p.append(f'<text x="{cx_:.0f}" y="{fy+32}" text-anchor="middle" font-size="10" '
                  f'fill="#1f2937">{va}</text>')
+    G.poner(p, _rot)        # v752 · #47: los rótulos, al final, donde no tocan nada (cambia con cada obra)
     p.append("</svg>")
     return "".join(p)
 
@@ -579,6 +589,7 @@ def plumb_detail_svg(res: dict, proyecto: str = "") -> str:
     oy = 74 + Hh * kz
 
     A = lambda x, y, z: _p3(x - xmin, y, z, ox, oy, k, kz)
+    _rot = []                             # v752 · los rótulos que se colocan al final
     p = [f'<svg viewBox="0 0 {VW} {VH}" xmlns="http://www.w3.org/2000/svg" '
          f'style="width:100%;max-width:{VW}px;font-family:Arial,Helvetica,sans-serif;'
          f'display:block;margin:0 auto">',
@@ -596,8 +607,10 @@ def plumb_detail_svg(res: dict, proyecto: str = "") -> str:
     (bx1, by1) = A(P[0], yC_r, 0)
     p.append(f'<line x1="{bx0:.1f}" y1="{by0:.1f}" x2="{bx1:.1f}" y2="{by1:.1f}" '
              f'stroke="#b5651d" stroke-width="3" />')
-    p.append(f'<text x="{(bx0+bx1)/2-10:.1f}" y="{(by0+by1)/2+14:.1f}" text-anchor="end" '
-             f'font-size="8.5" fill="#b5651d">LT {_n(lt)}</text>')
+    _rot.append((G.a_lo_largo(bx0, by0, bx1, by1, f"LT {_n(lt)}", 8.5, lados=(-1, 1))
+                 + G.alrededor(bx1, by1, f"LT {_n(lt)}", 8.5, r=6, orden=("izq-abajo", "izq", "der-abajo", "abajo"),
+                               pasos=(1, 2, 3, 4, 5)),
+                 f"LT {_n(lt)}", 8.5, False, 'fill="#b5651d"'))
 
     # Hilos de plomada bajando hasta el plano
     for xw, et in ((x1, "C1"), (x2, "C2")):
@@ -610,35 +623,34 @@ def plumb_detail_svg(res: dict, proyecto: str = "") -> str:
                  f'{wx:.1f},{wy+4:.1f}" fill="#1a3a5c"/>')
         p.append(f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="4" fill="#ffffff" '
                  f'stroke="#1a3a5c" stroke-width="1.7"/>')
-        p.append(f'<text x="{ax:.1f}" y="{ay-7:.1f}" text-anchor="middle" font-size="9" '
-                 f'fill="#1a3a5c" font-weight="bold">{et}</text>')
+        _rot.append((G.alrededor(ax, ay, et, 9, True, r=5, orden=("arriba", "der", "izq", "abajo")),
+                     et, 9, True, 'fill="#1a3a5c"'))
 
     # Cuerdas medidas con cinta
     (px_, py_) = A(P[0], yP_r, 0)
-    for xw, dist, lado in ((x1, res["d1"], -1), (x2, res["d2"], 1)):
+    for xw, dist in ((x1, res["d1"]), (x2, res["d2"])):
         (cx_, cy_) = A(xw, yC_r, 0)
         p.append(f'<line x1="{px_:.1f}" y1="{py_:.1f}" x2="{cx_:.1f}" y2="{cy_:.1f}" '
                  f'stroke="#1a7f5a" stroke-width="1.7"/>')
-        p.append(f'<text x="{(px_+cx_)/2 + lado*6:.1f}" y="{(py_+cy_)/2-5:.1f}" '
-                 f'text-anchor="middle" font-size="9.5" fill="#1a7f5a" '
-                 f'font-weight="bold">{_n(dist)}</text>')
+        _rot.append((G.a_lo_largo(px_, py_, cx_, cy_, _n(dist), 9.5, True), _n(dist), 9.5, True, 'fill="#1a7f5a"'))
     p.append(f'<circle cx="{px_:.1f}" cy="{py_:.1f}" r="4.4" fill="#1f2937"/>')
-    p.append(f'<text x="{px_:.1f}" y="{py_+16:.1f}" text-anchor="middle" font-size="9" '
-             f'fill="#1f2937" font-weight="bold">P</text>')
+    _rot.append((G.alrededor(px_, py_, "P", 9, True, r=7, orden=("abajo", "der", "izq", "arriba")),
+                 "P", 9, True, 'fill="#1f2937"'))
 
     # DBP entre plomos
     (dx0, dy0) = A(x1, yC_r, 0)
     (dx1, dy1) = A(x2, yC_r, 0)
     p.append(f'<line x1="{dx0:.1f}" y1="{dy0+22:.1f}" x2="{dx1:.1f}" y2="{dy1+22:.1f}" '
              f'stroke="#1a3a5c" stroke-width="0.8"/>')
-    p.append(f'<text x="{(dx0+dx1)/2:.1f}" y="{(dy0+dy1)/2+36:.1f}" text-anchor="middle" '
-             f'font-size="9" fill="#1a3a5c">DBP {_n(dbp)}</text>')
+    _rot.append((G.a_lo_largo(dx0, dy0 + 22, dx1, dy1 + 22, f"DBP {_n(dbp)}", 9, lados=(-1, 1)),
+                 f"DBP {_n(dbp)}", 9, False, 'fill="#1a3a5c"'))
 
     p.append(f'<text x="18" y="26" font-size="11" fill="#1f2937" font-weight="bold">'
              f'{_d("SET-OUT DETAIL")}</text>')
     _cab = f'{_d("template, plumb lines and chords to measure")} · '
     p.append(f'<text x="18" y="40" font-size="8" fill="#5b6472">{_cab}'
              f'{texto_svg.cabe(proyecto or "COPEX", VW - 36 - texto_svg.ancho(_cab, 8), 8)}</text>')
+    G.poner(p, _rot)        # v752 · #47: los rótulos, al final, donde no tocan nada (cambia con cada obra)
     p.append("</svg>")
     return "".join(p)
 

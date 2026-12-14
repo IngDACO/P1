@@ -49,7 +49,8 @@ _LL = st.session_state.setdefault("_LL", [])
 incrustar.dibujo = lambda html, *a, **k: _SVG.append(html)
 incrustar.script = lambda html, *a, **k: _LL.append(html)
 _PRJ = {"ID": "PRJ-1", "Name": "Lift A", "Type": "Installation", "Status": "In progress", "Group": "cliente1"}
-plan_ui.selector_proyecto = lambda key, ayuda="": (_PRJ, st.session_state.get("_PLANO", {}))
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (_PRJ, st.session_state.get("_PLANO", {}))
 P.list_projects = lambda *a, **k: [_PRJ]
 toolruns.is_configured = lambda: True
 def _reg(**k):
@@ -129,8 +130,9 @@ print("\n4. Guardar: en inglés y con nombre de archivo")
 _btn(at, "save_bc").click()
 at.run()
 _reg = at.session_state["_REG"] if "_REG" in at.session_state else []
-chk("⚠️ el resumen «HKP 520 · Buffer 1: 20.0, Buffer 2: -10.0, Buffer 3: 5.0» (decía «B1: 20.0»)",
-    bool(_reg) and _reg[-1].get("resumen") == "HKP 520 · Buffer 1: 20.0, Buffer 2: -10.0, Buffer 3: 5.0",
+# v752 · CADUCADO por #46: un negativo ya no se resume «-10.0» (parecía un corte), sino «no cut (10.0 below)»
+chk("⚠️ el resumen «HKP 520 · Buffer 1: 20.0, Buffer 2: no cut (10.0 below), Buffer 3: 5.0» (decía «B1: 20.0»)",
+    bool(_reg) and _reg[-1].get("resumen") == "HKP 520 · Buffer 1: 20.0, Buffer 2: no cut (10.0 below), Buffer 3: 5.0",
     _reg[-1].get("resumen") if _reg else "")
 chk("…el PDF «Buffer_cutting_Lift_A_<fecha>.pdf» (era «corte_buffers.pdf»)",
     bool(_reg) and str(_reg[-1].get("filename", "")).startswith("Buffer_cutting_Lift_A_"),
@@ -163,7 +165,8 @@ import streamlit as st
 import pandas as pd
 st.session_state.setdefault("auth", {"usuario": "Admin2", "rol": "administrator", "grupo": "cliente1"})
 from core import plan_ui, plumb_ui
-plan_ui.selector_proyecto = lambda key, ayuda="": (None, {})
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (None, {})
 if "_INI" not in st.session_state:
     st.session_state["_INI"] = 1
     for k, v in {"plb_bks": 1772, "plb_rail": 62, "plb_tksw": 965, "plb_lt": 300, "plb_sf1": 51,

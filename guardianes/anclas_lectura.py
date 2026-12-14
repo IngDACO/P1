@@ -17,6 +17,7 @@ o la lista de pares (`cambios`). Y se EVALÚA sin ejecutar la batería: solo sus
 asignaciones PURAS de nivel de módulo (literales, `chr`, `.join`, `%`, rutas).
 """
 import ast
+import io
 from pathlib import Path
 
 GUAR = Path(__file__).parent
@@ -122,7 +123,11 @@ def _src(rel, env):
     for c in (Path(rel), APP / rel, APP / "core" / rel, GUAR / rel):
         try:
             if c.is_file():
-                return c.read_text(encoding="utf-8").replace("\r\n", "\n"), rel
+                # ⚠️ v752 · TAL CUAL, como lo lee la batería (`newline=""`): `read_text` pasaba CRLF a LF y un fichero
+                # que git (autocrlf) o un script dejó en CRLF mataba las anclas de varias líneas de romper_v595 sin que
+                # este chequeo lo viera (17 «ancla x0» en la tanda de v752 con «TODO OK» aquí).
+                with io.open(c, encoding="utf-8", newline="") as f:
+                    return f.read(), rel
         except OSError:
             pass
     return None, rel

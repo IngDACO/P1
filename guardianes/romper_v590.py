@@ -65,8 +65,10 @@ ROTURAS = [
      [('                            "": t("active") if k == _idx_act else "",',
        '                            "": "activa" if k == _idx_act else "",')]),
     ("⚠️ vuelve «EJES»", "core/diagrams.py",
-     [('                        _d("AXIS OFFSET {x}→{s}", x=_mm(abs(d_ejes)), s=_lado),\n',
-       '                        f"EJES {_mm(abs(d_ejes))}→{_lado}",\n')]),
+# v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     [('        _t_ax = _d("AXIS OFFSET {x}→{s}", x=_mm(abs(d_ejes)), s=_lado)\n',
+       '        _t_ax = f"EJES {_mm(abs(d_ejes))}→{_lado}"\n'),
+      ('               [(_d("AXIS OFFSET"), 9, False,', '               [("EJES", 9, False,')]),
     ("⚠️ el cajetín vuelve a cortar el nombre a 24", "core/diagrams.py",
      [("""             f'{texto_svg.cabe(proyecto or "COPEX", tw - 12, 7.5)}</text>')\n""",
        """             f'{(proyecto or "COPEX")[:24]}</text>')\n""")]),

@@ -209,7 +209,8 @@ from core import rail_cut_ui
 incrustar.dibujo = lambda html, *a, **k: None
 incrustar.script = lambda html, *a, **k: None
 _PRJ = {"ID": "PRJ-1", "Name": "Lift A", "Type": "Installation", "Status": "In progress", "Group": "cliente1"}
-plan_ui.selector_proyecto = lambda key, ayuda="": (_PRJ, st.session_state.get("_PLANO", {}))
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (_PRJ, st.session_state.get("_PLANO", {}))
 P.list_projects = lambda *a, **k: [_PRJ]
 toolruns.is_configured = lambda: True
 toolruns.registrar = lambda **k: {"ok": True, "id": "CAL-9", "drive_id": "x"}

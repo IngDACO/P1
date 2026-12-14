@@ -121,7 +121,7 @@ def render_rail_cut_tab():
         st.info(t(":material/replay: Reopened calculation **{x}**. Adjust whatever you need and "
                   "calculate again.", x=_reab))
 
-    _prj, _plano = plan_ui.selector_proyecto("rc")
+    _prj, _plano = plan_ui.selector_proyecto("rc", usa=["lfkk", "lfgk"])     # v752 · solo lo suyo
     _pr = str((_prj or {}).get("Name", "") or "")     # v180: al diagrama y al PDF
     if _plano:
         plan_ui.aplicar(_plano, {"lfkk": "rc_lfkk", "lfgk": "rc_lfgk"})

@@ -201,7 +201,8 @@ ESPERA = {
     "plumb_card": ["between the two plumb lines", "SET-OUT CARD"],
     "plumb_det":  ["SET-OUT DETAIL"],
     "schedule":   ["SCHEDULE AND PROGRESS", "Planned", "Actual", "days", "activities"],
-    "rail_caso1": ["RAIL CUTTING", "standard stack", "trims the 1st rail"],
+    # v752 · CADUCADO por #47: «standard stack» va en DOS líneas dentro de su barra cuando cabe (se cruzaba con ella)
+    "rail_caso1": ["RAIL CUTTING", ">standard<", ">stack<", "trims the 1st rail"],
     "rail_caso2": ["Car", "Counterweight", "illustrative heights, not to scale"],
     "buffer":     ["BUFFER CUTTING", "CAR STRIKER", "no cut"],
     "belting":    ["top floor", "Car", "position at enlarged scale"],

@@ -300,7 +300,8 @@ def _correo(*a, **k):
     E["correo"] += 1
     return True
 SU.send_usage_notification = _correo
-SU.plan_ui.selector_proyecto = lambda key, ayuda="": (None, {})
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+SU.plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (None, {})
 SU.projects_data.list_projects = lambda *a, **k: []
 SU.init_state()
 if "_INI" not in st.session_state:

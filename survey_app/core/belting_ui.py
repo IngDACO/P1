@@ -88,7 +88,7 @@ def render_belting_tab():
         st.info(t(":material/replay: Reopened calculation **{x}**. Adjust whatever you need and "
                   "calculate again.", x=_reab))
 
-    _prj, _plano = plan_ui.selector_proyecto("belt")
+    _prj, _plano = plan_ui.selector_proyecto("belt", usa=["hq", "hgp"])      # v752 · solo lo suyo
     _pr = str((_prj or {}).get("Name", "") or "")     # v183: al diagrama y al PDF
     if _plano:
         plan_ui.aplicar(_plano, {"hq": "belt_hq", "hgp": "belt_hgp",

@@ -66,7 +66,8 @@ ROTURAS = [
      EV, [('"rc": ("rc_L_df", "rc_in_df")', '"rc": ("rc_L_df",)')]),
 
     ("la tabla de Buffers vuelve a una clave fija",
-     BCU, [('key=estado_vivo.clave_tabla("bc", "bc_editor")', 'key="bc_editor"')]),
+     # v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     BCU, [('key=estado_vivo.clave_tabla("bc", "bc_cw_editor" if _cw else "bc_editor")', 'key="bc_cw_editor" if _cw else "bc_editor"')]),
 
     ("vuelve «Descargar» en Files (codigo exacto de v539)",
      PRU, [('t(":material/download: Download {x}", x=e["nombre"] or t("file"))',

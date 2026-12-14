@@ -96,7 +96,8 @@ GS = r'''
 import streamlit as st
 st.session_state.setdefault("auth", {"usuario": "Admin2", "nombre": "Bobo", "rol": "administrator", "grupo": "cliente1"})
 from core import survey_ui as SU, projects as P
-SU.plan_ui.selector_proyecto = lambda key, ayuda="": (None, {})
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+SU.plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (None, {})
 P.list_projects = lambda *a, **k: []
 SU.init_state()
 SU.render_survey_tab("administrator", "cliente1")

@@ -92,7 +92,8 @@ SU.generate_user_interpretation = lambda *a, **k: dict(_INTU)
 def _correo(*a, **k):
     st.session_state["_PDF_ADMIN"] = k.get("admin_report")
 SU.send_usage_notification = _correo
-SU.plan_ui.selector_proyecto = lambda key, ayuda="": (None, {})
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+SU.plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (None, {})
 SU.projects_data.list_projects = lambda *a, **k: []
 SU.init_state()                       # lo que hace `app.py` antes de pintar el Survey
 if "_INI" not in st.session_state and st.session_state.get("_CON_DATOS"):

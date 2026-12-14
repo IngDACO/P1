@@ -247,7 +247,8 @@ from core import %s
 _LL = st.session_state.setdefault("_LL", [])
 incrustar.dibujo = lambda html, *a, **k: None
 incrustar.script = lambda html, *a, **k: _LL.append(html)
-plan_ui.selector_proyecto = lambda key, ayuda="": (None, st.session_state.get("_PLANO", {}))
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (None, st.session_state.get("_PLANO", {}))
 P.list_projects_for_field = lambda *a, **k: []
 toolruns.is_configured = lambda: False
 %s
@@ -369,7 +370,8 @@ SU.generate_user_interpretation = lambda *a, **k: dict(_INTU)
 SU.send_usage_notification = lambda *a, **k: None
 SU.toolruns.registrar = SU.toolruns._REGISTRAR_REAL
 _O = st.session_state["_OBRA"]
-SU.plan_ui.selector_proyecto = lambda key, ayuda="": (st.session_state.get("_ARRIBA"), {})
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+SU.plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (st.session_state.get("_ARRIBA"), {})
 _P = SU.projects_data
 _P.is_configured = lambda: True
 _P.list_projects_for_field = lambda u, grupo=None, incluir_internos=False: [dict(_O)] if st.session_state.get("_ASIGNADA", True) else []

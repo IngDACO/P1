@@ -67,7 +67,8 @@ ROTURAS = [
     ("lo que el plano da al Belting, sin el HSG", PD, [('("HGP", _v("hgp")), ("HSG", _v("hsg")), ', '("HGP", _v("hgp")), ')]),
     # ── el estado ──
     ("⚠️ el caso se olvida al cambiar de obra (tumba la pantalla)", EV,
-     [('NO_OLVIDAR = frozenset({"belt_caso"})', "NO_OLVIDAR = frozenset()")]),
+# v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     [('NO_OLVIDAR = frozenset({"belt_caso", "bc_tipo", "bc_clase"})', 'NO_OLVIDAR = frozenset({"bc_tipo", "bc_clase"})')]),
     ("⚠️ la posición del sill nace «a nivel»… como 0", EV,
      [('("belt_pos_", None))\n# ⚠️ v738', '("belt_pos_", 0.0))\n# ⚠️ v738')]),
     ("el caso fuera de la lista (ni se guarda ni se reabre)", EV,

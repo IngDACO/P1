@@ -195,7 +195,8 @@ plan_ui = importlib.reload(plan_ui)
 from core import belting_ui
 incrustar.dibujo = lambda html, *a, **k: None
 _PRJ = {"ID": "PRJ-1", "Name": "C2 — Example tower", "Type": "Installation", "Status": "In progress", "Group": "cliente1"}
-plan_ui.selector_proyecto = lambda key, ayuda="": (_PRJ, {"hq": 101325, "hgp": 250, "hgp_tol": 30, "hsg": 2300,
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (_PRJ, {"hq": 101325, "hgp": 250, "hgp_tol": 30, "hsg": 2300,
                                                          "hss2": 400, "hp": 1125})
 P.list_projects = lambda *a, **k: [_PRJ]
 toolruns.is_configured = lambda: True

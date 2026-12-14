@@ -76,6 +76,9 @@ def _snapshot(herramienta: str) -> dict:
     return out
 
 
+_DE_ANTES = {"buffers": {"bc_tipo": "car", "bc_clase": "std"}}
+
+
 def aplicar_restauracion(herramienta: str) -> str:
     """Vuelca las entradas de un calculo que se pidio reabrir. Devuelve su ID.
 
@@ -91,6 +94,11 @@ def aplicar_restauracion(herramienta: str) -> str:
     # pintarse aunque la última vez estuviera con otra obra. ⚠️ v539 · Y son de la obra
     # del cálculo: elegirla luego en el selector ya no los borra.
     estado_vivo.respetar(_PREFIJO.get(herramienta, "").rstrip("_"), pend.get("obra", ""))
+    # ⚠️ v752 · Lo que un cálculo guardado ANTES no trae porque no existía: el de entonces. Un buffer guardado antes de
+    # v752 era de cabina y estándar; sin esto se reabría con lo que hubiera en pantalla (un contrapeso hidráulico).
+    for k, v in _DE_ANTES.get(herramienta, {}).items():
+        if k not in (pend.get("valores") or {}):
+            st.session_state[k] = v
     for k, v in (pend.get("valores") or {}).items():
         if not _restaurable(k):
             continue

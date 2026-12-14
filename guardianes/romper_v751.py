@@ -74,8 +74,9 @@ ROTURAS = [
      [("    falta = falta_del_plano(datos, claves)\n    if not falta:\n        return None",
        "    falta = falta_del_plano(datos, claves)\n    if False:\n        return None")]),
     ("Buffers pide una cota que el plano no da", BU,
-     [('    _et_plano = plan_ui.etiqueta_otro_plano(_prj, _plano, ["hkp"])',
-       '    _et_plano = plan_ui.etiqueta_otro_plano(_prj, _plano, ["hkp", "hkp2"])')]),
+# v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     [('    _et_plano = plan_ui.etiqueta_otro_plano(_prj, _plano, ["hgp" if _cw else "hkp"])',
+       '    _et_plano = plan_ui.etiqueta_otro_plano(_prj, _plano, ["hgp" if _cw else "hkp", "hkp2"])')]),
     ("`falta_del_plano` no mira las cotas", PLU,
      [('        v = p.get(c.split(".", 1)[1]) if c.startswith("params.") else d.get(c)',
        '        v = d.get(c)')]),

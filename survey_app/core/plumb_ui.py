@@ -103,7 +103,8 @@ def render_plumb_tab():
                   "calculate again.", x=_reab))
 
     # ── Proyecto: el plano ya leído ──
-    _prj, _plano = plan_ui.selector_proyecto("plb")
+    _prj, _plano = plan_ui.selector_proyecto("plb", usa=[f"params.{_c}" for _c in    # v752 · solo lo suyo
+                                                          ("BKS", "TKSW", "SF1", "SF2", "BS", "SG", "TG")] + ["rail"])
     _pr_base = str((_prj or {}).get("Name", "") or "")     # v179: el proyecto SÍ se conoce
     # v751 · D1 del tracker: el lado del contrapeso del plano = el lado Omega, una vez por obra. Un cálculo reabierto
     # trae el suyo: no se pisa.

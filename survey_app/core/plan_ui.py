@@ -62,8 +62,12 @@ def _proyecto_fichado(auth: dict):
                                                      incluir_archivados=True))
 
 
-def selector_proyecto(key: str, ayuda: str = "") -> tuple:
+def selector_proyecto(key: str, ayuda: str = "", usa=None) -> tuple:
     """(proyecto, datos_del_plano). Ambos pueden ser None/{}.
+
+    ⚠️ v752 · `usa`: lo que ESTA herramienta usa del plano (como en `aplicar`: «params.BKS», «hkp»…). La cabecera
+    solo dice que falta lo de esa lista: Rails y Buffers decían «The drawing did not give: TKSW, BKF1…», cotas que no
+    usan (visto al medir v751). `None` = todo lo que falte.
 
     ⚠️ v534 · Aquí se sabe con qué OBRA se pinta la herramienta, y por eso aquí se decide si
     lo que quedó tecleado sigue valiendo: si la herramienta VUELVE a pintarse y la obra es
@@ -71,7 +75,7 @@ def selector_proyecto(key: str, ayuda: str = "") -> tuple:
     nueva las rellene. Va antes de que la herramienta cree sus widgets — las cinco llaman a
     esta función lo primero.
     """
-    prj, datos = _selector_proyecto(key, ayuda)
+    prj, datos = _selector_proyecto(key, ayuda, usa)
     # v535 · Si lo que tenía la herramienta era de OTRA obra, el plano de esta tiene que
     # MANDAR en el `aplicar` que viene justo después (si no, solo rellena lo vacío y se
     # quedaría el dato de la obra anterior). Se escribe SIEMPRE, para que un aviso viejo
@@ -80,7 +84,7 @@ def selector_proyecto(key: str, ayuda: str = "") -> tuple:
     return prj, datos
 
 
-def _selector_proyecto(key: str, ayuda: str = "") -> tuple:
+def _selector_proyecto(key: str, ayuda: str = "", usa=None) -> tuple:
     if not P.is_configured():
         return None, {}
     auth = st.session_state.get("auth", {}) or {}
@@ -94,7 +98,7 @@ def _selector_proyecto(key: str, ayuda: str = "") -> tuple:
         prj = _proyecto_fichado(auth)
         if prj:
             datos = plan_data.del_proyecto(str(prj.get("ID", "")))
-            _cabecera(prj, datos, fichado=True)
+            _cabecera(prj, datos, fichado=True, usa=usa)
             return prj, datos
         suyas = [p for p in P.list_projects_for_field(auth.get("usuario", ""),
                                                       grupo=auth.get("grupo", "") or None)
@@ -116,7 +120,7 @@ def _selector_proyecto(key: str, ayuda: str = "") -> tuple:
             if prj is None:
                 return None, {}
         datos = plan_data.del_proyecto(str(prj.get("ID", "")))
-        _cabecera(prj, datos, fichado=False)
+        _cabecera(prj, datos, fichado=False, usa=usa)
         return prj, datos
 
     # ── Admin y propietario: eligen el proyecto aquí ──
@@ -137,7 +141,7 @@ def _selector_proyecto(key: str, ayuda: str = "") -> tuple:
         return None, {}
     prj = idmap[sel]
     datos = plan_data.del_proyecto(str(prj.get("ID", "")))
-    _cabecera(prj, datos, fichado=False)
+    _cabecera(prj, datos, fichado=False, usa=usa)
     return prj, datos
 
 
@@ -163,6 +167,23 @@ def falta_del_plano(datos: dict, claves) -> list:
         if v in (None, ""):
             falta.append(c.split(".")[-1].upper())
     return falta
+
+
+def usa_survey() -> tuple:
+    """v752 · Lo que usa del plano el Survey: sus cotas, las paradas y el riel (para la cabecera,
+    `selector_proyecto(usa=)`). Perezoso: el extractor trae pypdf."""
+    from extractors.schindler import PARAMS
+    return tuple(f"params.{p}" for p in PARAMS) + ("ns", "rail")
+
+
+def faltan_para(datos: dict, usa=None) -> list:
+    """v752 · Lo que falta del plano (`datos["faltan"]`, con su texto: «RAIL (code … is not in the rail catalogue)»)
+    que ESTA herramienta usa. `usa` como en `aplicar`; `None` = todo."""
+    f = list((datos or {}).get("faltan") or [])
+    if usa is None:
+        return f
+    siglas = {str(c).split(".")[-1].upper().replace("_ALTURA", "") for c in usa}
+    return [x for x in f if str(x).split(" ")[0].upper() in siglas]
 
 
 def etiqueta_otro_plano(prj: dict, datos: dict, claves):
@@ -213,7 +234,7 @@ def _boton_archivos(prj: dict):
         st.rerun()
 
 
-def _cabecera(prj: dict, datos: dict, fichado: bool):
+def _cabecera(prj: dict, datos: dict, fichado: bool, usa=None):
     # v625 · El nombre lo teclea la oficina: tal cual, sin que un * o un _ lo deformen. Y la
     # frase entera por `t()` (el literal concatenado es la forma que las redes no ven).
     from core.maps import literal_md
@@ -236,11 +257,12 @@ def _cabecera(prj: dict, datos: dict, fichado: bool):
         st.caption(t(":material/schedule: Clocked in at **{x}** · {y}", x=_n,
                      y=plan_data.resumen(datos)) if fichado else
                    t(":material/description: **{x}** · {y}", x=_n, y=plan_data.resumen(datos)))
-        if datos.get("faltan"):
+        _faltan = faltan_para(datos, usa)                # v752 · solo lo que usa ESTA herramienta
+        if _faltan:
             st.caption(t(":orange[:material/warning:] The drawing did not give: {x} — enter "
                          "them by hand.")
-                       .replace("{x}", ", ".join(datos["faltan"][:8])
-                                + ("…" if len(datos["faltan"]) > 8 else "")))
+                       .replace("{x}", ", ".join(_faltan[:8])
+                                + ("…" if len(_faltan) > 8 else "")))
     else:
         # ⚠️ v589 · mandaba a «My company → open the project → Files», un menú que ya no
         # existe. El plano se carga en la obra → Files; el administrador, con un botón.

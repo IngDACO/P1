@@ -47,16 +47,23 @@ ROTURAS = [
     ("…o deja de decir cuál falta", RU,
      [("            elif _falta:\n", "            elif False:\n")]),
     ("Buffers: el HKPR vuelve sin formato", BU,
-     [('"HKPR (mm)": tabla.mm1(t("HKPR (mm)")),', '"HKPR (mm)": st.column_config.Column(t("HKPR (mm)")),')]),
+# v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     [('{f"{_rM} (mm)": tabla.mm1(f"{_rM} (mm)"),', '{f"{_rM} (mm)": st.column_config.Column(f"{_rM} (mm)"),')]),
     ("…o el corte", BU,
-     [('d("Cut (mm)"): tabla.mm1(t("Cut (mm)"))', 'd("Cut (mm)"): st.column_config.Column(t("Cut (mm)"))')]),
+# v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     [('_col_mm: tabla.mm1(t("Shims (mm)") if _rhyd else t("Cut (mm)")),',
+       '_col_mm: st.column_config.Column(t("Shims (mm)") if _rhyd else t("Cut (mm)")),')]),
     ("Buffers: el diagrama vuelve a «cut 20»", BC,
-     [("f'{_d(\"cut\")} {_m1(corte)}</text>')", "f'{_d(\"cut\")} {_mm(corte)}</text>')")]),
+# v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     # v752 · y otra vez: «cut 20.0» sale ahora de `_bajo_el_buffer` (la cifra del costado la vigila verif_v752)
+     [('        return [_d("cut {x}", x=x)]', '        return [_d("cut {x}", x=_mm(mm(b)))]')]),
     ("…o a «HKPR 500»", BC,
-     [("HKPR {_m1(hkpr)}</text>", "HKPR {_mm(hkpr)}</text>")]),
+# v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     [("{SR} {_m1(hkpr)}</text>", "{SR} {_mm(hkpr)}</text>")]),
     ("⚠️ Buffers: el dibujo deja de reservar el sitio del rótulo HKP (con 5, lo pisa)", BC,
-     [("             int(_fin_buf + 8 + texto_svg.ancho(_lbl_hkp, 8.5, True) + 20 + 1))\n",
-       "             0)\n")]),
+# v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     [("             int(_fin_buf + 8 + texto_svg.ancho(_lbl_hkp, 8.5, True) + 20 + 1),\n",
+       "             0,\n")]),
     ("Belting: el HGPR vuelve sin formato («120» y «70.5»)", BE,
      [('"HGPR (mm)": tabla.mm1(t("HGPR (mm)")),', '"HGPR (mm)": st.column_config.Column(t("HGPR (mm)")),')]),
     ("…o el diagrama a «HGPR 120»", BL,

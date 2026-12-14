@@ -44,9 +44,10 @@ ROTURAS = [
      [('            if prj is None:\n                return None, {}\n',
        '            if prj is None:\n                prj = suyas[0]\n')]),
     ("sin fichar dice que fichó", PL,
-     [('        datos = plan_data.del_proyecto(str(prj.get("ID", "")))\n        _cabecera(prj, datos, fichado=False)\n'
+     # v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     [('        datos = plan_data.del_proyecto(str(prj.get("ID", "")))\n        _cabecera(prj, datos, fichado=False, usa=usa)\n'
        '        return prj, datos\n\n    # ── Admin',
-       '        datos = plan_data.del_proyecto(str(prj.get("ID", "")))\n        _cabecera(prj, datos, fichado=True)\n'
+       '        datos = plan_data.del_proyecto(str(prj.get("ID", "")))\n        _cabecera(prj, datos, fichado=True, usa=usa)\n'
        '        return prj, datos\n\n    # ── Admin')]),
     ("⚠️ el nombre sin escapar en la cabecera", PL, [('    _n = literal_md(prj.get("Name"))\n', '    _n = prj.get("Name")\n')]),
     ("⚠️ «It will be saved» vuelve bajo «Saved as…»", TS,

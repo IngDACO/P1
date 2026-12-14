@@ -30,12 +30,14 @@ ROTURAS = [
      [('                             "HKPR (mm)": (_prev + [0.0] * n)[:n]})\n',
        '                             "HKPR (mm)": [0.0] * n})\n')]),
     ("el aviso del plano vuelve a ser de UNA pasada (o desaparece)", BU,
-     [('        if _plano.get("hkp"):\n', "        if False:\n")]),
+# v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     [('        if _plano.get("hgp" if _cw else "hkp"):\n', "        if False:\n")]),
     ("«To check» deja de llevar a la tabla", BU,
      [('           ("rev", t("To check"), str(_n_warn), "cpx_bc_tabla")]\n',
        '           ("rev", t("To check"), str(_n_warn), "cpx_bc_nada")]\n')]),
     ("vuelve «B1:» al resumen guardado", BU,
-     [('                       d("Buffer {i}: {c}", i=b["n"], c=f"{b[\'CutBuffer\']:.1f}")\n',
+# v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     [('                       d("Buffer {i}: {c}", i=b["n"], c=BC.resumen_buffer(b, res))\n',
        '                       f"B{b[\'n\']}: {b[\'CutBuffer\']}"\n')]),
     ("vuelve «corte_buffers.pdf»", BU,
      [('                   nombre_archivo=f"Buffer_cutting_{_archivo(_pr, \'shaft\')}_"\n',
@@ -54,7 +56,9 @@ ROTURAS = [
        '                              ("BS", bs)) if float(v or 0) <= 0]\n')]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", BU,
-           [("def _firma(hkp, n, hkpr_list) -> tuple:\n", "def _firma(hkp, n, hkpr_list) -> tuple:   # (control)\n")])
+           # v752 · CADUCADO por D2/D4: la firma lleva el buffer y su tipo (re-anclado; el mismo control)
+           [('def _firma(hkp, n, hkpr_list, tipo="car", clase="std") -> tuple:\n',
+             'def _firma(hkp, n, hkpr_list, tipo="car", clase="std") -> tuple:   # (control)\n')])
 
 
 def corre():

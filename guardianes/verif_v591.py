@@ -43,7 +43,8 @@ _RUNS = st.session_state.setdefault("_RUNS", [0])
 _RUNS[0] += 1
 _PRJ = {"ID": "PRJ-1", "Name": "Lift A", "Type": "Installation", "Status": "In progress", "Group": "cliente1"}
 _PLANO = st.session_state.get("_PLANO", {})
-SU.plan_ui.selector_proyecto = lambda key, ayuda="": (_PRJ, _PLANO)
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+SU.plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (_PRJ, _PLANO)
 SU.projects_data.head_installers_label = lambda *a, **k: "CI"
 SU.projects_data.list_projects = lambda *a, **k: []
 SU.init_state()

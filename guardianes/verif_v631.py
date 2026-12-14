@@ -58,7 +58,8 @@ for pantalla, rel, lineas in (
          ("- **RZ, RO:** rieles de cabina, en mm, medidos en obra", "- **RF, RB:** rieles de contrapeso, en mm, medidos en obra")),
         ("HKP (mm) — car striker ↔ buffer serving the 1st level", "core/buffer_cut_ui.py",
          ("- **HKP:** car striker ↔ buffer serving the 1st level",)),
-        ("you enter the actual **HKPR** measured on each buffer", "core/buffer_cut_ui.py",
+        # v752 · CADUCADO por D2: la pantalla nombra la sigla del buffer elegido (HKPR en la cabina, HGPR en el contrapeso)
+        ("the actual **{m}** measured on each buffer", "core/buffer_cut_ui.py",
          ("- **HKPR:** esa misma distancia, la real, medida en obra en cada buffer",)),
         ("HQ — travel height (mm)", "core/belting_ui.py", ("- **HQ:** travel height",)),
         ("HGP — design striker↔buffer (mm)", "core/belting_ui.py", ("- **HGP:** striker ↔ buffer: el valor de diseño",)),

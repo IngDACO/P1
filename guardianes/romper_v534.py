@@ -60,7 +60,8 @@ ROTURAS = [
      EV, [('"claves": ("rc_lfkk", "rc_lfgk",', '"claves": ("rc_calc1", "rc_lfkk", "rc_lfgk",')]),
 
     ("una TABLA editable entra en la lista",
-     EV, [('"claves": ("bc_hkp", "bc_n")}', '"claves": ("bc_hkp", "bc_n", "rc_L_editor")}')]),
+     # v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
+     EV, [('"claves": ("bc_hkp", "bc_n", "bc_tipo", "bc_clase", "bc_hgp", "bc_cw_n")}', '"claves": ("bc_hkp", "bc_n", "bc_tipo", "bc_clase", "bc_hgp", "bc_cw_n", "rc_L_editor")}')]),
 
     ("una entrada de Rieles se cae de la lista (se perderia al salir)",
      EV, [('"rc_n2500", ', "")]),

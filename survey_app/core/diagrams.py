@@ -24,6 +24,7 @@ ReportLab (svglib.svg2rlg).
 
 from core.i18n import d as _d
 from core import texto_svg
+from core import svg_geom as G
 
 
 
@@ -87,7 +88,9 @@ def _dim_h(x1, x2, y, texto, color="#5f6b7a", tcolor=None, ext_desde=None, hacia
     for xx in (x1, x2):
         p.append(f'<line x1="{xx-3:.1f}" y1="{y+3:.1f}" x2="{xx+3:.1f}" y2="{y-3:.1f}" '
                  f'stroke="{color}" stroke-width="0.7"/>')
-    if (x2 - x1) < 36:                      # cota corta: valor afuera + directriz
+    # ⚠️ v752 · #47 del tracker: «corta» se decide por el ANCHO del texto, no por 36 px fijos: un valor largo
+    # centrado en una cota de 40 px pisaba sus marcas (lo vio `guardianes/svg_choques` con valores reales).
+    if (x2 - x1) < max(36.0, texto_svg.ancho(texto, 9) + 10):   # cota corta: valor afuera + directriz
         xt, anc = (x2 + 6, "start") if hacia == "der" else (x1 - 6, "end")
         p.append(f'<line x1="{x1 if hacia=="izq" else x2:.1f}" y1="{y:.1f}" '
                  f'x2="{xt + (4 if hacia=="der" else -4):.1f}" y2="{y:.1f}" '
@@ -114,12 +117,15 @@ def _dim_v(y1, y2, x, texto, color="#5f6b7a", tcolor=None, ext_desde=None, hacia
     for yy in (y1, y2):
         p.append(f'<line x1="{x-3:.1f}" y1="{yy+3:.1f}" x2="{x+3:.1f}" y2="{yy-3:.1f}" '
                  f'stroke="{color}" stroke-width="0.7"/>')
-    if (y2 - y1) < 36:                      # cota corta: valor afuera + directriz
-        yt = (y2 + 12) if hacia == "abajo" else (y1 - 8)
+    # ⚠️ v752 · #47 del tracker: «corta» por el ANCHO del texto (como `_dim_h`), y el valor de una cota corta iba
+    # ENCIMA de ella: con `rotate(-90)` el texto corre hacia ARRIBA, así que «start» en y2+12 lo subía sobre la
+    # cota y sus marcas (visto renderizando). Abajo = «end» (empieza en y2+8 y baja); arriba = «start».
+    if (y2 - y1) < max(36.0, texto_svg.ancho(texto, 9) + 10):   # cota corta: valor afuera + directriz
+        yt = (y2 + 8) if hacia == "abajo" else (y1 - 8)
         p.append(f'<line x1="{x:.1f}" y1="{y2 if hacia=="abajo" else y1:.1f}" '
-                 f'x2="{x:.1f}" y2="{yt + (2 if hacia=="abajo" else -2):.1f}" '
+                 f'x2="{x:.1f}" y2="{yt + (-2 if hacia=="abajo" else 2):.1f}" '
                  f'stroke="{color}" stroke-width="0.5"/>')
-        p.append(f'<text x="{x-3:.1f}" y="{yt:.1f}" text-anchor="{"start" if hacia=="abajo" else "end"}" '
+        p.append(f'<text x="{x-3:.1f}" y="{yt:.1f}" text-anchor="{"end" if hacia=="abajo" else "start"}" '
                  f'font-size="9" fill="{tcolor}" transform="rotate(-90 {x-3:.1f} {yt:.1f})">{texto}</text>')
     else:
         ym = (y1 + y2) / 2
@@ -186,6 +192,7 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
     x1, y1 = x0 + w_px, y0 + h_px                # y1 = pared frontal
 
     mur = 9.0                                    # espesor visual del muro
+    _rot, _ax = [], None                  # v752 · los rótulos que se colocan al final
     p = [f'<svg viewBox="0 0 {VW} {VH}" xmlns="http://www.w3.org/2000/svg" '
          f'style="width:100%;max-width:{VW}px;font-family:Arial,Helvetica,sans-serif;'
          f'display:block;margin:0 auto">',
@@ -217,7 +224,12 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
         gx0, gy0 = cx0 - _rl * esc, cy0 + _fb * esc
         p.append(f'<rect x="{gx0:.1f}" y="{gy0:.1f}" width="{cw:.1f}" height="{ch:.1f}" '
                  f'fill="none" stroke="#9aa7b8" stroke-width="1" stroke-dasharray="6,4"/>')
-        p.append(f'<text x="{gx0+4:.1f}" y="{gy0-3:.1f}" font-size="7" fill="#667080">{_d("DESIGN POS.")}</text>')
+        # v752 · #47: con un FB pequeño su rótulo caía sobre el borde de la cabina; se coloca al final, en la primera
+        # esquina del fantasma (por fuera) donde no toca nada
+        _w_dp = texto_svg.ancho(_d("DESIGN POS."), 7)
+        _rot.append(([(gx0 + 4 + _w_dp / 2, gy0 - 3), (gx0 + cw - 4 - _w_dp / 2, gy0 - 3),
+                      (gx0 + 4 + _w_dp / 2, gy0 + ch + 9), (gx0 + cw - 4 - _w_dp / 2, gy0 + ch + 9)],
+                     _d("DESIGN POS."), 7, False, 'fill="#667080"'))
 
     p.append(f'<rect x="{cx0:.1f}" y="{cy0:.1f}" width="{cw:.1f}" height="{ch:.1f}" '
              f'fill="#f7fafd" stroke="#1a3a5c" stroke-width="1.6"/>')
@@ -253,17 +265,35 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
              f'fill="#5f6b7a">{_d("BT OPENING")} {bt:.0f}</text>')
 
     # ── Ejes: cabina vs apertura ─────────────────────
-    p.append(f'<line x1="{eje_cab:.1f}" y1="{y0-mur-6:.1f}" x2="{eje_cab:.1f}" y2="{y1+mur+6:.1f}" '
-             f'stroke="#9aa7b8" stroke-width="0.7" stroke-dasharray="9,3,2,3"/>')
+    # v752 · #47: el eje de la cabina atravesaba «CAR» y «BKS+2·RAIL»; se interrumpe donde van, como en un plano
+    _g0, _g1 = cy0 + ch / 2 - 12, cy0 + ch / 2 + 15
+    for _ya, _yb in ((y0 - mur - 6, _g0), (_g1, y1 + mur + 6)):
+        if _yb - _ya > 1:
+            p.append(f'<line x1="{eje_cab:.1f}" y1="{_ya:.1f}" x2="{eje_cab:.1f}" y2="{_yb:.1f}" '
+                     f'stroke="#9aa7b8" stroke-width="0.7" stroke-dasharray="9,3,2,3"/>')
     d_ejes = (eje_ap - eje_cab) / esc if esc else 0.0   # mm reales entre ejes
     if abs(d_ejes) > 0.5:
         p.append(f'<line x1="{eje_ap:.1f}" y1="{cy1-30:.1f}" x2="{eje_ap:.1f}" y2="{y1+mur+6:.1f}" '
                  f'stroke="#2e6da4" stroke-width="0.7" stroke-dasharray="9,3,2,3"/>')
         _lado = "R" if d_ejes > 0 else "L"
         # v590 · «EJES» salía en español en pantalla y en los dos PDF (sin `_d`).
-        p.append(_dim_h(min(eje_cab, eje_ap), max(eje_cab, eje_ap), cy1 - 22,
-                        _d("AXIS OFFSET {x}→{s}", x=_mm(abs(d_ejes)), s=_lado),
-                        color="#2e6da4", tcolor="#2e6da4"))
+        # v752 · #47: su valor cruzaba el borde de la cabina o una marca: la cota se dibuja aquí y el valor se coloca
+        # al final, en el primer sitio libre (encima si cabe, a la derecha, a la izquierda, debajo)
+        _xa, _xb, _yo = min(eje_cab, eje_ap), max(eje_cab, eje_ap), cy1 - 22
+        _t_ax = _d("AXIS OFFSET {x}→{s}", x=_mm(abs(d_ejes)), s=_lado)
+        _w_ax = texto_svg.ancho(_t_ax, 9)
+        p.append(f'<line x1="{_xa:.1f}" y1="{_yo:.1f}" x2="{_xb:.1f}" y2="{_yo:.1f}" '
+                 f'stroke="#2e6da4" stroke-width="0.6"/>')
+        for _xx in (_xa, _xb):
+            p.append(f'<line x1="{_xx-3:.1f}" y1="{_yo+3:.1f}" x2="{_xx+3:.1f}" y2="{_yo-3:.1f}" '
+                     f'stroke="#2e6da4" stroke-width="0.7"/>')
+        _c_ax = [((_xa + _xb) / 2, _yo - 4)] if _xb - _xa >= _w_ax + 10 else []
+        _c_ax += [(_xb + 6 + _w_ax / 2, _yo - 3), (_xa - 6 - _w_ax / 2, _yo - 3)]
+        # si en una línea no cabe en media cabina, en dos («AXIS OFFSET» / «3.7→R») junto al eje
+        _ax = (_c_ax, _t_ax, [(_xb + 6, _yo - 13, "start"), (_xa - 6, _yo - 13, "end"),
+                              (_xb + 6, _yo + 12, "start"), (_xa - 6, _yo + 12, "end")],
+               [(_d("AXIS OFFSET"), 9, False, 'fill="#2e6da4"'), (f"{_mm(abs(d_ejes))}→{_lado}", 9, False,
+                                                                'fill="#2e6da4"')])
 
     # ── Cotas (rojo si incumple) ───────────────────
     def _c(v, lim, es_max=False):
@@ -356,6 +386,15 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
              f'stroke="#c0392b" stroke-width="0.6"/>')
     p.append(f'<text x="{tx+14}" y="{ty+th+16}" font-size="7" fill="#5b6472">{_d("value out of limit")}</text>')
 
+    G.poner(p, _rot)                      # v752 · #47: los rótulos que dependen de dónde caen las formas
+    if _ax:
+        _parcial = "".join(p)
+        _sitio = next((c for c in _ax[0] if G.libre(_parcial, G.caja_texto(c[0], c[1], _ax[1], 9, ancla="middle"))), None)
+        if _sitio:
+            p.append(f'<text x="{_sitio[0]:.1f}" y="{_sitio[1]:.1f}" text-anchor="middle" font-size="9" '
+                     f'fill="#2e6da4">{_ax[1]}</text>')
+        else:
+            G.poner_bloque(p, _ax[2], _ax[3], 10)
     p.append("</svg>")
     return "".join(p)
 
@@ -531,10 +570,13 @@ def shaft_iso_svg(params: dict, limits: dict, solution: dict, ns: int,
         col_l = "#c0392b" if malo else "#9aa7b8"
         p.append(_poly([A(0, 0, z), A(W, 0, z), A(W, D, z), A(0, D, z)],
                        "#fbe9e7" if malo else "#f7fafd", col_l, 1.0 if malo else 0.7, 0.55))
-        lx, ly = A(0, 0, z)
-        p.append(f'<text x="{lx-12:.1f}" y="{ly+4:.1f}" text-anchor="end" font-size="8.5" '
-                 f'fill="{"#c0392b" if malo else "#7a8699"}" '
-                 f'{"font-weight=\'bold\'" if malo else ""}>P{i+1}</text>')
+        # v752 · #47: el rótulo iba junto a la esquina de ATRÁS, dentro de la franja de las losas de arriba, que se
+        # pintan después y translúcidas: P1…P7 salían desvaídos y cruzados por sus bordes. Va fuera del hueco, a la
+        # izquierda del vértice más a la izquierda de su losa.
+        lx, ly = min((A(0, 0, z), A(W, 0, z), A(W, D, z), A(0, D, z)), key=lambda q: q[0])
+        _grueso = ' font-weight="bold"' if malo else ""
+        p.append(f'<text x="{lx-8:.1f}" y="{ly+3:.1f}" text-anchor="end" font-size="8.5" '
+                 f'fill="{"#c0392b" if malo else "#7a8699"}"{_grueso}>P{i+1}</text>')
         # apertura de puerta en la pared de acceso (y = D, la más cercana)
         e = (W - bt) / 2
         p.append(_poly([A(e, D, z - h_piso * 0.72), A(e + bt, D, z - h_piso * 0.72),

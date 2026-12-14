@@ -1,0 +1,4 @@
+# v752 · El código Python va SIEMPRE en LF en la copia de trabajo, también con `core.autocrlf=true` (el de Git para
+# Windows). Las baterías (`guardianes/romper_*.py`) leen los ficheros tal cual (`newline=""`): uno que git sacaba en
+# CRLF mataba en silencio sus anclas de varias líneas (romper_v595: 17 de 20 en la tanda de v752).
+*.py text eol=lf

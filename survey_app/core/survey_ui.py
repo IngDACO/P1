@@ -1116,7 +1116,7 @@ def render_survey_tab(_ROL, _GRUPO):
         # Desde v137 el plano se lee UNA vez al crear el proyecto. Aquí solo se
         # vuelcan sus valores: el técnico no tiene que volver a subir el PDF ni
         # esperar la extracción (que cuesta ~80 s).
-        _prj_sv, _plano_sv = plan_ui.selector_proyecto("sv")
+        _prj_sv, _plano_sv = plan_ui.selector_proyecto("sv", usa=plan_ui.usa_survey())
         # ⚠️ v542 · De una obra REAL a otra (sin salir o volviendo): el survey empieza de cero
         # y manda el plano de la nueva — no se mezcla información de proyectos (decisión del
         # usuario). Va ANTES de que el plano rellene y de crear los campos. De «sin obra» a

@@ -174,8 +174,27 @@ def rail_cut_svg(res: dict, caso: int = 1, n2500: int = 0, n5000: int = 0,
                      f'fill="#eef2f7" stroke="#8a94a6" stroke-width="1.1"/>')
             p.append(f'<text x="48" y="{(yA+base)/2:.1f}" text-anchor="middle" '
                      f'font-size="8" fill="#5b6472" font-weight="bold">A</text>')
-            p.append(f'<text x="48" y="{(yA+base)/2+11:.1f}" text-anchor="middle" '
-                     f'font-size="6.5" fill="#667080">{_d("standard stack")}</text>')
+            # ⚠️ v752 · #47 del tracker: «standard stack» (≈44 px) es más ancho que su barra de 36 y la cruzaba
+            # (en los 4 cálculos reales). Va partido en líneas que quepan DENTRO de la barra; si la barra es tan
+            # baja que no caben, en una línea debajo del suelo (ahí no hay nada: los RC empiezan en x = 100).
+            _lineas, _cur = [], ""
+            for _w in _d("standard stack").split():
+                _prueba = (_cur + " " + _w).strip()
+                if _cur and texto_svg.ancho(_prueba, 6.5) > 32:
+                    _lineas.append(_cur)
+                    _cur = _w
+                else:
+                    _cur = _prueba
+            _lineas.append(_cur)
+            _caben = (max(texto_svg.ancho(_l, 6.5) for _l in _lineas) <= 32
+                      and A * esc / 2 >= 11 + 8 * (len(_lineas) - 1) + 3)
+            if _caben:
+                for _j, _l in enumerate(_lineas):
+                    p.append(f'<text x="48" y="{(yA+base)/2+10+8*_j:.1f}" text-anchor="middle" '
+                             f'font-size="6.5" fill="#667080">{_l}</text>')
+            else:
+                p.append(f'<text x="48" y="{base+14:.1f}" text-anchor="middle" '
+                         f'font-size="6.5" fill="#667080">{_d("standard stack")}</text>')
 
         # Piso: donde se apoya el PRIMER riel — el que se corta en el Caso 1.
         p.append(f'<line x1="26" y1="{base:.1f}" x2="{VW-24}" y2="{base:.1f}" '

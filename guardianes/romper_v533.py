@@ -53,9 +53,10 @@ ROTURAS = [
            "        if True:")]),
 
     ("⚠️ la leyenda de Buffers vuelve a una sola linea (los textos se pisan)",
-     BUF, [("    p.append(f'<text x=\"18\" y=\"{VH-12}\" font-size=\"7\" fill=\"{MUT}\">'",
+     # v752 · CADUCADO por D2/D4: la nota de escala depende del buffer elegido (`{pie}`) y va en una línea; la misma rotura
+     BUF, [("    p.append(f'<text x=\"18\" y=\"{VH-12}\" font-size=\"7\" fill=\"{MUT}\">{pie}</text>')",
             "    p.append(f'<text x=\"{VW-18}\" y=\"{_yl}\" text-anchor=\"end\" font-size=\"7\" "
-            "fill=\"{MUT}\">'")]),
+            "fill=\"{MUT}\">{pie}</text>')")]),
 
     ("⚠️ a 0% el inicio real se queda (el caso de PRJ-0015)",
      PRJ, [("        elif av <= 0 and fi:", "        elif False:")]),

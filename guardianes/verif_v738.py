@@ -194,7 +194,8 @@ chk("…y por prefijo, la posición y el DCSFFLP de cada ascensor", {"belt_pos_"
 chk("valores por defecto: el caso I, ceros, y la posición SIN elegir",
     EV._defecto("belt_caso") == "Case I" and EV._defecto("belt_hsg") == 0.0 and EV._defecto("belt_dcs_4") == 0.0
     and EV._defecto("belt_pos_4") is None)
-chk("⚠️ el caso no se olvida al cambiar de obra (va encima del selector)", EV.NO_OLVIDAR == frozenset({"belt_caso"}))
+# v752 · CADUCADO por D2: Buffers también elige (el buffer y su tipo) antes que la obra; el caso del Belting sigue
+chk("⚠️ el caso no se olvida al cambiar de obra (va encima del selector)", "belt_caso" in EV.NO_OLVIDAR)
 chk("…y el botón de calcular NO es una entrada (reabrir lo asignaría y tumbaría la pantalla, v534)",
     not EV.es_entrada("belt_calc2") and EV.es_entrada("belt_pos_0") and EV.es_entrada("belt_caso"))
 
@@ -211,7 +212,8 @@ import extractors.schindler as XS
 _SVG = st.session_state.setdefault("_SVG", [])
 incrustar.dibujo = lambda html, *a, **k: _SVG.append(html)
 _PRJ = {"ID": "PRJ-1", "Name": "C2 — Example tower", "Type": "Installation", "Status": "In progress", "Group": "cliente1"}
-plan_ui.selector_proyecto = lambda key, ayuda="": (_PRJ, st.session_state.get("_PLANO", {}))
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: (_PRJ, st.session_state.get("_PLANO", {}))
 P.list_projects = lambda *a, **k: [_PRJ]
 toolruns.is_configured = lambda: True
 def _reg(**k):

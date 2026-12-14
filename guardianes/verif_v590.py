@@ -182,7 +182,8 @@ SU.send_usage_notification = _correo
 _PRJ = {"ID": "PRJ-1", "Name": "Lift A", "Type": "Installation", "Status": "In progress",
         "Group": "cliente1", "NS": 6}
 _PLANO = st.session_state.get("_PLANO", {})
-SU.plan_ui.selector_proyecto = lambda key, ayuda="": ((_PRJ, _PLANO) if st.session_state.get("_OBRA") else (None, {}))
+# v752 · CADUCADO por `usa=`: el selector recibe lo que usa cada herramienta (la cabecera solo dice lo suyo)
+SU.plan_ui.selector_proyecto = lambda key, ayuda="", usa=None: ((_PRJ, _PLANO) if st.session_state.get("_OBRA") else (None, {}))
 SU.projects_data.head_installers_label = lambda *a, **k: "CI"
 SU.projects_data.is_configured = lambda: True
 SU.projects_data.list_projects = lambda *a, **k: st.session_state.get("_LISTA", [])
