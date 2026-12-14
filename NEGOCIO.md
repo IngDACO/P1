@@ -80,7 +80,9 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 - **WhatsApp → COPEX** (v719-v724): lo que la cuadrilla y el constructor escriben en el grupo de la
   obra llega a COPEX —partes, pendientes, planos, preguntas del constructor— como **propuestas que
   una persona confirma**. Se capta en el PC de la oficina; la llave de la sesión nunca sale de ahí.
-- **Lista de pendientes de la obra** («To-do», v615, v635), compartida entre campo y oficina.
+- **Lista de pendientes de la obra** («To-do», v615, v635, v747), compartida entre campo y oficina; desde
+  v747 cada tarea puede decir **para quién y para cuándo** (la oficina o una persona de la cuadrilla, y una
+  fecha): las de la oficina salen en el Home para marcarlas, las de cada uno en su obra, y lo vencido en rojo.
 - **Daily False Car Checklist** (v636-v638, v717-v718): el formato en papel, digitalizado dentro del
   Pre-Start; lo hace el encargado. Y una regla del usuario: **sin el Pre-Start (y el false car)
   firmados no se ficha la salida** (v717).
@@ -429,4 +431,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 14/12/2026 (v532-v746).*
+*Última puesta al día del estado de hecho: 14/12/2026 (v532-v747).*
