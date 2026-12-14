@@ -108,7 +108,10 @@ def render_belting_tab():
     # Plan B, plegado: desde v137 el plano vive en el PROYECTO y sus valores
     # se rellenan arriba. Esto sigue haciendo falta para un proyecto creado
     # sin plano, o para calcular sin proyecto asignado.
-    with st.expander(t("Does the project have no drawing? Upload it here"), icon=":material/description:", key="exp_blt_plano"):
+    # v751 · #38 del tracker: solo si hace falta (sin obra, sin plano, o un plano que no trae HQ y HGP (y lo del caso II))
+    _et_plano = plan_ui.etiqueta_otro_plano(_prj, _plano, ["hq", "hgp"] + (["hsg", "hss2", "hp"] if _c2 else []))
+    if _et_plano:
+      with st.expander(_et_plano, icon=":material/description:", key="exp_blt_plano"):
         if _c2:
             st.caption(t("HQ, HGP, HSG, HSS2 and HP will be read from this PDF. Normally they already come from the "
                          "project drawing."))

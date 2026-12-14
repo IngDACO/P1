@@ -31,6 +31,7 @@ USA = {
     "hkp":     "Buffer cutting",
     "lfkk":    "Rail cutting",
     "lfgk":    "Rail cutting",
+    "cw_lado": "Survey · Plumb lines (Omega side)",    # v751 · D1: el lado del contrapeso
 }
 
 
@@ -42,12 +43,14 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
     """
     from extractors.schindler import (extract_from_pdf, extract_number_of_stops,
                                       extract_car_guide_rail, extract_belting,
-                                      extract_hkp, extract_product_line, PARAMS)
+                                      extract_hkp, extract_product_line, PARAMS,
+                                      extract_counterweight_side)
     from core.rail_cut import extract_lf
 
     out = {"params": {}, "ns": None, "rail": None, "modelo": None,
            "hq": None, "hgp": None, "hkp": None, "lfkk": None, "lfgk": None,
            "hgp_tol": None, "hsg": None, "hss2": None, "hp": None,          # v738 · Belting caso II
+           "cw_lado": None, "cw_lados": [],                                   # v751 · D1: el lado del contrapeso
            "archivo": getattr(pdf_file, "name", ""), "leido": "", "faltan": []}
 
     pasos = [
@@ -58,6 +61,7 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
         ("belting", t("Belting data"),       lambda f: extract_belting(f)),
         ("hkp",     "HKP (buffers)",          lambda f: extract_hkp(f)),
         ("lf",      t("LFKK / LFGK (rails)"),   lambda f: extract_lf(f)),
+        ("cw",      t("Counterweight side"),    lambda f: extract_counterweight_side(f)),
     ]
     for i, (clave, etiqueta, fn) in enumerate(pasos):
         if progreso:
@@ -85,6 +89,10 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
         elif clave == "lf":
             out["lfkk"] = (r or {}).get("LFKK")
             out["lfgk"] = (r or {}).get("LFGK")
+        elif clave == "cw":
+            # ⚠️ No va a `faltan`: muchos planos no lo traen (20 de 221 en el corpus) y no les falta nada por eso
+            out["cw_lado"] = (r or {}).get("lado")
+            out["cw_lados"] = list((r or {}).get("lados") or [])
         else:
             out[clave] = r
     if progreso:
@@ -196,6 +204,19 @@ def ns_del_plano(prj: dict, datos: dict = None) -> int:
     return _entero((datos or {}).get("ns"))
 
 
+def ns_y_fuente(prj: dict, datos: dict = None) -> tuple:
+    """v751 · #32 del tracker: `(paradas, fuente)` para el Survey — las del PLANO; si el plano no las trae, las de la
+    OBRA; si tampoco, `(0, "")` (el Survey se queda en su 2). `fuente` = «drawing» o «project».
+    PRJ-0034 y PRJ-0037: la obra dice 10, el plano no trae NUMBER OF STOPS y el Survey se quedaba en 2."""
+    _pl = ns_del_plano(prj, datos)
+    if 2 <= _pl <= 50:
+        return _pl, "drawing"
+    _ob = _entero((prj or {}).get("NS"))
+    if prj and 2 <= _ob <= 50:
+        return _ob, "project"
+    return 0, ""
+
+
 def ns_distinto(prj: dict, datos: dict = None):
     """v730 · B1 (A08 de Codex): `(paradas del plano, paradas de la obra)` si NO coinciden; si coinciden, o falta
     una de las dos, `None`. PRJ-0052 nació con 2 (la cotización) y su plano dice 4, sin que nada lo dijera: el NS
@@ -212,7 +233,8 @@ def por_herramienta(datos: dict) -> list:
     Un solo plano alimenta las cinco: no hay unos valores "del survey" y otros
     "extra", son de igual importancia. Devuelve
     [{'tool': etiqueta, 'items': [(label, valor|None)], 'opcionales': {label}}] — valor None = no leído;
-    `opcionales` (v739) = los que no son una falta si no se leyeron.
+    `opcionales` (v739) = los que no son una falta si no se leyeron; `nota_opcional` (v751), lo que dice su chip gris
+    (sin ella, «not read · case II only», la del Belting).
     """
     if not datos:
         return []
@@ -230,15 +252,23 @@ def por_herramienta(datos: dict) -> list:
 
     rail = datos.get("rail")
     ralt = datos.get("rail_altura")
+    # v751 · D1: el lado del contrapeso (= Omega). Opcional: muchos planos no lo traen. Con los dos lados (un DUPLEX),
+    # se dice así y no cuenta como leído para ESTE ascensor.
+    _cwl = list(datos.get("cw_lados") or [])
+    lado = ({"L": t("Left"), "R": t("Right")}.get(datos.get("cw_lado"))
+            or (t("both (one per lift)") if len(_cwl) > 1 else None))
+    _omega = t("Omega side (counterweight)")
     riel = (f"{rail} · RAIL {ralt:.0f}" if (rail and ralt) else (rail or None))
     par  = f"{npar}/{ntot}" if npar else None
     ralt_txt = (f"{ralt:.0f}" if ralt else None)
     return [
         {"tool": t("Lift survey"),
          "items": [(t("Shaft parameters"), par), (t("No. of stops (NS)"), _v("ns")),
-                   (t("Car guide rail"), riel)]},      # v682 · decía «Riel» (ciclo 4)
+                   (t("Car guide rail"), riel), (_omega, lado)],      # v682 · decía «Riel» (ciclo 4)
+         "opcionales": {_omega}, "nota_opcional": t("not on this drawing · set it by hand")},
         {"tool": t("Plumb lines"),
-         "items": [(t("Shaft parameters"), par), (t("RAIL (tooth height)"), ralt_txt)]},   # v682 · «RAIL (altura)»
+         "items": [(t("Shaft parameters"), par), (t("RAIL (tooth height)"), ralt_txt), (_omega, lado)],
+         "opcionales": {_omega}, "nota_opcional": t("not on this drawing · set it by hand")},   # v682 · «RAIL (altura)»
         {"tool": t("Rail cutting"),
          "items": [("LFKK", _v("lfkk")), ("LFGK", _v("lfgk"))]},
         {"tool": t("Buffer cutting"),

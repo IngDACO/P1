@@ -40,11 +40,13 @@ from core                 import drive_store
 from core                 import toolruns
 from core                 import plan_ui
 from core                 import plan_store
+from core                 import plan_data     # v751 · la regla de lo leído (#28) y las paradas (#32)
 from core.auth import can_reports
 from core import clock
 from core import tabla
 from core import incrustar
 from core import estado_vivo
+from core import ui_common as _ui      # v751 · Right/Left, No/Yes en los selectores (#31)
 from core import theme as T
 from core.num import nombre_archivo
 from core.maps import literal_md
@@ -179,8 +181,12 @@ def _limpiar_survey():
         st.session_state[_k] = ""
     # v530: la solución activa y los pisos ya no tienen clave fija (una por cálculo).
     for _k in ("last_excel_id", "_calc_sig", "ns_msg", "rail_ref_msg", "sched_rows",
-               "sched_start", "_rebuilt_from", "_rebuilt_campo", "_diag_pdf", "_sv_ns_obra"):
+               "sched_start", "_rebuilt_from", "_rebuilt_campo", "_diag_pdf", "_sv_ns_obra", "_sv_omega_obra",
+               "_sv_cw_pdf"):
         st.session_state.pop(_k, None)
+    # ⚠️ v751 · #33 del tracker: el «Drawings PDF» conserva su archivo entre pasadas, y al vaciar `last_pdf_name` se
+    # volvía a LEER en esta misma pasada y lo rellenaba todo otra vez. Con una clave nueva nace vacío.
+    st.session_state["_sv_pdf_gen"] = int(st.session_state.get("_sv_pdf_gen", 0)) + 1
 
 
 def _survey_para_la_oficina(prj, params, matriz, resumen, usuario, grupo) -> str:
@@ -285,6 +291,12 @@ def render_survey_tab(_ROL, _GRUPO):
     # ── Empezar de cero (se procesa ANTES de crear los widgets) ──
     if st.session_state.pop("_reset_survey", False):
         _limpiar_survey()
+        # ⚠️ v751 · #33 del tracker: con una obra elegida, su plano volvía a rellenar los campos. Empezar de cero suelta
+        # también la obra (ASIGNADO, para que el navegador lo vea: trampa 31). El campo no elige (manda su fichaje, o
+        # su única obra): ahí la obra se queda, y se dice.
+        if st.session_state.get("pl_prj_sv") not in (None, plan_ui.SIN_PROYECTO):
+            st.session_state["pl_prj_sv"] = plan_ui.SIN_PROYECTO
+        st.session_state["_sv_de_cero"] = True
 
     # ── Duplicar para el siguiente elevador (conserva parámetros, limpia la matriz) ──
     if st.session_state.pop("_dup_survey", False):
@@ -371,7 +383,7 @@ def render_survey_tab(_ROL, _GRUPO):
     # elegirlo (en el selector del plano, más abajo) y se usan en el informe.
     # En modo «sin proyecto» el informe va sin ellos.
     with st.expander(t(":material/cleaning_services: Start a new survey"), key="exp_sv_nuevo"):
-        st.caption(t("Clears the parameters, matrix, configuration and results of this session. It does not affect projects already saved."))
+        st.caption(t("Clears the project choice, parameters, matrix, configuration and results of this session. It does not affect projects already saved."))
         if st.button(t(":material/cleaning_services: Clear everything and start over"), key="btn_reset_survey"):
             st.session_state["_reset_survey"] = True
             # v682 · no decía nada al terminar (ciclo 4)
@@ -1120,6 +1132,11 @@ def render_survey_tab(_ROL, _GRUPO):
         if st.session_state.get(_AVISO_CERO):
             st.info(t(":material/cleaning_services: Different project: the survey started "
                       "from zero — nothing from the previous project is carried over."))
+        if st.session_state.get("_sv_de_cero") and _prj_sv:
+            # v751 · #33: la obra no se pudo soltar (la del fichaje del campo): su plano vuelve a dar los campos. La marca
+            # se quita con la de `_AVISO_CERO`, tras redimensionar la matriz (con otras paradas relanza: v543).
+            st.info(t(":material/cleaning_services: Started over. **{x}** is still your project, so "
+                      "its drawing fills in the drawing fields again.", x=literal_md(_prj_sv.get("Name"))))
         # Identidad del informe TOMADA del proyecto elegido (ya no se teclea).
         # Seguro escribir estas claves: dejaron de ser widgets al quitar los
         # text_input de arriba (habría sido el error de v111 si aún lo fueran).
@@ -1150,18 +1167,30 @@ def render_survey_tab(_ROL, _GRUPO):
             # Sin proyecto: cálculo suelto, el informe va sin identidad (al GUARDARLO en una obra, la de ella: v681).
             for _kid in ("proyecto", "cliente", "ubicacion", "ingeniero", "modelo"):
                 st.session_state[_kid] = ""
-        if _plano_sv:
-            _mapa_sv = {f"params.{_p}": f"inp_{_p}" for _p in PDF_PARAMS}
+        # v751 · #32 del tracker: las paradas del PLANO; si el plano no las trae, las de la OBRA; si no, el 2.
+        _ns_sv, _ns_fuente_sv = plan_data.ns_y_fuente(_prj_sv, _plano_sv) if _prj_sv else (0, "")
+        if _plano_sv or _ns_sv:
+            _mapa_sv = {f"params.{_p}": f"inp_{_p}" for _p in PDF_PARAMS} if _plano_sv else {}
             _mapa_sv["ns"] = "ns"
-            _mapa_sv["rail_altura"] = "inp_RAIL"   # altura del diente, del catálogo
+            if _plano_sv:
+                _mapa_sv["rail_altura"] = "inp_RAIL"   # altura del diente, del catálogo
             # v535 · El NS del plano manda sobre el 2 neutro, pero UNA vez por obra: si el
             # 2 contara siempre como vacío, quien pusiera 2 a mano lo vería volver al del
             # plano en cada pasada.
             _pid_sv = str((_prj_sv or {}).get("ID", ""))
             _neutro_sv = ({"ns": 2} if st.session_state.get("_sv_ns_obra") != _pid_sv
                           else None)
-            plan_ui.aplicar(_plano_sv, _mapa_sv, neutros=_neutro_sv)
+            plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv)
             st.session_state["_sv_ns_obra"] = _pid_sv
+        # v751 · D1 del tracker: el lado del contrapeso del plano es el lado OMEGA. UNA vez por obra (como las paradas:
+        # quien lo cambie a mano no lo ve volver); un survey cargado de la obra ya trae el suyo (`_cargar_en_survey`
+        # marca la obra).
+        _cw_sv = (_plano_sv or {}).get("cw_lado")
+        if _prj_sv and _cw_sv in ("R", "L") and st.session_state.get("_sv_omega_obra") != str(_prj_sv.get("ID", "")):
+            st.session_state["cfg_omega_side"] = _cw_sv
+            st.session_state["_sv_omega_obra"] = str(_prj_sv.get("ID", ""))
+            st.session_state.pop("_sv_cw_pdf", None)     # el de un PDF subido antes a mano ya no es el que manda
+        if _plano_sv:
             # ⚠️ v591 · FIJO mientras esté el plano de la obra. Antes salía solo en la pasada que
             # RELLENABA los campos («17 values taken…»), y esa misma pasada cambia NS de 2 a 8 y
             # relanza para redimensionar la matriz: no lo vio nadie (ni en v589 ni en v590, en
@@ -1176,7 +1205,15 @@ def render_survey_tab(_ROL, _GRUPO):
 
         col_brand, col_pdf = st.columns([1, 3])
         col_brand.selectbox(t("Brand"), ["Schindler"], key="brand")   # placeholder p/ futura expansión
-        pdf_file = col_pdf.file_uploader(t("Drawings PDF"), type=["pdf"])
+        # ⚠️ v751 · #33: con CLAVE, que cambia al empezar de cero (`_limpiar_survey`): sin ella conservaba el archivo
+        # y lo volvía a leer. #28: con el plano de la obra leído, plegado («Use another drawing», como las otras).
+        _k_pdf = f"sv_pdf_{int(st.session_state.get('_sv_pdf_gen', 0))}"
+        if _plano_sv and plan_data.calidad(_plano_sv) != "nada":
+            with col_pdf.expander(t("Use another drawing (PDF)"), icon=":material/description:",
+                                  key="exp_sv_otro_plano"):
+                pdf_file = st.file_uploader(t("Drawings PDF"), type=["pdf"], key=_k_pdf)
+        else:
+            pdf_file = col_pdf.file_uploader(t("Drawings PDF"), type=["pdf"], key=_k_pdf)
 
         if pdf_file is not None and pdf_file.name != st.session_state.get("last_pdf_name"):
             with st.spinner(t(":material/hourglass_empty: Extracting data from the PDF...")):
@@ -1228,6 +1265,10 @@ def render_survey_tab(_ROL, _GRUPO):
                                                    "detected on the drawing; enter NS by hand.")
             except Exception:
                 pass
+            # v751 · D1: también subido a mano, el lado del contrapeso del plano → «Omega side»
+            st.session_state["_sv_cw_pdf"] = plan_ui.lado_de_pdf(pdf_file)
+            if st.session_state["_sv_cw_pdf"]["cw_lado"] in ("R", "L"):
+                st.session_state["cfg_omega_side"] = st.session_state["_sv_cw_pdf"]["cw_lado"]
             found   = sum(1 for v in extracted.values() if v is not None)
             flash.exito(t(":material/check_circle: {a}/{b} parameters found.",
                           a=found, b=len(extracted)))
@@ -1311,15 +1352,17 @@ def render_survey_tab(_ROL, _GRUPO):
 
         st.markdown(t("**:material/tune: Configuration**"))
         c1, c2, c3 = st.columns(3)
-        c1.radio(t("Omega side"),        ["R", "L"], horizontal=True, key="cfg_omega_side")
-        c2.radio(t("Is there a limiting wall?"), ["N", "Y"], horizontal=True, key="cfg_wall_yn")
-        c3.radio(t("Car offset side"),    ["R", "L"], horizontal=True, key="cfg_offset_side")
+        c1.radio(t("Omega side"),        ["R", "L"], horizontal=True, key="cfg_omega_side", format_func=_ui.lado)
+        plan_ui.lado_contrapeso(c1, st.session_state.get("_sv_cw_pdf") or _plano_sv,   # v751 · D1: de dónde salió
+                                "cfg_omega_side")
+        c2.radio(t("Is there a limiting wall?"), ["N", "Y"], horizontal=True, key="cfg_wall_yn", format_func=_ui.si_no)
+        c3.radio(t("Car offset side"),    ["R", "L"], horizontal=True, key="cfg_offset_side", format_func=_ui.lado)
 
         wall_limiting = (st.session_state.cfg_wall_yn == "Y")
         if wall_limiting:
             wc1, wc2 = st.columns(2)
             wc1.number_input(t("Limiting stop"), min_value=1, step=1, key="cfg_wall_stop")
-            wc2.radio(t("Wall side"),        ["R", "L"], horizontal=True, key="cfg_wall_side")
+            wc2.radio(t("Wall side"),        ["R", "L"], horizontal=True, key="cfg_wall_side", format_func=_ui.lado)
             # v681 · H4: dicho AQUÍ, junto al campo (también bloquea Calculate: `validate_inputs`). Sin `max_value`: con
             # menos paradas después, el valor quedaría por encima del tope y Streamlit lanza una excepción.
             _ns_ws = int(st.session_state.get("ns", 2) or 2)
@@ -1328,10 +1371,11 @@ def render_survey_tab(_ROL, _GRUPO):
                             s=int(st.session_state.get("cfg_wall_stop", 1)), n=_ns_ws))
 
         cc1, cc2 = st.columns(2)
-        cc1.radio(t("Is the controller part of the frame?"), ["N", "Y"], horizontal=True, key="cfg_ctrl_yn")
+        cc1.radio(t("Is the controller part of the frame?"), ["N", "Y"], horizontal=True, key="cfg_ctrl_yn",
+                  format_func=_ui.si_no)
         ctrl_in_frame = (st.session_state.cfg_ctrl_yn == "Y")
         if ctrl_in_frame:
-            cc2.radio(t("Controller side"), ["R", "L"], horizontal=True, key="cfg_ctrl_side")
+            cc2.radio(t("Controller side"), ["R", "L"], horizontal=True, key="cfg_ctrl_side", format_func=_ui.lado)
 
         # Lectura final de configuración para resto del flujo
         omega_side  = st.session_state.cfg_omega_side
@@ -1352,6 +1396,10 @@ def render_survey_tab(_ROL, _GRUPO):
                          help=t("Number of stops: one row of the matrix per stop."))
         if st.session_state.get("ns_msg"):
             sc1.caption(st.session_state["ns_msg"])
+        elif _ns_sv and int(st.session_state.get("ns") or 0) == _ns_sv:
+            # v751 · #32: de dónde salió el número (sin decirlo, parecía que «preguntaba otra vez»)
+            sc1.caption(t(":material/description: From the drawing") if _ns_fuente_sv == "drawing"
+                        else t(":material/folder: From the project"))
 
         # Ajustar tamaño si NS cambió
         current_ns = len(st.session_state.survey_df)
@@ -1365,6 +1413,7 @@ def render_survey_tab(_ROL, _GRUPO):
             st.rerun()
         # La pasada ya no se corta por el tamaño: el aviso de «empezó de cero» se ha visto.
         st.session_state.pop(_AVISO_CERO, None)
+        st.session_state.pop("_sv_de_cero", None)
 
         # Cargar Excel
         uploaded_excel = sc2.file_uploader(t(":material/folder_open: Load matrix (.xlsx)"), type=["xlsx"], key="excel_uploader")

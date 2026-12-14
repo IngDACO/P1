@@ -105,6 +105,15 @@ def render_plumb_tab():
     # ── Proyecto: el plano ya leído ──
     _prj, _plano = plan_ui.selector_proyecto("plb")
     _pr_base = str((_prj or {}).get("Name", "") or "")     # v179: el proyecto SÍ se conoce
+    # v751 · D1 del tracker: el lado del contrapeso del plano = el lado Omega, una vez por obra. Un cálculo reabierto
+    # trae el suyo: no se pisa.
+    _cw = (_plano or {}).get("cw_lado")
+    _pid_plb = str((_prj or {}).get("ID", ""))
+    if _prj and _cw in ("R", "L") and st.session_state.get("_plb_omega_obra") != _pid_plb:
+        if not _reab:
+            st.session_state["plb_omega"] = _cw
+        st.session_state["_plb_omega_obra"] = _pid_plb
+        st.session_state.pop("_plb_cw_pdf", None)        # el de un PDF subido antes a mano ya no es el que manda
     if _plano:
         plan_ui.aplicar(_plano, {
             "params.BKS": "plb_bks", "params.TKSW": "plb_tksw",
@@ -135,7 +144,11 @@ def render_plumb_tab():
                          "lift 1 {b} mm.", lt=f"{float(_sv_prj.get('LengthTemplate') or 0):g}",
                          b=f"{float(_sv_prj.get('BSR') or 0):g}"))
 
-    with st.expander(t("Does the project have no drawing? Upload it here"), icon=":material/description:", key="exp_plb_plano"):
+    # v751 · #38 del tracker: solo si hace falta (sin obra, sin plano, o un plano que no trae lo de la plomada)
+    _et_plano = plan_ui.etiqueta_otro_plano(_prj, _plano, [f"params.{_c}" for _c in
+                                                           ("BKS", "TKSW", "SF1", "SF2", "BS", "SG", "TG")])
+    if _et_plano:
+      with st.expander(_et_plano, icon=":material/description:", key="exp_plb_plano"):
         st.caption(t("BKS, TKSW, SF1, SF2, BS, SG and TG will be read from this PDF."))
         pdf = plan_store.selector(t(":material/description: Drawing PDF (fills in from the drawing)"),
                                   "plb_pdf")   # v595 · por `t()`
@@ -150,6 +163,11 @@ def render_plumb_tab():
             for src, key in mapping.items():
                 if ex.get(src) is not None:
                     st.session_state[key] = float(ex[src]); found.append(src)
+            # v751 · D1: también subido a mano, el lado del contrapeso → «Omega side»
+            st.session_state["_plb_cw_pdf"] = plan_ui.lado_de_pdf(pdf)
+            if st.session_state["_plb_cw_pdf"]["cw_lado"] in ("R", "L"):
+                st.session_state["plb_omega"] = st.session_state["_plb_cw_pdf"]["cw_lado"]
+                found.append(t("Omega side"))
             # ⚠️ v592 · Por `flash`: iban con `st.success`/`st.warning` justo antes del
             # `st.rerun()` y no los veía nadie.
             if found:
@@ -180,7 +198,9 @@ def render_plumb_tab():
         e1, e2, e3 = st.columns(3)
         sg    = e1.number_input(t(":material/description: SG (mm)"), step=0.5, key="plb_sg")
         tg    = e2.number_input(t(":material/description: TG (mm)"), step=0.5, key="plb_tg")
-        omega = e3.radio(t(":material/edit: Omega side"), ["R", "L"], horizontal=True, key="plb_omega")
+        omega = e3.radio(t(":material/edit: Omega side"), ["R", "L"], horizontal=True, key="plb_omega",
+                         format_func=_ui.lado)   # v751 · #31
+        plan_ui.lado_contrapeso(e3, st.session_state.get("_plb_cw_pdf") or _plano, "plb_omega")       # v751 · D1
 
     # ── BSR por elevador (lo que varía entre huecos) ──
     st.markdown(t("**BSR measured on each lift (mm)**"))

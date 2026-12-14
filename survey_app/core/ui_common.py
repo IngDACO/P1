@@ -106,3 +106,17 @@ def fecha_opcional(label: str, valor, key: str, **kw):
     import re as _re
     label = _re.sub(r":material/[a-z0-9_]+:\s*", "", str(label or "")).strip()
     return st.date_input(label, value=None, key=key, format="DD/MM/YYYY", **kw)
+
+
+# ── v751 · #31 del tracker: los selectores de lado y de sí/no se leían «R/L» y «N/Y» ─────────────────────────────
+# El VALOR guardado no cambia (R/L/N/Y: lo usan el cálculo, los guardados y el informe); solo cómo se LEE.
+def lado(v) -> str:
+    """«R» → Right, «L» → Left (para `format_func` de un `st.radio`)."""
+    from core.i18n import t
+    return {"R": t("Right"), "L": t("Left")}.get(str(v), str(v))
+
+
+def si_no(v) -> str:
+    """«N» → No, «Y» → Yes (para `format_func` de un `st.radio`)."""
+    from core.i18n import t
+    return {"N": t("No"), "Y": t("Yes")}.get(str(v), str(v))

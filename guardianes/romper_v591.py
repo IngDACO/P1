@@ -19,8 +19,9 @@ TOPE_S = 600
 
 ROTURAS = [
     ("⚠️ vuelve el aviso de UNA pasada (atado a lo que se acaba de rellenar: el fallo de v590)", SU,
-     [("            plan_ui.aplicar(_plano_sv, _mapa_sv, neutros=_neutro_sv)\n",
-       "            _n_sv = plan_ui.aplicar(_plano_sv, _mapa_sv, neutros=_neutro_sv)\n"),
+     # (v751 · re-anclada: #32 del tracker, `aplicar` recibe también las paradas de la obra; la misma rotura)
+     [('            plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv)\n',
+       '            _n_sv = plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv)\n'),
       ('            if _plano_sv.get("params"):\n', "            if _n_sv:\n")]),
     ("el aviso deja de pintarse", SU,
      [('            if _plano_sv.get("params"):\n', "            if False:\n")]),
@@ -28,8 +29,8 @@ ROTURAS = [
      [('            if _plano_sv.get("params"):\n', "            if True:\n")]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", SU,
-           [("            plan_ui.aplicar(_plano_sv, _mapa_sv, neutros=_neutro_sv)\n",
-             "            plan_ui.aplicar(_plano_sv, _mapa_sv, neutros=_neutro_sv)   # (control)\n")])
+           [('            plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv)\n',
+             '            plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv)   # (control)\n')])
 
 
 def corre():

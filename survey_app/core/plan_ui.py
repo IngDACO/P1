@@ -152,11 +152,86 @@ def es_de_herramientas(prj: dict) -> bool:
     return str((prj or {}).get("Status", "")) not in ("Completed", "Cancelled")
 
 
+def falta_del_plano(datos: dict, claves) -> list:
+    """v751 · #38 del tracker: lo que una herramienta necesita del plano y el plano de la obra NO trae.
+    `claves` como en `aplicar`: «params.BKS» (una cota) o «hkp» (un dato suelto). Devuelve sus siglas («BKS», «HKP»)."""
+    d = datos or {}
+    p = d.get("params") or {}
+    falta = []
+    for c in claves:
+        v = p.get(c.split(".", 1)[1]) if c.startswith("params.") else d.get(c)
+        if v in (None, ""):
+            falta.append(c.split(".")[-1].upper())
+    return falta
+
+
+def etiqueta_otro_plano(prj: dict, datos: dict, claves):
+    """v751 · #38 del tracker: el título del desplegable «subir un plano» de Plumb, Rails, Buffers y Belting, o
+    `None` si NO hace falta (la obra tiene plano y trae todo lo que esta herramienta usa: «Does the project have no
+    drawing?» salía aunque lo tuviera). Sin obra o sin plano, el de siempre; con un plano del que no se leyó nada,
+    pide uno legible; con uno a medias, dice qué le falta."""
+    if not prj or not datos:
+        return t("Does the project have no drawing? Upload it here")
+    if plan_data.calidad(datos) == "nada":
+        return t("Upload a readable drawing here")
+    falta = falta_del_plano(datos, claves)
+    if not falta:
+        return None
+    return t("The project's drawing does not give {x}: upload another drawing here", x=", ".join(falta))
+
+
+def lado_de_pdf(pdf) -> dict:
+    """v751 · D1: el lado del contrapeso de un PDF subido A MANO, con la forma del plano de la obra
+    ({'cw_lado', 'cw_lados'}), para `lado_contrapeso`. Lee del texto ya leído (`page_texts` lo guarda): no tarda."""
+    try:
+        from extractors.schindler import extract_counterweight_side
+        r = extract_counterweight_side(pdf)
+        return {"cw_lado": r.get("lado"), "cw_lados": list(r.get("lados") or [])}
+    except Exception:
+        return {"cw_lado": None, "cw_lados": []}
+
+
+def lado_contrapeso(col, plano: dict, clave: str):
+    """v751 · D1 del tracker: bajo «Omega side», si salió del plano (el lado del contrapeso); y si el plano trae los dos
+    lados (un DUPLEX: una página por ascensor), que se elija para este. Lo comparten el Survey y Plumb."""
+    p = plano or {}
+    if p.get("cw_lado") in ("R", "L") and st.session_state.get(clave) == p["cw_lado"]:
+        col.caption(t(":material/description: From the drawing (counterweight side)"))
+    elif len(p.get("cw_lados") or []) > 1:
+        col.caption(t(":material/info: The drawing has the counterweight on the left for one lift and on the right "
+                      "for another: set it for this lift."))
+
+
+def _boton_archivos(prj: dict):
+    """El botón «Open the project's Files» (solo el administrador: el campo no sube planos a la obra)."""
+    rol = (st.session_state.get("auth") or {}).get("rol", "")
+    if rol == "administrator" and st.button(t(":material/attach_file: Open the project's Files"),
+                                            key=f"pl_ir_archivos_{prj.get('ID')}", type="tertiary"):
+        st.session_state["_prjsel_pending"] = str(prj.get("ID", ""))
+        st.session_state["_prj_sec_pending"] = "📎 Archivos"
+        st.session_state["_admin_nav_pending"] = ("proyectos", "📊 Proyectos")
+        st.rerun()
+
+
 def _cabecera(prj: dict, datos: dict, fichado: bool):
     # v625 · El nombre lo teclea la oficina: tal cual, sin que un * o un _ lo deformen. Y la
     # frase entera por `t()` (el literal concatenado es la forma que las redes no ven).
     from core.maps import literal_md
     _n = literal_md(prj.get("Name"))
+    rol = (st.session_state.get("auth") or {}).get("rol", "")
+    if datos and plan_data.calidad(datos) == "nada":
+        # ⚠️ v751 · #35 del tracker: decía «PRJ · 0/17 parameters» y una lista larga de lo que faltaba. La regla de
+        # v710 (`plan_data.calidad`) es la misma que al subirlo: no se leyó NADA, y eso se dice con el camino.
+        if fichado:
+            st.caption(t(":material/schedule: Clocked in at **{x}**", x=_n))
+        if rol == "field":
+            st.warning(t("Nothing could be read from **{n}**'s drawing (it may be a scan). Ask the office to "
+                         "upload a readable PDF in the project's Files, or upload one below.", n=_n))
+            return
+        st.warning(t("Nothing could be read from **{n}**'s drawing (it may be a scan): upload a readable PDF in "
+                     "the project's :material/attach_file: Files — or upload one below.", n=_n))
+        _boton_archivos(prj)
+        return
     if datos:
         st.caption(t(":material/schedule: Clocked in at **{x}** · {y}", x=_n,
                      y=plan_data.resumen(datos)) if fichado else
@@ -169,7 +244,6 @@ def _cabecera(prj: dict, datos: dict, fichado: bool):
     else:
         # ⚠️ v589 · mandaba a «My company → open the project → Files», un menú que ya no
         # existe. El plano se carga en la obra → Files; el administrador, con un botón.
-        rol = (st.session_state.get("auth") or {}).get("rol", "")
         if rol == "field":
             st.warning(t("**{n}** has no drawing data loaded. Ask the office to load it on the "
                          "project, or upload the PDF below.", n=_n))
@@ -177,12 +251,7 @@ def _cabecera(prj: dict, datos: dict, fichado: bool):
         st.warning(t("**{n}** has no drawing data loaded. Load it once in the project's "
                      ":material/attach_file: Files and every tool will use it — or upload the PDF "
                      "below.", n=_n))
-        if rol == "administrator" and st.button(t(":material/attach_file: Open the project's Files"),
-                                                key=f"pl_ir_archivos_{prj.get('ID')}", type="tertiary"):
-            st.session_state["_prjsel_pending"] = str(prj.get("ID", ""))
-            st.session_state["_prj_sec_pending"] = "📎 Archivos"
-            st.session_state["_admin_nav_pending"] = ("proyectos", "📊 Proyectos")
-            st.rerun()
+        _boton_archivos(prj)
 
 
 def aplicar(datos: dict, mapa: dict, neutros: dict = None) -> int:

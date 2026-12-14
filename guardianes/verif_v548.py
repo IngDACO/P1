@@ -53,10 +53,12 @@ def claves(f, trozo):
 
 print("1. Los 11 con los controles en una función auxiliar llevan clave")
 for f, trozo, n in (("core/auth_ui.py", "Create field user", 2),
-                    ("core/belting_ui.py", "Upload it here", 1),
-                    ("core/buffer_cut_ui.py", "Upload it here", 1),
-                    ("core/plumb_ui.py", "Upload it here", 1),
-                    ("core/rail_cut_ui.py", "Upload it here", 1),
+                    # v751 · CADUCADO por #38 del tracker: la etiqueta ya no es un literal, la da
+                    # `plan_ui.etiqueta_otro_plano` (en `_et_plano`); el principio, el mismo: lleva clave
+                    ("core/belting_ui.py", "_et_plano", 1),
+                    ("core/buffer_cut_ui.py", "_et_plano", 1),
+                    ("core/plumb_ui.py", "_et_plano", 1),
+                    ("core/rail_cut_ui.py", "_et_plano", 1),
                     ("core/contable_ui.py", "Payroll names", 1),
                     ("core/contable_ui.py", "Chart of accounts", 1),
                     ("core/projects_ui.py", "Location on the map", 1),

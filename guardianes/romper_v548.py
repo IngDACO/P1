@@ -51,9 +51,10 @@ ROTURAS = [
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo",
-           PL, [('    with st.expander(t("Does the project have no drawing? Upload it here")',
-                 '    # comentario inocuo del control\n'
-                 '    with st.expander(t("Does the project have no drawing? Upload it here")')])
+           # (v751 · re-anclado: #38 del tracker, la etiqueta sale de `plan_ui.etiqueta_otro_plano`)
+           PL, [('      with st.expander(_et_plano, icon=":material/description:", key="exp_plb_plano")',
+                 '      # comentario inocuo del control\n'
+                 '      with st.expander(_et_plano, icon=":material/description:", key="exp_plb_plano")')])
 
 
 def aplica(rel, cambios):

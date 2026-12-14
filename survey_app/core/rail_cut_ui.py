@@ -135,7 +135,10 @@ def render_rail_cut_tab():
     # Plan B, plegado: desde v137 el plano vive en el PROYECTO y sus valores
     # se rellenan arriba. Esto sigue haciendo falta para un proyecto creado
     # sin plano, o para calcular sin proyecto asignado.
-    with st.expander(t("Does the project have no drawing? Upload it here"), icon=":material/description:", key="exp_rail_plano"):
+    # v751 · #38 del tracker: solo si hace falta (sin obra, sin plano, o un plano que no trae LFKK y LFGK)
+    _et_plano = plan_ui.etiqueta_otro_plano(_prj, _plano, ["lfkk", "lfgk"])
+    if _et_plano:
+      with st.expander(_et_plano, icon=":material/description:", key="exp_rail_plano"):
         st.caption(t("LFKK and LFGK will be read from this PDF. Normally they already come from the project drawing."))
         pdf = plan_store.selector(t("Drawing PDF (for LFKK / LFGK)"), "rc_pdf")   # v595 · por `t()`
         if pdf is not None and pdf.name != st.session_state.get("rc_pdf_name"):

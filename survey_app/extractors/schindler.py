@@ -109,6 +109,12 @@ def _page_text_positional(page) -> str:
     if not elements:
         return page.extract_text() or ""
 
+    return _agrupar_posicional(elements)
+
+
+def _agrupar_posicional(elements: list) -> str:
+    """v751 · La agrupación de `_page_text_positional`, aparte para que la use también `_page_texts_una_pasada`.
+    `elements` = [(y, x, texto)] tal como los recoge el visitor. MISMO código que antes (solo se movió)."""
     # Ordenar: Y descendente (arriba primero), X ascendente (izquierda primero)
     elements.sort(key=lambda e: (-round(e[0] / _Y_TOL) * _Y_TOL, e[1]))
 
@@ -147,6 +153,39 @@ def _page_text_positional(page) -> str:
             result_lines.append(out)
 
     return "\n".join(result_lines)
+
+
+def _page_texts_una_pasada(page) -> tuple:
+    """v751 · D5 del tracker: `(texto_posicional, texto_plano)` de una página con UNA sola lectura de su contenido.
+
+    Hasta v750 `page_texts` leía cada página DOS veces: `_page_text_positional` (extract_text con el visitor) y
+    `extract_text()` para el texto plano. Pero la llamada con el visitor YA devuelve el texto plano: se aprovecha.
+    ⚠️ Decidido por el usuario (14/12): «no quiero perder calidad, la lectura total y correcta de los planos es
+    fundamental». Por eso esta función reproduce EXACTAMENTE lo de antes, también cuando falla (la misma caída a
+    `extract_text()`), y antes de usarla se comparó carácter por carácter con las dos pasadas en los 451 PDF de
+    planos reales de la oficina (`guardianes/sueltos/corpus_una_pasada.py`)."""
+    elements: list = []
+
+    def _visitor(text, cm, tm, fontdict, fontSize):
+        if not text:
+            return
+        tt = text.replace('\n', '').replace('\r', '')
+        if not tt:
+            return
+        elements.append((float(tm[5]), float(tm[4]), tt))
+
+    try:
+        plano = page.extract_text(visitor_text=_visitor) or ""
+    except Exception:
+        # Igual que antes: las dos pasadas caían a `extract_text()` (y a "" si también fallaba)
+        try:
+            plano = page.extract_text() or ""
+        except Exception:
+            plano = ""
+        return plano, plano
+    if not elements:
+        return plano, plano
+    return _agrupar_posicional(elements), plano
 
 
 def _extract_from_text(text: str, found: dict) -> None:
@@ -270,6 +309,15 @@ def page_texts(pdf_file) -> list:
         if hasattr(pdf_file, "seek"):
             pdf_file.seek(0)
         for page in PdfReader(pdf_file).pages:
+            # ⚠️ v751 · D5 del tracker: UNA lectura por página (eran dos: la posicional y `extract_text()`), la mitad
+            # de tiempo (×1,92). Antes de usarla, las 6393 páginas de los 451 planos de la oficina salieron carácter
+            # por carácter IGUALES (`guardianes/sueltos/corpus_una_pasada.py`, 14/12/2026): lo leído no cambia.
+            try:
+                out.append(_page_texts_una_pasada(page))
+                continue
+            except Exception:
+                pass
+            # si la pasada única fallara entera (no pasó en ninguna de las 6393), las dos de antes, tal cual
             try:
                 pos = _page_text_positional(page)
             except Exception:
@@ -526,6 +574,33 @@ def extract_belting(pdf_file) -> dict:
     except Exception as e:
         logger.warning("extract_belting: %s", e)
     return out
+
+
+_CW_LADO_RE = re.compile(r"SIDE\s*\(\s*(LEFT|RIGHT)\s*\)")
+
+
+def extract_counterweight_side(pdf_file) -> dict:
+    """v751 · D1 del tracker: el lado del contrapeso, «COUNTERWEIGHT LOCATION (LIFT HANDING) SIDE (LEFT)» → «L».
+    Decidido por el usuario (14/12): es el lado OMEGA de la app, y el LEFT del plano es su L.
+
+    Devuelve {'lado': 'L'|'R'|None, 'lados': ['L', 'R']…}. Solo mira las páginas que llevan la etiqueta (en los planos
+    de tabla el valor va en otra línea: «… 400 V SIDE (LEFT) 2 5 7 …»). Un plano DUPLEX trae una página por ascensor,
+    cada uno con su lado (LEFT en la 1ª y RIGHT en la 2ª): con los dos, `lado` = None (no se elige por la obra).
+    Medido en los 451 planos de la oficina antes de usarlo (`guardianes/sueltos/corpus_lado_cw.py`): ningún
+    «SIDE (LEFT/RIGHT)» fuera de una página con la etiqueta."""
+    lados = []
+    try:
+        for txt, plano in page_texts(pdf_file):
+            todo = (txt + "\n" + plano).upper()
+            if "COUNTERWEIGHT LOCATION" not in todo:
+                continue
+            for v in _CW_LADO_RE.findall(todo):
+                lado = "L" if v == "LEFT" else "R"
+                if lado not in lados:
+                    lados.append(lado)
+    except Exception as e:
+        logger.warning("extract_counterweight_side: %s", e)
+    return {"lado": lados[0] if len(lados) == 1 else None, "lados": lados}
 
 
 def extract_hkp(pdf_file) -> dict:

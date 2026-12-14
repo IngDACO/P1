@@ -68,7 +68,8 @@ ROTURAS = [
      [('                     ":material/attach_file: Files and every tool will use it — or upload the PDF "\n',
        '                     ":material/build: My company → open the project → :material/attach_file: Files and every tool will use it — or upload the PDF "\n')]),
     ("el botón «Open the project's Files» deja de abrir Files", PL,
-     [('            st.session_state["_prj_sec_pending"] = "📎 Archivos"\n', "")]),
+     # (v751 · re-anclada: el botón vive ahora en `plan_ui._boton_archivos`; la misma rotura)
+     [('        st.session_state["_prj_sec_pending"] = "📎 Archivos"\n', "")]),
     # (v603 · re-anclada: la etiqueta pasa por `literal_md`)
     ("⚠️ vuelve el «📍» del enlace (dos iconos)", "core/maps.py",
      [('    return f"[{literal_md(lbl)}]({url})"           # v603 · la dirección, TAL CUAL\n',

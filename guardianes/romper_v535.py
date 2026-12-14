@@ -79,7 +79,8 @@ ROTURAS = [
            "_neutro_sv = ({\"ns\": 2} if True")]),
 
     ("«Start a new survey» no deja que el NS del plano vuelva a mandar",
-     SV, [('"_diag_pdf", "_sv_ns_obra"):', '"_diag_pdf"):')]),
+     # (v751 · re-anclada: la lista sigue con `_sv_omega_obra` y `_sv_cw_pdf`; la misma rotura)
+     SV, [('"_diag_pdf", "_sv_ns_obra", "_sv_omega_obra",', '"_diag_pdf", "_sv_omega_obra",')]),
 
     ("⚠️ entra otra cuenta y no se borra nada (ve los resultados y el chat de la anterior)",
      EV, [("            continue\n        del st.session_state[k]\n",

@@ -677,7 +677,7 @@ def _plano_herramientas_html(datos) -> str:
                 chips.append(
                     '<span style="display:inline-block;background:#f1f3f5;color:#6b7280;'
                     'border-radius:6px;padding:2px 8px;margin:2px 3px;font-size:12px;">'
-                    f'{label}: {t("not read · case II only")}</span>')
+                    f'{label}: {h.get("nota_opcional") or t("not read · case II only")}</span>')
             else:
                 chips.append(
                     '<span style="display:inline-block;background:#fdecea;color:#b71c1c;'
@@ -1078,6 +1078,8 @@ def _cargar_en_survey(pid, prj, grupo, params, matriz):
     st.session_state["_cfg_pendiente_sv"] = cfg_de_params(params)
     # v681 · H12: y la obra elegida en el Survey, para que lo regenerado lleve su identidad (antes quedaba «— no project —»)
     st.session_state["pl_prj_sv"] = f"{prj.get('Name')} ({pid})"
+    # v751 · D1: lo cargado trae SU lado Omega: el del plano no lo pisa (se aplica una vez por obra)
+    st.session_state["_sv_omega_obra"] = str(pid)
 
 
 def _decidir_survey(pid, did, run):
