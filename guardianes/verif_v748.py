@@ -444,8 +444,10 @@ chk("D2c · borrar la C pregunta: «Delete Rev C of «informe v1.pdf»? Rev B be
 _b(at, "arch_delok_P1_D1_C").click().run()
 chk("…«Yes, delete it»: se va SOLO la fila de la C, y el archivo se queda en Drive (lo usa la A)",
     [x for x in _log(at) if x[0] in ("borra_fila", "drive_borra", "decidir")] == [("borra_fila", "D1", "C")], _log(at))
-chk("…«informe v1.pdf» deleted. Rev B is the current one again.",
-    any("«informe v1.pdf» deleted. Rev B is the current one again." in x for x in _cola(at)), _cola(at))
+# ⚠️ v749 · CADUCADO a propósito: ««informe v1.pdf» deleted.» llevaba el mismo nombre que la A, que se queda (Make
+# current copia el archivo; visto al medir v748). Ahora dice CUÁL se borró (verif_v749 § 4).
+chk("…«Rev C of «informe v1.pdf» deleted. Rev B is the current one again.»",
+    any("Rev C of «informe v1.pdf» deleted. Rev B is the current one again." in x for x in _cola(at)), _cola(at))
 _rev = dict(zip(tabla(at)["Archivo"], tabla(at)["Rev"]))
 chk("…la fila del documento es ahora «informe v2.pdf» · «B · 2 revs»", _rev.get("informe v2.pdf") == "B · 2 revs", _rev)
 elegir(at, "informe v2.pdf")

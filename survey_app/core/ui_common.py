@@ -45,6 +45,25 @@ def confirmar_borrado(key: str, texto: str = "I confirm I want to delete it") ->
     """
     return st.checkbox(texto, key=key, value=False)
 
+def etiquetas_al_dia(clave: str, opciones, etiqueta) -> None:
+    """v749 · Llamar JUSTO ANTES de un `st.selectbox(…, format_func=etiqueta, key=clave)` cuya ETIQUETA cambia con los
+    datos sin cambiar la opción: un recuento («All (18)»), el número de una credencial, «Lift 2 of 3».
+
+    ⚠️ Streamlit 1.67 (medido en una mini-app, y en Files de producción): con la clave fija, la caja CERRADA conserva la
+    etiqueta de antes tras la pasada que la cambia («All (18)» con 19 archivos), y en el clic SIGUIENTE el navegador no
+    encuentra esa etiqueta entre las nuevas y vuelve a la PRIMERA opción: el filtro, la credencial o el ascensor elegido
+    se pierde sin avisar. Cuando cambian las etiquetas se ASIGNA el valor que ya tenía (el navegador solo recibe un valor
+    asignado, trampa 31) y la caja se pinta con la nueva. Si la opción elegida ya no está, Streamlit vuelve a la primera
+    y la pinta bien, asignada o no (medido)."""
+    ss = st.session_state
+    firma = "\x1f".join(str(etiqueta(o)) for o in opciones)
+    marca = f"_etq_{clave}"
+    if ss.get(marca) != firma:
+        if clave in ss:
+            ss[clave] = ss[clave]
+        ss[marca] = firma
+
+
 def opciones_con_actual(opciones, actual):
     """(opciones, indice) para un desplegable que EDITA un valor ya guardado (v487).
 

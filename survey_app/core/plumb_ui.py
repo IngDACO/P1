@@ -11,6 +11,7 @@ from core.plumb import compute_plumb, plumb_table_doc, plumb_svg, plumb_iso_svg,
 from core import plan_store
 from core import plan_ui
 from core import estado_vivo
+from core import ui_common as _ui
 from core.tool_pdf import tool_pdf
 from core.tool_save_ui import render_guardar
 from core import tool_save_ui
@@ -301,6 +302,8 @@ def render_plumb_tab():
     with st.container(key="cpx_plb_dibujo"):     # v592 · destino de las cifras de la plantilla
         _PU._bajar_a("cpx_plb_dibujo", "_bajar_cpx_plb_dibujo", bloque="start")
         st.markdown(t("#### :material/architecture: Diagrams for one lift"))
+    # v749 · «Lift 2 of 3» → «of 4» al cambiar el número de ascensores: sin esto el clic siguiente volvía al 1
+    _ui.etiquetas_al_dia("plb_sel_e", list(range(1, n + 1)), _et)
     sel = st.selectbox(t("View the setting out for lift"), list(range(1, n + 1)),
                        format_func=_et, key="plb_sel_e")
     r = results[sel - 1]

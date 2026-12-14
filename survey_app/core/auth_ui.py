@@ -310,9 +310,15 @@ def render_credenciales(usuario, grupo, editable=False, key_prefix="cr"):
             # ⚠️ v633 · Por ID: con la etiqueta como opción, corregir el número la cambiaba y el
             # selector saltaba a otra credencial. Y se corrige todo: el tipo y la emisión no se podían.
             idmap = {str(r.get("ID")): r for r in creds}
+
+            def _etq_cred(k):
+                return f"{idmap[k].get('Type')} · {idmap[k].get('Number') or t('no number')} ({k})"
+
+            # v749 · al corregir el número cambia la etiqueta de la ELEGIDA: sin esto, el clic siguiente saltaba a la
+            # primera credencial (el navegador no encuentra la etiqueta vieja), lo que v633 quiso evitar
+            ui.etiquetas_al_dia(f"{key_prefix}_eselid", list(idmap), _etq_cred)
             sel = st.selectbox(t("Credential"), list(idmap), key=f"{key_prefix}_eselid",
-                               format_func=lambda k: f"{idmap[k].get('Type')} · "
-                                                     f"{idmap[k].get('Number') or t('no number')} ({k})")
+                               format_func=_etq_cred)
             r = idmap[sel]
             _kid = str(r.get("ID", ""))
             _tp0 = str(r.get("Type", ""))

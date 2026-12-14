@@ -116,8 +116,10 @@ ROTURAS = [
      [('        _vis = [r for r in creds if not _f or C.estado(r) == _f]\n', '        _vis = [r for r in creds if not _f or C.status(r.get("ExpiryDate")) == _f]\n')]),
     ("no se cuentan las incompletas", A,
      [('        if _sts.count("incompleta"):\n            _kp.append(', '        if False:\n            _kp.append(')]),
+    # v749 · re-anclada: la etiqueta salió del `format_func=lambda` a `_etq_cred` (en una línea, sin el paréntesis de
+    # cierre de la llamada), para dársela también a `ui.etiquetas_al_dia`. La misma rotura.
     ("vuelve «s/n»", A,
-     [("""f"{idmap[k].get('Number') or t('no number')} ({k})")""", """f"{idmap[k].get('Number') or 's/n'} ({k})")""")]),
+     [("""{idmap[k].get('Number') or t('no number')} ({k})\"""", """{idmap[k].get('Number') or 's/n'} ({k})\"""")]),
     ("⚠️ el selector vuelve a ir por etiqueta: salta al corregir", A,
      [("""            idmap = {str(r.get("ID")): r for r in creds}
 """, """            idmap = {f"{r.get('Number')}|{r.get('ID')}": r for r in creds}

@@ -526,6 +526,12 @@ def _quien_ve(tipo) -> str:
     """v744 · B6 · Quién ve un archivo de Files: el campo, los tipos de `_CAMPO_VER`; la oficina, todos. No se decía en
     ningún sitio (ni al subir ni en la lista)."""
     return t("Visible to field") if str(tipo) in _CAMPO_VER else t("Office only")
+
+
+def _quien_ve_antes(tipo) -> str:
+    """v749 · Una revisión ANTERIOR no la ve el campo (D2a: solo la vigente); la de un tipo que el campo ve, la verá si
+    vuelve a ser la vigente. Decía «Visible to field» (visto al medir v748)."""
+    return t("Field sees it only if made current") if str(tipo) in _CAMPO_VER else t("Office only")
 # v616 · lo que el campo puede subir: imágenes (HEIC/HEIF, las del iPhone; WEBP, las de Android)
 _FOTO_EXT = ["jpg", "jpeg", "png", "webp", "heic", "heif"]
 # Etiquetas legibles para el filtro de tipo del buscador (v165).
@@ -795,9 +801,14 @@ def _archivos_section(pid: str):
                 # v748 · D2c · SOLO esta revisión (su letra tal cual está en la hoja): la anterior vuelve a ser la vigente
                 _ok, _msg = P.delete_document_record(pid, _did, rev=_pend.get("rev"))
             if _ok:
-                flash.exito(t("«{x}» deleted.", x=_pend.get("nombre") or t("file"))
-                            + (" " + t("Rev {r} is the current one again.", r=_pend["antes"])
-                               if _pend.get("antes") else ""))
+                # v749 · con revisiones, CUÁL se borró: «Make current» copia el archivo y el nombre puede ser el de
+                # la que se queda (decía ««x» deleted.» con la A, del mismo nombre, aún en la lista)
+                if _pend.get("antes"):
+                    flash.exito(t("Rev {r} of «{x}» deleted. Rev {p} is the current one again.",
+                                  r=_pend.get("letra") or _pend.get("rev") or "?",
+                                  x=_pend.get("nombre") or t("file"), p=_pend["antes"]))
+                else:
+                    flash.exito(t("«{x}» deleted.", x=_pend.get("nombre") or t("file")))
                 if _did and not _otras:
                     toolruns.decidir_por_drive(_did, st.session_state.get("auth", {}).get("usuario", ""))
             else:
@@ -943,6 +954,9 @@ def _archivos_section(pid: str):
     c1, c2, c3 = st.columns([2, 1.5, 1.5])
     q = c1.text_input(t(":material/search: Search"), key=f"arch_q_{pid}",
                       placeholder=t("name, type…")).strip()
+    # v749 · el recuento cambia al subir o borrar: sin esto la caja decía «All (18)» con 19 y el clic siguiente quitaba
+    # el filtro elegido (visto al medir v748)
+    ui.etiquetas_al_dia(f"arch_t_{pid}", tipos, _tlabel)
     tsel = c2.selectbox(t("Type"), tipos, format_func=_tlabel, key=f"arch_t_{pid}")
     orden = c3.selectbox(t("Order"), list(_ORD), format_func=lambda o: t(_ORD[o]),
                          key=f"arch_o_{pid}")
@@ -1179,7 +1193,7 @@ def _acciones_archivo(pid, e, puede_borrar):
                           type="primary", width="stretch"):
                 st.session_state.pop(_kc, None)
                 st.session_state[f"_arch_borrar_{pid}"] = {
-                    "did": did, "nombre": e["nombre"], "rev": _rev_hoja,
+                    "did": did, "nombre": e["nombre"], "rev": _rev_hoja, "letra": e.get("rev", ""),
                     "antes": P.rev_de(_antes[0]) if _antes else ""}
                 st.rerun()
             if _cb.button(t("Keep it"), key=f"arch_delno_{pid}_{_id}", width="stretch"):
@@ -1250,7 +1264,7 @@ def _revisiones_anteriores(pid, e, g):
             _por = _noms.get(str(r.get("UploadedBy", "")), str(r.get("UploadedBy", ""))) or "—"
             with st.container(key=f"cpx_arch_rev_{_k}_{_l}"):
                 st.markdown(t("**Rev {r}** · {x}", r=_l, x=maps.literal_md(_nom)))
-                st.caption(" · ".join([_TIPO_LABEL.get(_tp, _tp or t("other")), _quien_ve(_tp), _por,
+                st.caption(" · ".join([_TIPO_LABEL.get(_tp, _tp or t("other")), _quien_ve_antes(_tp), _por,
                                        _fmt_fecha(r.get("Date", "")),
                                        t("replaced by Rev {s} on {f}", s=P.rev_de(sig),
                                          f=_fmt_fecha(sig.get("Date", "")))]))
