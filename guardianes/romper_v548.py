@@ -5,6 +5,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 ⚠️ La primera devuelve lo visto en producción tras v547: «Create field user» sin clave,
 con sus controles dentro de `_crear_usuario_form` (el barrido solo miraba llamadas directas).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

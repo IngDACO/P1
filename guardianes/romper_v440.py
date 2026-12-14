@@ -3,6 +3,7 @@
 Cada rotura es un fallo REAL que ya se cometió en esta tanda. Si el guardián sigue verde,
 está ciego. Respaldo → rompo → corro → restauro (siempre, aunque reviente).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import shutil
 import subprocess
 import sys

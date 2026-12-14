@@ -10,6 +10,7 @@ queda.
 («asignar aunque la opción ya no esté» no es rotura: Streamlit vuelve a la primera igual, medido en AppTest y en la
 mini-app; por eso el ayudante no lo mira.)
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

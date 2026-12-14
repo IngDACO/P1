@@ -7,6 +7,7 @@ Incluye un CONTROL: un cambio inocuo que debe seguir pasando.
 
 Copia a disco ANTES de tocar, VERIFICA el restore y ABORTA si no puede (v484).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

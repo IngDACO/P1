@@ -10,6 +10,7 @@ que fabricó 7 rojos falsos en v455).
 ⚠️ Y espaciado: cada corrida hace lecturas reales de Sheets y el techo son 60/min
 (trampa nº19, que ya se cometió en v482 dentro del script que venía a verificar).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

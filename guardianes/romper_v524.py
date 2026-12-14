@@ -6,6 +6,7 @@ suite (v455). Con TOPE de tiempo (v522).
 enseñó y lo que se aceptó? Un registro que miente es peor que ninguno: con él se va a
 decidir cuanta autonomia darle a la app.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

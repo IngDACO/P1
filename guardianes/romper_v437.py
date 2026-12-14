@@ -3,6 +3,7 @@
 Un guardián que solo aprueba lo que ya funciona no demuestra nada (regla v410).
 Cada rotura es un fallo que este cambio PODRÍA haber introducido de verdad.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import shutil
 import subprocess
 import sys

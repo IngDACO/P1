@@ -2,6 +2,7 @@
 """Batería de roturas de v728 («job» → «project» en lo que habla de una obra; H1 el ID en «Earned, not invoiced»; H3 el
 tipo de trabajo desde la cotización; H4 «Quoted vs. actual» de un trabajo; WhatsApp en C:). ⚠️ Verde de BASE primero
 (v459) y NO en paralelo con la suite (v455). ⚠️ Toca `whatsapp_puente.py`: con el puente de WhatsApp en PAUSA."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

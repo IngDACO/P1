@@ -7,6 +7,7 @@ Una rotura puede nombrar OTRO guardián (4º elemento): la clave de un desplegab
 condición la vigila verif_v547, no AppTest (que respeta `expanded` en la 1ª pasada).
 `--anclas` solo comprueba que cada ancla casa UNA vez; un argumento suelto filtra roturas.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

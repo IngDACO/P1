@@ -4,6 +4,7 @@ Se rompe el código a propósito, se corre `verif_v441` y se comprueba que FALLA
 rotura apunta a UN chequeo distinto; una rotura cuya ancla no case no prueba nada (la
 lección de v438/v439), así que el script lo dice en vez de sumarla como cazada.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import os
 import shutil
 import subprocess

@@ -7,6 +7,7 @@ lo que en produccion dejo el Survey a cero al salir a Rieles y volver. Y hay un 
 lo que se vio RELEYENDO el arreglo: conservar sin mirar la obra dejaba el plano de la obra
 vieja bajo el nombre de la nueva.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

@@ -5,6 +5,7 @@ suite (v455). Con TOPE de tiempo (v522).
 ⚠️ Las dos preguntas: ¿puede una etapa quedar fechada el dia en que se CONFIRMO en vez del
 dia en que se TRABAJO? ¿Puede una linea sin ascensor acabar en una obra que nadie eligio?
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

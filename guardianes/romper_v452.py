@@ -1,6 +1,7 @@
 """Roturas de la DUODECIMA red. La nº2 es la que de verdad importa: es el fallo
 que yo mismo introduje y que compilaba — traducir el estado que se ESCRIBE en la
 hoja de Google."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import os
 import pathlib
 import subprocess

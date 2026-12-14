@@ -5,6 +5,7 @@
 sin probar nada — pasa si el guardian esta rojo, y tambien si REVIENTA (v463).
 ⚠️ Y NUNCA en paralelo con la suite (v455): este script modifica ficheros del repo.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

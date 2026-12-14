@@ -4,6 +4,7 @@
 audita es un patrón que hoy no existe en el repo (nadie usa `t()` todavía). Ese
 fichero se borra siempre.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import subprocess
 import sys
 from pathlib import Path

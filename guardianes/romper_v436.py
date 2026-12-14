@@ -1,4 +1,5 @@
 """Prueba el guardián de v436 contra el CÓDIGO ROTO (lección v410)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import subprocess, sys
 from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")

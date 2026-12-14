@@ -3,6 +3,7 @@
 Rompe GUARDIANES, no la app. ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite (v455):
 `run_suite.py` y `anclas_lectura.py` se reescriben mientras dura.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

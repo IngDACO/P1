@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Batería de roturas de v716 («Finish», Today's crew desplegable y el cliente en la cabecera). ⚠️ Verde de BASE
 primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

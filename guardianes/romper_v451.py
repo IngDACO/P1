@@ -1,4 +1,5 @@
 """Cinco versiones ROTAS: el guardian de v451 tiene que cazarlas todas."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import pathlib, shutil, subprocess, sys, os
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 CORE = pathlib.Path(r"C:\Users\diego\P1\survey_app\core")

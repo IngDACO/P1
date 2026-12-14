@@ -3,6 +3,7 @@
 
 Reanclar un guardián sin probarlo contra su propio fallo es relajarlo diciendo que no.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

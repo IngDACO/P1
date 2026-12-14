@@ -8,6 +8,7 @@ primero que hace este script es exigir VERDE de base.
 
 ⚠️ NO se lanza en paralelo con la suite: modifica ficheros del repo (v455).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import shutil

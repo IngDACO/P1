@@ -1,4 +1,5 @@
 """Roturas de v453. Un guardián que solo aprueba no demuestra nada."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import os
 import pathlib
 import subprocess

@@ -4,6 +4,7 @@
 ⚠️ Se lee QUÉ comprobación falla en cada una (v492) y se confirma el verde de base ANTES
 (v459). NO se lanza en paralelo con la suite: modifica el árbol (v455).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import shutil

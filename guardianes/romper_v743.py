@@ -6,6 +6,7 @@ LISTA de cambios (v526).
 ⚠️ Las marcadas devuelven lo que vio Codex (13/12): «alamo» sin «Álamo», la 31ª tarea hecha que no se abre, «Invoice
 $138» que factura $137.50.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

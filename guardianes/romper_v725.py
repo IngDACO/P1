@@ -2,6 +2,7 @@
 """Batería de roturas de v725 (Planning → Panel, diseño visual 5: las cifras, la barra sin «Free», «Needs attention»
 arriba, las herramientas, el nombre en CADA día con barras y día partido, el móvil un día cada vez, Compliance antes
 del turno). ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

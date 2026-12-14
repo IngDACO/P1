@@ -5,6 +5,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 ⚠️ La primera rotura devuelve el heartbeat al codigo de v532: el veredicto no se olvida en
 ningun sitio (el fallo visto en produccion al probar la expulsion).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

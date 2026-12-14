@@ -6,6 +6,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 en una línea, el mismo pin que no se reabre, «Hours» que abre en «Today», la campana
 muda con 4 urgentes y los textos «paradas»/«alarma(s)»/«pendings»/«18.0».
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

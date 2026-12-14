@@ -2,6 +2,7 @@
 """Batería de roturas de v729 (las cifras de Planning → Panel por el SITIO: 3 + 2 bajo 1000 px, de dos en dos bajo 600
 con «Projects with nobody» la última; los anchos fijos de WhatsApp → Chats). ⚠️ Verde de BASE primero (v459) y NO en
 paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

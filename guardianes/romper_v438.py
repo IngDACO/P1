@@ -1,4 +1,5 @@
 """Prueba el guardián de v438 contra código ROTO a propósito (regla v410)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import shutil
 import subprocess
 import sys

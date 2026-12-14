@@ -5,6 +5,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 ⚠️ La primera rotura devuelve el `olvidar` de v539 (BORRA): el servidor olvida pero el
 navegador se queda con lo viejo y lo devuelve en el clic siguiente — lo visto en produccion.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

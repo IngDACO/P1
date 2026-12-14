@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """⚠️ Regla v410: el guardián de v444, probado contra código ROTO."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import os
 import shutil
 import subprocess

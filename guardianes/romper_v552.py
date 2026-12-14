@@ -5,6 +5,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 ⚠️ La primera devuelve lo visto en producción con v551: la ficha abierta desde el Radar
 salía arriba del Panel, 373 px por encima de la vista.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

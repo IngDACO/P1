@@ -3,6 +3,7 @@
 con la suite (v455). Anclas en LÍNEA y literales (v570). `--anclas` solo comprueba que cada ancla
 casa UNA vez.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

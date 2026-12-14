@@ -7,6 +7,7 @@ sitio distinto: ¿puede la app acreditar algo que el usuario NO confirmo, o perd
 que dice de donde salio? Esa es la regla que el usuario puso («la app no asume nada»), y
 es la que tiene que quedar vigilada.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

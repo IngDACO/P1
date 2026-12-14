@@ -5,6 +5,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 ⚠️ La primera rotura devuelve el «volver» de v540: los botones del fichaje cortan la pasada
 con `st.rerun()` y cerrar la jornada dentro de una herramienta borraba lo tecleado.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

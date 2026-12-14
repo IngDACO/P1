@@ -5,6 +5,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 ⚠️ La primera rotura devuelve el codigo de v534: cambiar de obra SIN salir de la herramienta
 no olvida nada, y el LFKK de la obra anterior se queda bajo el nombre de la nueva.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

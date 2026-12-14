@@ -2,6 +2,7 @@
 """¿verif_v488 CAZA sus fallos? Cada rotura contra el guardián, con verde de BASE primero
 y un CONTROL que debe pasar. Copia a disco, restore VERIFICADO y ABORTO si falla (v484).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

@@ -5,6 +5,7 @@
 ⚠️ Las marcadas devuelven lo que destapó la validación de Codex del 13/12: un archivo en Drive que no sale en Files,
 una fila borrada con el archivo aún en Drive, «Sent» con la nota perdida, un gasto o una obra DUPLICADOS al reintentar.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

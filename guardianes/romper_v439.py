@@ -4,6 +4,7 @@ Un guardián que solo aprueba lo que ya funciona no demuestra nada. Cada rotura 
 fallo REAL que podría cometerse; si el guardián sigue en verde, está ciego.
 Respalda, rompe, corre el guardián, restaura. Restaura SIEMPRE (incluso si revienta).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import re
 import shutil
 import subprocess

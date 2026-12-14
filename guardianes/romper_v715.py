@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Batería de roturas de v715 (los tres del manual: la cabecera del menú lateral, el icono y el Home a 36 px).
 ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

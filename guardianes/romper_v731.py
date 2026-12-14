@@ -3,6 +3,7 @@
 otros 11 sitios, `pct_tabla` en las tablas, el «<1» escapado en el SVG del cronograma, y los totales de Quotes con
 céntimos que partían la cifra: `ancho_cifras` + `kpi_row(minimo=)`).
 ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

@@ -6,6 +6,7 @@ suite (v455). Con TOPE de tiempo (v522).
 v525 (cuatro trozos a la vez). Es la prueba de que el guardian caza el fallo que se vio
 en produccion, y no solo algo parecido. Por eso cada rotura es una LISTA de cambios.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

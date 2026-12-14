@@ -2,6 +2,7 @@
 """Batería de roturas de v734 (el bloque del aviso SIEMPRE, con su ranura alterna y su animación que vuelve a empezar;
 el panel de «Needs you today» apilado por su ancho; el paginador con iconos).
 ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

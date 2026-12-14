@@ -4,6 +4,7 @@
 ⚠️ NUNCA en paralelo con la suite: modifica ficheros del árbol (los 7 rojos falsos
 de v455). Y espaciado, que cada corrida lee Sheets de verdad (trampa nº19).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

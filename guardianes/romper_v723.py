@@ -2,6 +2,7 @@
 """Batería de roturas de v723 (WhatsApp etapa 2, lo medido en producción: el libro de la empresa, las personas de lo
 guardado, lo de un chat de obra sin obra, «To confirm», el autor elegido, las cifras que se pulsan y lo que se veía mal).
 ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

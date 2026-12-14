@@ -5,6 +5,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 ⚠️ La primera rotura devuelve el requirements de v536: el lienzo de firma sin fijar
 (`<1`), que en el Cloud instalo la 0.13.0 y dejo el Pre-Start caido.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

@@ -5,6 +5,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 ⚠️ La primera devuelve lo visto en producción: un botón en columna con su texto recortado
 en «…» (Streamlit 1.64, `wrap=None`).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Rompe v463 de 7 formas + 1 CONTROL. El guardian tiene que cazar las 7 y dejar
 pasar el control: uno que grita con cualquier edicion no distingue nada."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io, os, shutil, subprocess, sys, tempfile
 
 RAIZ = os.path.join("C:" + os.sep, "Users", "diego", "P1", "survey_app")

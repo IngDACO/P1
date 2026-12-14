@@ -12,6 +12,7 @@ techo son 60/min, así que once seguidas se provocan un 429 y dan rojos que no e
 (trampa nº19). Pasó en la primera tanda: el CONTROL salió rojo por eso y en solitario
 pasaba.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

@@ -7,6 +7,7 @@ LISTA de cambios (v526).
 columna equivocada), una fecha pasada o alguien de fuera de la obra, la tarea de otra empresa en el Home, o el panel
 del Home marcando sin pasar por la acción diferida.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

@@ -4,6 +4,7 @@
 Una rotura cuya ancla no case no prueba nada (v438/v439), así que el script lo dice
 en vez de contarla como cazada.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import os
 import shutil
 import subprocess

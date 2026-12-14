@@ -5,6 +5,7 @@
 ⚠️ Las marcadas devuelven lo medido en producción con v739 (el mapa que corta paradas, dos reglas para el mismo estado,
 la barra del día en tres filas en el móvil, «No plan» sin nombre, el doble turno sin aviso).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

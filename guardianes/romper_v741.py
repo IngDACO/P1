@@ -5,6 +5,7 @@ paralelo con la suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LIST
 ⚠️ Las marcadas devuelven lo medido en producción con v740 (con el menú lateral abierto, la caja de paradas a 244 y
 141 px de ancho; «Today» partido en dos líneas a 768; el día en letras 7 px bajo el centro de la barra).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

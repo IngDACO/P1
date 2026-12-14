@@ -7,6 +7,7 @@ LISTA de cambios (v526).
 la revisión equivocada, que el campo vea (o busque) las anteriores, una revisión escrita con las columnas en otro orden
 o con el tipo cambiado, que el expediente de entrega o el asistente lean una revisión vieja.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

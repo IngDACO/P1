@@ -7,6 +7,7 @@ modifica los mismos ficheros (v455).
 rotura no vale. Y el CONTROL tiene que ser un cambio DE VERDAD — uno que ponga el mismo
 texto a los dos lados no prueba nada y parece cobertura (el fallo de v514).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

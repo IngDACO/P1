@@ -6,6 +6,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 siendo «de» la ultima obra con que se uso la herramienta, y elegir la obra del calculo en
 el selector lo borra.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

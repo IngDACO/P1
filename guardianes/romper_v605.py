@@ -7,6 +7,7 @@ Cada rotura es una LISTA de cambios (v526).
 ⚠️ Anclas en LÍNEA y literales: check_anclas_roturas no lee variables (v570).
 `--anclas` solo comprueba que cada ancla casa UNA vez; un argumento suelto filtra roturas.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

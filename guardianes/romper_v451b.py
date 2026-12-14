@@ -2,6 +2,7 @@
 
 Un guardian que solo aprueba lo que ya funciona no demuestra nada (regla v410).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import os
 import pathlib
 import subprocess

@@ -4,6 +4,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 
 ⚠️ La primera devuelve lo visto en producción: «0%» partido en «0» / «%» en una tarjeta estrecha.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

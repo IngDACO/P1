@@ -6,6 +6,7 @@ LISTA de cambios (v526).
 ⚠️ Las marcadas devuelven lo que se midió en producción con v745: las píldoras 3 px fuera de la tarjeta, o un hueco
 vacío de ~10 px bajo la tabla o sobre las tarjetas.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

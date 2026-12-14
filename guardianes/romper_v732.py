@@ -2,6 +2,7 @@
 """Batería de roturas de v732 (Planning: sábado, domingo y copiar A LA VISTA en la barra; los cuatro avances que la red
 de v731 no veía —`pct`, `d['pv']`, `d['ev']`— y el detalle «Ana · » de «Needs you today»).
 ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

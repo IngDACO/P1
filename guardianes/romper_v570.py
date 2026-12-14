@@ -8,6 +8,7 @@ verif_v569, ahora que sus guiones pintan los avisos en el orden de la shell — 
 de antes, esas dos roturas se les ESCAPABAN (es como pasó el fallo a producción).
 `--anclas` solo comprueba que cada ancla casa UNA vez; un argumento suelto filtra roturas.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Batería v492: cada rotura debe poner rojo verif_v492; el CONTROL debe pasar."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import shutil

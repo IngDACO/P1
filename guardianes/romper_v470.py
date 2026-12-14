@@ -2,6 +2,7 @@
 """Bateria de roturas de v470. ⚠️ Verde de BASE primero: sin ese paso una tanda
 entera sale «cazada» sin probar nada (v459). Y NO se lanza en paralelo con la suite,
 que modifica los mismos ficheros (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

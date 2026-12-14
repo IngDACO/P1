@@ -5,6 +5,7 @@
 rotura (v492). Respaldo en disco + restauración VERIFICADA + abortar si no se puede
 devolver el árbol (v484). NO se lanza en paralelo con la suite: modifica el árbol (v455).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import shutil

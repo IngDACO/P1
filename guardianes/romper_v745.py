@@ -6,6 +6,7 @@ LISTA de cambios (v526).
 ⚠️ Las marcadas devuelven lo que vio Codex (Q08): en el móvil la tabla con el teléfono y el correo fuera de la vista, y
 en la ficha Call · Email · Map debajo del formulario.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

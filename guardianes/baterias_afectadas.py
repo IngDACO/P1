@@ -21,6 +21,7 @@ AQUI = Path(__file__).resolve().parent
 REPO = AQUI.parent
 sys.path.insert(0, str(AQUI))
 import anclas_lectura as A                                         # noqa: E402
+from bateria_segura import LINEA as GUARDA                         # noqa: E402
 
 MARGEN = 3
 _HUNK = re.compile(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
@@ -61,6 +62,19 @@ def nuevas(base="HEAD"):
                    if Path(l.strip()).name.startswith("romper_") and l.strip().endswith(".py")})
 
 
+def solo_la_guarda(rel, lineas):
+    """v750 · Una batería cuyo ÚNICO cambio es la línea de la guarda no «se cambió»: con el arnés puesto
+    (`tanda.py`) la guarda no hace nada (lo prueba verif_v750). Sin esto, poner la guarda en las 259
+    obligaba a repetirlas todas (horas de baterías por una línea que no cambia lo que hacen)."""
+    if not Path(rel).name.startswith("romper_") or not lineas:
+        return False
+    try:
+        texto = (REPO / rel).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    return all(0 < l <= len(texto) and texto[l - 1].strip() == GUARDA for l in lineas)
+
+
 def _resuelve(rel):
     for c in (Path(rel), A.APP / rel, A.APP / "core" / rel, A.GUAR / rel):
         if c.is_file():
@@ -79,7 +93,8 @@ def cruzar(tocadas, margen=MARGEN):
             textos[c] = c.read_text(encoding="utf-8").replace("\r\n", "\n")
         return textos[c]
 
-    cambiados = {Path(k).stem for k in tocadas if k.startswith("guardianes/")}
+    cambiados = {Path(k).stem for k, v in tocadas.items()
+                 if k.startswith("guardianes/") and not solo_la_guarda(k, v)}
     for p in sorted(A.GUAR.glob("romper_*.py")):
         motivos = []
         if p.stem in cambiados:

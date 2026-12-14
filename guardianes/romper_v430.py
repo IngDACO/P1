@@ -4,6 +4,7 @@ Un guardián que solo aprueba lo que ya funciona no demuestra nada (lección v41
 se rompe el código a propósito, se comprueba que el guardián lo caza, y se restaura.
 Si una rotura no se caza, el guardián tiene un agujero.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import subprocess
 import sys
 from pathlib import Path

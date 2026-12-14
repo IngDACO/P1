@@ -5,6 +5,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 ⚠️ Las marcadas devuelven lo visto en el recorrido de Groupings en producción.
 `--anclas` solo comprueba que cada ancla casa UNA vez; un argumento suelto filtra roturas.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

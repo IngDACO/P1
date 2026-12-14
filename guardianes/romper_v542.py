@@ -6,6 +6,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 pantalla delante (el navegador no se enteraba y los devolvia); la segunda, la matriz con
 clave fija (Streamlit re-aplicaba lo tecleado sobre la matriz «limpia»).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

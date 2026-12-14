@@ -5,6 +5,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 ⚠️ La primera devuelve lo visto en producción: una jornada abierta «a las 18:00» que
 pisaba otra ya cerrada, y esos minutos contaban dos veces como tiempo pagado.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

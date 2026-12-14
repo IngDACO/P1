@@ -2,6 +2,7 @@
 """Batería de roturas de v724 (WhatsApp, lo visto midiendo v723: nombres repetidos, la obra que llega después, la
 obra de una persona un día y la conversación, y lo que se veía mal).
 ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

@@ -7,6 +7,7 @@ LISTA de cambios (v526).
 otra (S04), «Reject» de un toque (S05–S08), «Clients» bajo el menú «Contacts» (Q01), las etiquetas pegadas con la
 categoría vieja y nadie que diga quién ve cada archivo. Y lo visto al medir v743: «o’brien» sin «O'Brien» y «$0.00».
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

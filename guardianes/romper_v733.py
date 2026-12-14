@@ -3,6 +3,7 @@
 su pantalla, diferida y con la empresa mirada otra vez; D1 —el near miss sale al resolver su alarma—; la nueva fecha
 de un pedido; la credencial con su ID; la raya de la fila, solo en la fila).
 ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

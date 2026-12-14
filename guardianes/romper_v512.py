@@ -4,6 +4,7 @@
 ⚠️ Verde de base ANTES (v459), motivo de cada rotura a la vista (v492), respaldo en
 disco + restauración VERIFICADA + abortar (v484). NO en paralelo con la suite (v455).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import shutil

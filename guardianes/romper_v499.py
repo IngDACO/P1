@@ -5,6 +5,7 @@
 devuelve código ≠ 0, así que un «12/12 cazadas» sin el motivo a la vista no vale nada
 (v459/v463). Y ⚠️ NO se lanza en paralelo con la suite: modifica el árbol (v455).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import shutil

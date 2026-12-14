@@ -5,6 +5,7 @@ sale «cazada» sin probar nada (v459). Y NO en paralelo con la suite (v455).
 ⚠️ Cada rotura dice que fallo REAL imita: casi todas deshacen un arreglo que salio de los
 1070 partes reales, o aflojan una regla hasta el punto en que volveria a fallar alli.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

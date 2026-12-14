@@ -6,6 +6,7 @@ BASE primero (v459) y NO en paralelo con la suite (v455). Anclas en LÍNEA y lit
 La condición del desplegable en su clave (`exp_cont_jobs_{_ver}`) NO va aquí: AppTest no
 guarda el estado de un desplegable como el navegador, así que la vigila verif_v547 (estático).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

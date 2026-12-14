@@ -4,6 +4,7 @@ sale «cazada» sin probar nada (v459). Y NO en paralelo con la suite (v455).
 
 ⚠️ Cada rotura dice que fallo REAL imita.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

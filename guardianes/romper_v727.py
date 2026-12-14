@@ -3,6 +3,7 @@
 Finance, lo que falta por facturar, la contabilidad, el asistente, cotización → trabajo, el buscador, el Home, la ficha
 con «Close and invoice» y E1, y los nombres de Finance). ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite
 (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

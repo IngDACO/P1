@@ -5,6 +5,7 @@ Verde de BASE primero (sin el, una tanda entera sale «cazada» sin probar nada,
 un CONTROL que debe pasar. Copia a disco, restore VERIFICADO y ABORTO si falla (v484).
 Espaciado: verif_v469 lee la hoja real y el techo es 60/min (trampa n19).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

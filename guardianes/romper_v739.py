@@ -2,6 +2,7 @@
 """Batería de roturas de v739 (lo visto al medir v738: el dibujo del caso II con piezas finas, la tabla a 375 px, el
 título de la tabla en el PDF y los chips de Drawing data).
 ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

@@ -6,6 +6,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 convierten en algo peor (un clic que dispara dos veces o en otra pantalla).
 `--anclas` solo comprueba que cada ancla casa UNA vez; un argumento suelto filtra roturas.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

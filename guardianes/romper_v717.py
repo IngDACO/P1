@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Batería de roturas de v717 (Timeclock y la regla de salida: Pre-Start y false car FIRMADOS). ⚠️ Verde de BASE
 primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

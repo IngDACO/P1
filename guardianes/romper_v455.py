@@ -1,4 +1,5 @@
 """Roturas de v455."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import os
 import pathlib
 import subprocess

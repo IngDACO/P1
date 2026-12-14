@@ -4,6 +4,7 @@
 trabajo y los restaura al terminar, así que cualquier cosa que lea el código a la
 vez obtiene basura (trampa de v455).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import os
 import shutil
 import subprocess

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Batería de roturas de v719 (WhatsApp → COPEX, etapa 1: el puente, lo que se tacha y la señal de vida).
 ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

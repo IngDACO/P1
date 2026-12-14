@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Batería de roturas de v718 (el false car es del ENCARGADO; sin encargado, de todos y con la alerta; «Today» de dos
 en dos en el teléfono). ⚠️ Verde de BASE primero (v459) y NO en paralelo con la suite (v455)."""
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess

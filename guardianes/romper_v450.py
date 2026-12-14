@@ -4,6 +4,7 @@
 ⚠️ Un guardián que solo se ejecuta sobre el código sano no demuestra nada: aprueba.
 Cada rotura reproduce un fallo REAL de esta versión o de las anteriores.
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import subprocess
 import sys
 from pathlib import Path

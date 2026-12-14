@@ -5,6 +5,7 @@ suite (v455). Con TOPE de tiempo (v522). Cada rotura es una LISTA de cambios (v5
 ⚠️ La primera rotura NO es una variante: devuelve la solucion activa y los pisos
 EXACTAMENTE al codigo de v529 (el bucle de pasadas sin fin y el `pop`).
 """
+__import__("bateria_segura").proteger(__name__, __file__)
 import io
 import os
 import subprocess
