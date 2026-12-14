@@ -261,11 +261,33 @@ def _detalle_obra(entrada, ctx) -> dict:
             **_fin_de_obra(prj), "instructions": _corto(prj.get("Instructions", "")),   # v673 · H3
             "today": _estado_del_dia(prj, pid, ctx),
             "stages": etapas, "next_up": siguiente,
-            "todo_open": [{"task_id": r.get("ID", ""), "text": _corto(r.get("Text", ""))} for r in TA.pendientes(pid)],
+            "todo_open": [{"task_id": r.get("ID", ""), "text": _corto(r.get("Text", "")), **_para_y_fecha(r, ctx)}
+                          for r in TA.pendientes(pid)],
             "open_alerts": [_corto(r.get("Message", "")) for r in AL.list_alerts(pid, "abierta")],
             "documents": _docs,
             "latest_daily_logs": [{"date": dmy(r.get("Date", "")), "by": r.get("Author", ""), "text": _corto(r.get("Text", ""))}
                                   for r in DL.partes(pid)[:MAX_PARTES]]}
+
+
+def _para_y_fecha(r, ctx) -> dict:
+    """v747 · D1 · Para quién es una tarea y para cuándo, solo si los tiene (una de todos y sin fecha, como antes)."""
+    from core import tareas as TA
+    out = {}
+    _p = TA.para_de(r)
+    if _p == TA.OFICINA:
+        out["for"] = "the office"
+    elif _p == str(ctx.get("usuario", "")):
+        out["for"] = "you"
+    elif _p:
+        from core import admin_digest as AD
+        out["for"] = AD.nombres_usuarios().get(_p, _p)
+    _d = TA.vence_de(r)
+    if _d:
+        out["by"] = dmy(_d.isoformat())
+        _n = TA.dias_tarde(r, clock.today(ctx.get("grupo")))
+        if _n:
+            out["days_late"] = _n
+    return out
 
 
 def _mis_ausencias(entrada, ctx) -> dict:

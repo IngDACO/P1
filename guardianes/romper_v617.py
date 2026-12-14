@@ -46,9 +46,11 @@ ROTURAS = [
     ("`enter_to_submit` a True a propósito tampoco vale", PU,
      [('with st.form(f"edit_{pid}", enter_to_submit=False):',
        'with st.form(f"edit_{pid}", enter_to_submit=True):')]),
-    ("la caja de «To-do» pierde el Enter (es de UN campo: ahí es lo natural)", "core/tareas_ui.py",
-     [('with st.form(f"{kp}_td_form_{pid}", border=False):',
-       'with st.form(f"{kp}_td_form_{pid}", border=False, enter_to_submit=False):')]),
+    # v747 · re-anclada y DADA LA VUELTA: la caja de «To-do» lleva ahora «For» y «By» (D1), tres campos, y la regla
+    # es la de todos (sin Enter); la rotura que vale es devolverle el Enter. La caza verif_v617, al día.
+    ("la caja de «To-do» (tres campos desde v747) vuelve a enviar con Enter", "core/tareas_ui.py",
+     [('with st.form(f"{kp}_td_form_{pid}", border=False, enter_to_submit=False):',
+       'with st.form(f"{kp}_td_form_{pid}", border=False):')]),
     # ── los céntimos ──
     ("⚠️ el importe vuelve a perder los céntimos", PU,
      [('f"{theme.dinero(_amt, 2 if abs(_amt - round(_amt)) > 1e-9 else 0)}")', 'f"{theme.dinero(_amt, 0)}")')]),

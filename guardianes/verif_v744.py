@@ -134,9 +134,11 @@ chk("la pantalla: un aviso si se reabrió sin su nota (`flash.aviso`)",
     "            elif r:\n                flash.aviso(r)" in _tu)
 _ct = func("core/chat_tools.py", "_marcar_tarea")
 chk("el asistente: hecho, y la advertencia en lo que devuelve", '**({"warning": str(r)} if r else {})' in _ct)
-chk("sin columna nueva: las cabeceras de Tasks y TaskComments, como estaban",
-    T.HEADERS == ["ID", "Group", "ProjectID", "Text", "CreatedBy", "Created", "Done", "DoneBy", "DoneAt", "Active",
-                  "DeletedBy", "DeletedAt"] and len(T.HEADERS_COM) == 10)
+# v747 · al día: B1 (reabrir) no añadió columnas y sigue sin añadirlas; D1 («For» y «By», v747) añade DOS al final
+# de Tasks (AssignedTo, Due): las 12 de siempre, iguales y en su sitio, y TaskComments como estaba.
+chk("sin columna nueva por B1: las 12 de Tasks como estaban (D1 añade dos AL FINAL) y TaskComments igual",
+    T.HEADERS[:12] == ["ID", "Group", "ProjectID", "Text", "CreatedBy", "Created", "Done", "DoneBy", "DoneAt", "Active",
+                       "DeletedBy", "DeletedAt"] and T.HEADERS[12:] == ["AssignedTo", "Due"] and len(T.HEADERS_COM) == 10)
 
 # ═════════════════════════════════════════════════════════════════
 sec("2. B1 en pantalla · desmarcar en «Done» y el comentario sale en su hilo (AppTest, el módulo REAL)")

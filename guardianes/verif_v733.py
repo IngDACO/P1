@@ -151,7 +151,10 @@ try:
         ["alarmas", "pedidos", "paradas", "vencidos", "near_miss", "credenciales", "ausencias", "correcciones", "partes",
          "facturas", "sin_asignar", "jobs_hechos", "whatsapp", "preguntas"]), sorted(_s))
     chk("…y cada slug tiene su panel (y ningún panel sobra: también «jobs_programar»)",
-        set(_s) <= set(NU.PANELES) and set(NU.PANELES) - set(_s) == {"jobs_programar"}, set(NU.PANELES) ^ set(_s))
+        # v747 · al día: «tareas» (las de To-do «For Office», D1) solo sale con tareas de la oficina, y aquí no hay
+        # (la prueba verif_v747 § 4 con su hoja sustituida)
+        set(_s) <= set(NU.PANELES) and set(NU.PANELES) - set(_s) == {"jobs_programar", "tareas"},
+        set(NU.PANELES) ^ set(_s))
     chk("⚠️ la frase de las alarmas cuenta ALARMAS: «2 field alarms open» (una fila por obra, 2 en ella)",
         _s["alarmas"]["frase"] == "2 field alarms open" and "2 open" in _s["alarmas"]["detalle"], _s["alarmas"]["frase"])
     chk("…y sus casos se leen SOLO al desplegar (una función; ninguna lectura al pintar la fila)",
@@ -584,11 +587,12 @@ NU.render("G", FILAS, {}, EQ)
         chk(f"`{f}` (la de su pantalla)", f in _todo, sorted(set(_todo)))
     _esc = {"AL.resolve_alert", "O.marcar_recibida", "O.nueva_fecha", "AUI.decidir", "CUI.hacer", "I.registrar_cobro",
             "J.cerrar", "J.programar", "P.update_project", "AL.notify_change", "CT._confirmar_asignacion", "C.update",
-            "C.upload_file"}
+            "C.upload_file", "TA.marcar"}      # v747 · «tareas»: marcarla es de `_hacer`, nunca del panel
     _dir = {n.name: sorted(set(llamadas(n)) & _esc) for n in ast.walk(NU_T)
             if isinstance(n, ast.FunctionDef) and n.name.startswith("_p_")}
     chk("⚠️ trampa 37: ningún panel escribe; todo va por `_pedir` y se hace arriba, antes de pintar",
-        len(_dir) == 15 and not any(_dir.values()), _dir)
+        # v747 · el número, DERIVADO de `PANELES` (trampa 16): eran 15 y «tareas» hace 16
+        len(_dir) == len(NU.PANELES) and not any(_dir.values()), _dir)
     _rd = funcion(NU_T, "render")
     _cuerpo = [ast.unparse(s) for s in _rd.body if not isinstance(s, (ast.Import, ast.ImportFrom, ast.Expr))
                or (isinstance(s, ast.Expr) and not isinstance(s.value, ast.Constant))]

@@ -114,8 +114,10 @@ ROTURAS = [
      [("""    with st.expander(t("Comments ({n})", n=_n) if _n else t("Add a comment"),\n""", """    with st.expander(t("Add a comment"),\n""")]),
     ("⚠️ el desplegable sale abierto", U,
      [("""                     icon=":material/chat_bubble:", key=f"{kp}_td_exp_com_{pid}_{tid}"):\n""", """                     icon=":material/chat_bubble:", expanded=True, key=f"{kp}_td_exp_com_{pid}_{tid}"):\n""")]),
+    # v747 · re-anclada: la caja de «To-do» (tres campos desde v747) acaba su línea IGUAL; el ancla lleva ahora el final
+    # del nombre del formulario de los comentarios (`_td_cform_…_{tid}_{_g}`): la misma rotura.
     ("⚠️ Enter envía", U,
-     [("""border=False, enter_to_submit=False):\n""", """border=False):\n""")]),
+     [("""{tid}_{_g}", border=False, enter_to_submit=False):\n""", """{tid}_{_g}", border=False):\n""")]),
     ("⚠️ se le ofrece borrar lo de otro", U,
      [("""            if not T.puede_borrar(c, usuario, gestor):
                 continue

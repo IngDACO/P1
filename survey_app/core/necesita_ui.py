@@ -93,6 +93,10 @@ def es_del_grupo(acc, grupo) -> bool:
     if a == "renovar":
         from core import credentials as C
         return any(str(r.get("ID", "")) == _id for r in C.list_group(grupo))
+    if a == "tarea":
+        from core import tareas as TA
+        return any(str(r.get("ID", "")) == _id and str(r.get("ProjectID", "")) == str(acc.get("pid", ""))
+                   and str(r.get("Group", "")) == g for r in TA._records())
     return a in ("ausencia", "correccion", "asignar")
 
 
@@ -141,6 +145,11 @@ def _hacer(acc, grupo) -> tuple:
                            acc.get("crew") or [])
     if a == "renovar":
         return _renovar(acc, yo)
+    if a == "tarea":
+        # v747 · D1: lo que hace la casilla de To-do (`tareas.marcar`); no avisa a nadie, como allí
+        from core import tareas as TA
+        ok, msg = TA.marcar(acc["id"], acc["pid"], True, yo)
+        return ok, (t("Task ticked off.") if ok else msg)
     return False, t("This action is not recognised.")
 
 
@@ -512,11 +521,29 @@ def _p_preguntas(c, grupo, k, **_):
     WAU.tarjeta(c, grupo, k)
 
 
+def _p_tareas(c, grupo, k, **_):
+    """v747 · D1 · Una tarea «For Office»: su texto, la obra, para cuándo (y los días de retraso) y quién la apuntó."""
+    from core import admin_digest
+    from core import tareas as TA
+    pid = str(c.get("ProjectID", ""))
+    _sub = [_obra_de(pid)]
+    d = TA.vence_de(c)
+    if d:
+        _n = TA.dias_tarde(c, clock.today(grupo))
+        _sub.append(t("by {d}", d=dmy(d.isoformat())) + (" · " + t("{n} d late", n=_n) if _n else ""))
+    _q = str(c.get("CreatedBy", ""))
+    _sub.append(t("added by {q}", q=admin_digest.nombres_usuarios().get(_q, _q)))
+    _caso(c.get("Text", ""), " · ".join(_sub))
+    if st.button(t(":material/check: Done"), key=f"{k}_ok", type="primary",
+                 help=t("Ticks it off in the project's To-do. Nobody is notified.")):
+        _pedir(a="tarea", id=str(c.get("ID", "")), pid=pid)
+
+
 PANELES = {"alarmas": _p_alarmas, "pedidos": _p_pedidos, "paradas": _p_paradas, "vencidos": _p_vencidos,
            "near_miss": _p_near_miss, "credenciales": _p_credenciales, "ausencias": _p_ausencias,
            "correcciones": _p_correcciones, "partes": _p_partes, "facturas": _p_facturas,
            "sin_asignar": _p_sin_asignar, "jobs_hechos": _p_jobs_hechos, "jobs_programar": _p_jobs_programar,
-           "whatsapp": _p_whatsapp, "preguntas": _p_preguntas}
+           "whatsapp": _p_whatsapp, "preguntas": _p_preguntas, "tareas": _p_tareas}
 
 # v734 · Las filas con campos se APILAN cuando el panel es estrecho. El cuadro va dentro de las columnas del Home y
 # Streamlit no apila columnas anidadas: medido en producción, el contenido del panel mide 292 px a 375 (móvil), 295 a

@@ -9,6 +9,12 @@ agregando tareas y también ir marcando como hechas algunas de estas». Y, pregu
   3. la oficina también añade (le sirve para dejarle encargos a la cuadrilla);
   4. nada más por ahora: ni fechas, ni asignar a alguien, ni prioridad.
 
+## Para quién y para cuándo (v747)
+D1 de la validación de los informes de Codex del 13/12 (R02–R05), con el «dale» del usuario: al apuntar, dos campos
+OPCIONALES, «For» (Everyone, por defecto; Office; o una persona de la cuadrilla de la obra) y «By» (una fecha). Una
+tarea sin ellos sigue siendo de todos, como antes. La marca cualquiera de la obra, y no avisa a nadie (como siempre):
+la de la oficina sale en «Needs you today» del Home, y la de una persona, en su obra de «My projects».
+
 ## ⚠️ No acredita nada
 Es una lista, no el avance: marcar una tarea no toca ninguna actividad ni el % de la obra. El
 avance sigue siendo lo que el campo marca en «Progress» (v514) o confirma de su parte (v523).
@@ -37,9 +43,12 @@ logger = logging.getLogger(__name__)
 SHEET = "Tasks"
 # ⚠️ Regla v363: columnas NUEVAS siempre al FINAL.
 HEADERS = ["ID", "Group", "ProjectID", "Text", "CreatedBy", "Created",
-           "Done", "DoneBy", "DoneAt", "Active", "DeletedBy", "DeletedAt"]
+           "Done", "DoneBy", "DoneAt", "Active", "DeletedBy", "DeletedAt",
+           # v747 · D1: para quién (vacío = todos; `OFICINA`; o un login) y para cuándo (ISO), los dos opcionales
+           "AssignedTo", "Due"]
 _COL = {h: i + 1 for i, h in enumerate(HEADERS)}
 HECHA = "YES"
+OFICINA = "#office"    # v747 · «For Office» en `AssignedTo` (un login no lleva «#»)
 MAX_TEXTO = 200        # una tarea es una línea («Pick up the landing door keys»), no un parte
 # v635 · Los comentarios de las tareas, en su hoja (ver el módulo)
 SHEET_COM = "TaskComments"
@@ -138,6 +147,41 @@ def _activa(r) -> bool:
     return str((r or {}).get("Active", "")).strip().upper() != "NO"
 
 
+# ── v747 · D1: para quién y para cuándo ──
+def para_de(r) -> str:
+    """Para quién es: '' (todos), `OFICINA` o el login de una persona."""
+    return str((r or {}).get("AssignedTo", "") or "").strip()
+
+
+def vence_de(r):
+    """La fecha «By» de la tarea (`date`), o None."""
+    from core.num import parse_date
+    return parse_date((r or {}).get("Due", ""))
+
+
+def dias_tarde(r, hoy) -> int:
+    """Días que lleva pasada su fecha una PENDIENTE (0 si no tiene, si aún no ha llegado o si está hecha)."""
+    d = vence_de(r)
+    return (hoy - d).days if (d and not hecha(r) and d < hoy) else 0
+
+
+def es_mia(r, usuario, gestor=False) -> bool:
+    """«Mine»: la que es PARA esta persona; para la oficina (`gestor`), también la de «For Office». Una de todos no."""
+    p = para_de(r)
+    return bool(p) and (p == str(usuario or "") or (bool(gestor) and p == OFICINA))
+
+
+def cuadrilla(prj) -> list:
+    """Los logins de la cuadrilla de la obra (`FieldAssigned`): a quién se le puede dejar una tarea."""
+    return [x.strip() for x in str((prj or {}).get("FieldAssigned", "")).split(";") if x.strip()]
+
+
+def _por_fecha(r):
+    """La que vence antes, primero; sin fecha, al final; y entre iguales, la más antigua."""
+    d = vence_de(r)
+    return (d is None, d.isoformat() if d else "", str(r.get("Created", "")), str(r.get("ID", "")))
+
+
 # ═════════════════════════════════════════════════════════════════
 # Lecturas
 # ═════════════════════════════════════════════════════════════════
@@ -159,6 +203,19 @@ def hechas(pid) -> list:
     """Las hechas, la ÚLTIMA marcada primero."""
     return sorted([r for r in de_obra(pid) if hecha(r)],
                   key=lambda r: (str(r.get("DoneAt", "")), str(r.get("ID", ""))), reverse=True)
+
+
+def para_oficina(grupo) -> list:
+    """v747 · D1 · Las PENDIENTES «For Office» de todas las obras de la empresa (las pide el Home), la que vence antes
+    primero."""
+    return sorted([r for r in _records()
+                   if str(r.get("Group", "")) == str(grupo) and _activa(r) and not hecha(r)
+                   and str(r.get("Text", "")).strip() and para_de(r) == OFICINA], key=_por_fecha)
+
+
+def para_persona(pid, usuario) -> list:
+    """v747 · D1 · Las PENDIENTES de una obra que son para esta persona (su obra de «My projects» las cuenta)."""
+    return sorted([r for r in pendientes(pid) if para_de(r) and para_de(r) == str(usuario or "")], key=_por_fecha)
 
 
 def comentarios(pid) -> dict:
@@ -195,8 +252,9 @@ def _frescos(w) -> list:
     return columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
 
 
-def crear(pid, grupo, texto, autor) -> tuple:
-    """Apunta una tarea. `(ok, id_o_mensaje)`.
+def crear(pid, grupo, texto, autor, para="", vence="") -> tuple:
+    """Apunta una tarea. `(ok, id_o_mensaje)`. v747 · `para` ('' todos, `OFICINA` o un login de la cuadrilla de la
+    obra) y `vence` (una fecha: hoy o después), los dos opcionales.
 
     ⚠️ Una tarea igual que otra PENDIENTE de la misma obra no se repite: dos personas apuntando
     lo mismo, o un doble toque en el móvil, la duplicarían (lo que pasó con el alta de Inventory
@@ -209,6 +267,26 @@ def crear(pid, grupo, texto, autor) -> tuple:
                         n=len(_txt), max=MAX_TEXTO)
     if not str(pid or "").strip():
         return False, t("The task has to belong to a project.")
+    # v747 · D1 · Para quién y para cuándo, mirados ANTES de abrir la hoja (trampa 59)
+    _para = str(para or "").strip()
+    if _para and _para != OFICINA:
+        from core import projects as P
+        try:
+            _crew = cuadrilla(P.get_project(pid))
+        except Exception as e:
+            logger.warning("tareas.crear(%s): la cuadrilla: %s", pid, e)
+            return False, timeclock.motivo_sin_hoja()
+        if _para not in _crew:
+            return False, t("That person is not on this project's crew.")
+    _vence = ""
+    if vence:
+        from core.num import parse_date
+        _d = parse_date(vence)
+        if _d is None:
+            return False, t("That date is not valid.")
+        if _d < clock.today(grupo):
+            return False, t("That date has already passed.")
+        _vence = _d.isoformat()
     w = _ws()
     if w is None:
         return False, timeclock.motivo_sin_hoja()
@@ -221,7 +299,7 @@ def crear(pid, grupo, texto, autor) -> tuple:
         _ahora = clock.now(grupo).strftime("%Y-%m-%d %H:%M:%S")
         # ⚠️ La fila ENTERA, posicional (v363): lo de «hecha» y «borrada» nace vacío.
         w.append_row([tid, str(grupo or ""), str(pid), _txt, str(autor or ""), _ahora,
-                      "", "", "", "", "", ""], value_input_option="RAW")
+                      "", "", "", "", "", "", _para, _vence], value_input_option="RAW")
     except Exception as e:
         logger.warning("tareas.crear(%s): %s", pid, e)
         return False, timeclock.motivo_sin_hoja()

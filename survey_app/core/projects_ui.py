@@ -4626,6 +4626,13 @@ def _ir_avance_campo():
     st.session_state["cpxseg_fld_sec"] = "🏗 Avance"
 
 
+def _ir_tareas_mias_campo(pid):
+    """v747 · D1 · De «n tasks for you» a To-do con «Mine». En `on_click`: corre antes de pintar los dos selectores."""
+    from core import tareas_ui as _TDU
+    st.session_state["cpxseg_fld_sec"] = "✅ Tareas"
+    st.session_state[_TDU.clave_filtro("fld", pid)] = "mine"
+
+
 def _equipos_de_la_obra(grupo, pid) -> list:
     try:
         from core import inventory as _INV
@@ -4869,6 +4876,9 @@ def render_field_projects(usuario: str, grupo: str):
         st.caption("  ·  ".join(_linea))
     _contacto_cliente_campo(prj)                     # v690 · D2 del usuario (ciclo 5, H23)
     _equipos_en_obra_campo(prj, grupo, usuario)      # v691 · ciclo 5, H12
+    # v747 · D1 (R02–R05 de Codex): las tareas de To-do PARA esta persona en esta obra, a un toque
+    from core import tareas_ui as _TDU0
+    _TDU0.boton_mias(pid, usuario, grupo, key=f"fld_td_mias_{pid}", on_click=_ir_tareas_mias_campo, args=(pid,))
 
     # ── Sub-navegación (radio, NO st.tabs — regla v56; como el detalle del admin) ──
     # ⚠️ v423: una localización interna NO tiene actividades, así que «Avance» sería una

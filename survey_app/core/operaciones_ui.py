@@ -1206,6 +1206,22 @@ def necesita(grupo, filas, d) -> tuple:
     _tipo("sin_asignar", ":orange[:material/engineering:]",
           lambda n: _pl(n, "{n} project with no field staff", "{n} projects with no field staff"), t("Assign"), "ambar",
           [(corto(x["nombre"]), x["id"], lambda p=x["id"]: _abrir_obra(p)) for x in _sa], casos=_sa)
+    # v747 · D1 (R02–R05 de Codex): las tareas de To-do «For Office» de todas las obras, la que vence antes primero; en
+    # rojo si alguna ya pasó su fecha. Se marcan aquí (`necesita_ui`); una → su obra en To-do.
+    try:
+        from core import tareas as TA
+        from core.maps import literal_md
+        _hoy = clock.today(grupo)
+        _tac = list(TA.para_oficina(grupo))
+        _ta = [(f"{literal_md(str(r.get('Text', ''))[:60])} · {corto(nom.get(str(r.get('ProjectID', '')), '') or str(r.get('ProjectID', '')))}",
+                str(r.get("ProjectID", "")), lambda p=str(r.get("ProjectID", "")): abrir_tareas(p)) for r in _tac]
+        _tarde = any(TA.dias_tarde(r, _hoy) for r in _tac)
+        _tipo("tareas", ":red[:material/checklist:]" if _tarde else ":orange[:material/checklist:]",
+              lambda n: _pl(n, "{n} To-do task for the office", "{n} To-do tasks for the office"), t("Tick off"),
+              "rojo" if _tarde else "ambar", _ta, vacio=t("office tasks"), casos=_tac,
+              abrir=(t("Open its To-do"), t("Open in Projects")))
+    except Exception as e:
+        logger.warning("operaciones_ui.necesita tareas: %s", e)
     # v727 · E3: los TRABAJOS (JOB-####) que esperan a la oficina: hechos por el campo (a cerrar; el aislado, también a
     # facturar) y por programar. Uno → su ficha; varios → Projects → Jobs con ESE filtro.
     try:
@@ -1262,6 +1278,12 @@ def necesita(grupo, filas, d) -> tuple:
     # lo rojo primero (orden estable: lo de antes conserva el suyo)
     out.sort(key=lambda x: x["tono"] != "rojo")
     return out, limpio
+
+
+def abrir_tareas(pid):
+    """v747 · La obra, en su pestaña To-do (como `abrir_whatsapp`)."""
+    st.session_state["_prj_sec_pending"] = "✅ Tareas"
+    _abrir_obra(pid)
 
 
 def abrir_whatsapp(pid):

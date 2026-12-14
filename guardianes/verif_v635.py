@@ -156,7 +156,11 @@ chk("el lector, sin cabeceras: no crea la hoja", "hojas.registros(SHEET_COM) or 
 _i = _t.index("def _ws_com")
 chk("el ID va por el generador común, saltando los referenciados (v581)", 'hojas.siguiente_id_libre("TKC-", n, propia=SHEET_COM)' in _t)
 _u = leer("core/tareas_ui.py")
-chk("Enter no envía: es un salto de línea (v617)", 'border=False, enter_to_submit=False' in _u)
+# v747 · al día: la caja de «To-do» (tres campos desde v747) lleva ahora el MISMO final, así que la presencia ya no dice
+# nada del de los comentarios (escapó la rotura de romper_v635): se mira LA línea del formulario de cada comentario.
+_cform = [ln for ln in _u.splitlines() if "with st.form(" in ln and "_td_cform_" in ln]
+chk("Enter no envía: es un salto de línea (v617)",
+    len(_cform) == 1 and "enter_to_submit=False" in _cform[0], _cform)
 _g = re.sub(r"\s+", " ", CA.SYSTEM_PROMPT)
 chk("la guía del asistente lo sabe", "Cada tarea tiene **Comments**: comenta cualquiera (también en las hechas), borra su autor o la oficina, y no se avisa a nadie" in _g)
 

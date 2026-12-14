@@ -102,8 +102,11 @@ chk("el del recibo, en concreto (donde se vio)",
     'with st.form(f"{key_prefix}_add_{pid}{_sf}", clear_on_submit=False, enter_to_submit=False):' in _pu)
 _td = formularios(open(os.path.join(RAIZ, "core", "tareas_ui.py"), encoding="utf-8").read())
 # v635 · Y la de cada comentario, sin Enter: son varias líneas, y ahí Enter es un salto de línea.
-chk("la caja de «To-do» (UN campo) conserva el Enter: es como se apunta una tarea",
-    {(x[1], x[2]) for x in _td} == {(1, None), (1, False)}, _td)
+# v747 · CADUCADA y al día: la caja de «To-do» lleva ahora «For» y «By» (D1 de la validación del 13/12, con el «dale»
+# del usuario): son TRES campos, y con Enter la tarea se guardaba para todos antes de elegir para quién (la regla de
+# arriba, trampa 46). Ningún formulario de To-do envía ya con Enter.
+chk("v747 · el de «To-do» (texto, For y By) y el de cada comentario, SIN Enter",
+    {(x[1], x[2]) for x in _td} == {(3, False), (1, False)}, _td)
 
 # AppTest: el formulario del recibo sale SIN Enter en el navegador (el proto que recibe)
 APP = r'''
