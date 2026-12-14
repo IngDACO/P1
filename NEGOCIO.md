@@ -22,7 +22,8 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 - **Cinco herramientas técnicas**: Survey · Plomadas · Corte de rieles · Corte de buffers · Belting,
   todas con diagramas a escala, PDF propio y guardado en el proyecto. El Belting cubre los dos casos de
   Schindler (v738): cabina arriba (DSTS) y contrapeso arriba (DTFFLCWS, con la tabla de elongación de los STM
-  por recorrido), y el asistente también lo calcula.
+  por recorrido), y el asistente también lo calcula. Los Buffers (v752) cubren la cabina y el contrapeso, y el
+  buffer hidráulico, que nunca se corta: dicen los suplementos a quitar o a poner.
 - **El plano se lee UNA vez** al crear la obra y alimenta a las cinco. Desde v751 lo lee en la mitad de
   tiempo (una pasada por página, con el texto idéntico comprobado en 6393 páginas de 451 planos reales) y
   trae también el lado del contrapeso, que pone el lado Omega del Survey y de las plomadas.
@@ -437,4 +438,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 14/12/2026 (v532-v751).*
+*Última puesta al día del estado de hecho: 15/12/2026 (v532-v752).*
