@@ -59,6 +59,19 @@ def num(v, default=0.0) -> float:
         return default
 
 
+def medida(v) -> float:
+    """v753 · Una medida de las herramientas (una celda de su tabla editable o un campo) → float; si está VACÍA,
+    no es un número o es NaN o infinita → 0.0, y la comprobación de siempre (`<= 0` → «Fill in … before
+    calculating») la para.
+
+    ⚠️ EL FALLO QUE ARREGLA (visto al medir v752): Buffers, Belting, Plumb y Rails caso 1 leían sus tablas con
+    `float(x or 0)`, y una celda borrada en el `data_editor` llega como NaN, que es VERDADERO: pasaba como NaN, no
+    la paraba ninguna comprobación (`NaN <= 0` es falso) y el cálculo salía con «nan». `num` tampoco basta: un
+    float NaN lo devuelve tal cual."""
+    f = num(v, 0.0)
+    return f if f == f and f not in (float("inf"), float("-inf")) else 0.0
+
+
 def pct(v) -> str:
     """El AVANCE (0-100) como se lee, SIN el «%» (v730 · B2, H10 de Codex): nunca redondea a 0 ni a 100 si no lo es.
     PRJ-0049, con 2 de 144 actividades hechas, vale 0,5 y la cabecera decía «0 %»; un 99,6 decía «100 %» sin estar

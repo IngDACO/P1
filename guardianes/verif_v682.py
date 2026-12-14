@@ -96,15 +96,17 @@ def caso2(rf2):
 a = caso2(1500.0)                     # LFGK 980 − 1500 = −520
 chk("sin excepción", not a.exception, [e.value for e in a.exception][:1])
 _w = " | ".join(str(x.value) for x in a.warning)
-chk("⚠️ el negativo se dice, con su ascensor y su riel: «lift 2 RF -520.0 mm»",
-    "falls SHORT by that much: there is nothing to cut off it" in _w and "lift 2 RF -520.0 mm" in _w, _w[:400])
+# ⚠️ v753 · CADUCADO (forma): el ascensor se nombra como lo llama el plano («Lift 1B.2», tracker #36/#40) o «Lift N»,
+# en mayúscula como en el resto de la app (decía «lift 2»). Lo afirmado no cambia: el ascensor, el riel y la cifra.
+chk("⚠️ el negativo se dice, con su ascensor y su riel: «Lift 2 RF -520.0 mm»",
+    "falls SHORT by that much: there is nothing to cut off it" in _w and "Lift 2 RF -520.0 mm" in _w, _w[:400])
 _nt = a.session_state["_NOTAS"] if "_NOTAS" in a.session_state else []
 chk("…también en el PDF (su nota)", any("falls short by that much" in n for n in _nt), _nt)
 _btn(a, "save_rc2").click()
 a.run()
 _reg = a.session_state["_REG"] if "_REG" in a.session_state else []
-chk("…y en lo guardado: «Case 2 (above the FFL) · 2 lifts · CHECK: negative cut on lift 2 RF»",
-    _reg and _reg[-1].get("resumen") == "Case 2 (above the FFL) · 2 lifts · CHECK: negative cut on lift 2 RF",
+chk("…y en lo guardado: «Case 2 (above the FFL) · 2 lifts · CHECK: negative cut on Lift 2 RF»",
+    _reg and _reg[-1].get("resumen") == "Case 2 (above the FFL) · 2 lifts · CHECK: negative cut on Lift 2 RF",
     _reg[-1].get("resumen") if _reg else None)
 a = caso2(285.0)                      # sin negativos: nada
 chk("sin negativos, ni aviso ni marca (el control)", "falls SHORT" not in " | ".join(str(x.value) for x in a.warning)

@@ -15,6 +15,8 @@ from core import plan_store
 from core import plan_ui
 from core import estado_vivo
 from core import tabla
+from core.num import medida               # v753 · una celda vacía (NaN) cuenta como 0
+from core import glosario                # v753 · el (?) de cada sigla, de UN sitio (tracker #34/#37/#39/#44)
 from core import incrustar
 from core import clock
 from core import theme as T
@@ -28,10 +30,16 @@ def _result_matrix(labels, per_elev_values, n):
     return pd.DataFrame(cols, index=labels)
 
 
-def _cfg_mm(n):
+# v753 · Las siglas de cada PDF → su tabla «Abbreviations» (`tool_pdf`, del glosario)
+SIGLAS_PDF_1 = ["LFKK", "LFGK", "A", "L", "RC", "RCW", "CutRC", "CutRCW"]
+SIGLAS_PDF_2 = ["LFKK", "LFGK", "RZ", "RO", "RF", "RB", "CutRZ", "CutRO", "CutRF", "CutRB"]
+
+
+def _cfg_mm(n, nombres=None):
     """v597 · Las columnas de cortes («Lift 1»…) con UN decimal, como el resumen guardado y el
-    PDF (sin formato la tabla quitaba el «.0»: «650» junto a «650.5»). Con su etiqueta (v579)."""
-    return tabla.cfg(extra={f"{d('Lift')} {i+1}": tabla.mm1(t("Lift {n}", n=i + 1))
+    PDF (sin formato la tabla quitaba el «.0»: «650» junto a «650.5»). Con su etiqueta (v579).
+    v753 · la etiqueta es el nombre del plano si lo da («Lift 1B.2»); la CLAVE de la columna no cambia."""
+    return tabla.cfg(extra={f"{d('Lift')} {i+1}": tabla.mm1(plan_ui.nombre_ascensor(nombres, i))
                             for i in range(n)})
 
 
@@ -123,6 +131,7 @@ def render_rail_cut_tab():
 
     _prj, _plano = plan_ui.selector_proyecto("rc", usa=["lfkk", "lfgk"])     # v752 · solo lo suyo
     _pr = str((_prj or {}).get("Name", "") or "")     # v180: al diagrama y al PDF
+    _lifts = plan_ui.ascensores(_prj, _plano, "rc_n", reabierto=bool(_reab))      # v753 · #36/#40: LIFT NUMBER (S)
     if _plano:
         plan_ui.aplicar(_plano, {"lfkk": "rc_lfkk", "lfgk": "rc_lfgk"})
         # ⚠️ v593 · FIJO (como v591/v592): salía solo en la pasada que rellenaba y se iba al
@@ -164,14 +173,16 @@ def render_rail_cut_tab():
 
     c1, c2 = st.columns(2)
     lfkk = c1.number_input(t("LFKK (mm)"), value=float(st.session_state.get("rc_lfkk", 0.0)),
-                           step=0.5, key="rc_lfkk")
+                           step=0.5, key="rc_lfkk", help=glosario.ayuda("LFKK"))
     lfgk = c2.number_input(t("LFGK (mm)"), value=float(st.session_state.get("rc_lfgk", 0.0)),
-                           step=0.5, key="rc_lfgk")
+                           step=0.5, key="rc_lfgk", help=glosario.ayuda("LFGK"))
 
     # ── 2. Nº de elevadores ─────────────────────────────────
     st.markdown(t("**2. Lifts in the shaft**"))
     n = int(st.number_input(t("How many lifts are there in the shaft?"), min_value=1, max_value=12,
                             step=1, value=int(st.session_state.get("rc_n", 1)), key="rc_n"))
+    plan_ui.pie_ascensores(st, _lifts, n)
+    _filas_n = [plan_ui.nombre_ascensor(_lifts, i) for i in range(n)]     # v753 · el nombre del plano, o «Lift N»
 
     # ── 3. Caso ─────────────────────────────────────────────
     st.markdown(t("**3. Cutting case**"))
@@ -192,23 +203,23 @@ def render_rail_cut_tab():
     if caso == _C1:
         st.markdown(t("**Case 1 — data**"))
         d1, d2 = st.columns(2)
-        n2500 = int(d1.number_input(t("No. of 2500 mm rails"), min_value=0, step=1,
+        n2500 = int(d1.number_input(t("No. of 2500 mm rails"), min_value=0, step=1, help=glosario.ayuda("A"),
                                     value=int(st.session_state.get("rc_n2500", 0)), key="rc_n2500"))
-        n5000 = int(d2.number_input(t("No. of 5000 mm rails"), min_value=0, step=1,
+        n5000 = int(d2.number_input(t("No. of 5000 mm rails"), min_value=0, step=1, help=glosario.ayuda("A"),
                                     value=int(st.session_state.get("rc_n5000", 0)), key="rc_n5000"))
         A = n2500 * 2500 + n5000 * 5000
         st.caption(f"A = {n2500}×2500 + {n5000}×5000 = **{A:.0f} mm**")
 
         st.markdown(t("**L for each lift** (FFL of the top floor → bottom of the shaft):"))
         base = st.session_state.get("rc_L_df")
-        if base is None or len(base) != n:
+        if base is None or len(base) != n or (list(base["Elevador"]) if "Elevador" in base else []) != _filas_n:
             # ⚠️ v593 · Cambiar el nº de ascensores CONSERVA lo tecleado (antes la tabla nacía
             # entera en 0) y estrena la tabla editable (v542: si no, Streamlit reaplica lo
             # tecleado en la tabla anterior sobre la nueva forma).
-            _prev = [float(x or 0) for x in (list(base["L (mm)"]) if base is not None else [])]
+            _prev = [medida(x) for x in (list(base["L (mm)"]) if base is not None else [])]
             # v534 · El rótulo de cada fila salía en español («Elevador 1») en una pantalla
             # en inglés. Es solo lo que se LEE: la columna sigue llamándose igual.
-            base = pd.DataFrame({"Elevador": [t("Lift {n}", n=i + 1) for i in range(n)],
+            base = pd.DataFrame({"Elevador": _filas_n,
                                  "L (mm)": (_prev + [0.0] * n)[:n]})
             if _prev:
                 estado_vivo.tabla_nueva("rc")
@@ -216,9 +227,10 @@ def render_rail_cut_tab():
                                 num_rows="fixed", disabled=["Elevador"],
                                 # v540 · Clave con generación: al cambiar de obra, tabla nueva.
                                 key=estado_vivo.clave_tabla("rc", "rc_L_editor"),
-                                column_config=tabla.cfg())
+                                column_config=tabla.cfg(extra={"L (mm)": st.column_config.Column(
+                                    "L (mm)", help=glosario.ayuda("L"))}))
         st.session_state["rc_L_df"] = L_edit
-        L_list = [float(x or 0) for x in L_edit["L (mm)"].tolist()]
+        L_list = [medida(x) for x in L_edit["L (mm)"].tolist()]
         _ahora = _firma(1, lfkk, lfgk, n, n2500, n5000, L_list)
 
         # El boton SOLO computa: antes todo el resultado colgaba de aqui y se
@@ -232,16 +244,18 @@ def render_rail_cut_tab():
                 _faltan.append(t("LFKK and LFGK (from the drawing, or by hand)"))
             if A <= 0:
                 _faltan.append(t("how many 2500 and 5000 mm rails are installed (A = 0)"))
-            _sin_l = [str(i + 1) for i, x in enumerate(L_list) if x <= 0]
-            if _sin_l:
-                _faltan.append(t("L for lift {x}", x=", ".join(_sin_l)))
+            _sin_l = [i for i, x in enumerate(L_list) if x <= 0]
+            if _sin_l and _lifts:               # v753 · con los nombres del plano: «L for Lift 1B.2»
+                _faltan.append(t("L for {x}", x=", ".join(_filas_n[i] for i in _sin_l)))
+            elif _sin_l:
+                _faltan.append(t("L for lift {x}", x=", ".join(str(i + 1) for i in _sin_l)))
             if _faltan:
                 st.session_state.pop("rc_res", None)
                 st.warning(t(":material/edit: Fill in before calculating: {x}.", x="; ".join(_faltan)))
             else:
                 st.session_state["rc_res"] = {
                     "caso": 1, "res": compute_case1(lfkk, lfgk, n2500, n5000, L_list),
-                    "n2500": int(n2500), "n5000": int(n5000), "n": int(n),
+                    "n2500": int(n2500), "n5000": int(n5000), "n": int(n), "nombres": list(_lifts),
                     "lfkk": float(lfkk), "lfgk": float(lfgk), "firma": _ahora}
                 st.session_state["_bajar_cpx_rc_res"] = True  # v625 · al resultado, solo si lo hay
 
@@ -260,21 +274,22 @@ def render_rail_cut_tab():
                      ("n", t("Lifts"), str(_e["n"]))], "rc")
             mat = _result_matrix(["CutRC", "CutRCW"], res["elevadores"], _e["n"])
             st.subheader(t("Result — cuts (mm)"))
-            st.dataframe(mat, width="stretch", column_config=_cfg_mm(_e["n"]))
+            st.dataframe(mat, width="stretch", column_config=_cfg_mm(_e["n"], _e.get("nombres")))
             # v593 · el signo, dicho junto a la tabla (solo lo decía la leyenda del diagrama)
             st.caption(t("The cut goes on the 1st rail (the bottom one, first installed). "
                          "**Negative = trim** that much off it · **positive = it falls short**: "
                          "add that much. Same signed value as the diagram."))
             with st.expander(t("Detail (RC, RCW)")):
                 det = _result_matrix(["RC", "RCW"], res["elevadores"], _e["n"])
-                st.dataframe(det, width="stretch", column_config=_cfg_mm(_e["n"]))
+                st.dataframe(det, width="stretch", column_config=_cfg_mm(_e["n"], _e.get("nombres")))
 
-            svg = rail_cut_svg(res, caso=1, n2500=_e["n2500"], n5000=_e["n5000"], proyecto=_pr)
+            svg = rail_cut_svg(res, caso=1, n2500=_e["n2500"], n5000=_e["n5000"], proyecto=_pr,
+                               nombres=_e.get("nombres"))
             _titulo_diagrama()
             incrustar.dibujo('<!DOCTYPE html><html><body style="margin:0;background:transparent">'
                 + svg + '</body></html>', 390)
 
-            _filas = [{d("Lift"): i + 1, "L (mm)": round(x["L"], 1),
+            _filas = [{d("Lift"): plan_ui.fila_ascensor(_e.get("nombres"), i, d), "L (mm)": round(x["L"], 1),
                        "RC (mm)": round(x["RC"], 1), "CutRC (mm)": round(x["CutRC"], 1),
                        "RCW (mm)": round(x["RCW"], 1), "CutRCW (mm)": round(x["CutRCW"], 1)}
                       for i, x in enumerate(res["elevadores"])]
@@ -288,15 +303,17 @@ def render_rail_cut_tab():
                 notas=[d("Case 1: the rail to cut is the first one installed (at the bottom). "
                          "CutRC = RC − A, CutRCW = RCW − A."),
                        d("Negative = trim that much off the 1st rail; positive = it falls short: "
-                         "add that much.")])
+                         "add that much.")],
+                siglas=SIGLAS_PDF_1)                     # v753 · la tabla «Abbreviations», del glosario
             render_guardar(herramienta="rieles", titulo_pdf=d("rail cutting"),
                            pdf_bytes=_pdf,
                            # v593 · en inglés (decía «Caso 1 · … E1: …»). ⚠️ v597 · con el
                            # decimal de la tabla: redondeaba a entero y un corte de 650.5 se
                            # guardaba como «650» (redondeo al par) con «650.5» en pantalla
                            resumen=d("Case 1 · A {a} · {x}", a=f"{res['A']:.0f}", x=", ".join(
-                               d("Lift {i}: {c}/{w}", i=i + 1, c=f"{x['CutRC']:.1f}",
-                                 w=f"{x['CutRCW']:.1f}") for i, x in enumerate(res["elevadores"]))),
+                               d("{l}: {c}/{w}", l=plan_ui.nombre_ascensor(_e.get("nombres"), i, d),
+                                 c=f"{x['CutRC']:.1f}", w=f"{x['CutRCW']:.1f}")
+                               for i, x in enumerate(res["elevadores"]))),
                            datos=res,
                            nombre_archivo=f"Rail_cutting_case1_{_archivo(_pr, 'shaft')}_{_hoy}.pdf",
                            key="rc1", obra_id=str((_prj or {}).get("ID", "")),   # v592
@@ -338,8 +355,11 @@ def render_rail_cut_tab():
                                  num_rows="fixed", disabled=["Riel"],
                                  key=estado_vivo.clave_tabla("rc", "rc_in_editor"),
                                  column_config=tabla.cfg(extra={
-                                     f"Elevador {i+1}": tabla.derecha(t("Lift {n}", n=i + 1))
-                                     for i in range(n)}))
+                                     # v753 · el (?) de RZ, RO, RF y RB (las filas), del glosario
+                                     "Riel": st.column_config.Column(
+                                         t("Rail"), help=glosario.ayuda_varias(("RZ", "RO", "RF", "RB"))),
+                                     **{f"Elevador {i+1}": tabla.derecha(_filas_n[i])     # v753 · el nombre del plano
+                                        for i in range(n)}}))
         st.session_state["rc_in_df"] = in_edit
         st.caption(t("An empty cell has not been measured yet; type 0 only if the reading really is 0."))
         rows = []
@@ -361,11 +381,15 @@ def render_rail_cut_tab():
             _sin = [[k for k in _R4 if _lect(r[k]) is None] for r in rows]
             # v593 sigue: las CUATRO en 0 tampoco son una medida (las cuatro juntas justo en el FFL no pasa)
             _sin = [s if (s or any(_lect(r[k]) for k in _R4)) else list(_R4) for s, r in zip(_sin, rows)]
-            _vacios = [str(i + 1) for i, s in enumerate(_sin) if len(s) == 4]
-            if _vacios:
-                _faltan.append(t("RZ, RO, RF and RB for lift {x}", x=", ".join(_vacios)))
+            _vacios = [i for i, s in enumerate(_sin) if len(s) == 4]
+            if _vacios and _lifts:              # v753 · con los nombres del plano
+                _faltan.append(t("RZ, RO, RF and RB for {x}", x=", ".join(_filas_n[i] for i in _vacios)))
+            elif _vacios:
+                _faltan.append(t("RZ, RO, RF and RB for lift {x}", x=", ".join(str(i + 1) for i in _vacios)))
             for i, s in enumerate(_sin):
-                if 0 < len(s) < 4:
+                if 0 < len(s) < 4 and _lifts:
+                    _faltan.append(t("{r} for {x}", r=", ".join(s), x=_filas_n[i]))
+                elif 0 < len(s) < 4:
                     _faltan.append(t("{r} for lift {x}", r=", ".join(s), x=str(i + 1)))
             if _faltan:
                 st.session_state.pop("rc_res", None)
@@ -373,7 +397,7 @@ def render_rail_cut_tab():
             else:
                 st.session_state["rc_res"] = {
                     "caso": 2, "res": compute_case2(lfkk, lfgk, [{k: _lect(r[k]) for k in _R4} for r in rows], subcaso),
-                    "subcaso": subcaso, "sub": sub, "n": int(n),
+                    "subcaso": subcaso, "sub": sub, "n": int(n), "nombres": list(_lifts),
                     "lfkk": float(lfkk), "lfgk": float(lfgk), "firma": _ahora}
                 st.session_state["_bajar_cpx_rc_res"] = True  # v625 · al resultado, solo si lo hay
 
@@ -391,25 +415,26 @@ def render_rail_cut_tab():
             st.caption(t("Sub-case: {x}", x=_sub_txt))
             mat = _result_matrix(["CutRZ", "CutRO", "CutRF", "CutRB"], res, _e["n"])
             st.subheader(t("Result — cuts (mm)"))
-            st.dataframe(mat, width="stretch", column_config=_cfg_mm(_e["n"]))
+            st.dataframe(mat, width="stretch", column_config=_cfg_mm(_e["n"], _e.get("nombres")))
             st.caption(t("The cut (mm) goes on the TOP rail of each line: car RZ, RO · "
                          "counterweight RF, RB."))
             # ⚠️ v682 · H14 del ciclo 4: «CutRF Lift 2 = −290» salía sin una palabra (y así se guardaba, CAL-0019). En el
             # Caso 2 un negativo es que el riel de arriba se queda CORTO: no hay nada que cortarle. Como en Buffers: se dice.
-            _neg = [(i + 1, k[3:], float(x.get(k) or 0)) for i, x in enumerate(res)
+            _neg = [(i, k[3:], float(x.get(k) or 0)) for i, x in enumerate(res)        # v753 · i = el índice
                     for k in ("CutRZ", "CutRO", "CutRF", "CutRB") if float(x.get(k) or 0) < 0]
             if _neg:
                 st.warning(t(":material/warning: A negative value means that top rail falls SHORT by that much: there "
                              "is nothing to cut off it. Check the measurement on site, and the sub-case (above or "
-                             "below the FFL): {x}.", x=", ".join(t("lift {i} {r} {v} mm", i=i, r=r, v=f"{v:.1f}")
+                             "below the FFL): {x}.", x=", ".join(t("{i} {r} {v} mm", r=r, v=f"{v:.1f}",
+                                                                   i=plan_ui.nombre_ascensor(_e.get("nombres"), i))
                                                                   for i, r, v in _neg)))
 
-            svg = rail_cut_svg({"elevadores": res}, caso=2, proyecto=_pr)
+            svg = rail_cut_svg({"elevadores": res}, caso=2, proyecto=_pr, nombres=_e.get("nombres"))
             _titulo_diagrama()
             incrustar.dibujo('<!DOCTYPE html><html><body style="margin:0;background:transparent">'
                 + svg + '</body></html>', 330)
 
-            _filas = [{d("Lift"): i + 1,
+            _filas = [{d("Lift"): plan_ui.fila_ascensor(_e.get("nombres"), i, d),
                        **{k: round(float(x.get(k) or 0), 1)
                           for k in ("CutRZ", "CutRO", "CutRF", "CutRB")}}
                       for i, x in enumerate(res)]
@@ -421,7 +446,8 @@ def render_rail_cut_tab():
                 svgs=[svg], tablas=[(d("Cuts per lift"), _filas)],
                 notas=[d("Case 2: the rail to cut is the last one installed (at the top).")]
                 + ([d("A negative value means that top rail falls short by that much: there is nothing to cut off "
-                      "it. Check the measurement on site, and the sub-case (above or below the FFL).")] if _neg else []))
+                      "it. Check the measurement on site, and the sub-case (above or below the FFL).")] if _neg else []),
+                siglas=SIGLAS_PDF_2)                     # v753 · la tabla «Abbreviations», del glosario
             render_guardar(herramienta="rieles", titulo_pdf=d("rail cutting"),
                            pdf_bytes=_pdf,
                            # v593 · en inglés y con su plural (decía «(encima) · 2 lift(s)»)
@@ -429,7 +455,8 @@ def render_rail_cut_tab():
                                     else d("Case 2 ({s}) · {n} lifts", s=_sub_doc, n=len(res)))
                            # v682 · H14: el aviso, también en lo guardado (lo lee el historial y el asistente)
                            + (d(" · CHECK: negative cut on {x}", x=", ".join(
-                               d("lift {i} {r}", i=i, r=r) for i, r, _v in _neg)) if _neg else ""),
+                               d("{i} {r}", i=plan_ui.nombre_ascensor(_e.get("nombres"), i, d), r=r)
+                               for i, r, _v in _neg)) if _neg else ""),
                            datos={"subcaso": _e["subcaso"], "elevadores": res},
                            nombre_archivo=f"Rail_cutting_case2_{_archivo(_pr, 'shaft')}_{_hoy}.pdf",
                            key="rc2", obra_id=str((_prj or {}).get("ID", "")),   # v592

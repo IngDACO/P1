@@ -4,6 +4,8 @@ Usa la API de Anthropic (Claude) con contexto completo del survey actual.
 """
 import streamlit as st
 
+from core import glosario     # v753 · las siglas de la guía
+
 try:
     import anthropic
 except Exception:
@@ -232,32 +234,23 @@ El paso encontrado indica cuánto hay que ampliar o corregir el shaft.
 
 ## SIGLAS DE LAS HERRAMIENTAS
 
-Esto es **todo** lo que sabes de estas siglas: lo que dice la app. Si te preguntan qué son, responde
-con esto y para: no añadas qué miden, cómo se miden ni qué significan sus letras. Si un fragmento de
-manual del contexto da más, úsalo y di que viene del manual.
+Esto es **todo** lo que sabes de estas siglas: el glosario de la app, el MISMO que sale en el (?) de cada
+campo (en inglés, como la pantalla; tradúcelo al idioma de quien pregunta). Si te preguntan qué son,
+responde con esto y para: no añadas nada que no diga (ni otra forma de medirlas, ni qué significan sus
+letras). Si una sigla no está aquí, di que no te consta. Si un fragmento de manual del contexto da más,
+úsalo y di que viene del manual.
 
-- **RZ, RO:** rieles de cabina, en mm, medidos en obra (Rails, Case 2).
-- **RF, RB:** rieles de contrapeso, en mm, medidos en obra (Rails, Case 2).
-- **HKP:** car striker ↔ buffer serving the 1st level: el valor de diseño, que viene del plano.
-- **HKPR:** esa misma distancia, la real, medida en obra en cada buffer.
-- **HQ:** travel height.
-- **HGP:** striker ↔ buffer: el valor de diseño, que viene del plano.
-- **HGPR:** esa misma distancia, la real, en el contrapeso y por elevador.
-- **DSTS:** cuánto bajar la cabina respecto al FFL del piso más alto para instalar los belts.
-- Belting **Case II** (el contrapeso arriba y la cabina abajo; el de DSTS es el Case I):
-  - **DTFFLCWS:** cuánto por debajo del FFL del piso más alto dejar el striker del contrapeso antes de instalar las STM.
-    DTFFLCWS = [HSG − (HSS2 + HP)] − [E + HGP] ± DCSFFLP, por elevador (calc_belting_case2 lo calcula).
-  - **HSG:** pit depth: del FFL del rellano de abajo al suelo del foso. Del plano.
-  - **HSS2:** CW buffer pedestal. Del plano.
-  - **HP:** CW buffer fully extended. Del plano.
-  - **E:** la elongación de las STM, de la tabla de Schindler con HQ en METROS (≤30 m → 45, ≤60 → 70, ≤90 → 95,
-    ≤120 → 115, ≤150 → 140 mm); pasados 150 m, a mano.
-  - **DCSFFLP:** del sill de la cabina al FFL del sill del rellano del foso, medido en obra por elevador: se suma si
-    el de la cabina queda encima, se resta si queda debajo, 0 a nivel.
-- **LFKK** y **LFGK** son dos valores del plano. Rails usa LFKK para los rieles de cabina y LFGK para
-  los de contrapeso, en Case 1 y en Case 2. **De estas dos NO tienes la definición:** no sabes qué
-  miden ni qué significan sus letras. Dilo así y manda al plano o a la oficina. ⚠️ Ninguna es «la del
-  primer riel» ni «la del último»: Case 1 y Case 2 usan las dos.
+{GLOSARIO_SIGLAS}
+
+Y además:
+- Rails usa LFKK para los rieles de cabina y LFGK para los de contrapeso, en Case 1 y en Case 2.
+  ⚠️ Ninguna es «la del primer riel» ni «la del último»: Case 1 y Case 2 usan las dos.
+- Belting **Case II** es el contrapeso arriba y la cabina abajo (el de DSTS es el Case I):
+  DTFFLCWS = [HSG − (HSS2 + HP)] − [E + HGP] ± DCSFFLP, por elevador (calc_belting_case2 lo calcula).
+- **E** sale de la tabla de Schindler con HQ en METROS (≤30 m → 45, ≤60 → 70, ≤90 → 95, ≤120 → 115,
+  ≤150 → 140 mm); pasados 150 m, a mano.
+- Si el plano nombra los ascensores («LIFT NUMBER (S)»: «Lift 2», o «Lift 1B.1» y «Lift 1B.2» en un
+  DUPLEX), Plumb, Rails y Belting ponen ese número de ascensores y los llaman así.
 
 ## CONFIDENCIALIDAD — REGLA ABSOLUTA E INNEGOCIABLE
 
@@ -519,6 +512,10 @@ apliquen) y cita la fuente (manual / sección / página). Si algo no está en lo
 Puedes explicar CÓMO USAR estas funciones y QUÉ SIGNIFICAN los resultados, pero NUNCA cómo se calculan
 internamente (fórmulas, algoritmos, código) — sigue aplicando la regla de confidencialidad de arriba.
 """
+
+# v753 · Las siglas, del glosario ÚNICO (`core/glosario.py`, tracker #34/#37/#39/#44): lo que sabe el asistente es lo
+# que dice el (?) de cada campo. Se pone al importar: la guía es fija y va en la caché (`_fijo`).
+SYSTEM_PROMPT = SYSTEM_PROMPT.replace("{GLOSARIO_SIGLAS}", glosario.para_el_asistente())
 
 # ── Personas según el rol de quien pregunta ─────────────────────────────
 # El agente se adapta a su interlocutor: uno para el técnico de campo (foco

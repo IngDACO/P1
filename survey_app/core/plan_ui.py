@@ -223,6 +223,59 @@ def lado_contrapeso(col, plano: dict, clave: str):
                       "for another: set it for this lift."))
 
 
+TOPE_ASCENSORES = 12        # el máximo de los controles «How many lifts» de Plumb, Rails y Belting
+
+
+def ascensores(prj: dict, plano: dict, clave_n: str, reabierto=False) -> list:
+    """v753 · #36/#40 del tracker: los ascensores que nombra el plano en «LIFT NUMBER (S)» (`extract_lift_numbers`:
+    ['Lift 2'], o ['Lift 1B.1', 'Lift 1B.2'] en un DUPLEX), o [] si no los nombra (un plano leído antes de v753 no
+    los trae). Pone su número en el control `clave_n` («How many lifts…») UNA vez por obra, como el lado del
+    contrapeso (v751): después manda lo que se teclee, y un cálculo reabierto trae el suyo. Lo comparten Plumb,
+    Rails y Belting; cada uno rotula sus filas con `nombre_ascensor`."""
+    nombres = []
+    for x in ((plano or {}).get("lifts") or []):
+        x = str(x).strip()
+        if x and x not in nombres:
+            nombres.append(x)
+    nombres = nombres[:TOPE_ASCENSORES]
+    pid = str((prj or {}).get("ID", ""))
+    marca = f"_{clave_n}_lifts_obra"
+    if prj and nombres and st.session_state.get(marca) != pid:
+        if not reabierto:
+            st.session_state[clave_n] = len(nombres)
+        st.session_state[marca] = pid
+    return nombres
+
+
+def nombre_ascensor(nombres, i: int, tr=t) -> str:
+    """El rótulo del ascensor `i` (desde 0): el que da el plano, o «Lift i+1» (`tr` = `t` en pantalla, `d` en un
+    documento). El nombre del plano es un DATO: no se traduce."""
+    nombres = list(nombres or [])
+    return nombres[i] if 0 <= i < len(nombres) else tr("Lift {n}", n=i + 1)
+
+
+def fila_ascensor(nombres, i: int, tr=t):
+    """La celda «Lift» de una tabla de resultados: el NÚMERO (1, 2…), como siempre, si el plano no nombra los
+    ascensores; con nombres, el texto de TODOS (`nombre_ascensor`, «Lift N» para los que no nombra): una columna con
+    números y textos mezclados no la pinta Arrow."""
+    return nombre_ascensor(nombres, i, tr) if nombres else i + 1
+
+
+def pie_ascensores(col, nombres, n: int):
+    """Bajo «How many lifts…»: de dónde salen los nombres; y si se teclea otro número, que los demás son «Lift N»."""
+    if not nombres:
+        return
+    from core.maps import literal_md         # texto del PDF: tal cual, sin que un * o un _ lo deformen (v625)
+    x = " · ".join(literal_md(n) for n in nombres)
+    if n == len(nombres):
+        col.caption(t(":material/description: From the drawing (LIFT NUMBER (S)): {x}", x=x))
+    elif n > len(nombres):
+        col.caption(t(":material/description: From the drawing (LIFT NUMBER (S)): {x} — the others are numbered.",
+                      x=x))
+    else:
+        col.caption(t(":material/info: The drawing names {k} lifts: {x}.", k=len(nombres), x=x))
+
+
 def _boton_archivos(prj: dict):
     """El botón «Open the project's Files» (solo el administrador: el campo no sube planos a la obra)."""
     rol = (st.session_state.get("auth") or {}).get("rol", "")
@@ -259,8 +312,10 @@ def _cabecera(prj: dict, datos: dict, fichado: bool, usa=None):
                    t(":material/description: **{x}** · {y}", x=_n, y=plan_data.resumen(datos)))
         _faltan = faltan_para(datos, usa)                # v752 · solo lo que usa ESTA herramienta
         if _faltan:
-            st.caption(t(":orange[:material/warning:] The drawing did not give: {x} — enter "
-                         "them by hand.")
+            # v753 · con UNA cota, «enter it» (Buffers: «… HGP — enter them by hand», visto al medir v752)
+            st.caption((t(":orange[:material/warning:] The drawing did not give: {x} — enter "
+                          "them by hand.") if len(_faltan) > 1 else
+                        t(":orange[:material/warning:] The drawing did not give: {x} — enter it by hand."))
                        .replace("{x}", ", ".join(_faltan[:8])
                                 + ("…" if len(_faltan) > 8 else "")))
     else:

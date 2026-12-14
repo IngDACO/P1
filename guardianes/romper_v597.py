@@ -27,11 +27,13 @@ SV = "core/survey_ui.py"
 TOPE_S = 600
 
 ROTURAS = [
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ Rails: el resumen guardado vuelve a redondear a entero (650.5 → «650»)", RU,
-     [("                               d(\"Lift {i}: {c}/{w}\", i=i + 1, c=f\"{x['CutRC']:.1f}\",\n",
-       "                               d(\"Lift {i}: {c}/{w}\", i=i + 1, c=f\"{x['CutRC']:.0f}\",\n")]),
+     [("                                 c=f\"{x['CutRC']:.1f}\", w=f\"{x['CutRCW']:.1f}\")\n",
+       "                                 c=f\"{x['CutRC']:.0f}\", w=f\"{x['CutRCW']:.1f}\")\n")]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("Rails: la tabla de cortes vuelve sin formato", RU,
-     [('            st.dataframe(mat, width="stretch", column_config=_cfg_mm(_e["n"]))\n'
+     [('            st.dataframe(mat, width="stretch", column_config=_cfg_mm(_e["n"], _e.get("nombres")))\n'
        '            # v593 · el signo',
        '            st.dataframe(mat, width="stretch", column_config=tabla.cfg())\n'
        '            # v593 · el signo')]),
@@ -90,7 +92,7 @@ ROTURAS = [
      [('"X inicial (mm)": tabla.mm1(t("X start (mm)"))', '"X inicial (mm)": st.column_config.Column(t("X start (mm)"))')]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", RU,
-           [("def _cfg_mm(n):\n", "def _cfg_mm(n):   # (control)\n")])
+           [("def _cfg_mm(n, nombres=None):\n", "def _cfg_mm(n, nombres=None):   # (control)\n")])
 
 
 def corre():

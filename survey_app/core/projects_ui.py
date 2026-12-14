@@ -658,6 +658,15 @@ def _cargar_plano(pid: str):
                 st.error(f"The drawing could not be read: {e}")
 
 
+def _nota_opcional(h: dict, label: str) -> str:
+    """v753 · El chip gris de un dato opcional: `nota_opcional` puede ser una por herramienta o una por dato (Belting:
+    los del caso II y los ascensores dicen cosas distintas)."""
+    nota = h.get("nota_opcional")
+    if isinstance(nota, dict):
+        nota = nota.get(label)
+    return nota or t("not read · case II only")
+
+
 def _plano_herramientas_html(datos) -> str:
     """Tabla: qué le da el plano a CADA una de las 5 herramientas técnicas (v175).
 
@@ -672,12 +681,12 @@ def _plano_herramientas_html(datos) -> str:
                 chips.append(
                     '<span style="display:inline-block;background:#e8f5e9;color:#1b5e20;'
                     'border-radius:6px;padding:2px 8px;margin:2px 3px;font-size:12px;">'
-                    f'{label}: <b>{val}</b></span>')
+                    f'{label}: <b>{_esc_html(str(val))}</b></span>')   # v753 · los nombres de ascensor son texto del PDF
             elif label in (h.get("opcionales") or ()):     # v739 · no es una falta: gris y sin ⚠
                 chips.append(
                     '<span style="display:inline-block;background:#f1f3f5;color:#6b7280;'
                     'border-radius:6px;padding:2px 8px;margin:2px 3px;font-size:12px;">'
-                    f'{label}: {h.get("nota_opcional") or t("not read · case II only")}</span>')
+                    f'{label}: {_nota_opcional(h, label)}</span>')
             else:
                 chips.append(
                     '<span style="display:inline-block;background:#fdecea;color:#b71c1c;'

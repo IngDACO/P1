@@ -19,17 +19,20 @@ BL = "core/belting.py"
 TOPE_S = 600
 
 ROTURAS = [
+    # v753 · re-anclada: `medida()` en vez de `float(x or 0)` (una celda vacía es NaN, tracker); la misma rotura
     ("⚠️ un ascensor SIN MEDIR vuelve a dar «DSTS -99 mm · above FFL»", BE,
-     [("        _sin = [str(i + 1) for i, x in enumerate(hgpr_list) if float(x or 0) <= 0]\n",
+     [("        _sin = [i for i, x in enumerate(hgpr_list) if medida(x) <= 0]\n",
        "        _sin = []\n")]),
+    # v753 · re-anclada: `medida()` en vez de `float(x or 0)` (una celda vacía es NaN, tracker); la misma rotura
     ("…o sin HQ/HGP vuelve a calcular", BE,
-     [('        _faltan = [x for x, val in (("HQ", hq), ("HGP", hgp)) if float(val or 0) <= 0]\n',
+     [('        _faltan = [x for x, val in (("HQ", hq), ("HGP", hgp)) if medida(val) <= 0]\n',
        "        _faltan = []\n")]),
     ("⚠️ los resultados viejos vuelven a pasar por buenos", BE,
      [('    _vig = est.get("firma") == _ahora\n', "    _vig = True\n")]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("…o se calcula sin guardar su huella (nunca vigente)", BE,
-     [('                                    "hgp": hgp, "hq": hq, "firma": _ahora}\n',
-       '                                    "hgp": hgp, "hq": hq}\n')]),
+     [('                                    "hgp": hgp, "hq": hq, "firma": _ahora, "nombres": list(_lifts)}\n',
+       '                                    "hgp": hgp, "hq": hq, "nombres": list(_lifts)}\n')]),
     ("…o el bloque de guardar deja de saberlo", BE,
      [("                   vigente=_vig)                                           # v595\n",
        "                   )\n")]),
@@ -44,15 +47,18 @@ ROTURAS = [
     ("vuelve «21 mm below from the top FFL»", BE,
      [('    return (d("{x} mm below the top FFL", x=f"{abs(v):.1f}") if v > 0\n',
        '    return (d("{x} mm below from the top FFL", x=f"{abs(v):.0f}") if v > 0\n')]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("vuelve «HGPR lift 1» sin `t()`", BE,
-     [('        v = cols[i % len(cols)].number_input(t("HGPR · Lift {n}", n=i + 1), step=0.5,\n',
+     [('        v = cols[i % len(cols)].number_input(t("HGPR · {l}", l=plan_ui.nombre_ascensor(_lifts, i)), step=0.5,\n',
        '        v = cols[i % len(cols)].number_input(f"HGPR lift {i+1}", step=0.5,\n')]),
     ("la leyenda vuelve al lápiz que no llevan los campos", BE,
      [('    st.markdown(t("**Data**  ·  :material/description: = from the drawing · :material/edit: = by hand"))\n',
        '    st.markdown(t("**Data**  ·  :material/description: = from the drawing · ✏️ = by hand"))\n')]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("vuelve «E1: DSTS 21.0» al resumen guardado", BE,
-     [('    _resumen = ", ".join(d("Lift {i}: DSTS {x}", i=r["elevador"], x=f"{float(r[\'dsts\']):.1f}")\n',
-       '    _resumen = ", ".join(f"E{r[\'elevador\']}: DSTS {r[\'dsts\']}"\n')]),
+     [('    _resumen = ", ".join(d("{l}: DSTS {x}", l=plan_ui.nombre_ascensor(_nom, int(r["elevador"]) - 1, d),\n'
+       '                           x=f"{float(r[\'dsts\']):.1f}") for r in results)',
+       '    _resumen = ", ".join(f"E{r[\'elevador\']}: DSTS {r[\'dsts\']}" for r in results)')]),
     ("vuelve «belting.pdf»", BE,
      [("                   nombre_archivo=f\"Belting_{_archivo(_pr, 'shaft')}_\"\n",
        '                   nombre_archivo=f"belting_"\n')]),
@@ -67,8 +73,10 @@ ROTURAS = [
      [('        st.info(t(":material/replay: Reopened calculation **{x}**. Adjust whatever you need and "\n'
        '                  "calculate again.", x=_reab))\n',
        '        st.info(f":material/replay: Reopened calculation **{_reab}**. Adjust whatever you need and calculate again.")\n')]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ «Elevator» vuelve al diagrama", BL,
-     [('{_d("Lift {n}", n=r["elevador"])}', '{_d("Elevator")} {r["elevador"]}')]),
+     [('    return str(nombres[n - 1]) if 0 < n <= len(nombres) else _d("Lift {n}", n=n)',
+       '    return str(nombres[n - 1]) if 0 < n <= len(nombres) else _d("Elevator") + f" {n}"')]),
     ("⚠️ el nombre vuelve sin medir ni escapar en el diagrama", BL,
      [("{texto_svg.cabe(proyecto, VW - 36, 9, True)}", "{proyecto}")]),
     ("una herramienta vuelve a su selector de plano sin `t()`", "core/rail_cut_ui.py",

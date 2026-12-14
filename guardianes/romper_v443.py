@@ -41,8 +41,9 @@ ROTURAS = [
     ("core/plumb_ui.py", 'disabled=["Elevador"]', 'disabled=["Lift"]',
      "se traduce la columna del editor de plomada"),
     # ── la tabla de resultado que va al PDF de obra ──
-    ("core/rail_cut_ui.py", '_filas = [{d("Lift"): i + 1, "L (mm)"',
-     '_filas = [{"Elevador": i + 1, "L (mm)"',
+    # v753 · re-anclada: la celda es `plan_ui.fila_ascensor(...)` (#36/#40); la misma rotura
+    ("core/rail_cut_ui.py", '_filas = [{d("Lift"): plan_ui.fila_ascensor(_e.get("nombres"), i, d), "L (mm)"',
+     '_filas = [{"Elevador": plan_ui.fila_ascensor(_e.get("nombres"), i, d), "L (mm)"',
      "la tabla del PDF vuelve al español"),
 ]
 

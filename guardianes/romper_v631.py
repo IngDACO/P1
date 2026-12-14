@@ -19,19 +19,32 @@ A = "core/prestart_pdf.py"
 
 ROTURAS = [
     # ── Las siglas en la guía ──
-    ("⚠️ RZ y RO pasan a ser de contrapeso", C,
-     [("- **RZ, RO:** rieles de cabina,", "- **RZ, RO:** rieles de contrapeso,")]),
+    # v753 · re-anclada: la sigla se define en el glosario (`core/glosario.py`, #34), que copia la guía; la misma rotura
+    ("⚠️ RZ y RO pasan a ser de contrapeso", "core/glosario.py",
+     [('    "RZ": ("Car rail (Case 2)", "From the top of the second-to-last car rail to the FFL of the top landing, "',
+       '    "RZ": ("Counterweight rail (Case 2)", "From the top of the second-to-last counterweight rail to the FFL of the top landing, "'),
+      ('    "RO": ("Car rail (Case 2)", "From the top of the second-to-last car rail to the FFL of the top landing, "',
+       '    "RO": ("Counterweight rail (Case 2)", "From the top of the second-to-last counterweight rail to the FFL of the top landing, "')]),
+    # v753 · re-anclada: la línea va entera en una (antes partida en dos); la misma rotura
     ("⚠️ LFKK vuelve a ser «el del primer riel»", C,
-     [("Rails usa LFKK para los rieles de cabina y LFGK para\n  los de contrapeso, en Case 1 y en Case 2.",
-       "Rails usa LFKK para el primer riel y LFGK para\n  el último.")]),
-    ("⚠️ le ponen una definición sin glosario", C,
-     [("- **LFKK** y **LFGK** son dos valores del plano.", "- **LFKK** es la longitud del riel de cabina.")]),
+     [("Rails usa LFKK para los rieles de cabina y LFGK para los de contrapeso, en Case 1 y en Case 2.",
+       "Rails usa LFKK para el primer riel y LFGK para el último.")]),
+    # v753 · re-anclada: LFKK ya tiene definición, la nota del plano, en el glosario (#34); la rotura le pone otra, inventada
+    ("⚠️ le ponen una definición sin el plano (LFKK, «la longitud del riel de cabina»)", "core/glosario.py",
+     [('    "LFKK": ("Top landing to the end of the last car rail", "Used for the car rails, in Case 1 and Case 2.",\n'
+       '             "drawing", "LFKK = DISTANCE FROM TOP LANDING TO END LAST CAR GUIDE RAIL"),',
+       '    "LFKK": ("Length of the car rail", "Used for the car rails, in Case 1 and Case 2.",\n'
+       '             "drawing", ""),')]),
+    # v753 · re-anclada: lo que no tiene se dice ahora «Si una sigla no está aquí, di que no te consta»; la misma rotura
     ("⚠️ deja de decir que no tiene la definición", C,
-     [("**De estas dos NO tienes la definición:** no sabes qué\n  miden ni qué significan sus letras. ", "")]),
+     [("letras). Si una sigla no está aquí, di que no te consta. ", "letras). ")]),
+    # v753 · re-anclada: la línea va entera en una; la misma rotura
     ("⚠️ ya no descarta lo del primer riel", C,
-     [(" ⚠️ Ninguna es «la del\n  primer riel» ni «la del último»: Case 1 y Case 2 usan las dos.", "")]),
+     [("\n  ⚠️ Ninguna es «la del primer riel» ni «la del último»: Case 1 y Case 2 usan las dos.", "")]),
+    # v753 · re-anclada: la frase de parar, con el glosario delante; la misma rotura
     ("⚠️ el bloque deja de mandar parar", C,
-     [("responde\ncon esto y para: no añadas qué miden, cómo se miden ni qué significan sus letras. ", "responde\ncon esto. ")]),
+     [("responde con esto y para: no añadas nada que no diga (ni otra forma de medirlas, ni qué significan sus\nletras). ",
+       "responde con esto. ")]),
     ("⚠️ vuelve la línea vieja de Rails", C,
      [("- **Rails:** el corte de riel de cada elevador, con LFKK y LFGK del plano. **Case 1:** el corte va",
        "- **Rails:** lee LFKK (primer riel) y LFGK (último riel) del plano. **Case 1:** el corte va")]),

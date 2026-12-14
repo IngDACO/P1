@@ -44,25 +44,9 @@ VALID_RANGES = {
     "BKF2": (20,   1200),
 }
 
-PARAM_DESCRIPTIONS = {
-    "BS":   "Ancho del hueco (shaft width)",
-    "BT":   "Ancho del contrapeso",
-    "BK":   "Ancho de cabina",
-    "BKS":  "Distancia entre rieles de cabina",
-    "TK":   "Profundidad de cabina",
-    "TKA":  "Profundidad del umbral de cabina",
-    "TKS":  "Cabina umbral a umbral de rellano",
-    "TSW":  "Pared frontal a umbral de cabina",
-    "TKSW": "Pared frontal a eje de rieles",
-    "TS":   "Profundidad del hueco",
-    "SF1":  "Pared izquierda a eje de riel",
-    "SF2":  "Pared derecha a eje de riel",
-    "SG":   "Centro contrapeso a pared",
-    "TG":   "Ancho del contrapeso (guía)",
-    "BGS":  "Distancia entre rieles de contrapeso",
-    "BKF1": "Retorno frontal izquierdo",
-    "BKF2": "Retorno frontal derecho",
-}
+# v753 · Las descripciones de las siglas (eran `PARAM_DESCRIPTIONS`, en español en una pantalla inglesa y con BT
+# «ancho del contrapeso») viven SOLO en `core/glosario.py`: el (?) del Survey, el de las otras 4 herramientas, el
+# asistente y el PDF leen de allí.
 
 
 def _in_range(param: str, value: float) -> bool:
@@ -601,6 +585,52 @@ def extract_counterweight_side(pdf_file) -> dict:
     except Exception as e:
         logger.warning("extract_counterweight_side: %s", e)
     return {"lado": lados[0] if len(lados) == 1 else None, "lados": lados}
+
+
+_LIFT_ETQ_RE = re.compile(r"LIFT\s*NUMBER\s*\(\s*S\s*\)", re.I)
+# El nombre JUSTO detrás de la etiqueta: «Lift 2», «Lift 1A.1», «Lift E3», «Lift 2 (West)», «L12».
+_LIFT_NOMBRE = r"(LIFT\s+[A-Z]?\d{1,7}[A-Z]?(?:\.\d{1,2})?(?:\s*\([A-Z]+\))?|L\d{1,3})"
+_LIFT_TRAS_RE = re.compile(r"^\s*" + _LIFT_NOMBRE + r"(?![\w.])", re.I)
+# La forma de TABLA: la etiqueta en una fila de cabeceras y el nombre al FINAL de cada fila de debajo
+# («2400 630 1060 2100 Lift 2»).
+_LIFT_FILA_RE = re.compile(r"^\s*(?:\d+\s+){2,}" + _LIFT_NOMBRE + r"\s*$", re.I)
+
+
+def _lift_limpio(v: str) -> str:
+    v = re.sub(r"\s+", " ", v).strip()
+    return "Lift" + v[4:] if v.upper().startswith("LIFT") else v.upper()
+
+
+def extract_lift_numbers(pdf_file) -> list:
+    """v753 · #36/#40 del tracker: los ascensores que nombra el plano en «LIFT NUMBER (S)» → ['Lift 2'], o
+    ['Lift 1B.1', 'Lift 1B.2'] en un DUPLEX; [] si no los nombra. Medido antes de usarlo en los 451 planos de la
+    oficina: 28 traen la etiqueta, 27 dan nombre (23 uno, 4 dos; formas «Lift 2», «Lift 1A.1», «Lift E3», «L12»,
+    «Lift 2 (West)») y el otro la lleva en una tabla sin valor; ninguno de los 424 sin etiqueta da un nombre."""
+    nombres = []
+    try:
+        for txt, plano in page_texts(pdf_file):
+            for bloque in (txt, plano):
+                lineas = bloque.split("\n")
+                for i, linea in enumerate(lineas):
+                    m = _LIFT_ETQ_RE.search(linea)
+                    if not m:
+                        continue
+                    hall = []
+                    n = _LIFT_TRAS_RE.match(linea[m.end():])
+                    if n:
+                        hall.append(n.group(1))
+                    else:
+                        k = i + 1
+                        while k < len(lineas) and _LIFT_FILA_RE.match(lineas[k]):
+                            hall.append(_LIFT_FILA_RE.match(lineas[k]).group(1))
+                            k += 1
+                    for h in hall:
+                        v = _lift_limpio(h)
+                        if v not in nombres:
+                            nombres.append(v)
+    except Exception as e:
+        logger.warning("extract_lift_numbers: %s", e)
+    return nombres
 
 
 def extract_hkp(pdf_file) -> dict:

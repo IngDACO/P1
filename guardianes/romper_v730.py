@@ -48,8 +48,10 @@ ROTURAS = [
      [('**{f"Elevador {i+1}": [""] * 4 for i in range(n)}})', '**{f"Elevador {i+1}": ["0"] * 4 for i in range(n)}})')]),
     ("⚠️ la matriz nace en NaN (Streamlit pinta «None» en cada celda: la 1ª versión de v730)", RC,
      [('**{f"Elevador {i+1}": [""] * 4 for i in range(n)}})', '**{f"Elevador {i+1}": [float("nan")] * 4 for i in range(n)}})')]),
+    # v753 · re-anclada: dos ramas (con y sin los nombres del plano); se rompen las dos, la misma rotura
     ("⚠️ B17: una celda vacía de un ascensor a medias ya no se dice (calcula con lo que haya)", RC,
-     [("                if 0 < len(s) < 4:", "                if 4 < len(s):")]),
+     [("                if 0 < len(s) < 4 and _lifts:", "                if 4 < len(s) and _lifts:"),
+      ("                elif 0 < len(s) < 4:", "                elif 4 < len(s):")]),
     ("`_lect` lee el vacío (NaN) como 0", RC,
      [("    return None if f != f else f", "    return 0.0 if f != f else f")]),
     ("la firma vuelve a leer el vacío como 0 (vaciar un 0 no deja el resultado viejo)", RC,
@@ -63,8 +65,9 @@ ROTURAS = [
        'compute_case2(lfkk, lfgk, rows, subcaso)')]),
     ("sin el aviso bajo la tabla («An empty cell…»)", RC,
      [('        st.caption(t("An empty cell has not been measured yet; type 0 only if the reading really is 0."))\n', "")]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ la columna de la matriz pasa a NÚMEROS (una celda vacía pinta «None»)", RC,
-     [('tabla.derecha(t("Lift {n}", n=i + 1))', 'st.column_config.NumberColumn(t("Lift {n}", n=i + 1))')]),
+     [('tabla.derecha(_filas_n[i])', 'st.column_config.NumberColumn(_filas_n[i])')]),
     # ── A3 · Timeclock ──
     ("⚠️ C09: lo de hoy vuelve a «Nothing clocked today yet»", TU,
      [('_de_hoy = str(ult[0].get("entrada", ""))[:10] == clock.today().isoformat()', "_de_hoy = False")]),

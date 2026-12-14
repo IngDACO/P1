@@ -99,8 +99,10 @@ chk("la sonda SÍ encuentra una llamada y un import cuando los hay (trampa nº12
 # manual), sin altura fija ni componente que relance la página al montarse. Lo vigila verif_v717 (sección 10).
 # v738 · un 18º, a propósito: el dibujo del Belting case II (`belting_ui._render_caso2`, en una caja con
 # desplazamiento lateral y ancho mínimo para el móvil). El inventario sigue EXACTO.
-chk("los 18 dibujos van por `incrustar.dibujo` (los 2 cronómetros, desde v717, por `st.html`)",
-    sum(_dib.values()) == 18, _dib)
+# v753 · un 19º, a propósito: «Where is it measured?» del Survey (`donde_se_mide_ui.render`, tracker #29): el dibujo
+# de BSR, FS o LengthTemplate con los valores de la obra. El inventario sigue EXACTO.
+chk("los 19 dibujos van por `incrustar.dibujo` (los 2 cronómetros, desde v717, por `st.html`)",
+    sum(_dib.values()) == 19 and _dib.get("core/donde_se_mide_ui.py") == 1, _dib)
 # v553 · un 4º, a propósito: llevar la vista a la ficha rápida recién abierta en el Panel
 # (`roster_ui._ficha_rapida`, una vez por apertura). El inventario sigue siendo EXACTO: un
 # script nuevo tiene que entrar aquí con su razón, no colarse.

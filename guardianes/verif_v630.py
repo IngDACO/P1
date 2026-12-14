@@ -158,9 +158,13 @@ chk("⚠️ siglas: no se deducen por el nombre", "NUNCA deduzcas" in _r and "Sa
 chk("pantallas: no se suponen", "No supongas que existe" in _r)
 chk("sus datos: no da cifras que no tiene", "sin dar ninguna cifra" in _r)
 chk("no le quita responder de instalación", "preguntas generales de instalación" in _r)
-chk("⚠️ LFKK sigue sin definirse (espera al glosario): no le demos una definición falsa",
-    all(not re.search(r"(LFKK|LFGK)\s*(=|:|es |significa)", ln) for ln in P.splitlines()),
-    [ln for ln in P.splitlines() if "LFKK" in ln])
+# ⚠️ v753 · CADUCADO: el glosario llegó (tracker #34/#37/#39/#44). LFKK y LFGK se definen ya, pero SOLO con la nota
+# del propio plano («LFKK = DISTANCE FROM TOP LANDING TO END LAST CAR GUIDE RAIL», 3 planos del corpus la traen):
+# las únicas líneas que las definen son las del glosario, y citan esa nota.
+_def = [ln for ln in P.splitlines() if re.search("(LFKK|LFGK)[ ]*(=|:|es |significa)", ln)]
+chk("⚠️ LFKK y LFGK solo se definen con la nota del plano (las dos líneas del glosario, nada más)",
+    len(_def) == 2 and all(ln.startswith(("- **LFKK**", "- **LFGK**")) and "DISTANCE FROM TOP LANDING TO END LAST"
+                           in ln for ln in _def), _def)
 
 
 sec("6. La persona del campo")

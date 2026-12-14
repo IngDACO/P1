@@ -21,9 +21,10 @@ TOPE_S = 600
 ROTURAS = [
     ("⚠️ los resultados viejos vuelven a pasar por buenos", PL,
      [('    _vigente = data.get("firma") == _ahora\n', "    _vigente = True\n")]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("…o el cálculo deja de apuntar sus entradas (todo saldría viejo)", PL,
-     [('        st.session_state["plb_res_multi"] = {"n": n, "firma": _ahora, "results": [compute_plumb({\n',
-       '        st.session_state["plb_res_multi"] = {"n": n, "results": [compute_plumb({\n')]),
+     [('        st.session_state["plb_res_multi"] = {"n": n, "firma": _ahora, "nombres": list(_lifts),\n',
+       '        st.session_state["plb_res_multi"] = {"n": n, "nombres": list(_lifts),\n')]),
     ("⚠️ el que no cabe vuelve a decir también «move the assembly»", PL,
      [('        else:\n            st.info(t("{l}: BSR < BS → **move the assembly {x} mm towards the {s}** (the Omega "\n',
        '        if True:\n            st.info(t("{l}: BSR < BS → **move the assembly {x} mm towards the {s}** (the Omega "\n')]),
@@ -37,9 +38,10 @@ ROTURAS = [
      [('            d("Fit"): _encaje_txt(r.get("displacement")),\n', ""),
       ('            "BSR (mm)": round(r.get("bsr", 0), 1),\n',
        '            "BSR (mm)": round(r.get("bsr", 0), 1),\n            d("Fit"): _encaje_txt(r.get("displacement")),\n')]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ vuelve «… · Lift 3» al cajetín", PL,
-     [('        suf = d("lift {i} of {n}", i=i, n=n) if n > 1 else ""\n',
-       '        suf = d("Lift {i}", i=i)\n')]),
+     [('               else (d("lift {i} of {n}", i=i, n=n) if n > 1 else ""))\n',
+       '               else d("Lift {i}", i=i))\n')]),
     ("vuelve «towards the L side»", PL,
      [('    return d("left") if str(s) == "L" else d("right") if str(s) == "R" else str(s or "")\n',
        '    return str(s or "")\n')]),

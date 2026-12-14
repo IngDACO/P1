@@ -30,3 +30,14 @@ def cabe(texto, ancho_px: float, tam: float, negrita: bool = False) -> str:
             s = s[:-1]
         s = s.rstrip(" ·—-") + "…"
     return escape(s)
+
+
+def ajustado(texto, ancho_px: float, tam: float, negrita: bool = False, minimo: float = 6.0) -> tuple:
+    """v753 · (tamaño, texto ESCAPADO) para que `texto` quepa en `ancho_px`: baja la letra de medio en medio punto
+    hasta `minimo` y, si ni así cabe, lo corta con «…» (`cabe`). Para un nombre de ascensor del plano («Lift 1B.2
+    (West)») donde antes iba «Lift 2»."""
+    s = " ".join(str(texto or "").split())
+    fs = float(tam)
+    while fs > minimo and ancho(s, fs, negrita) > ancho_px:
+        fs -= 0.5
+    return fs, cabe(s, ancho_px, fs, negrita)

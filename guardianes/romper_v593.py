@@ -35,8 +35,9 @@ ROTURAS = [
     ("⚠️ el Caso 2 vuelve a decidir por el TEXTO de la opción", RU,
      [('        subcaso = "encima" if sub == _S1 else "debajo"      # código del motor (`compute_case2`)\n',
        '        subcaso = "encima" if str(sub).startswith("Arriba") else "debajo"\n')]),
+    # v753 · re-anclada: el aviso tiene dos ramas (con y sin los nombres del plano); se vacía la lista que las alimenta, la misma rotura
     ("⚠️ el Caso 2 vuelve a calcular con un ascensor en 0", RU,
-     [("            if _vacios:\n", "            if False:\n")]),
+     [("            _vacios = [i for i, s in enumerate(_sin) if len(s) == 4]\n", "            _vacios = []\n")]),
     ("el Caso 2 vuelve a borrar las columnas al cambiar el nº de ascensores", RU,
      [("            for _c, _v in _prev.items():\n", "            for _c, _v in {}.items():\n")]),
     ("cambiar el sub-caso deja de dejar viejo el resultado", RU,
@@ -58,9 +59,10 @@ ROTURAS = [
      [('        if _plano.get("lfkk") or _plano.get("lfgk"):\n', "        if False:\n")]),
     ("las cifras dejan de llevar al diagrama", RU,
      [('                st.session_state["_bajar_cpx_rc_dibujo"] = True\n', "")]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ vuelve «Elev.» al diagrama", RC,
-     [("{_d(\"Lift {n}\", n=i + 1)}</text>')   # v593 · era «Elev.»",
-       "{_d(\"Elev.\")} {i+1}</text>')")]),
+     [('    txt = nombres[i] if 0 <= i < len(nombres) else _d("Lift {n}", n=i + 1)',
+       '    txt = nombres[i] if 0 <= i < len(nombres) else _d("Elev.") + f" {i + 1}"')]),
     ("⚠️ el nombre vuelve sin medir ni escapar («&» rompe el SVG)", RC,
      [("                f'font-weight=\"bold\">{texto_svg.cabe(proyecto, _libre, 9, True)}</text>')\n",
        "                f'font-weight=\"bold\">{proyecto}</text>')\n")]),

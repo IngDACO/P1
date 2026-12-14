@@ -16,6 +16,8 @@ from core.tool_pdf import tool_pdf
 from core.tool_save_ui import render_guardar
 from core import tool_save_ui
 from core import tabla
+from core.num import medida               # v753 · una celda vacía (NaN) cuenta como 0
+from core import glosario                # v753 · el (?) de cada sigla, de UN sitio (tracker #34/#37/#39/#44)
 from core import incrustar
 from core import flash
 from core import clock
@@ -52,7 +54,7 @@ def _firma(*vals) -> tuple:
     out = []
     for v in vals:
         if isinstance(v, (list, tuple)):
-            out.append(tuple(round(float(x or 0), 3) for x in v))
+            out.append(tuple(round(medida(x), 3) for x in v))
         elif isinstance(v, (int, float)):
             out.append(round(float(v), 3))
         else:
@@ -60,15 +62,22 @@ def _firma(*vals) -> tuple:
     return tuple(out)
 
 
-def _se_puede(bks, rail, tksw, lt, bs, bsr_list) -> bool:
+# v753 · Las siglas del PDF de la plomada → su tabla «Abbreviations» (`tool_pdf`, del glosario)
+SIGLAS_PDF = ["BKS", "RAIL", "TKSW", "LengthTemplate", "SF1", "SF2", "BS", "BSR", "DBP", "DBPW", "RW", "d1", "d2",
+              "di", "dd"]
+
+
+def _se_puede(bks, rail, tksw, lt, bs, bsr_list, nombres=()) -> bool:
     """⚠️ v594 · Sin datos no se calcula: con un BSR en 0 (un ascensor sin medir) la plomada
     calculaba igual y daba un replanteo sin sentido — como Rails (v593) y Buffers (v594). Si
     falta algo, lo dice, quita el resultado anterior y devuelve False."""
     _faltan = [x for x, v in (("BKS", bks), ("RAIL", rail), ("TKSW", tksw),
-                              ("LengthTemplate", lt), ("BS", bs)) if float(v or 0) <= 0]
-    _sin = [str(i + 1) for i, x in enumerate(bsr_list) if float(x or 0) <= 0]
-    if _sin:
-        _faltan.append(t("the BSR measured on lift {x}", x=", ".join(_sin)))
+                              ("LengthTemplate", lt), ("BS", bs)) if medida(v) <= 0]
+    _sin = [i for i, x in enumerate(bsr_list) if medida(x) <= 0]
+    if _sin and nombres:                  # v753 · con los nombres del plano: «… on Lift 1B.2»
+        _faltan.append(t("the BSR measured on {x}", x=", ".join(plan_ui.nombre_ascensor(nombres, i) for i in _sin)))
+    elif _sin:
+        _faltan.append(t("the BSR measured on lift {x}", x=", ".join(str(i + 1) for i in _sin)))
     if not _faltan:
         return True
     st.session_state.pop("plb_res_multi", None)
@@ -110,6 +119,7 @@ def render_plumb_tab():
     # trae el suyo: no se pisa.
     _cw = (_plano or {}).get("cw_lado")
     _pid_plb = str((_prj or {}).get("ID", ""))
+    _lifts = plan_ui.ascensores(_prj, _plano, "plb_n", reabierto=bool(_reab))    # v753 · #36/#40: LIFT NUMBER (S)
     if _prj and _cw in ("R", "L") and st.session_state.get("_plb_omega_obra") != _pid_plb:
         if not _reab:
             st.session_state["plb_omega"] = _cw
@@ -136,7 +146,7 @@ def render_plumb_tab():
             st.session_state["plb_lt"] = float(_sv_prj["LengthTemplate"])
         _bdf = st.session_state.get("plb_bsr_df")
         if float(_sv_prj.get("BSR") or 0) > 0 and (_bdf is None
-                                                   or not any(float(x or 0) for x in _bdf["BSR (mm)"])):
+                                                   or not any(medida(x) for x in _bdf["BSR (mm)"])):
             # la tabla se rehace abajo, en su ÚNICO sitio (las filas «Lift N»), con este BSR de primero
             st.session_state["plb_bsr_df"] = None
             st.session_state["_plb_bsr_sv"] = float(_sv_prj["BSR"])
@@ -186,19 +196,23 @@ def render_plumb_tab():
     st.markdown(t("**Shaft template (shared)**  ·  :material/description: = from the drawing · "
                   ":material/edit: = by hand"))
     c1, c2, c3, c4 = st.columns(4)
-    bks  = c1.number_input(t(":material/description: BKS (mm)"),            step=0.5, key="plb_bks")
-    rail = c2.number_input(t(":material/description: RAIL (mm)"),           step=0.5, key="plb_rail")
-    tksw = c3.number_input(t(":material/description: TKSW (mm)"),           step=0.5, key="plb_tksw")
-    lt   = c4.number_input(t(":material/edit: LengthTemplate (mm)"), step=0.5, key="plb_lt")
+    bks  = c1.number_input(t(":material/description: BKS (mm)"),            step=0.5, key="plb_bks",
+                           help=glosario.ayuda("BKS"))
+    rail = c2.number_input(t(":material/description: RAIL (mm)"),           step=0.5, key="plb_rail",
+                           help=glosario.ayuda("RAIL"))
+    tksw = c3.number_input(t(":material/description: TKSW (mm)"),           step=0.5, key="plb_tksw",
+                           help=glosario.ayuda("TKSW"))
+    lt   = c4.number_input(t(":material/edit: LengthTemplate (mm)"), step=0.5, key="plb_lt",
+                           help=glosario.ayuda("LengthTemplate"))
     g1, g2, g3, _g4 = st.columns(4)
-    sf1 = g1.number_input(t(":material/description: SF1 (mm)"), step=0.5, key="plb_sf1")
-    sf2 = g2.number_input(t(":material/description: SF2 (mm)"), step=0.5, key="plb_sf2")
-    bs  = g3.number_input(t(":material/description: BS (mm)"),  step=0.5, key="plb_bs")
+    sf1 = g1.number_input(t(":material/description: SF1 (mm)"), step=0.5, key="plb_sf1", help=glosario.ayuda("SF1"))
+    sf2 = g2.number_input(t(":material/description: SF2 (mm)"), step=0.5, key="plb_sf2", help=glosario.ayuda("SF2"))
+    bs  = g3.number_input(t(":material/description: BS (mm)"),  step=0.5, key="plb_bs", help=glosario.ayuda("BS"))
 
     with st.expander(t("Fit data (SG, TG, Omega side) — used when a BSR < BS"), key="exp_plb_ajuste"):
         e1, e2, e3 = st.columns(3)
-        sg    = e1.number_input(t(":material/description: SG (mm)"), step=0.5, key="plb_sg")
-        tg    = e2.number_input(t(":material/description: TG (mm)"), step=0.5, key="plb_tg")
+        sg    = e1.number_input(t(":material/description: SG (mm)"), step=0.5, key="plb_sg", help=glosario.ayuda("SG"))
+        tg    = e2.number_input(t(":material/description: TG (mm)"), step=0.5, key="plb_tg", help=glosario.ayuda("TG"))
         omega = e3.radio(t(":material/edit: Omega side"), ["R", "L"], horizontal=True, key="plb_omega",
                          format_func=_ui.lado)   # v751 · #31
         plan_ui.lado_contrapeso(e3, st.session_state.get("_plb_cw_pdf") or _plano, "plb_omega")       # v751 · D1
@@ -207,15 +221,17 @@ def render_plumb_tab():
     st.markdown(t("**BSR measured on each lift (mm)**"))
     n = int(st.number_input(t("How many lifts are there in the shaft?"), min_value=1, max_value=12,
                             step=1, value=int(st.session_state.get("plb_n", 1)), key="plb_n"))
+    plan_ui.pie_ascensores(st, _lifts, n)
+    _filas_n = [plan_ui.nombre_ascensor(_lifts, i) for i in range(n)]     # v753 · el nombre del plano, o «Lift N»
     base = st.session_state.get("plb_bsr_df")
-    if base is None or len(base) != n:
+    if base is None or len(base) != n or (list(base["Elevador"]) if "Elevador" in base else []) != _filas_n:
         # ⚠️ v593 · Cambiar el nº de ascensores CONSERVA los BSR tecleados (antes la tabla
         # nacía entera en 0) y estrena la tabla editable (v542).
-        _prev = [float(x or 0) for x in (list(base["BSR (mm)"]) if base is not None else [])]
+        _prev = [medida(x) for x in (list(base["BSR (mm)"]) if base is not None else [])]
         if not _prev and st.session_state.get("_plb_bsr_sv"):         # v682 · el BSR del Survey de la obra
             _prev = [float(st.session_state.pop("_plb_bsr_sv"))]
         # v534 · «Elevador 1» salía en español; solo cambia lo que se lee (ver rail_cut_ui).
-        base = pd.DataFrame({"Elevador": [t("Lift {n}", n=i + 1) for i in range(n)],
+        base = pd.DataFrame({"Elevador": _filas_n,
                              "BSR (mm)": (_prev + [0.0] * n)[:n]})
         if _prev:
             estado_vivo.tabla_nueva("plb")
@@ -223,14 +239,16 @@ def render_plumb_tab():
                               num_rows="fixed", disabled=["Elevador"],
                               # v540 · Clave con generación: al cambiar de obra, tabla nueva.
                               key=estado_vivo.clave_tabla("plb", "plb_bsr_editor"),
-                              column_config=tabla.cfg())
+                              column_config=tabla.cfg(extra={"BSR (mm)": st.column_config.Column(
+                                  t("BSR (mm)"), help=glosario.ayuda("BSR"))}))
     st.session_state["plb_bsr_df"] = bsr_edit
-    bsr_list = [float(x or 0) for x in bsr_edit["BSR (mm)"].tolist()]
+    bsr_list = [medida(x) for x in bsr_edit["BSR (mm)"].tolist()]
     _ahora = _firma(bks, rail, tksw, lt, sf1, sf2, bs, sg, tg, omega, n, bsr_list)
 
     if st.button(t(":material/straighten: Calculate plumb lines"), type="primary", width="stretch",
-                 key="plb_calc") and _se_puede(bks, rail, tksw, lt, bs, bsr_list):
-        st.session_state["plb_res_multi"] = {"n": n, "firma": _ahora, "results": [compute_plumb({
+                 key="plb_calc") and _se_puede(bks, rail, tksw, lt, bs, bsr_list, _lifts):
+        st.session_state["plb_res_multi"] = {"n": n, "firma": _ahora, "nombres": list(_lifts),
+                                             "results": [compute_plumb({
             "BKS": bks, "RAIL": rail, "TKSW": tksw, "LengthTemplate": lt,
             "SF1": sf1, "SF2": sf2, "BSR": b, "BS": bs,
             "SG": sg, "TG": tg, "OMEGA_SIDE": omega,
@@ -241,6 +259,7 @@ def render_plumb_tab():
     if not data:
         return
     results, n = data["results"], data["n"]
+    _nom_calc = list(data.get("nombres") or [])          # v753 · los ascensores del plano, los del cálculo
     r0 = results[0]                       # la plantilla es la misma para todos
     # ⚠️ v592 · Lo de abajo es del ÚLTIMO cálculo: si un dato cambió después, se dice — y no
     # se descarga ni se guarda (se mezclarían las entradas nuevas con los resultados viejos:
@@ -252,12 +271,16 @@ def render_plumb_tab():
                      "update it."))
 
     def _et(i) -> str:
-        """El ascensor del CÁLCULO («Lift 3 of 3»): la obra ya puede llamarse «… — Lift 1»."""
+        """El ascensor del CÁLCULO («Lift 3 of 3»): la obra ya puede llamarse «… — Lift 1». v753 · con el nombre
+        del plano si lo da («Lift 1B.2 (2 of 2)»)."""
+        if i - 1 < len(_nom_calc):
+            return t("{x} ({i} of {n})", x=_nom_calc[i - 1], i=i, n=n) if n > 1 else _nom_calc[i - 1]
         return t("Lift {i} of {n}", i=i, n=n) if n > 1 else t("Lift {i}", i=i)
 
     def _nombre(i) -> str:
         """v592 · El cajetín: «Bondi Junction Tower — Lift 1 · lift 3 of 3» (decía «… Lift 1 · Lift 3»)."""
-        suf = d("lift {i} of {n}", i=i, n=n) if n > 1 else ""
+        suf = (_nom_calc[i - 1] if i - 1 < len(_nom_calc)                     # v753 · el nombre del plano
+               else (d("lift {i} of {n}", i=i, n=n) if n > 1 else ""))
         return " · ".join(x for x in (_pr_base, suf) if x) or d("Lift {i}", i=i)
 
     # ── La plantilla (compartida, UNA vez) ──
@@ -297,7 +320,7 @@ def render_plumb_tab():
         v = r.get("verif") or {}
         cierre = (r.get("cierre") or {}).get("suma", 0.0)
         _rows.append({
-            d("Lift"): i + 1,
+            d("Lift"): plan_ui.fila_ascensor(_nom_calc, i, d),                # v753 · el del plano, o 1, 2…
             "BSR (mm)": round(r.get("bsr", 0), 1),
             d("di (left wall→plumb)"): round(v.get("plomo_izq_pared_izq", 0), 1),
             d("dd (plumb→right wall)"): round(v.get("plomo_der_pared_der", 0), 1),
@@ -314,8 +337,9 @@ def render_plumb_tab():
                                       if fila.name in _mal else [""] * len(fila)),
                         axis=1).format(precision=1),
         width="stretch", hide_index=True,
-        column_config=tabla.cfg(None, {d("Lift"): st.column_config.NumberColumn(
-            t("Lift"), format="%d", pinned=True)}))
+        column_config=tabla.cfg(None, {d("Lift"): (st.column_config.TextColumn(t("Lift"), pinned=True) if _nom_calc
+                                                   else st.column_config.NumberColumn(t("Lift"), format="%d",
+                                                                                      pinned=True))}))
     st.caption(t("On-site check: **di + DBP + dd = BSR**. If it does not add up, there is a measurement error."))
 
     # ── Diagramas de un elevador ──
@@ -388,7 +412,8 @@ def render_plumb_tab():
                 (d("Template — line positions"), plumb_table_doc(r0))],
         notas=[d("The template (DBP, d1, d2) is the same for the whole shaft; the BSR is measured "
                  "per lift and sets its fit and its check."),
-               d("Site check: di + DBP + dd = BSR.")])
+               d("Site check: di + DBP + dd = BSR.")],
+        siglas=SIGLAS_PDF)                       # v753 · la tabla «Abbreviations», del glosario
     render_guardar(herramienta="plomada", titulo_pdf=d("plumb setting-out"),
                    pdf_bytes=pdf_bytes,
                    resumen=(d("Template DBP {a} · d1 {b}/d2 {c} · {n} lift", a=f"{r0['dbp']:.1f}",

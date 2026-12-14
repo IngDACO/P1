@@ -46,8 +46,9 @@ ROTURAS = [
     ("⚠️ las etiquetas donde estaba HP (cruzan la línea de A)", BL,
      [("    xT = xA - 6\n", "    xT = xb - 18\n")]),
     # ── la tabla ──
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ sin anchos: a 375 px se sale", UI,
-     [('d("Lift"): st.column_config.Column(t("Lift"), width=40),', 'd("Lift"): st.column_config.Column(t("Lift")),')]),
+     [('d("Lift"): st.column_config.Column(t("Lift"), width=_ancho_lift(_nom2)),', 'd("Lift"): st.column_config.Column(t("Lift")),')]),
     ("la cabecera larga en pantalla («With HGP −30 (mm)», ~129 px)", UI,
      [('_c_tol: tabla.mm1(t("HGP −{x} (mm)", x=_x), width=108,', '_c_tol: tabla.mm1(t("With HGP −{x} (mm)", x=_x), width=108,')]),
     ("sin la ayuda de la cabecera corta", UI,
@@ -61,8 +62,9 @@ ROTURAS = [
     ("una tabla larga también «junta»: salta de página y deja la primera en blanco", TP,
      [("        if t is not None and t.wrap(W, doc.height)[1] <= doc.height - 30:\n", "        if t is not None:\n")]),
     # ── Drawing data ──
+    # v753 · re-anclada: Belting lista también los ascensores del plano, opcional; la misma rotura
     ("⚠️ el Belting sin opcionales: HSG/HSS2/HP «⚠ missing» otra vez", PD,
-     [('"opcionales": {"HSG", "HSS2", "HP"}},', '"opcionales": set()},')]),
+     [('"opcionales": {"HSG", "HSS2", "HP", _et_lifts},', '"opcionales": {_et_lifts},')]),
     ("el chip gris no se pinta (los opcionales en rojo)", PU,
      [('            elif label in (h.get("opcionales") or ()):', "            elif False:")]),
 ]

@@ -48,12 +48,14 @@ ROTURAS = [
     ("⚠️ el nombre vuelve sin medir ni escapar en el diagrama", "core/buffer_cut.py",
      [("                 f'fill=\"{INK}\" font-weight=\"bold\">{texto_svg.cabe(proyecto, _libre, 9, True)}</text>')\n",
        "                 f'fill=\"{INK}\" font-weight=\"bold\">{proyecto}</text>')\n")]),
+    # v753 · re-anclada: `medida()` en vez de `float(x or 0)` (una celda vacía es NaN, tracker); la misma rotura
     ("⚠️ la plomada vuelve a calcular con un BSR en 0", PL,
-     [("    _sin = [str(i + 1) for i, x in enumerate(bsr_list) if float(x or 0) <= 0]\n",
+     [("    _sin = [i for i, x in enumerate(bsr_list) if medida(x) <= 0]\n",
        "    _sin = []\n")]),
+    # v753 · re-anclada: `medida()` en vez de `float(x or 0)` (una celda vacía es NaN, tracker); la misma rotura
     ("…o sin LengthTemplate", PL,
-     [('                              ("LengthTemplate", lt), ("BS", bs)) if float(v or 0) <= 0]\n',
-       '                              ("BS", bs)) if float(v or 0) <= 0]\n')]),
+     [('                              ("LengthTemplate", lt), ("BS", bs)) if medida(v) <= 0]\n',
+       '                              ("BS", bs)) if medida(v) <= 0]\n')]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", BU,
            # v752 · CADUCADO por D2/D4: la firma lleva el buffer y su tipo (re-anclado; el mismo control)

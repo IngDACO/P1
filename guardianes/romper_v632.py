@@ -72,8 +72,9 @@ ROTURAS = [
      [('_d("CAR STRIKER")', '_d("CAR STICKER")')]),
     ("vuelve «sticker» en la leyenda", "core/buffer_cut.py",
      [('widens the striker")', 'widens the sticker")')]),
-    ("la guía se queda en «sticker»", C,
-     [("- **HKP:** car striker ↔ buffer", "- **HKP:** car sticker ↔ buffer")]),
+    # v753 · re-anclada: la sigla se define en el glosario (`core/glosario.py`, #34), que copia la guía; la misma rotura
+    ("la guía se queda en «sticker»", "core/glosario.py",
+     [("From the car striker (the plate under the car", "From the car sticker (the plate under the car")]),
     # ── El informe ──
     ("⚠️ vuelve «SI»", "core/report.py",
      [('def _yn(b):   return "YES" if b else "NO"', 'def _yn(b):   return "SI" if b else "NO"')]),

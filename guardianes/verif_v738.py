@@ -181,8 +181,9 @@ chk("⚠️ sin ellos el plano NO queda más «a medias» que con ellos (solo lo
     bool(_o) and _o2["faltan"] == _o["faltan"] and PD.calidad(_o2) == PD.calidad(_o)
     and not [x for x in _o2["faltan"] if x in ("HSG", "HSS2", "HP", "HGP_TOL")], (_o["faltan"], _o2["faltan"]))
 _ph = {x["tool"]: dict(x["items"]) for x in PD.por_herramienta(_o)}
-chk("lo que el plano da al Belting: HQ, HGP, HSG, HSS2 y HP", _ph.get("Belting") ==
-    {"HQ": 101325, "HGP": 250, "HSG": 2300, "HSS2": 400, "HP": 1125}, _ph.get("Belting"))
+# ⚠️ v753 · CADUCADO: Belting también lista los ascensores del plano («Lifts», tracker #36/#40); este no los nombra.
+chk("lo que el plano da al Belting: HQ, HGP, HSG, HSS2 y HP (y «Lifts» vacío: no los nombra)", _ph.get("Belting") ==
+    {"HQ": 101325, "HGP": 250, "HSG": 2300, "HSS2": 400, "HP": 1125, "Lifts": None}, _ph.get("Belting"))
 chk("…y el uso de cada dato lo dice (`USA`)", all(PD.USA.get(k) == "Belting (case II)" for k in ("hgp_tol", "hsg", "hss2", "hp")))
 
 # ═════════════════════════════════════════════════════════════════
@@ -407,7 +408,8 @@ chk("lo guardado del caso II se lee distinto (`get_calculations`)", 'if res.get(
     and "Belting case II (case = II)" in _src_ct)
 _P = CA.SYSTEM_PROMPT
 _B = _P[_P.index("## SIGLAS DE LAS HERRAMIENTAS"):_P.index("## CONFIDENCIALIDAD")]
-_falta = [s for s in ("DTFFLCWS", "HSG", "HSS2", "HP", "E", "DCSFFLP") if "**%s:**" % s not in _B]
+# ⚠️ v753 · CADUCADO (forma): el bloque lo escribe el glosario («- **HSG**: Pit depth…», tracker #34), no «**HSG:**».
+_falta = [s for s in ("DTFFLCWS", "HSG", "HSS2", "HP", "E", "DCSFFLP") if "- **%s**: " % s not in _B]
 chk("las siglas del caso II, en el bloque del asistente (lo que dice la app)", not _falta, _falta)
 
 # ═════════════════════════════════════════════════════════════════

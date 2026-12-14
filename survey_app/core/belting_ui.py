@@ -20,6 +20,8 @@ from core.tool_pdf import tool_pdf
 from core.tool_save_ui import render_guardar
 from core import tool_save_ui
 from core import tabla
+from core.num import medida               # v753 · una celda vacía (NaN) cuenta como 0
+from core import glosario                # v753 · el (?) de cada sigla, de UN sitio (tracker #34/#37/#39/#44)
 from core import incrustar
 from core import flash
 from core import clock
@@ -42,8 +44,8 @@ _DIBUJO_HTML = ('<!DOCTYPE html><html><body style="margin:0;background:transpare
 
 def _firma(hq, hgp, hgpr_list) -> tuple:
     """v595 · Las ENTRADAS de un cálculo, para saber si lo de pantalla sigue valiendo."""
-    return (round(float(hq or 0), 3), round(float(hgp or 0), 3),
-            tuple(round(float(x or 0), 3) for x in hgpr_list))
+    return (round(medida(hq), 3), round(medida(hgp), 3),
+            tuple(round(medida(x), 3) for x in hgpr_list))
 
 
 def _posicion(dsts) -> str:
@@ -89,6 +91,7 @@ def render_belting_tab():
                   "calculate again.", x=_reab))
 
     _prj, _plano = plan_ui.selector_proyecto("belt", usa=["hq", "hgp"])      # v752 · solo lo suyo
+    _lifts = plan_ui.ascensores(_prj, _plano, "belt_ns", reabierto=bool(_reab))   # v753 · #36/#40: LIFT NUMBER (S)
     _pr = str((_prj or {}).get("Name", "") or "")     # v183: al diagrama y al PDF
     if _plano:
         plan_ui.aplicar(_plano, {"hq": "belt_hq", "hgp": "belt_hgp",
@@ -151,23 +154,27 @@ def render_belting_tab():
             st.caption(t(":material/description: Drawing loaded: **{x}**", x=pdf.name))
 
     if _c2:                                           # v738 · el caso II, en su función (el caso I sigue aquí)
-        _render_caso2(_prj, _pr)
+        _render_caso2(_prj, _pr, _lifts)
         return
 
     # ── Datos del plano ─────────────────────────────────────
     # v595 · el mismo icono que llevan los campos (decía «✏️ = by hand» con otro lápiz)
     st.markdown(t("**Data**  ·  :material/description: = from the drawing · :material/edit: = by hand"))
     c1, c2 = st.columns(2)
-    hq  = c1.number_input(t(":material/description: HQ — travel height (mm)"), step=1.0, key="belt_hq")
-    hgp = c2.number_input(t(":material/description: HGP — design striker↔buffer (mm)"), step=0.5, key="belt_hgp")
+    hq  = c1.number_input(t(":material/description: HQ — travel height (mm)"), step=1.0, key="belt_hq",
+                          help=glosario.ayuda("HQ"))
+    hgp = c2.number_input(t(":material/description: HGP — design striker↔buffer (mm)"), step=0.5, key="belt_hgp",
+                          help=glosario.ayuda("HGP"))
 
     ne = st.number_input(t("Number of lifts"), min_value=1, max_value=12, step=1, key="belt_ns")
+    plan_ui.pie_ascensores(st, _lifts, int(ne))
 
     st.markdown(t("**:material/edit: HGPR — ACTUAL striker↔buffer distance on the counterweight, per lift (mm)**"))
     hgpr_list = []
     cols = st.columns(min(int(ne), 4))
     for i in range(int(ne)):
-        v = cols[i % len(cols)].number_input(t("HGPR · Lift {n}", n=i + 1), step=0.5,
+        v = cols[i % len(cols)].number_input(t("HGPR · {l}", l=plan_ui.nombre_ascensor(_lifts, i)), step=0.5,
+                                             help=glosario.ayuda("HGPR"),
                                              key=f"belt_hgpr_{i}")
         hgpr_list.append(v)
     _ahora = _firma(hq, hgp, hgpr_list)
@@ -177,22 +184,25 @@ def render_belting_tab():
                  key="belt_calc"):
         # ⚠️ v595 · Sin medir no se calcula: un ascensor con HGPR 0 salía «DSTS −99 mm · above
         # FFL» —la orden de dejar la cabina 99 mm sobre el último piso sin haber medido—.
-        _faltan = [x for x, val in (("HQ", hq), ("HGP", hgp)) if float(val or 0) <= 0]
-        _sin = [str(i + 1) for i, x in enumerate(hgpr_list) if float(x or 0) <= 0]
-        if _sin:
-            _faltan.append(t("the HGPR measured on lift {x}", x=", ".join(_sin)))
+        _faltan = [x for x, val in (("HQ", hq), ("HGP", hgp)) if medida(val) <= 0]
+        _sin = [i for i, x in enumerate(hgpr_list) if medida(x) <= 0]
+        if _sin and _lifts:                    # v753 · con los nombres del plano
+            _faltan.append(t("the HGPR measured on {x}", x=", ".join(plan_ui.nombre_ascensor(_lifts, i) for i in _sin)))
+        elif _sin:
+            _faltan.append(t("the HGPR measured on lift {x}", x=", ".join(str(i + 1) for i in _sin)))
         if _faltan:
             st.session_state.pop(_K, None)
             st.warning(t(":material/edit: Fill in before calculating: {x}.", x=", ".join(_faltan)))
         else:
             st.session_state[_K] = {"results": compute_belting(hgp, hq, hgpr_list),
-                                    "hgp": hgp, "hq": hq, "firma": _ahora}
+                                    "hgp": hgp, "hq": hq, "firma": _ahora, "nombres": list(_lifts)}
             st.session_state["_bajar_cpx_belt_kpis"] = True   # v625 · al resultado, solo si lo hay
 
     est = st.session_state.get(_K)
     if not est:
         return
     results, _hgp, _hq = est["results"], est["hgp"], est["hq"]
+    _nom = list(est.get("nombres") or [])            # v753 · los ascensores del plano, los del cálculo
     # ⚠️ v595 · Lo de abajo es del ÚLTIMO cálculo: si un dato cambió, se dice — y no se descarga
     # ni se guarda (visto en producción: HGPR 130 en pantalla y el dibujo con el de 120).
     _vig = est.get("firma") == _ahora
@@ -214,7 +224,7 @@ def render_belting_tab():
                 st.session_state["_bajar_cpx_belt_dibujo"] = True
                 st.rerun()
     filas = [{
-        d("Lift"):   r["elevador"],
+        d("Lift"):   plan_ui.fila_ascensor(_nom, int(r["elevador"]) - 1, d),     # v753 · el del plano, o 1, 2…
         "HGPR (mm)": round(float(r["hgpr"]), 1),      # v597 · al décimo, como el DSTS
         "DSTS (mm)": r["dsts"],
         d("Position"): _posicion(r["dsts"]),
@@ -230,7 +240,7 @@ def render_belting_tab():
                  b=f"{_hq:.0f}", c=f"{_hgp + _hq / 1000.0:.1f}")
     st.caption(_formula)
 
-    svg = belting_svg(results, proyecto=_pr)
+    svg = belting_svg(results, proyecto=_pr, nombres=_nom)
     with st.container(key="cpx_belt_dibujo"):        # v595 · destino de las cifras
         _PU._bajar_a("cpx_belt_dibujo", "_bajar_cpx_belt_dibujo", bloque="start")
         st.subheader(t(":material/architecture: Diagram"))
@@ -239,8 +249,8 @@ def render_belting_tab():
 
     # ── PDF + guardar contra el proyecto ────────────────────
     # v595 · «Lift 1: DSTS 21.0» (decía «E1: DSTS 21.0»)
-    _resumen = ", ".join(d("Lift {i}: DSTS {x}", i=r["elevador"], x=f"{float(r['dsts']):.1f}")
-                         for r in results)
+    _resumen = ", ".join(d("{l}: DSTS {x}", l=plan_ui.nombre_ascensor(_nom, int(r["elevador"]) - 1, d),
+                           x=f"{float(r['dsts']):.1f}") for r in results)
     pdf_bytes = tool_pdf(
         d("Belting — car position"),
         meta={d("Project"): _pr or "—", d("HQ (travel)"): f"{_hq:.0f} mm",
@@ -248,7 +258,8 @@ def render_belting_tab():
         svgs=[svg],
         tablas=[(d("DSTS per lift"), filas)],
         notas=[_formula,
-               d("DSTS > 0 = lower the car by that distance below the FFL of the top floor.")])
+               d("DSTS > 0 = lower the car by that distance below the FFL of the top floor.")],
+        siglas=["HQ", "HGP", "HGPR", "DSTS"])           # v753 · la tabla «Abbreviations», del glosario
     render_guardar(herramienta="belting", titulo_pdf=d("belting"),
                    pdf_bytes=pdf_bytes, resumen=_resumen,
                    datos={"hgp": _hgp, "hq": _hq, "results": results},
@@ -266,7 +277,7 @@ def render_belting_tab():
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
 def _firma2(hsg, hss2, hp, hgp, tol, hq, e, lifts) -> tuple:
     """Las ENTRADAS del caso II (como `_firma`): si cambian, lo de pantalla es del cálculo anterior."""
-    return (tuple(round(float(x or 0), 3) for x in (hsg, hss2, hp, hgp, tol, hq, e))
+    return (tuple(round(medida(x), 3) for x in (hsg, hss2, hp, hgp, tol, hq, e))
             + tuple((str(p or ""), round(BL.dcs_medido(p, v), 3)) for p, v in lifts))
 
 
@@ -297,12 +308,21 @@ def _origen_e(e, tope, hq) -> str:
     """De dónde sale la E, para la pantalla, el PDF y lo guardado."""
     if tope:
         return d("E = {e} mm: HQ {h} m ≤ {tp} m in Schindler's table (STM installation, preparation)",
-                 e=BL.mm_txt(e), h=f"{float(hq or 0) / 1000:.3f}", tp=tope)
+                 e=BL.mm_txt(e), h=f"{medida(hq) / 1000:.3f}", tp=tope)
     return d("E = {e} mm, by hand: HQ {h} m is over the {tp} m of Schindler's table",
-             e=BL.mm_txt(e), h=f"{float(hq or 0) / 1000:.3f}", tp=BL.HQ_MAX_TABLA_M)
+             e=BL.mm_txt(e), h=f"{medida(hq) / 1000:.3f}", tp=BL.HQ_MAX_TABLA_M)
 
 
-def _render_caso2(_prj, _pr):
+def _ancho_lift(nombres) -> int:
+    """v753 · El ancho de la columna «Lift» de la tabla del caso II: 40 (v739) con «1, 2…»; con los nombres del plano,
+    lo que pide el más largo a 14 px + el margen de la celda, hasta 110."""
+    from core import texto_svg
+    if not nombres:
+        return 40
+    return int(min(110, max(40, max(texto_svg.ancho(n, 14) for n in nombres) + 18)))
+
+
+def _render_caso2(_prj, _pr, _lifts=()):
     """El caso II entero, debajo del selector de obra y del PDF (los comparte con el caso I)."""
     for k in ("belt_hsg", "belt_hss2", "belt_hp", "belt_hgptol", "belt_e"):
         st.session_state.setdefault(k, 0.0)
@@ -311,15 +331,16 @@ def _render_caso2(_prj, _pr):
     st.markdown(t("**:material/edit: 1 · Measure first: the car sill against the FFL of the pit landing sill, "
                   "per lift**"))
     n_el = int(st.number_input(t("Number of lifts"), min_value=1, max_value=12, step=1, key="belt_ns"))
+    plan_ui.pie_ascensores(st, _lifts, n_el)
     lifts = []
     _cols_l = st.columns(min(n_el, 2))
     for i in range(n_el):
         with _cols_l[i % len(_cols_l)].container(border=True, key=f"cpx_belt2_lift_{i}"):
-            _pos = st.segmented_control(t("Lift {n} · car sill is", n=i + 1), list(BL.POSICIONES),
+            _pos = st.segmented_control(t("{l} · car sill is", l=plan_ui.nombre_ascensor(_lifts, i)), list(BL.POSICIONES),
                                         format_func=t, key=f"belt_pos_{i}")
-            _dcs = st.number_input(t("DCSFFLP · Lift {n} (mm)", n=i + 1), min_value=0.0, step=0.5,
+            _dcs = st.number_input(t("DCSFFLP · {l} (mm)", l=plan_ui.nombre_ascensor(_lifts, i)), min_value=0.0, step=0.5,
                                    key=f"belt_dcs_{i}", disabled=(_pos == "Level"),
-                                   help=t("From the car sill to the FFL of the pit landing sill. Level = 0."))
+                                   help=glosario.ayuda("DCSFFLP"))     # v753 · del glosario
             lifts.append((_pos, _dcs))
 
     # ── 2 · lo del plano ──
@@ -330,17 +351,19 @@ def _render_caso2(_prj, _pr):
                      "from the drawing, or upload it again below."))
     d1, d2, d3 = st.columns(3)
     hsg = d1.number_input(t(":material/description: HSG — pit depth (mm)"), min_value=0.0, step=1.0, key="belt_hsg",
-                          help=t("From the FFL of the bottom landing down to the pit floor."))
+                          help=glosario.ayuda("HSG"))
     hss2 = d2.number_input(t(":material/description: HSS2 — CW buffer pedestal (mm)"), min_value=0.0, step=1.0,
-                           key="belt_hss2")
+                           key="belt_hss2", help=glosario.ayuda("HSS2"))
     hp = d3.number_input(t(":material/description: HP — CW buffer fully extended (mm)"), min_value=0.0, step=1.0,
-                         key="belt_hp")
+                         key="belt_hp", help=glosario.ayuda("HP"))
     d4, d5, d6 = st.columns(3)
-    hgp2 = d4.number_input(t(":material/description: HGP — design CW striker↔buffer (mm)"), step=0.5, key="belt_hgp")
+    hgp2 = d4.number_input(t(":material/description: HGP — design CW striker↔buffer (mm)"), step=0.5, key="belt_hgp",
+                           help=glosario.ayuda("HGP"))
     tol = d5.number_input(t(":material/description: HGP tolerance, minus (mm)"), min_value=0.0, step=1.0,
                           key="belt_hgptol",
                           help=t("«HGP 250 −30/0» on the drawing: it can be as low as 220. 0 = no tolerance."))
-    hq2 = d6.number_input(t(":material/description: HQ — travel height (mm)"), step=1.0, key="belt_hq")
+    hq2 = d6.number_input(t(":material/description: HQ — travel height (mm)"), step=1.0, key="belt_hq",
+                          help=glosario.ayuda("HQ"))
 
     # ── E: de la tabla de Schindler con HQ en METROS (decidido: solo el caso II); pasados 150 m, a mano ──
     e_tab, tope = BL.elongacion(hq2)
@@ -350,11 +373,12 @@ def _render_caso2(_prj, _pr):
                       h=f"{float(hq2) / 1000:.3f}", tp=tope)
                     + f" <span style='color:{T.GRIS_TXT}'>({t('Schindler · STM installation, preparation')})</span>"
                     + _tabla_e(tope), unsafe_allow_html=True)
-    elif float(hq2 or 0) > BL.HQ_MAX_TABLA_M * 1000:
+    elif medida(hq2) > BL.HQ_MAX_TABLA_M * 1000:
         st.warning(t(":material/warning: HQ {h} m is over the {tp} m of Schindler's table: type **E**, the STM "
                      "elongation, by hand.", h=f"{float(hq2) / 1000:.3f}", tp=BL.HQ_MAX_TABLA_M))
         st.markdown(_tabla_e(None), unsafe_allow_html=True)
-        e_val = st.number_input(t(":material/edit: E — STM elongation (mm)"), min_value=0.0, step=1.0, key="belt_e")
+        e_val = st.number_input(t(":material/edit: E — STM elongation (mm)"), min_value=0.0, step=1.0, key="belt_e",
+                                help=glosario.ayuda("E"))
     else:
         e_val = 0.0
         st.caption(t("**E** — the STM elongation — comes from Schindler's table with HQ in metres: type HQ."))
@@ -365,17 +389,24 @@ def _render_caso2(_prj, _pr):
     if st.button(t(":material/swap_vert: Calculate belting"), type="primary", width="stretch", key="belt_calc2"):
         # sin medir y sin el plano no se calcula: un cero que falta sale como una cota que parece buena
         _falta2 = [x for x, val in (("HSG", hsg), ("HSS2", hss2), ("HP", hp), ("HGP", hgp2), ("HQ", hq2))
-                   if float(val or 0) <= 0]
-        if 0 < float(hq2 or 0) < 1000:
+                   if medida(val) <= 0]
+        if 0 < medida(hq2) < 1000:
             _falta2.append(t("HQ in mm, not in metres ({x} mm is a travel of {m} m)", x=BL.mm_txt(hq2),
                              m=f"{float(hq2) / 1000:.3f}"))
-        _sinpos = [str(i + 1) for i, (p, _v) in enumerate(lifts) if p not in BL.POSICIONES]
-        if _sinpos:
-            _falta2.append(t("where the car sill is on lift {x} (above, level or below)", x=", ".join(_sinpos)))
-        _sindcs = [str(i + 1) for i, (p, v) in enumerate(lifts) if p in ("Above", "Below") and float(v or 0) <= 0]
-        if _sindcs:
-            _falta2.append(t("the DCSFFLP measured on lift {x}", x=", ".join(_sindcs)))
-        if float(hq2 or 0) >= 1000 and float(e_val or 0) <= 0:
+        # v753 · con los nombres del plano, si los da: «… on Lift 1B.2»
+        _ql = (lambda ix: ", ".join(plan_ui.nombre_ascensor(_lifts, i) for i in ix)) if _lifts else None
+        _sinpos = [i for i, (p, _v) in enumerate(lifts) if p not in BL.POSICIONES]
+        if _sinpos and _ql:
+            _falta2.append(t("where the car sill is on {x} (above, level or below)", x=_ql(_sinpos)))
+        elif _sinpos:
+            _falta2.append(t("where the car sill is on lift {x} (above, level or below)",
+                             x=", ".join(str(i + 1) for i in _sinpos)))
+        _sindcs = [i for i, (p, v) in enumerate(lifts) if p in ("Above", "Below") and medida(v) <= 0]
+        if _sindcs and _ql:
+            _falta2.append(t("the DCSFFLP measured on {x}", x=_ql(_sindcs)))
+        elif _sindcs:
+            _falta2.append(t("the DCSFFLP measured on lift {x}", x=", ".join(str(i + 1) for i in _sindcs)))
+        if medida(hq2) >= 1000 and medida(e_val) <= 0:
             _falta2.append("E")
         if _falta2:
             st.session_state.pop(_K2, None)
@@ -383,13 +414,15 @@ def _render_caso2(_prj, _pr):
         else:
             st.session_state[_K2] = {"r": BL.compute_caso2(hsg, hss2, hp, hgp2, tol, e_val, lifts),
                                      "hsg": hsg, "hss2": hss2, "hp": hp, "hgp": hgp2, "tol": tol, "hq": hq2,
-                                     "e": e_val, "tope": tope if e_tab is not None else None, "firma": _ahora2}
+                                     "e": e_val, "tope": tope if e_tab is not None else None, "firma": _ahora2,
+                                     "nombres": list(_lifts)}
             st.session_state["_bajar_cpx_belt2_kpis"] = True       # al resultado, solo si lo hay
 
     est2 = st.session_state.get(_K2)
     if not est2:
         return
     r = est2["r"]
+    _nom2 = list(est2.get("nombres") or [])          # v753 · los ascensores del plano, los del cálculo
     _vig2 = est2.get("firma") == _ahora2
     if not _vig2:
         st.warning(t(":material/warning: You changed data since the last calculation. What is below belongs to the "
@@ -416,7 +449,8 @@ def _render_caso2(_prj, _pr):
     _c_tol = d("With HGP −{x} (mm)", x=BL.mm_txt(_tol))
     filas2 = []
     for f in r["filas"]:
-        _fila = {d("Lift"): f["elevador"], d("Car sill"): _sill(f["pos"], f["dcs"]), "DTFFLCWS (mm)": f["dtf"]}
+        _fila = {d("Lift"): plan_ui.fila_ascensor(_nom2, int(f["elevador"]) - 1, d),       # v753 · el del plano
+                 d("Car sill"): _sill(f["pos"], f["dcs"]), "DTFFLCWS (mm)": f["dtf"]}
         if _tol > 0:
             _fila[_c_tol] = f["dtf_tol"]
         filas2.append(_fila)
@@ -427,7 +461,8 @@ def _render_caso2(_prj, _pr):
     _x = BL.mm_txt(_tol)
     st.dataframe(pd.DataFrame(filas2), width="stretch", hide_index=True,
                  column_config=tabla.cfg(extra={
-                     d("Lift"): st.column_config.Column(t("Lift"), width=40),
+                     # v753 · con los nombres del plano («Lift 1B.2») la columna se ensancha a lo que piden (40 si no)
+                     d("Lift"): st.column_config.Column(t("Lift"), width=_ancho_lift(_nom2)),
                      d("Car sill"): st.column_config.Column(t("Car sill"), width=84),
                      "DTFFLCWS (mm)": tabla.mm1(t("DTFFLCWS (mm)"), width=108),
                      _c_tol: tabla.mm1(t("HGP −{x} (mm)", x=_x), width=108,
@@ -437,13 +472,17 @@ def _render_caso2(_prj, _pr):
                   hp=BL.mm_txt(est2["hp"]), e=BL.mm_txt(r["e"]), hgp=BL.mm_txt(est2["hgp"]), a=BL.mm_txt(r["a"]))
     _de_e = _origen_e(r["e"], est2.get("tope"), est2["hq"])
     st.caption(_formula2 + "  \n" + _de_e)
-    _neg = [str(f["elevador"]) for f in r["filas"] if float(f["dtf"]) <= 0]
-    if _neg:
+    _neg = [int(f["elevador"]) - 1 for f in r["filas"] if float(f["dtf"]) <= 0]
+    if _neg and _nom2:                          # v753 · con los nombres del plano
+        st.warning(t(":material/warning: DTFFLCWS is 0 or less on {x}: the striker would be at or above the top "
+                     "FFL. Check HSG, HSS2, HP and HGP against the drawing.",
+                     x=", ".join(plan_ui.nombre_ascensor(_nom2, i) for i in _neg)))
+    elif _neg:
         st.warning(t(":material/warning: DTFFLCWS is 0 or less on lift {x}: the striker would be at or above the top "
-                     "FFL. Check HSG, HSS2, HP and HGP against the drawing.", x=", ".join(_neg)))
+                     "FFL. Check HSG, HSS2, HP and HGP against the drawing.", x=", ".join(str(i + 1) for i in _neg)))
 
     svg2 = BL.caso2_svg(r, est2["hsg"], est2["hss2"], est2["hp"], est2["hgp"], est2["hq"], proyecto=_pr,
-                        e_tope=est2.get("tope"))
+                        e_tope=est2.get("tope"), nombres=_nom2)
     with st.container(key="cpx_belt2_dibujo"):        # destino de las cifras
         _PU2._bajar_a("cpx_belt2_dibujo", "_bajar_cpx_belt2_dibujo", bloque="start")
         st.subheader(t(":material/architecture: Diagram"), anchor=False)
@@ -451,8 +490,8 @@ def _render_caso2(_prj, _pr):
     incrustar.dibujo(_DIBUJO_HTML.replace("{w}", str(_DIBUJO_MIN_PX)).replace("{svg}", svg2), 330)
 
     # ── PDF + guardar contra el proyecto (los del caso I) ──
-    _resumen2 = ", ".join(d("Lift {i}: DTFFLCWS {x}", i=f["elevador"], x=f"{float(f['dtf']):.1f}")
-                          for f in r["filas"])
+    _resumen2 = ", ".join(d("{l}: DTFFLCWS {x}", l=plan_ui.nombre_ascensor(_nom2, int(f["elevador"]) - 1, d),
+                            x=f"{float(f['dtf']):.1f}") for f in r["filas"])
     _hgp_txt = f"{BL.mm_txt(est2['hgp'])} mm" + (f" (−{BL.mm_txt(_tol)}/0)" if _tol > 0 else "")
     pdf2 = tool_pdf(
         d("Belting case II — counterweight position"),
@@ -466,7 +505,10 @@ def _render_caso2(_prj, _pr):
         tablas=[(d("DTFFLCWS per lift"), filas2)],
         notas=[_formula2, _de_e,
                d("DTFFLCWS = how far below the FFL of the top floor to set the counterweight striker before "
-                 "installing the STMs, with the car at the bottom.")])
+                 "installing the STMs, with the car at the bottom.")],
+        # v753 · la tabla «Abbreviations», del glosario (sin A ni B: su ficha ya dice qué son, y la A del glosario
+        # es la de Rails)
+        siglas=["HSG", "HSS2", "HP", "HGP", "HQ", "E", "DCSFFLP", "DTFFLCWS"])
     render_guardar(herramienta="belting", titulo_pdf=d("belting case II"),
                    pdf_bytes=pdf2, resumen=_resumen2,
                    datos={"caso": 2, "hsg": est2["hsg"], "hss2": est2["hss2"], "hp": est2["hp"],

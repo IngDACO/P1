@@ -22,6 +22,8 @@ from core.tool_pdf import tool_pdf
 from core.tool_save_ui import render_guardar
 from core import tool_save_ui
 from core import tabla
+from core.num import medida               # v753 · una celda vacía (NaN) cuenta como 0
+from core import glosario                # v753 · el (?) de cada sigla, de UN sitio (tracker #34/#37/#39/#44)
 from core import incrustar
 from core import clock
 from core import theme as T
@@ -32,7 +34,7 @@ _K = "bc_res"
 
 def _firma(hkp, n, hkpr_list, tipo="car", clase="std") -> tuple:
     """v594 · Las ENTRADAS de un cálculo, para saber si lo de pantalla sigue valiendo. v752 · con el buffer y su tipo."""
-    return (round(float(hkp or 0), 3), int(n), tuple(round(float(x or 0), 3) for x in hkpr_list), tipo, clase)
+    return (round(medida(hkp), 3), int(n), tuple(round(medida(x), 3) for x in hkpr_list), tipo, clase)
 
 
 # v752 · D2/D4 del tracker: qué buffer (el de la cabina o el del contrapeso) y de qué tipo (estándar: se corta;
@@ -115,16 +117,12 @@ def render_buffer_cut_tab():
     if _cw:
         hkp = st.number_input(t("HGP (mm) — counterweight striker ↔ counterweight buffer"),
                               value=float(st.session_state.get("bc_hgp", 0.0)), step=0.5, key="bc_hgp",
-                              help=t("The counterweight striker is the plate under the counterweight frame that lands "
-                                     "on its buffer. HGP is the clearance from it to the top of the counterweight "
-                                     "buffer, from the drawing."))
+                              help=glosario.ayuda("HGP"))          # v753 · del glosario (era un texto propio)
     else:
         hkp = st.number_input(t("HKP (mm) — car striker ↔ buffer serving the 1st level"),
                               value=float(st.session_state.get("bc_hkp", 0.0)),
                               step=0.5, key="bc_hkp",
-                              help=t("The car striker is the plate under the car that lands on the buffer. HKP is the "
-                                     "clearance from it to the top of the car buffer with the car at the 1st level, "
-                                     "from the drawing."))
+                              help=glosario.ayuda("HKP"))          # v753 · del glosario (era un texto propio)
 
     # ── 2. Nº de buffers ────────────────────────────────────
     st.markdown(t("**2. Buffers**"))
@@ -137,7 +135,7 @@ def render_buffer_cut_tab():
     if base is None or len(base) != n:
         # ⚠️ v594 · Cambiar el nº de buffers CONSERVA lo medido (antes nacía todo en 0) y
         # estrena la tabla editable (v542).
-        _prev = [float(x or 0) for x in (list(base["HKPR (mm)"]) if base is not None else [])]
+        _prev = [medida(x) for x in (list(base["HKPR (mm)"]) if base is not None else [])]
         base = pd.DataFrame({"Buffer": [t("Buffer {n}", n=i + 1) for i in range(n)],
                              "HKPR (mm)": (_prev + [0.0] * n)[:n]})
         if _prev:
@@ -147,12 +145,13 @@ def render_buffer_cut_tab():
                           # v540 · Clave con generación: al cambiar de obra, tabla nueva.
                           key=estado_vivo.clave_tabla("bc", "bc_cw_editor" if _cw else "bc_editor"),
                           # v752 · la columna se llama por lo que es (HGPR en el contrapeso); la clave de los datos no
-                          column_config=tabla.cfg(extra={"HKPR (mm)": st.column_config.NumberColumn(f"{_M} (mm)")}))
+                          column_config=tabla.cfg(extra={"HKPR (mm)": st.column_config.NumberColumn(
+                              f"{_M} (mm)", help=glosario.ayuda("HGPR" if _cw else "HKPR"))}))   # v753 · su (?)
     if _cw:                       # las dos claves, literales: cada tabla es de su buffer (y `estado_vivo.TABLAS` las ve)
         st.session_state["bc_cw_df"] = edit
     else:
         st.session_state["bc_df"] = edit
-    hkpr_list = [float(x or 0) for x in edit["HKPR (mm)"].tolist()]
+    hkpr_list = [medida(x) for x in edit["HKPR (mm)"].tolist()]
     _ahora = _firma(hkp, n, hkpr_list, "cw" if _cw else "car", "hyd" if _hyd else "std")
 
     # ── 4. Calcular (solo computa; el render va fuera) ──────
@@ -226,7 +225,8 @@ def render_buffer_cut_tab():
     # para que verif_v585 lo compruebe)
     with st.container(key="cpx_bc_tabla"):
         _PU._bajar_a("cpx_bc_tabla", "_bajar_cpx_bc_tabla", bloque="start")
-        st.subheader(t("Result — cuts (mm)"))
+        # v753 · el hidráulico NUNCA se corta (D4): su título decía «cuts» sobre una tabla de suplementos (visto al medir v752)
+        st.subheader(t("Result — shims (mm)") if _rhyd else t("Result — cuts (mm)"))
     # v597 · UN decimal, como el resumen y el PDF (salía «20» y «7.5» en la misma columna y
     # «Buffer 1: 20.0» en lo guardado, visto en producción)
     st.dataframe(pd.DataFrame(filas), width="stretch", hide_index=True,
@@ -264,7 +264,8 @@ def render_buffer_cut_tab():
         meta=_meta,
         svgs=[svg],
         tablas=[(d("Shims per buffer") if _rhyd else d("Cuts per buffer"), filas)],
-        notas=_notas)
+        notas=_notas,
+        siglas=(["HGP", "HGPR"] if BC.es_contrapeso(res) else ["HKP", "HKPR"]))   # v753 · «Abbreviations»
     # v594 · «Buffer 1: 20.0» (decía «B1: 20.0»); v752 · lo que no es un corte, en palabras, y el tipo si no es el
     # de siempre («HGP 150 · hydraulic · Buffer 1: remove 10.0 shims»)
     _pref = [f"{_rS} {res['HKP']:.0f}"] + ([d("hydraulic")] if _rhyd else [])

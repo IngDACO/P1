@@ -64,6 +64,7 @@ EXCL_MOD = {
     "chat_agent.py",  # base de conocimiento del prompt (v448, decisión escrita)
     # SVG: el detector coge trozos de `fill="` / `text-anchor=`
     "belting.py", "buffer_cut.py", "plumb.py", "rail_cut.py", "diagrams.py",
+    "donde_se_mide.py",   # v753 · el SVG de «Where is it measured?» (tracker #29): `" x2="412" y2="` sale como «y»
 }
 
 

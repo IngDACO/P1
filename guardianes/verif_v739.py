@@ -261,8 +261,10 @@ chk("…y la que va detrás, con su título y su tabla juntos", len(_j) == 1 and
 sec("4. Files → Drawing data: lo del caso II que un plano viejo no trae, en gris y sin ⚠")
 _viejo = {"params": {"BS": 1}, "n_total": 17, "ns": 4, "hq": 18000, "hgp": 85, "hkp": 150}
 _ph = {x["tool"]: x for x in PD.por_herramienta(_viejo)}
-chk("Belting dice cuáles son opcionales: HSG, HSS2 y HP", (_ph.get("Belting") or {}).get("opcionales")
-    == {"HSG", "HSS2", "HP"}, _ph.get("Belting"))
+# ⚠️ v753 · CADUCADO: Belting también lista los ascensores que nombra el plano («Lifts», tracker #36/#40), opcional
+# (casi ningún plano los nombra: 27 de 451). Lo afirmado no cambia: HSG, HSS2 y HP son opcionales.
+chk("Belting dice cuáles son opcionales: HSG, HSS2 y HP (y los ascensores, v753)",
+    (_ph.get("Belting") or {}).get("opcionales") == {"HSG", "HSS2", "HP", "Lifts"}, _ph.get("Belting"))
 _html = PU._plano_herramientas_html(_viejo)
 _bel = _html[_html.index(">Belting<"):]
 _bel = _bel[:_bel.index("</tr>")]

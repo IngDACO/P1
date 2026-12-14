@@ -144,17 +144,21 @@ chk("rieles: la matriz de entrada sigue con la columna `Elevador`",
 # esa columna (`f"Elevador {i+1}"`), que es un rótulo de fila y pasó a inglés a propósito
 # («Lift 1»). El principio sigue siendo el mismo y es lo que se afirma: la CLAVE de la
 # columna —la que bloquea `disabled=` — no se ha renombrado.
+# ⚠️ v753 · CADUCADO (forma): los rótulos de las filas salen ahora de `_filas_n` (el nombre del ascensor del plano o
+# «Lift N», tracker #36/#40) en vez de una lista literal. El principio no cambia: la CLAVE sigue siendo `Elevador`.
 chk("plomada: el editor de BSR sigue con la columna `Elevador`",
-    'pd.DataFrame({"Elevador": [' in _pl and 'disabled=["Elevador"]' in _pl)
+    'pd.DataFrame({"Elevador": _filas_n,' in _pl and 'disabled=["Elevador"]' in _pl)
 # y la tabla de RESULTADO sí se tradujo (esa va al PDF que se lleva a obra)
 # ⚠️ Se cuentan las DOS (Caso 1 y Caso 2) y se exige que no quede ninguna en
 # español. Comprobar PRESENCIA dejaba pasar romper una sola —la otra seguía
 # casando— y una traducción PARCIAL es la peor variante: unos sitios leen la
 # clave vieja y otros la nueva (lección de v439). Lo destapó la rotura, no leerlo.
+# ⚠️ v753 · CADUCADO (forma): la celda es `plan_ui.fila_ascensor(...)` (el número de siempre, o el nombre del plano,
+# #36/#40) en vez de `i + 1`. Lo que se afirma es lo mismo: las DOS, con la clave en inglés por `d()`.
 chk("...pero las DOS tablas de RESULTADO van en inglés (viajan al PDF de obra)",
-    _rc.count('_filas = [{d("Lift"): i + 1') == 2
+    _rc.count('_filas = [{d("Lift"): plan_ui.fila_ascensor(_e.get("nombres"), i, d)') == 2
     and '_filas = [{"Elevador"' not in _rc,
-    f'{_rc.count(chr(95) + "filas = [{d(" + chr(34) + "Lift" + chr(34) + "): i + 1")}')
+    f'{_rc.count(chr(95) + "filas = [{d(" + chr(34) + "Lift" + chr(34) + "): plan_ui.fila_ascensor")}')
 
 # ── 4 ────────────────────────────────────────────────────────────
 sec("4. Las tres redes anteriores siguen en cero")

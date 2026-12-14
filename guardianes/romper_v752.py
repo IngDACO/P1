@@ -63,11 +63,9 @@ ROTURAS = [
        '        plan_ui.aplicar(_plano, {"hkp": "bc_hkp"})')]),
     ("el PDF a mano lee el HGP con otra regla que el plano de la obra", BU,
      [('else {"HGP": extract_belting(pdf).get("HGP")}', 'else {"HGP": extract_hkp(pdf).get("HGP")}')]),
+    # v753 · re-anclada: el (?) del HKP sale del glosario (#34), con el «car striker»; la misma rotura
     ("D3: la cota del HKP sin su (?)", BU,
-     [('                              help=t("The car striker is the plate under the car that lands on the buffer. HKP is the "\n'
-       '                                     "clearance from it to the top of the car buffer with the car at the 1st level, "\n'
-       '                                     "from the drawing."))',
-       '                              help=None)')]),
+     [('help=glosario.ayuda("HKP"))', 'help=None)')]),
     ("la tabla sin «What to do»", BU,
      [('        d("What to do"): BC.que_hacer(b, res),\n', '')]),
     ("el hidráulico dice «OK» con suplementos por cambiar", BU,

@@ -197,7 +197,8 @@ EXCL_MOD = {"theme.py",        # comentarios dentro del CSS
             "schedule.py",     # nombres de actividad = DATO de la hoja
             "chat_agent.py",   # base de conocimiento del prompt (ver arriba)
             # SVG: el detector coge trozos de `fill="` / `text-anchor=`
-            "belting.py", "buffer_cut.py", "plumb.py", "rail_cut.py", "diagrams.py"}
+            "belting.py", "buffer_cut.py", "plumb.py", "rail_cut.py", "diagrams.py",
+            "donde_se_mide.py"}   # v753 · el SVG de «Where is it measured?» (#29): `" x2="412" y2="` sale como «y»
 
 
 # ⚠️ Las CLAVES de `i18n.VALORES` son el español HEREDADO: DATO que el mapa

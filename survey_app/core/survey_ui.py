@@ -19,7 +19,9 @@ import streamlit as st
 
 from core import flash
 import pandas as pd
-from extractors.schindler import extract_from_pdf, PARAMS as PDF_PARAMS, PARAM_DESCRIPTIONS
+from extractors.schindler import extract_from_pdf, PARAMS as PDF_PARAMS
+from core import glosario                  # v753 · el (?) de cada sigla, de UN sitio (tracker #34/#37/#39/#44)
+from core import donde_se_mide_ui          # v753 · #29: «Where is it measured?»
 from core.calculations import calculate_limits, apply_offsets, analyze_matrix, validate_inputs
 from core.calculations import aviso_matriz, niveles_sin_medir, celdas_a_cero   # v685 · la matriz sin medir no se calcula
 from core.optimizer    import optimize
@@ -93,9 +95,9 @@ _GRUPOS_PARAM = [
 
 USER_ONLY = {
     "BSR":            "Actual shaft width measured on site (mm)",
-    "FS":             "Front safety distance (mm)",
+    "FS":             "Frame and sill (mm)",               # v753 · decía «Front safety distance» (ver `glosario`)
     "FRAME":          "Entrance door frame (mm)",
-    "RAIL":           "Rail head width (mm)",
+    "RAIL":           "Rail tooth height (mm)",            # v753 · es la altura del diente, no el ancho de la cabeza
     "OFFSET_CABIN":   "Car offset (mm)",
     "LengthTemplate": "Plumb template length (mm) — for the plumb layout",
 }
@@ -1324,7 +1326,7 @@ def render_survey_tab(_ROL, _GRUPO):
                     _cols[j % 4].number_input(
                         label = f"{_mark(p)}{p} (mm)",
                         step  = 0.5,
-                        help  = PARAM_DESCRIPTIONS.get(p, ""),
+                        help  = glosario.ayuda(p),
                         key   = f"inp_{p}",
                     )
                     _pendientes.remove(p)
@@ -1334,7 +1336,7 @@ def render_survey_tab(_ROL, _GRUPO):
                 for j, p in enumerate(_pendientes):
                     _cols[j % 4].number_input(
                         label = f"{_mark(p)}{p} (mm)", step = 0.5,
-                        help  = PARAM_DESCRIPTIONS.get(p, ""), key = f"inp_{p}",
+                        help  = glosario.ayuda(p), key = f"inp_{p}",
                     )
 
         with st.expander(t("Parameters measured on site"), icon=":material/straighten:", expanded=True, key="exp_sv_medidos"):
@@ -1346,9 +1348,11 @@ def render_survey_tab(_ROL, _GRUPO):
                 cols[j % 3].number_input(
                     label = f"{p} (mm)",
                     step  = 0.5,
-                    help  = desc,
+                    help  = glosario.ayuda(p) or t(desc),
                     key   = f"inp_{p}",
                 )
+            # v753 · #29 (D11, maqueta M1): DÓNDE se toma BSR, FS y LengthTemplate, dibujado con los valores de la obra
+            donde_se_mide_ui.render(str(st.session_state.get("_sv_prj_id", "") or ""))
 
         st.markdown(t("**:material/tune: Configuration**"))
         c1, c2, c3 = st.columns(3)
@@ -1393,7 +1397,7 @@ def render_survey_tab(_ROL, _GRUPO):
 
         # v589 · «Stops (NS)» (como en la cotización): «Number of stops (NS)» partía en dos líneas
         sc1.number_input(t("Stops (NS)"), min_value=2, max_value=50, step=1, key="ns",
-                         help=t("Number of stops: one row of the matrix per stop."))
+                         help=glosario.ayuda("NS"))                                  # v753 · del glosario
         if st.session_state.get("ns_msg"):
             sc1.caption(st.session_state["ns_msg"])
         elif _ns_sv and int(st.session_state.get("ns") or 0) == _ns_sv:
@@ -1469,7 +1473,8 @@ def render_survey_tab(_ROL, _GRUPO):
             # ⚠️ v542 · Clave con generación (`tabla_nueva`): con clave fija y filas fijas,
             # Streamlit re-aplica lo tecleado sobre la matriz que ponga el código.
             key=estado_vivo.clave_tabla("sv", "survey_editor")
-        , column_config=tabla.cfg())
+        , column_config=tabla.cfg(extra={c: st.column_config.Column(c, help=glosario.ayuda(c))   # v753 · su (?)
+                                         for c in SURVEY_COLS}))
         st.session_state.survey_df = edited_df.reset_index(drop=True)
 
         # Exportar Excel

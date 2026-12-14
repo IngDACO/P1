@@ -18,10 +18,12 @@ RC, SU, PD, PL, BC, HU = ("core/rail_cut_ui.py", "core/survey_ui.py", "core/plan
 ROTURAS = [
     ("⚠️ Rieles: el negativo sin aviso en pantalla", RC,
      [("            if _neg:\n                st.warning(t(\":material/warning: A negative value", "            if False:\n                st.warning(t(\":material/warning: A negative value")]),
-    ("…ni en el PDF", RC, [("it. Check the measurement on site, and the sub-case (above or below the FFL).\")] if _neg else []))",
-                           "it. Check the measurement on site, and the sub-case (above or below the FFL).\")] if False else []))")]),
-    ("…ni en lo guardado", RC, [("d(\"lift {i} {r}\", i=i, r=r) for i, r, _v in _neg)) if _neg else \"\"),",
-                                "d(\"lift {i} {r}\", i=i, r=r) for i, r, _v in _neg)) if False else \"\"),")]),
+    # v753 · re-anclada: un paréntesis menos al final de la línea; la misma rotura
+    ("…ni en el PDF", RC, [("it. Check the measurement on site, and the sub-case (above or below the FFL).\")] if _neg else []),",
+                           "it. Check the measurement on site, and the sub-case (above or below the FFL).\")] if False else []),")]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
+    ("…ni en lo guardado", RC, [("for i, r, _v in _neg)) if _neg else \"\"),",
+                                "for i, r, _v in _neg)) if False else \"\"),")]),
     ("⚠️ el plano vuelve a «drawing.pdf»", SU, [("_n_pl = f\"Drawing_{_nom_f}.pdf\"", "_n_pl = \"drawing.pdf\"")]),
     ("la matriz vuelve a «survey_matrix.csv»", SU, [("_n_mx = f\"Survey_matrix_{_nom_f}_{_marca_f}.csv\"", "_n_mx = \"survey_matrix.csv\"")]),
     ("el informe vuelve a «client_report.pdf»", SU, [("_n_ic = f\"Client_report_{_nom_f}_{_marca_f}.pdf\"", "_n_ic = \"client_report.pdf\"")]),

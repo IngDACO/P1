@@ -44,13 +44,14 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
     from extractors.schindler import (extract_from_pdf, extract_number_of_stops,
                                       extract_car_guide_rail, extract_belting,
                                       extract_hkp, extract_product_line, PARAMS,
-                                      extract_counterweight_side)
+                                      extract_counterweight_side, extract_lift_numbers)
     from core.rail_cut import extract_lf
 
     out = {"params": {}, "ns": None, "rail": None, "modelo": None,
            "hq": None, "hgp": None, "hkp": None, "lfkk": None, "lfgk": None,
            "hgp_tol": None, "hsg": None, "hss2": None, "hp": None,          # v738 · Belting caso II
            "cw_lado": None, "cw_lados": [],                                   # v751 · D1: el lado del contrapeso
+           "lifts": [],                                                       # v753 · #36/#40: LIFT NUMBER (S)
            "archivo": getattr(pdf_file, "name", ""), "leido": "", "faltan": []}
 
     pasos = [
@@ -62,6 +63,7 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
         ("hkp",     "HKP (buffers)",          lambda f: extract_hkp(f)),
         ("lf",      t("LFKK / LFGK (rails)"),   lambda f: extract_lf(f)),
         ("cw",      t("Counterweight side"),    lambda f: extract_counterweight_side(f)),
+        ("lifts",   t("Lift numbers"),          lambda f: extract_lift_numbers(f)),
     ]
     for i, (clave, etiqueta, fn) in enumerate(pasos):
         if progreso:
@@ -93,6 +95,9 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
             # ⚠️ No va a `faltan`: muchos planos no lo traen (20 de 221 en el corpus) y no les falta nada por eso
             out["cw_lado"] = (r or {}).get("lado")
             out["cw_lados"] = list((r or {}).get("lados") or [])
+        elif clave == "lifts":
+            # ⚠️ No va a `faltan`: solo 28 de los 451 planos de la oficina traen «LIFT NUMBER (S)»
+            out["lifts"] = [str(x) for x in (r or [])]
         else:
             out[clave] = r
     if progreso:
@@ -259,6 +264,9 @@ def por_herramienta(datos: dict) -> list:
             or (t("both (one per lift)") if len(_cwl) > 1 else None))
     _omega = t("Omega side (counterweight)")
     riel = (f"{rail} · RAIL {ralt:.0f}" if (rail and ralt) else (rail or None))
+    # v753 · #36/#40: los ascensores de «LIFT NUMBER (S)». Opcional: solo 28 de 451 planos lo traen
+    _lifts = " · ".join(str(x) for x in (datos.get("lifts") or [])) or None
+    _et_lifts = t("Lifts")
     par  = f"{npar}/{ntot}" if npar else None
     ralt_txt = (f"{ralt:.0f}" if ralt else None)
     return [
@@ -267,18 +275,21 @@ def por_herramienta(datos: dict) -> list:
                    (t("Car guide rail"), riel), (_omega, lado)],      # v682 · decía «Riel» (ciclo 4)
          "opcionales": {_omega}, "nota_opcional": t("not on this drawing · set it by hand")},
         {"tool": t("Plumb lines"),
-         "items": [(t("Shaft parameters"), par), (t("RAIL (tooth height)"), ralt_txt), (_omega, lado)],
-         "opcionales": {_omega}, "nota_opcional": t("not on this drawing · set it by hand")},   # v682 · «RAIL (altura)»
+         "items": [(t("Shaft parameters"), par), (t("RAIL (tooth height)"), ralt_txt), (_omega, lado),
+                   (_et_lifts, _lifts)],
+         "opcionales": {_omega, _et_lifts}, "nota_opcional": t("not on this drawing · set it by hand")},   # v682 · «RAIL (altura)»
         {"tool": t("Rail cutting"),
-         "items": [("LFKK", _v("lfkk")), ("LFGK", _v("lfgk"))]},
+         "items": [("LFKK", _v("lfkk")), ("LFGK", _v("lfgk")), (_et_lifts, _lifts)],
+         "opcionales": {_et_lifts}, "nota_opcional": t("not on this drawing · set it by hand")},
         {"tool": t("Buffer cutting"),
-         "items": [("HKP", _v("hkp"))]},
+         "items": [("HKP", _v("hkp")), ("HGP", _v("hgp"))]},          # v753 · el del contrapeso (v752, D2)
         {"tool": "Belting",          # v738 · y lo del caso II (el contrapeso arriba)
          "items": [("HQ", _v("hq")), ("HGP", _v("hgp")), ("HSG", _v("hsg")), ("HSS2", _v("hss2")),
-                   ("HP", _v("hp"))],
+                   ("HP", _v("hp")), (_et_lifts, _lifts)],
          # ⚠️ v739 · solo los pide el caso II y un plano leído antes de v738 no los trae: salían «⚠ missing» en
          # rojo justo encima de «The drawing gave everything the tools need» (no cuentan en `faltan`, v738)
-         "opcionales": {"HSG", "HSS2", "HP"}},
+         "opcionales": {"HSG", "HSS2", "HP", _et_lifts},
+         "nota_opcional": {_et_lifts: t("not on this drawing · set it by hand")}},   # v753 · el resto, la de siempre
     ]
 
 

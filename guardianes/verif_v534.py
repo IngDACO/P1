@@ -651,8 +651,13 @@ chk("⚠️ el resumen de entradas dice «Matrix: N levels» (antes «Matriz: N 
 chk("⚠️ el selector de pisos dice «Floor N» (antes «Piso N»)",
     '"Floor {n}"' in _ssv and "Piso " not in _ssv, "")
 _spl = " ".join(_cadenas("core/plumb_ui.py"))
+# ⚠️ v753 · CADUCADO (forma): el «Lift N» de cada fila sale de `plan_ui.nombre_ascensor` (que pone el nombre del plano
+# si lo da, tracker #36/#40) y ya no es un literal de plumb_ui. Lo afirmado no cambia: «Lift N», nunca «Elevador N».
+_spu = " ".join(_cadenas("core/plan_ui.py"))
 chk("Plomada: las filas de la tabla de BSR dicen «Lift N»",
-    '"Lift {n}"' in _spl and "Elevador {" not in _spl, "")
+    "plan_ui.nombre_ascensor(_lifts, i) for i in range(n)" in io.open(os.path.join(RAIZ, "core/plumb_ui.py"),
+                                                                    encoding="utf-8").read()
+    and '"Lift {n}"' in _spu and "Elevador {" not in _spl and "Elevador {" not in _spu, "")
 from core import i18n                                             # noqa: E402
 chk("las frases nuevas salen bien formadas de `t()`",
     i18n.t("{n} out of limit", n=1) == "1 out of limit"

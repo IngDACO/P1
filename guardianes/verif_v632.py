@@ -169,7 +169,9 @@ for _carp in ("core", "extractors"):
 chk("⚠️ ni un «sticker» en la app, tampoco en las traducciones", not _rest, _rest)
 chk("Buffers lo dice", "HKP (mm) — car striker ↔ buffer serving the 1st level" in leer("core/buffer_cut_ui.py"))
 chk("Belting ya lo decía", "HGP — design striker↔buffer (mm)" in leer("core/belting_ui.py"))
-chk("la guía del asistente también", "- **HKP:** car striker ↔ buffer serving the 1st level" in G)
+# ⚠️ v753 · CADUCADO (forma): la línea de HKP la escribe el glosario (`glosario.para_el_asistente`, tracker #34);
+# lo afirmado es lo mismo: la guía dice «car striker», no «sticker».
+chk("la guía del asistente también", "- **HKP**: Car buffer clearance. From the car striker" in G)
 _svg = BC.buffer_cut_svg(BC.compute_buffer_cut(520.0, [500.0, 505.0]), "Obra")
 chk("⚠️ en el diagrama de verdad", "CAR STRIKER" in _svg and "widens the striker" in _svg and "sticker" not in _svg.lower(), _svg[:200])
 

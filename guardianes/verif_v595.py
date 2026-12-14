@@ -206,8 +206,22 @@ _rg = [c for c in ast.walk(_arb) if isinstance(c, ast.Call) and getattr(c.func, 
 _tit = [k.value for c in _rg for k in c.keywords if k.arg == "titulo_pdf"]
 # ⚠️ v738 · CADUCADO A PROPÓSITO: el caso II (decidido el 08/12) tiene su PDF y su guardado, con la misma regla:
 # dos `tool_pdf` y dos `render_guardar`, y ninguno con un literal fuera de `d()`.
+# ⚠️ v753 · CADUCADO A PROPÓSITO: `siglas=[...]` (la tabla «Abbreviations», tracker #34) lleva SIGLAS, que son datos
+# del plano y no se traducen (su nombre lo traduce el glosario). Se mira todo lo demás, y que lo de `siglas` sean
+# siglas del glosario.
+from core import glosario as _GL                                   # noqa: E402
+
+
+def _sin_siglas(c):
+    c2 = ast.Call(func=c.func, args=c.args, keywords=[k for k in c.keywords if k.arg != "siglas"])
+    return _sueltos(c2)
+
+
+_sig = [n.value for c in _tp for k in c.keywords if k.arg == "siglas" for n in ast.walk(k.value)
+        if isinstance(n, ast.Constant) and isinstance(n.value, str)]
 chk("el PDF entero por `d()` (título, cifras y notas iban sueltos) — los dos casos",
-    len(_tp) == 2 and not any(_sueltos(c) for c in _tp), [_sueltos(c) for c in _tp])
+    len(_tp) == 2 and not any(_sin_siglas(c) for c in _tp), [_sin_siglas(c) for c in _tp])
+chk("…y lo de `siglas`, siglas del glosario (no un texto colado)", _sig and all(x in _GL.SIGLAS for x in _sig), _sig)
 chk("…y el nombre del PDF del botón (`titulo_pdf=d(\"belting\")`, y `d(\"belting case II\")`)",
     len(_tit) == 2 and all(isinstance(x, ast.Call) and getattr(x.func, "id", "") == "d" for x in _tit))
 _inf = [c for c in ast.walk(_arb) if isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "info"]

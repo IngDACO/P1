@@ -20,6 +20,8 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table,
 
 from core.report import _svg_flowable
 from core import clock
+from core import glosario                # v753 · la tabla «Abbreviations» (tracker #34/#37/#39/#44)
+from core.i18n import d as _doc         # texto de DOCUMENTO, en el idioma base (⚠️ `d` ya es una variable en `tool_pdf`)
 
 C_COPEX = colors.HexColor("#1a3a5c")
 C_LIGHT = colors.HexColor("#e8f1fb")
@@ -49,15 +51,17 @@ def _estilos():
     return s
 
 
-def _tabla(filas, ss, W):
-    """filas = lista de dicts (misma forma que las tablas de la app)."""
+def _tabla(filas, ss, W, anchos=None):
+    """filas = lista de dicts (misma forma que las tablas de la app). `anchos` (v753): la parte de W de cada
+    columna; sin él, todas iguales."""
     if not filas:
         return None
     cols = list(filas[0].keys())
     data = [[Paragraph(esc_pdf(c), ss["THead"]) for c in cols]]
     for f in filas:
         data.append([Paragraph(esc_pdf(f.get(c, "")), ss["TCell"]) for c in cols])
-    t = Table(data, colWidths=[W / len(cols)] * len(cols), repeatRows=1)
+    _an = ([W * a for a in anchos] if anchos and len(anchos) == len(cols) else [W / len(cols)] * len(cols))
+    t = Table(data, colWidths=_an, repeatRows=1)
     cmds = [("BACKGROUND", (0, 0), (-1, 0), C_COPEX),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("TOPPADDING", (0, 0), (-1, -1), 4),
@@ -72,12 +76,14 @@ def _tabla(filas, ss, W):
 
 def tool_pdf(titulo: str, meta: dict = None, svgs: list = None,
              tablas: list = None, notas: list = None,
-             ancho_svg: float = 0.92) -> bytes | None:
+             ancho_svg: float = 0.92, siglas: list = None) -> bytes | None:
     """Arma el PDF de una herramienta.
 
     svgs   : lista de strings SVG (o (svg, ancho_relativo))
     tablas : lista de (subtitulo, filas)
     notas  : lista de strings al pie
+    siglas : (v753) las siglas que salen en el PDF: al final, la tabla «Abbreviations» con su nombre, del glosario
+             (quien lo recibe no tiene el (?) de la pantalla)
     """
     meta = meta or {}
     ss = _estilos()
@@ -129,6 +135,12 @@ def tool_pdf(titulo: str, meta: dict = None, svgs: list = None,
 
     for n in (notas or []):
         story.append(Paragraph(n, ss["TNota"]))
+
+    _abr = glosario.para_el_pdf(siglas or [])
+    if _abr:
+        _ta = _tabla([{_doc("Abbreviation"): s, _doc("Meaning"): n} for s, n in _abr], ss, W, anchos=(0.24, 0.76))
+        story += [Spacer(1, 10), KeepTogether([Paragraph(f"<b>{_doc('Abbreviations')}</b>", ss["TCell"]),
+                                               Spacer(1, 4), _ta])]
 
     try:
         doc.build(story)

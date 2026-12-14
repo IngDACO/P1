@@ -247,8 +247,11 @@ rail_cut_ui.render_rail_cut_tab()
     chk("…y lo dice bajo la tabla («An empty cell has not been measured yet…»)",
         "An empty cell has not been measured yet; type 0 only if the reading really is 0." in _cap)
     _ed = sin_comentarios(fuente("core/rail_cut_ui.py"))
+    # ⚠️ v753 · CADUCADO (forma): la etiqueta de cada columna es `_filas_n[i]` (el nombre del ascensor del plano, o
+    # «Lift N» por `plan_ui.nombre_ascensor`, tracker #36/#40). Lo afirmado no cambia: SIN TIPAR, por `tabla.derecha`.
     chk("…con columnas SIN TIPAR a la derecha (`tabla.derecha`: una NumberColumn vacía pinta «None»)",
-        'tabla . derecha ( t ( "Lift {n}" , n = i + 1 ) )' in _ed
+        'tabla . derecha ( _filas_n [ i ] )' in _ed
+        and '_filas_n = [ plan_ui . nombre_ascensor ( _lifts , i ) for i in range ( n ) ]' in _ed
         and "NumberColumn" not in _ed.split("rc_in_editor")[1][:700], _ed.split("rc_in_editor")[1][:300])
     # B17 de Codex: Above · LFKK 1200 / LFGK 1000 · RO 200 y RB 400, RZ y RF sin teclear
     # (lo que devuelve el navegador: CADENAS — «200», «» al borrar; medido en la mini-app)

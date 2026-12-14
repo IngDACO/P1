@@ -110,8 +110,17 @@ def _m1(v) -> str:
         return str(v)
 
 
+def _rotulo_ascensor(nombres, i: int, ancho: float) -> str:
+    """v753 · #36/#40: el rótulo del ascensor `i` bajo sus barras: el nombre del plano («Lift 1B.2», escapado: es
+    texto del PDF) o «Lift N», a 8.5 en negrita y, si no cabe en `ancho`, más pequeño (`texto_svg.ajustado`)."""
+    nombres = list(nombres or [])
+    txt = nombres[i] if 0 <= i < len(nombres) else _d("Lift {n}", n=i + 1)
+    fs, txt = texto_svg.ajustado(txt, ancho, 8.5, True)
+    return f'font-size="{fs:g}" fill="#1f2937" font-weight="bold">{txt}'
+
+
 def rail_cut_svg(res: dict, caso: int = 1, n2500: int = 0, n5000: int = 0,
-                 proyecto: str = "") -> str:
+                 proyecto: str = "", nombres=None) -> str:
     """Diagrama de los cortes de riel.
 
     Hasta v129 esta herramienta daba SOLO numeros para una operacion
@@ -230,8 +239,8 @@ def rail_cut_svg(res: dict, caso: int = 1, n2500: int = 0, n5000: int = 0,
                              f'font-weight="bold">{_m1(corte)}</text>')
                 p.append(f'<text x="{x+18:.1f}" y="{base+14:.1f}" text-anchor="middle" '
                          f'font-size="7.5" fill="#1f2937">{lbl}</text>')
-            p.append(f'<text x="{cx+42:.1f}" y="{base+31:.1f}" text-anchor="middle" '
-                     f'font-size="8.5" fill="#1f2937" font-weight="bold">{_d("Lift {n}", n=i + 1)}</text>')   # v593 · era «Elev.»
+            p.append(f'<text x="{cx+42:.1f}" y="{base+31:.1f}" text-anchor="middle" '      # v593 · era «Elev.»
+                     f'{_rotulo_ascensor(nombres, i, paso - 10)}</text>')                  # v753 · el nombre del plano
             p.append(f'<text x="{cx+42:.1f}" y="{base+43:.1f}" text-anchor="middle" '
                      f'font-size="7.5" fill="#5b6472">L {_m1(e["L"])}</text>')
 
@@ -309,8 +318,8 @@ def rail_cut_svg(res: dict, caso: int = 1, n2500: int = 0, n5000: int = 0,
             # Etiqueta del riel al pie
             p.append(f'<text x="{x+railW/2:.1f}" y="{base+13:.0f}" text-anchor="middle" '
                      f'font-size="7.5" fill="#1f2937">{lbl}</text>')
-        p.append(f'<text x="{ex+unit/2:.1f}" y="{base+30:.0f}" text-anchor="middle" '
-                 f'font-size="8.5" fill="#1f2937" font-weight="bold">{_d("Lift {n}", n=i + 1)}</text>')   # v593 · era «Elevator»
+        p.append(f'<text x="{ex+unit/2:.1f}" y="{base+30:.0f}" text-anchor="middle" '      # v593 · era «Elevator»
+                 f'{_rotulo_ascensor(nombres, i, unit + gelev - 10)}</text>')             # v753 · el nombre del plano
 
     _cab, _con = COL["cabina"], COL["contra"]
     p.append(f'<rect x="18" y="{VH-26}" width="9" height="9" fill="{_cab}" '

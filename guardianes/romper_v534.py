@@ -172,14 +172,16 @@ ROTURAS = [
      SV, [('                    format_func=lambda i: t("Floor {n}", n=i + 1),',
            '                    format_func=lambda i: f"Piso {i + 1}",')]),
 
+    # v753 · re-anclada: los rótulos salen de `_filas_n` (el nombre del plano o «Lift N», #36/#40); la misma rotura
     ("⚠️ las filas de Rieles vuelven a «Elevador N» (codigo exacto de v533)",
-     RCU, [('            base = pd.DataFrame({"Elevador": [t("Lift {n}", n=i + 1) for i in range(n)],',
-            '            base = pd.DataFrame({"Elevador": [f"Elevador {i+1}" for i in range(n)],')]),
+     RCU, [('    _filas_n = [plan_ui.nombre_ascensor(_lifts, i) for i in range(n)]',
+            '    _filas_n = [f"Elevador {i+1}" for i in range(n)]')]),
 
     # v730 · re-anclada: la columna es ahora `tabla.derecha` (texto a la derecha: la matriz nace vacía, B17 de Codex)
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("la cabecera del Caso 2 de Rieles pierde su etiqueta en ingles",
-     RCU, [('                                     f"Elevador {i+1}": tabla.derecha(t("Lift {n}", n=i + 1))',
-            '                                     f"Elevador-{i+1}": tabla.derecha(t("Lift {n}", n=i + 1))')]),
+     RCU, [('**{f"Elevador {i+1}": tabla.derecha(_filas_n[i])',
+            '**{f"Elevador-{i+1}": tabla.derecha(_filas_n[i])')]),
 
     ("⚠️ el arreglo tentador: renombrar la CLAVE de la columna del Caso 2 (el calculo ya no la lee)",
      RCU, [('        cols_expected = ["Riel"] + [f"Elevador {i+1}" for i in range(n)]',
@@ -188,9 +190,10 @@ ROTURAS = [
            ('                                 **{f"Elevador {i+1}": [""] * 4 for i in range(n)}})',
             '                                 **{f"Lift {i+1}": [""] * 4 for i in range(n)}})')]),
 
+    # v753 · re-anclada: los rótulos salen de `_filas_n` (el nombre del plano o «Lift N», #36/#40); la misma rotura
     ("las filas de la tabla de BSR de Plomada vuelven a «Elevador N»",
-     PLU, [('        base = pd.DataFrame({"Elevador": [t("Lift {n}", n=i + 1) for i in range(n)],',
-            '        base = pd.DataFrame({"Elevador": [f"Elevador {i+1}" for i in range(n)],')]),
+     PLU, [('    _filas_n = [plan_ui.nombre_ascensor(_lifts, i) for i in range(n)]',
+            '    _filas_n = [f"Elevador {i+1}" for i in range(n)]')]),
 
     ("⚠️ la matriz ajustada vuelve a seis decimales (codigo exacto de v533)",
      # v682 · re-anclada: la tabla se pinta numerada 1…NS (`_por_paradas`)

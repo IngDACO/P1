@@ -72,23 +72,26 @@ ROTURAS = [
        '        st.session_state["_bajar_cpx_bc_kpis"] = True\n        if _faltan:\n            st.session_state.pop(_K, None)\n')]),
     ("⚠️ Belting no baja", BE, [('            st.session_state["_bajar_cpx_belt_kpis"] = True   # v625 · al resultado, solo si lo hay\n', "")]),
     ("⚠️ Plomada no baja", PB, [('        st.session_state["_bajar_cpx_plb_res"] = True         # v625 · al resultado, solo si lo hay\n', "")]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ Plomada baja aunque no calcule", PB,
      [('    if st.button(t(":material/straighten: Calculate plumb lines"), type="primary", width="stretch",\n'
-       '                 key="plb_calc") and _se_puede(bks, rail, tksw, lt, bs, bsr_list):\n',
+       '                 key="plb_calc") and _se_puede(bks, rail, tksw, lt, bs, bsr_list, _lifts):\n',
        '    if st.button(t(":material/straighten: Calculate plumb lines"), type="primary", width="stretch",\n'
        '                 key="plb_calc"):\n        st.session_state["_bajar_cpx_plb_res"] = True\n'
-       '    if _se_puede(bks, rail, tksw, lt, bs, bsr_list) and False:\n')]),
+       '    if _se_puede(bks, rail, tksw, lt, bs, bsr_list, _lifts) and False:\n')]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ Rieles caso 1 no baja", RC,
-     [('                    "n2500": int(n2500), "n5000": int(n5000), "n": int(n),\n'
+     [('                    "n2500": int(n2500), "n5000": int(n5000), "n": int(n), "nombres": list(_lifts),\n'
        '                    "lfkk": float(lfkk), "lfgk": float(lfgk), "firma": _ahora}\n'
        '                st.session_state["_bajar_cpx_rc_res"] = True  # v625 · al resultado, solo si lo hay\n',
-       '                    "n2500": int(n2500), "n5000": int(n5000), "n": int(n),\n'
+       '                    "n2500": int(n2500), "n5000": int(n5000), "n": int(n), "nombres": list(_lifts),\n'
        '                    "lfkk": float(lfkk), "lfgk": float(lfgk), "firma": _ahora}\n')]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ Rieles caso 2 no baja", RC,
-     [('                    "subcaso": subcaso, "sub": sub, "n": int(n),\n'
+     [('                    "subcaso": subcaso, "sub": sub, "n": int(n), "nombres": list(_lifts),\n'
        '                    "lfkk": float(lfkk), "lfgk": float(lfgk), "firma": _ahora}\n'
        '                st.session_state["_bajar_cpx_rc_res"] = True  # v625 · al resultado, solo si lo hay\n',
-       '                    "subcaso": subcaso, "sub": sub, "n": int(n),\n'
+       '                    "subcaso": subcaso, "sub": sub, "n": int(n), "nombres": list(_lifts),\n'
        '                    "lfkk": float(lfkk), "lfgk": float(lfgk), "firma": _ahora}\n')]),
     ("⚠️ «Client report» vuelve al campo", SU,
      [('        if can_reports(_ROL):\n            st.header(t(":material/description: Client report"))\n',

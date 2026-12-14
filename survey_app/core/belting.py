@@ -29,7 +29,18 @@ def compute_belting(hgp, hq, hgpr_list) -> list:
     return out
 
 
-def belting_svg(results: list, proyecto: str = "") -> str:
+def _nombre_lift(nombres, n) -> str:
+    """v753 · #36/#40: el ascensor `n` (1, 2…) con el nombre del plano si lo da («Lift 1B.2»), si no «Lift n».
+    SIN escapar: lo escapa quien lo pinta (`texto_svg.ajustado` / `cabe`)."""
+    nombres = list(nombres or [])
+    try:
+        n = int(n)
+    except (TypeError, ValueError):
+        return str(n)
+    return str(nombres[n - 1]) if 0 < n <= len(nombres) else _d("Lift {n}", n=n)
+
+
+def belting_svg(results: list, proyecto: str = "", nombres=None) -> str:
     """Diagrama por elevador (v183, replanteado).
 
     DSTS es la posición CON SIGNO de la cabina respecto al FFL del piso más alto:
@@ -120,8 +131,9 @@ def belting_svg(results: list, proyecto: str = "") -> str:
             _dir, _dc = _d("above FFL"), CABS
         else:
             _dir, _dc = _d("at FFL"), MUT
-        p.append(f'<text x="{cx:.1f}" y="266" text-anchor="middle" font-size="9.5" '
-                 f'fill="{INK}" font-weight="bold">{_d("Lift {n}", n=r["elevador"])}</text>')   # v595 · era «Elevator»
+        _fs, _nom = texto_svg.ajustado(_nombre_lift(nombres, r["elevador"]), colw - 12, 9.5, True)   # v753 · del plano
+        p.append(f'<text x="{cx:.1f}" y="266" text-anchor="middle" font-size="{_fs:g}" '
+                 f'fill="{INK}" font-weight="bold">{_nom}</text>')   # v595 · era «Elevator»
         p.append(f'<text x="{cx:.1f}" y="279" text-anchor="middle" font-size="9" '
                  f'fill="{_dc}" font-weight="bold">DSTS {dsts:.1f} mm</text>')   # v596 · un decimal, como la tabla
         p.append(f'<text x="{cx:.1f}" y="290" text-anchor="middle" font-size="7.5" '
@@ -241,7 +253,7 @@ def _pila_etiquetas(items, arriba: float, abajo: float) -> list:
     return ys
 
 
-def caso2_svg(r: dict, hsg, hss2, hp, hgp, hq_mm, proyecto: str = "", e_tope=None) -> str:
+def caso2_svg(r: dict, hsg, hss2, hp, hgp, hq_mm, proyecto: str = "", e_tope=None, nombres=None) -> str:
     """El dibujo del caso II (la maqueta del 08/12, `C:\\CopeX\\diseno\\belting_caso2`): arriba el FFL del último piso,
     el contrapeso y la cota DTFFLCWS; un corte (el recorrido, HQ, no va a escala); abajo, A ESCALA, el FFL del foso,
     la cabina con su sill (DCSFFLP), el foso (HSG), el pedestal (HSS2) y el buffer (HP), B y la A medida desde el FFL
@@ -300,8 +312,18 @@ def caso2_svg(r: dict, hsg, hss2, hp, hgp, hq_mm, proyecto: str = "", e_tope=Non
     for i, f in enumerate(_ver):
         _pos = {"Above": _d("car sill {x} above", x=mm_txt(f["dcs"])),
                 "Below": _d("car sill {x} below", x=mm_txt(f["dcs"]))}.get(f["pos"], _d("car sill level"))
-        p.append(f'<text x="{XL+20}" y="{139+14*i}" font-size="9" fill="{INK}">'
-                 f'{_d("Lift {n}", n=f["elevador"])}: <tspan font-weight="bold">{float(f["dtf"]):.1f} mm</tspan>'
+        # v753 · #36/#40: con el nombre del plano («Lift 1B.2 (West)»). La línea entera cabe en el cuadro (176 px):
+        # la letra baja hasta 7 y, si ni así, el NOMBRE se corta con «…» (la cifra y el sill no se cortan nunca)
+        _nom = _nombre_lift(nombres, f["elevador"])
+        _cifra, _resto = f"{float(f['dtf']):.1f} mm", f" · {_pos}"
+        _fs = 9.0
+        while _fs > 7 and (texto_svg.ancho(_nom + ": ", _fs) + texto_svg.ancho(_cifra, _fs, True)
+                           + texto_svg.ancho(_resto, _fs)) > 176:
+            _fs -= 0.5
+        _nom = texto_svg.cabe(_nom, 176 - texto_svg.ancho(": ", _fs) - texto_svg.ancho(_cifra, _fs, True)
+                              - texto_svg.ancho(_resto, _fs), _fs)
+        p.append(f'<text x="{XL+20}" y="{139+14*i}" font-size="{_fs:g}" fill="{INK}">'
+                 f'{_nom}: <tspan font-weight="bold">{_cifra}</tspan>'
                  f' · {_pos}</text>')
     if len(_ver) < len(filas):
         p.append(f'<text x="{XL+20}" y="{139+14*len(_ver)}" font-size="8.5" fill="{MUT}">'

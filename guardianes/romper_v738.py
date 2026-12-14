@@ -76,10 +76,14 @@ ROTURAS = [
     # ── la pantalla ──
     ("⚠️ sin la caja de ancho mínimo (en el móvil la letra a ~5 px)", UI,
      [("'<div style=\"min-width:{w}px\">{svg}</div></div></body></html>')", "'<div>{svg}</div></div></body></html>')")]),
-    ("⚠️ calcula sin la posición del sill", UI, [("        if _sinpos:\n", "        if False:\n")]),
-    ("⚠️ calcula con el HQ en metros", UI, [("        if 0 < float(hq2 or 0) < 1000:\n", "        if False:\n")]),
+    # v753 · re-anclada: el aviso tiene dos ramas (con y sin los nombres del plano); se vacía la lista, la misma rotura
+    ("⚠️ calcula sin la posición del sill", UI,
+     [("        _sinpos = [i for i, (p, _v) in enumerate(lifts) if p not in BL.POSICIONES]\n", "        _sinpos = []\n")]),
+    # v753 · re-anclada: `medida()` en vez de `float(x or 0)` (una celda vacía es NaN, tracker); la misma rotura
+    ("⚠️ calcula con el HQ en metros", UI, [("        if 0 < medida(hq2) < 1000:\n", "        if False:\n")]),
+    # v753 · re-anclada: `medida()` en vez de `float(x or 0)` (una celda vacía es NaN, tracker); la misma rotura
     ("⚠️ pasados 150 m, ni aviso ni E a mano", UI,
-     [("    elif float(hq2 or 0) > BL.HQ_MAX_TABLA_M * 1000:\n", "    elif False:\n")]),
+     [("    elif medida(hq2) > BL.HQ_MAX_TABLA_M * 1000:\n", "    elif False:\n")]),
     ("a nivel, el DCSFFLP sigue encendido", UI, [('disabled=(_pos == "Level"),', "disabled=False,")]),
     ("⚠️ la tabla vuelve a más columnas (en el móvil se desplazaba)", UI,
      [('_sill(f["pos"], f["dcs"]), "DTFFLCWS (mm)": f["dtf"]}', '_sill(f["pos"], f["dcs"]), "DCSFFLP (mm)": f["dcs"], '
@@ -90,8 +94,9 @@ ROTURAS = [
     ("el tramo de E marcado en ROJO (el rojo es para lo urgente)", UI,
      [('est = f"border:1.5px solid {T.AZUL};background:{T.FONDO_SUAVE}',
        'est = f"border:1.5px solid {T.ROJO};background:{T.FONDO_SUAVE}')]),
+    # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ el caso II sigue con el caso I debajo", UI,
-     [("        _render_caso2(_prj, _pr)\n        return\n", "        _render_caso2(_prj, _pr)\n")]),
+     [("        _render_caso2(_prj, _pr, _lifts)\n        return\n", "        _render_caso2(_prj, _pr, _lifts)\n")]),
     ("⚠️ descarga y guarda con datos cambiados", UI,
      [('key="belt2", obra_id=str((_prj or {}).get("ID", "")), vigente=_vig2)',
        'key="belt2", obra_id=str((_prj or {}).get("ID", "")))')]),
@@ -110,8 +115,9 @@ ROTURAS = [
      [("        prj = _obra(e_in, ctx)                              # ⚠️",
        "        prj = (_mis_obras(ctx) or [{}])[0]                  # ⚠️")]),
     ("⚠️ el asistente calcula sin lo medido", CT, [("    if not lifts:\n", "    if False:\n")]),
-    ("las siglas del caso II fuera del bloque del asistente", CA,
-     [("  - **DCSFFLP:** del sill de la cabina", "  - DCSFFLP: del sill de la cabina")]),
+    # v753 · re-anclada: el bloque lo escribe el glosario («- **X**: …», #34); la rotura le quita la sigla en negrita
+    ("las siglas del caso II fuera del bloque del asistente", "core/glosario.py",
+     [('        filas.append(f"- **{s}**: {nombre}. {como} ({f}.)")', '        filas.append(f"- {s}: {nombre}. {como} ({f}.)")')]),
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", UI,
