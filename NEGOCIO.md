@@ -30,6 +30,8 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   nombra los ascensores como el plano («Lift 1B.1», «Lift 1B.2» en un DUPLEX) en plomadas, rieles y belting,
   cada sigla tiene UNA definición (la ayuda de cada campo, el asistente y las abreviaturas de los PDF salen
   del mismo glosario) y el Survey dibuja dónde se miden BSR, FS y la plantilla con los valores de la obra.
+  Desde v754, si el riel del plano no está en el catálogo, la oficina escribe su altura para esa obra (el plano
+  queda entero) y al propietario le llega el aviso para añadirlo; y quitar el PDF al crear la obra suelta lo leído.
 - **Informes con IA**: uno para el cliente (descargable) y uno técnico interno (auto por correo).
 
 **Gestión de la obra**
@@ -441,4 +443,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 15/12/2026 (v532-v753).*
+*Última puesta al día del estado de hecho: 15/12/2026 (v532-v754).*
