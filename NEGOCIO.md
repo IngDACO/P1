@@ -73,6 +73,8 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 - **Inventario** de activos con etiqueta QR, movimientos, depreciación y alertas.
 - **Contactos/CRM** de clientes, enlazado a obras, cotizaciones y facturas.
 - **Biblioteca técnica** de fotos, manuales y fichas, con buscador y taxonomía marca/modelo/sección.
+- **Navegación como un navegador** (v755): «←» vuelve a la obra o la ficha que estaba abierta y «→» deshace
+  el «←»; arriba, la ruta («Planning › Users › Ana Torres») se pulsa para subir un nivel.
 - **Asistente IA** por rol, con banco de manuales indexado.
 - **Multi-empresa**: cada cliente es un grupo AISLADO, y desde v359 puede tener **su propio libro
   de Google**. La demo ya vive en uno aparte.
@@ -443,4 +445,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 15/12/2026 (v532-v754).*
+*Última puesta al día del estado de hecho: 15/12/2026 (v532-v755).*
