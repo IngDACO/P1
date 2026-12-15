@@ -26,7 +26,10 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   buffer hidráulico, que nunca se corta: dicen los suplementos a quitar o a poner.
 - **El plano se lee UNA vez** al crear la obra y alimenta a las cinco. Desde v751 lo lee en la mitad de
   tiempo (una pasada por página, con el texto idéntico comprobado en 6393 páginas de 451 planos reales) y
-  trae también el lado del contrapeso, que pone el lado Omega del Survey y de las plomadas.
+  trae también el lado del contrapeso, que pone el lado Omega del Survey y de las plomadas. Desde v753
+  nombra los ascensores como el plano («Lift 1B.1», «Lift 1B.2» en un DUPLEX) en plomadas, rieles y belting,
+  cada sigla tiene UNA definición (la ayuda de cada campo, el asistente y las abreviaturas de los PDF salen
+  del mismo glosario) y el Survey dibuja dónde se miden BSR, FS y la plantilla con los valores de la obra.
 - **Informes con IA**: uno para el cliente (descargable) y uno técnico interno (auto por correo).
 
 **Gestión de la obra**
@@ -438,4 +441,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 15/12/2026 (v532-v752).*
+*Última puesta al día del estado de hecho: 15/12/2026 (v532-v753).*
