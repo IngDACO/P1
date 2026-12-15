@@ -228,8 +228,12 @@ chk("ningún selector por subcadena empieza por un trozo de «exp_»",
     not [x for x in _css if "exp_".startswith(x) or x.startswith("exp")], sorted(set(_css)))
 
 print("\n4. Los que se abren solos según los datos conservan su regla")
+# ⚠️ v754 · CADUCADO el literal de «Add rail»: se abre también al pedir un riel desde la campana del propietario
+# (D6 del tracker), así que su condición es `_exp_add = (not data) or bool(_abrir)` y va EN la clave con la generación
+# del pedido. La regla de v547 se conserva: sin datos se abre solo, y la condición entera está en la clave.
 for _nom, _frag in (("auth_ui.py", 'key=f"exp_own_upman_{not ups}"'),
-                    ("auth_ui.py", 'key=f"exp_own_addrail_{not data}"'),
+                    ("auth_ui.py", '_exp_add = (not data) or bool(_abrir)'),
+                    ("auth_ui.py", 'expanded=_exp_add,\n                     key=f"exp_own_addrail_{_exp_add}_{_abrir}"'),
                     ("projects_ui.py", 'key=f"exp_ind_{pid}_{bool(links)}"'),
                     ("xero_ui.py", 'key=f"exp_xero_quien_{bool(sin_confirmar)}"')):
     chk("%s: %s" % (_nom, _frag), _frag in _F[_nom])

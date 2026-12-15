@@ -163,6 +163,7 @@ def render_plumb_tab():
         st.caption(t("BKS, TKSW, SF1, SF2, BS, SG and TG will be read from this PDF."))
         pdf = plan_store.selector(t(":material/description: Drawing PDF (fills in from the drawing)"),
                                   "plb_pdf")   # v595 · por `t()`
+        _lifts = plan_ui.ascensores_pdf(pdf, "plb_n", _lifts, reabierto=bool(_reab))   # v754 · también a mano
         if pdf is not None and pdf.name != st.session_state.get("plb_pdf_name"):
             from extractors.schindler import extract_from_pdf
             with st.spinner(t("Reading the drawing...")):

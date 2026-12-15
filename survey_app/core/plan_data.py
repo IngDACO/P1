@@ -140,6 +140,71 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
 
 
 _DATOS_SUELTOS = ("ns", "rail", "modelo", "hq", "hgp", "hkp", "lfkk", "lfgk")
+_FALTA_RIEL = "RAIL ("      # el comienzo de la falta «RAIL (code T75-3/B is not in the rail catalogue)» de `extraer_todo`
+
+
+def riel_sin_catalogo(datos: dict) -> str:
+    """v754 · #9/D6 del tracker: el código del riel que dio el plano y que el catálogo NO tiene, mientras nadie haya
+    puesto su altura para esta obra; «» si no pasa. (La misma condición que su falta en `extraer_todo`.)"""
+    d = datos or {}
+    if d.get("rail") and d.get("rail_altura") in (None, "", 0, 0.0):
+        return str(d["rail"]).strip()
+    return ""
+
+
+def poner_altura_riel(datos: dict, altura, quien: str = "", fecha: str = "") -> dict:
+    """v754 · D6: la altura del diente (RAIL) del riel de ESTA obra, escrita por la oficina porque el catálogo no lo
+    tiene (solo lo edita el propietario). Se queda en la obra, con quién y cuándo (`rail_mano`), y deja de ser una
+    falta. El catálogo no se toca: la campana del propietario lo avisa (`rieles_a_mano`) para que lo añada."""
+    from core.num import medida
+    d = dict(datos or {})
+    a = medida(altura)
+    if a <= 0 or not d.get("rail"):
+        return d
+    d["rail_altura"] = a
+    d["rail_mano"] = {"altura": a, "por": str(quien or ""),
+                      "fecha": str(fecha or clock.now().strftime("%Y-%m-%d %H:%M"))}
+    d["faltan"] = [f for f in (d.get("faltan") or []) if not str(f).startswith(_FALTA_RIEL)]
+    return d
+
+
+def conservar_altura_riel(nuevo: dict, viejo: dict) -> dict:
+    """v754 · D6: al subir OTRO plano a la obra, la altura escrita a mano se queda si el riel es el mismo y el catálogo
+    sigue sin tenerlo («se queda en la obra»: si no, la oficina tendría que volver a escribirla)."""
+    m = (viejo or {}).get("rail_mano") or {}
+    r = riel_sin_catalogo(nuevo)
+    if m and r and r == str((viejo or {}).get("rail") or "").strip():
+        return poner_altura_riel(nuevo, m.get("altura"), m.get("por", ""), m.get("fecha", ""))
+    return nuevo
+
+
+def rieles_a_mano() -> list:
+    """v754 · D6: los rieles que la oficina escribió a mano en alguna obra y que el catálogo SIGUE sin tener — la campana
+    del propietario y su lista en Administration → Rails (al añadirlo al catálogo, se va solo).
+    [{'rail', 'altura', 'obras': [(id, grupo)]}], en el orden de las obras."""
+    from core import projects as P
+    from core import rails
+    out = {}
+    for r in P.list_projects():
+        s = str(r.get("DrawingJSON") or "")
+        if '"rail_mano"' not in s:
+            continue
+        try:
+            d = json.loads(s)
+        except Exception:
+            continue
+        code = str(d.get("rail") or "").strip()
+        m = d.get("rail_mano") or {}
+        if not code or not m:
+            continue
+        try:
+            if rails.get_rail(code):
+                continue
+        except Exception:
+            continue
+        e = out.setdefault(code, {"rail": code, "altura": m.get("altura"), "obras": []})
+        e["obras"].append((str(r.get("ID", "")), str(r.get("Group", ""))))
+    return list(out.values())
 
 
 def calidad(datos: dict) -> str:
@@ -163,9 +228,28 @@ def aviso_lectura(datos: dict) -> tuple:
         return "error", t(":material/error: Nothing could be read from this drawing (0 of {t} dimensions). It may be a "
                           "scan or not a lift drawing: fill in the data by hand.", t=tot)
     if c == "parcial":
+        from core.maps import literal_md          # el código del riel es texto del PDF: tal cual
         _ns = (" " + t("The **number of stops** is not on it: set it yourself.")) if d.get("ns") in (None, "") else ""
-        return "aviso", t(":material/warning: Drawing **partly read** ({n} of {t} dimensions): what is missing is "
-                          "marked below, fill it in by hand.", n=n, t=tot) + _ns
+        _riel = riel_sin_catalogo(d)
+        if n >= tot:
+            # ⚠️ v754 · #9: con las 17 decía «Drawing **partly read** (17 of 17 dimensions)», que se contradice: las
+            # cotas están todas; lo que falta es otra cosa (el riel fuera del catálogo, un dato suelto) y se dice cuál
+            _txt = t(":material/warning: All {t} dimensions read.", t=tot)
+            if _riel:
+                _txt += " " + t("Rail **{r}** is not in the rail catalogue, so **RAIL** (its tooth height) is missing: "
+                                "type it for this project below.", r=literal_md(_riel))
+            _otros = [str(x) for x in (d.get("faltan") or [])
+                      if not str(x).startswith(_FALTA_RIEL) and str(x) != "NS"]
+            if _otros:
+                _txt += " " + t("Not on the drawing either: {x} (the tools that use them will ask).",
+                                x=", ".join(_otros))
+            return "aviso", _txt + _ns
+        _txt = t(":material/warning: Drawing **partly read** ({n} of {t} dimensions): what is missing is "
+                 "marked below, fill it in by hand.", n=n, t=tot)
+        if _riel:
+            _txt += " " + t("Rail **{r}** is not in the rail catalogue: type its tooth height (RAIL) for this project "
+                            "below.", r=literal_md(_riel))
+        return "aviso", _txt + _ns
     return "exito", t(":material/check_circle: Drawing read — it feeds your **5 technical tools**:")
 
 
@@ -264,11 +348,13 @@ def por_herramienta(datos: dict) -> list:
             or (t("both (one per lift)") if len(_cwl) > 1 else None))
     _omega = t("Omega side (counterweight)")
     riel = (f"{rail} · RAIL {ralt:.0f}" if (rail and ralt) else (rail or None))
+    _mano = " (" + t("typed by hand") + ")" if (ralt and datos.get("rail_mano")) else ""   # v754 · D6: no del catálogo
+    riel = (riel + _mano) if (riel and ralt) else riel
     # v753 · #36/#40: los ascensores de «LIFT NUMBER (S)». Opcional: solo 28 de 451 planos lo traen
     _lifts = " · ".join(str(x) for x in (datos.get("lifts") or [])) or None
     _et_lifts = t("Lifts")
     par  = f"{npar}/{ntot}" if npar else None
-    ralt_txt = (f"{ralt:.0f}" if ralt else None)
+    ralt_txt = (f"{ralt:.0f}{_mano}" if ralt else None)
     return [
         {"tool": t("Lift survey"),
          "items": [(t("Shaft parameters"), par), (t("No. of stops (NS)"), _v("ns")),

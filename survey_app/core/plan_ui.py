@@ -247,6 +247,45 @@ def ascensores(prj: dict, plano: dict, clave_n: str, reabierto=False) -> list:
     return nombres
 
 
+def ascensores_pdf(pdf, clave_n: str, nombres_obra=(), reabierto=False) -> list:
+    """v754 · lo visto al medir v753: un plano SUBIDO A MANO en Plumb, Rails o Belting no nombraba los ascensores
+    (solo el de la obra), aunque el lado del contrapeso sí se toma así desde v751. Con los nombres de la obra
+    (`nombres_obra`) mandan ellos; si no, los de ese PDF (`extract_lift_numbers`, leído UNA vez por archivo), y su
+    número va al control `clave_n` una vez por archivo, como `ascensores`. Sin PDF, los de la obra."""
+    if nombres_obra or pdf is None:
+        return list(nombres_obra or [])
+    try:
+        ident = f"{getattr(pdf, 'name', '')}:{len(pdf.getvalue())}"
+    except Exception:
+        return []
+    leidos = st.session_state.get("_lifts_pdf_leidos") or {}
+    if ident not in leidos:
+        nombres = []
+        try:
+            from extractors.schindler import extract_lift_numbers
+            pdf.seek(0)
+            for x in extract_lift_numbers(pdf) or []:
+                x = str(x).strip()
+                if x and x not in nombres:
+                    nombres.append(x)
+        except Exception:
+            nombres = []
+        finally:
+            try:
+                pdf.seek(0)        # la herramienta lo vuelve a leer para sus cotas
+            except Exception:
+                pass
+        leidos = {ident: nombres[:TOPE_ASCENSORES]}         # solo el último: el plano de la sesión es uno
+        st.session_state["_lifts_pdf_leidos"] = leidos
+    nombres = list(leidos.get(ident) or [])
+    marca = f"_{clave_n}_lifts_pdf"
+    if nombres and st.session_state.get(marca) != ident:
+        if not reabierto:
+            st.session_state[clave_n] = len(nombres)
+        st.session_state[marca] = ident
+    return nombres
+
+
 def nombre_ascensor(nombres, i: int, tr=t) -> str:
     """El rótulo del ascensor `i` (desde 0): el que da el plano, o «Lift i+1» (`tr` = `t` en pantalla, `d` en un
     documento). El nombre del plano es un DATO: no se traduce."""

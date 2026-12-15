@@ -66,8 +66,10 @@ ROTURAS = [
     ("`extraer_todo` tira lo leído", PD,
      [('out["lifts"] = [str(x) for x in (r or [])]', 'out["lifts"] = []')]),
     ("⚠️ el número de ascensores del plano no llega a «How many lifts»", PLA,
-     [("        if not reabierto:\n            st.session_state[clave_n] = len(nombres)",
-       "        if not reabierto:\n            pass")]),
+     # v754 · re-anclada (la misma rotura): `ascensores_pdf` repite esas dos líneas; la de la obra termina en `= pid`
+     [("        if not reabierto:\n            st.session_state[clave_n] = len(nombres)\n"
+       "        st.session_state[marca] = pid",
+       "        if not reabierto:\n            pass\n        st.session_state[marca] = pid")]),
     ("⚠️ sin nombres, la tabla dice «Lift 1» en vez de 1 (y lo guardado cambia)", PLA,
      [("    return nombre_ascensor(nombres, i, tr) if nombres else i + 1",
        "    return nombre_ascensor(nombres, i, tr)")]),

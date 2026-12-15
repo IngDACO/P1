@@ -100,7 +100,19 @@ for m in MODS + ["app"]:
     _llam += sum(1 for x in ast.walk(ast.parse(_src(rel)))
                  if isinstance(x, ast.Call) and isinstance(x.func, ast.Name)
                  and x.func.id == "t")
-chk("...y el barrido no corre en vacío", _tot >= 100, f"{_tot} literales sin envolver")
+# ⚠️ v754 · CADUCADO el umbral fijo «≥ 100 literales sin envolver»: bajó a 98 porque v754 envolvió en `t()` el título
+# del desplegable de las cotas del plano, que es justo lo que se quiere (trampa 16: el número ataba a la FORMA). Que el
+# barrido no va en vacío se prueba con un caso CONOCIDO (trampa 12): ve un literal sin envolver y no lo ve envuelto.
+import tempfile as _tf                                                                  # noqa: E402
+with _tf.TemporaryDirectory() as _d:
+    _pr = Path(_d) / "sonda_ui.py"
+    _pr.write_text('import streamlit as st\nst.button("Save the project now", key="x")\n', encoding="utf-8")
+    _ve = [p["txt"] for p in piezas(_pr)]
+    _pr.write_text('import streamlit as st\nfrom core.i18n import t\n'
+                   'st.button(t("Save the project now"), key="x")\n', encoding="utf-8")
+    _no_ve = [p["txt"] for p in piezas(_pr)]
+chk("...y el barrido no corre en vacío (ve un literal sin envolver, y envuelto ya no)",
+    _ve == ["Save the project now"] and _no_ve == [] and _tot > 0, (_ve, _no_ve, _tot))
 chk("la traducción REALMENTE se aplicó (llamadas a t())", _llam >= 900, f"{_llam} llamadas")
 
 # ── 2 ────────────────────────────────────────────────────────────

@@ -1223,6 +1223,19 @@ def _alertas_items(grupo) -> list:
                                          + " · ".join(_p), "destino": None})
         except Exception:
             pass
+        # v754 · D6 del tracker: un riel que la oficina escribió a mano en una obra porque el catálogo no lo tiene.
+        # Lleva a Rails con el riel ya puesto en «Add rail»; al añadirlo al catálogo, el aviso se va solo.
+        try:
+            from core import plan_data
+            from core.maps import literal_md
+            for r in plan_data.rieles_a_mano():
+                _ob = ", ".join(f"{i} ({g})" if g else i for i, g in r["obras"])
+                out.append({"texto": t(":material/train: Rail **{r}** is not in the rail catalogue: RAIL {a} mm typed by "
+                                       "hand on {p}. Add it to the catalogue", r=literal_md(r["rail"]),
+                                       p=literal_md(_ob), a=f"{float(r['altura'] or 0):g}"),
+                            "destino": ("riel", r["rail"], r["altura"])})
+        except Exception as e:
+            logger.warning("campana: no se pudieron leer los rieles escritos a mano: %s", e)
         return out
     if _rol() == "administrator":
         try:
@@ -1418,6 +1431,9 @@ def _ir_alerta(destino, grupo):
         st.session_state.pop("_cot_nueva", None)
         st.session_state["_cot_open"] = str(destino[1])
         navegar("finanzas", "📄 Cotizaciones")
+    elif destino[0] == "riel":                    # v754 · D6: a Rails, con el riel en «Add rail»
+        st.session_state["_riel_pedido"] = (str(destino[1]), destino[2])
+        navegar("administracion", "🚆 Rieles")
     elif destino[0] == "activo":
         # v599 · abre la ficha de ESE activo (la alerta llevaba a la lista general)
         st.session_state.pop("_inv_nuevo", None)

@@ -123,6 +123,7 @@ def render_belting_tab():
         # v595 · por `t()` (en las cuatro herramientas iba sin traducir) y «HQ and HGP»: lee las dos
         pdf = plan_store.selector(t(":material/description: Drawing PDF (fills in HQ and HGP)"),
                                   "belt_pdf")
+        _lifts = plan_ui.ascensores_pdf(pdf, "belt_ns", _lifts, reabierto=bool(_reab))  # v754 · también a mano
         if pdf is not None and pdf.name != st.session_state.get("belt_pdf_name"):
             from extractors.schindler import extract_belting
             with st.spinner(t("Reading the drawing...")):

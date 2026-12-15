@@ -606,6 +606,9 @@ def _cargar_plano(pid: str):
                         min(1.0, fr), text=f"Reading the drawing… {txt}"))
                 # ⚠️ v710 · cuánto se leyó (`plan_data.calidad`): un PDF del que no se lee NADA no pisa los datos que
                 # la obra ya tenía (antes los sustituía por vacío y decía «it feeds your 5 technical tools»)
+                # v754 · D6: la altura del riel escrita a mano se queda si el plano nuevo trae el mismo riel (antes de
+                # medir cuánto se leyó: con ella, el plano queda entero; sin riel en el plano no cambia nada)
+                res = plan_data.conservar_altura_riel(res, plan_data.del_proyecto(pid))
                 _cal = plan_data.calidad(res)
                 _sin_drive = False
                 if _cal != "nada":
@@ -701,6 +704,32 @@ def _plano_herramientas_html(datos) -> str:
             + "".join(filas) + "</table>")
 
 
+def _altura_riel_a_mano(datos: dict, clave: str):
+    """v754 · #9/D6 del tracker: el riel del plano no está en el catálogo de rieles, y el catálogo solo lo edita el
+    propietario. La oficina escribe la altura del diente de ESE riel para ESTA obra: al pulsar «Use for this project»
+    devuelve los datos del plano con ella (`plan_data.poner_altura_riel`); si no, None. Sin riel fuera del catálogo, no
+    pinta nada."""
+    r = plan_data.riel_sin_catalogo(datos)
+    if not r:
+        return None
+    from core import glosario
+    from core.maps import literal_md
+    from core.num import medida
+    with st.container(border=True, key=f"cpx_rail_mano_{clave}"):
+        st.markdown(t(":material/straighten: **RAIL for {r}** · not in the rail catalogue", r=literal_md(r)))
+        c1, c2 = st.columns([2, 1], vertical_alignment="bottom")
+        v = c1.number_input(t("Tooth height from the back (mm)"), min_value=0.0, step=0.5, key=f"rail_mano_{clave}",
+                            help=glosario.ayuda("RAIL"))
+        _ok = c2.button(t("Use for this project"), key=f"rail_mano_ok_{clave}", type="primary", width="stretch")
+        st.caption(t("It stays with this project. The owner is told, to add {r} to the catalogue.", r=literal_md(r)))
+        if _ok:
+            if medida(v) <= 0:
+                st.warning(t("Type the tooth height first."))
+                return None
+            return plan_data.poner_altura_riel(datos, v, st.session_state.get("auth", {}).get("usuario", ""))
+    return None
+
+
 def _plano_section(pid: str, prj: dict):
     """Qué se leyó del plano de este proyecto (columna PlanoJSON, v137) + cargarlo.
 
@@ -719,10 +748,20 @@ def _plano_section(pid: str, prj: dict):
     st.markdown(_plano_herramientas_html(datos), unsafe_allow_html=True)
     if not (datos.get("faltan") or []):
         st.caption(t(":material/check_circle: The drawing gave everything the tools need."))
+    # v754 · D6: el riel que el catálogo no tiene, su altura para ESTA obra
+    _nuevo = _altura_riel_a_mano(datos, pid)
+    if _nuevo is not None:
+        ok, msg = plan_data.guardar(pid, _nuevo)
+        if ok:
+            flash.exito(t(":material/check_circle: RAIL {a} mm for {r}: saved with this project. The tools use it.",
+                          a=f"{_nuevo['rail_altura']:g}", r=str(_nuevo.get("rail") or "")))
+            st.rerun()
+        st.error(msg)
 
     par = datos.get("params") or {}
     if par:
-        with st.expander(f"See the {len(par)} drawing parameters"):
+        # v754 · visto de paso: el título iba sin `t()` (las cabeceras las pone en inglés `tabla.cfg`, v450)
+        with st.expander(t("See the {n} drawing parameters", n=len(par))):
             st.dataframe(pd.DataFrame([{"Parameter": k, "Valor": v}
                                        for k, v in sorted(par.items())]),
                          hide_index=True, width="stretch", column_config=tabla.cfg())
@@ -1424,6 +1463,20 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
         st.caption(t("The drawing is read once and its data stays with the project: the field team will no longer have to upload the PDF in any tool."))
         _pdf = st.file_uploader(t("Drawing PDF"), type=["pdf"], key=f"np_pdf_{key}")
         _kd = f"np_plano_{key}"
+        # ⚠️ v754 · #8 del tracker: quitar el PDF (la ✕ del selector) no soltaba lo leído: «Drawing read» seguía y la
+        # obra se habría creado con los datos de un plano que ya no está. Ahora se suelta; lo que el plano PUSO en las
+        # paradas y el modelo vuelve a su valor, y lo que tú cambiaste después, se queda (trampa 31: se ASIGNA).
+        if _pdf is None and st.session_state.get(f"{_kd}_id"):
+            _puso = st.session_state.get(f"{_kd}_puso") or {}
+            for _k in (_kd, f"{_kd}_bytes", f"{_kd}_id", f"{_kd}_puso"):
+                st.session_state.pop(_k, None)
+            if "ns" in _puso and st.session_state.get(f"np_ns_{key}") == _puso["ns"]:
+                st.session_state[f"np_ns_{key}"] = 2
+            if "mod" in _puso and st.session_state.get(f"np_mod_{key}") == _puso["mod"]:
+                st.session_state[f"np_mod_{key}"] = ""
+            flash.info(t(":material/info: Drawing removed: the project will not use what was read from it. What you "
+                         "typed stays."))
+            st.rerun()
         if _pdf is not None and st.session_state.get(f"{_kd}_id") != f"{_pdf.name}:{_pdf.size}":
             _barra = st.progress(0.0, text=t("Reading the drawing…"))
             def _prog(fr, txt):
@@ -1439,16 +1492,18 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
             # form. El widget NS ya se instanció antes de subir el plano y Streamlit ignora
             # `value=` si la key ya existe → el prellenado no tomaba (NS se quedaba en 2).
             _pl = st.session_state.get(_kd) or {}
+            _puso = {}                 # v754 · #8: lo que puso el plano, para soltarlo si se quita el PDF
             # ⚠️ v710 · solo si el plano TRAE las paradas: con `ns or 2` un plano sin ellas ponía 2 (y pisaba las que
             # el usuario hubiera escrito) sin decir que no venían del plano (reportes de uso, P-06)
             if _pl.get("ns") not in (None, ""):
                 try:
-                    st.session_state[f"np_ns_{key}"] = max(2, min(50, int(float(_pl.get("ns")))))
+                    st.session_state[f"np_ns_{key}"] = _puso["ns"] = max(2, min(50, int(float(_pl.get("ns")))))
                 except Exception:
                     pass
             _mdl = str(_pl.get("modelo") or "").strip()   # v273: PRODUCT LINE del plano
             if _mdl:
-                st.session_state[f"np_mod_{key}"] = _mdl
+                st.session_state[f"np_mod_{key}"] = _puso["mod"] = _mdl
+            st.session_state[f"{_kd}_puso"] = _puso
             # Guarda de identidad: sin esto se reextraería en CADA rerun (v112)
             st.session_state[f"{_kd}_id"] = f"{_pdf.name}:{_pdf.size}"
             _barra.empty()
@@ -1461,6 +1516,13 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
             {"exito": st.success, "aviso": st.warning, "error": st.error}[_niv](_txt)
             if _niv != "error":
                 st.markdown(_plano_herramientas_html(_plano), unsafe_allow_html=True)
+                # v754 · D6: el riel que el catálogo no tiene, su altura para la obra que se va a crear
+                _nuevo = _altura_riel_a_mano(_plano, f"np_{key}")
+                if _nuevo is not None:
+                    st.session_state[_kd] = _nuevo
+                    flash.exito(t(":material/check_circle: RAIL {a} mm for {r}: the project will be created with it.",
+                                  a=f"{_nuevo['rail_altura']:g}", r=str(_nuevo.get("rail") or "")))
+                    st.rerun()
 
         # v564 · por su NOMBRE (salían los logins) y sin «Select all»: un clic asignaba a
         # todo el campo y le mandaba el aviso a cada uno (barrido de selectores de personas).
@@ -1712,7 +1774,7 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
                                               st.session_state.get("auth", {}).get("usuario", ""))
                     except Exception:
                         flash.info(t(":material/attach_file: The drawing could not be filed in the project Files."))
-                for _k in (_kd, f"{_kd}_bytes", f"{_kd}_id"):
+                for _k in (_kd, f"{_kd}_bytes", f"{_kd}_id", f"{_kd}_puso"):
                     st.session_state.pop(_k, None)
 
             # v559 · «created with 1 activities» (visto en producción con un Delivery).

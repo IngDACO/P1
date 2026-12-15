@@ -150,6 +150,7 @@ def render_rail_cut_tab():
       with st.expander(_et_plano, icon=":material/description:", key="exp_rail_plano"):
         st.caption(t("LFKK and LFGK will be read from this PDF. Normally they already come from the project drawing."))
         pdf = plan_store.selector(t("Drawing PDF (for LFKK / LFGK)"), "rc_pdf")   # v595 · por `t()`
+        _lifts = plan_ui.ascensores_pdf(pdf, "rc_n", _lifts, reabierto=bool(_reab))     # v754 · también a mano
         if pdf is not None and pdf.name != st.session_state.get("rc_pdf_name"):
             with st.spinner(t("Reading LFKK / LFGK from the PDF...")):
                 lf = extract_lf(pdf)

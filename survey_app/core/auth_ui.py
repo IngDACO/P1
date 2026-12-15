@@ -1370,6 +1370,36 @@ def _owner_rieles():
         st.warning(t("This needs Google Sheets configured."))
         return
     data = rails.list_rieles()
+    # v754 · D6 del tracker: un riel que la oficina escribió a mano en una obra (el catálogo no lo tenía). Desde la
+    # campana o desde esta lista, «Add rail» se abre con su código y su altura puestos (se ASIGNAN antes de pintar los
+    # controles, con una generación nueva del formulario: trampa 31).
+    _pedido = st.session_state.pop("_riel_pedido", None)
+    if _pedido:
+        _g = st.session_state.get("_form_riel_gen", 0) + 1
+        st.session_state["_form_riel_gen"] = _g
+        st.session_state[f"fr_ref_{_g}"] = str(_pedido[0] or "")
+        try:
+            st.session_state[f"fr_alt_{_g}"] = float(_pedido[1] or 0)
+        except (TypeError, ValueError):
+            pass
+        st.session_state["_riel_abrir"] = _g
+    try:
+        from core import plan_data
+        _a_mano = plan_data.rieles_a_mano()
+    except Exception:
+        _a_mano = []
+    if _a_mano:
+        from core.maps import literal_md
+        with st.container(border=True, key="cpx_rieles_a_mano"):
+            st.markdown(t(":material/notification_important: **Typed by hand on a project** · not in the catalogue yet"))
+            for _i, _r in enumerate(_a_mano):
+                _ob = ", ".join(f"{i} ({g})" if g else i for i, g in _r["obras"])
+                c1, c2 = st.columns([3, 1], vertical_alignment="center")
+                c1.markdown(t("**{r}** · RAIL {a} mm · on {p}", r=literal_md(_r["rail"]),
+                              a=f"{float(_r['altura'] or 0):g}", p=literal_md(_ob)))
+                if c2.button(t("Add to the catalogue"), key=f"riel_amano_{_i}", width="stretch"):
+                    st.session_state["_riel_pedido"] = (_r["rail"], _r["altura"])
+                    st.rerun()
     if data:
         st.dataframe(pd.DataFrame([{
             "Referencia": r.get("Reference"),
@@ -1379,7 +1409,12 @@ def _owner_rieles():
     else:
         st.info(t("The catalogue is empty. Add the first rail below."))
 
-    with st.expander(t("Add rail"), icon=":material/add_circle:", expanded=not data, key=f"exp_own_addrail_{not data}"):
+    _abrir = st.session_state.get("_riel_abrir", 0)
+    # v754 · la condición de `expanded` va en la clave (verif_v547), y la generación del pedido también: un 2º pedido con
+    # el desplegable cerrado a mano lo vuelve a abrir
+    _exp_add = (not data) or bool(_abrir)
+    with st.expander(t("Add rail"), icon=":material/add_circle:", expanded=_exp_add,
+                     key=f"exp_own_addrail_{_exp_add}_{_abrir}"):
         # ⚠️ v560 · conserva lo escrito al dar un error; se vacía al añadir (generación).
         _fr = st.session_state.get("_form_riel_gen", 0)
         with st.form(f"form_riel_{_fr}", clear_on_submit=False, enter_to_submit=False):
@@ -1397,6 +1432,7 @@ def _owner_rieles():
                     if ok:
                         flash.exito(msg)
                         st.session_state["_form_riel_gen"] = _fr + 1
+                        st.session_state.pop("_riel_abrir", None)      # v754 · se cierra; el aviso se va solo
                         st.rerun()
                     else:
                         st.error(msg)
