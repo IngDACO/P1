@@ -73,8 +73,9 @@ ROTURAS = [
        '_TIPO_TXT = {CAT.PRODUCTO: "product", CAT.SERVICIO: "service"}\n')]),
     ("el PDF vuelve a pintar la unidad del servicio", "core/quote_pdf.py",
      [('        if str(l.get("tipo", "")) == "service":\n            uni = ""\n', "")]),
+    # v755 · re-anclada: tras el Catálogo van Users, Invoices y Payroll (ya no cierra el dict); la misma rotura
     ("⚠️ «Catalogue» en el menú deja de cerrar el artículo", "core/home_ui.py",
-     [('                   ("finanzas", "📚 Catálogo"): "_cat_open"}\n', "                   }\n")]),
+     [('                   ("finanzas", "📚 Catálogo"): "_cat_open",\n', "")]),
     ("⚠️ el detalle deja de decir dónde se usa", CU,
      [("    _usos(grupo, cid)\n", "")]),
     ("…o el botón de la cotización no la abre", CU,

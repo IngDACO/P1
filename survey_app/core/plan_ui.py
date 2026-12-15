@@ -212,6 +212,22 @@ def lado_de_pdf(pdf) -> dict:
         return {"cw_lado": None, "cw_lados": []}
 
 
+def riel_de_pdf(pdf) -> tuple:
+    """v755 · (lo visto al medir v754) el riel de un PDF subido A MANO: (código, altura del diente del catálogo).
+    (código, None) si el catálogo no lo tiene; (None, None) si el plano no lo trae. La regla del Survey (v84)."""
+    try:
+        from extractors.schindler import extract_car_guide_rail
+        from core import rails
+        code = extract_car_guide_rail(pdf)
+        if not code:
+            return (None, None)
+        info = rails.get_rail(code) if rails.is_configured() else None
+        alt = float((info or {}).get("altura") or 0)
+        return (code, alt if alt > 0 else None)
+    except Exception:
+        return (None, None)
+
+
 def lado_contrapeso(col, plano: dict, clave: str):
     """v751 · D1 del tracker: bajo «Omega side», si salió del plano (el lado del contrapeso); y si el plano trae los dos
     lados (un DUPLEX: una página por ascensor), que se elija para este. Lo comparten el Survey y Plumb."""

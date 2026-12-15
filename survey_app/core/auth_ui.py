@@ -1812,9 +1812,10 @@ def _crear_usuario_form(grupo):
 
 def _soltar_tablas_usuarios():
     """Suelta la selección de la tabla de usuarios, en TODOS sus filtros (v557: hay una
-    clave por filtro, `gu_tbl_<filtro>`)."""
-    for _k in [k for k in st.session_state.keys() if str(k).startswith("gu_tbl")]:
-        st.session_state.pop(_k, None)
+    clave por filtro, `gu_tbl_<filtro>`). ⚠️ v755 · y otra GENERACIÓN en la clave: quitar la clave de la sesión no le
+    llega al navegador (trampa 31), que devolvía la selección en el clic siguiente y volvía a abrir la ficha."""
+    from core import home_ui
+    home_ui.soltar_tabla("gu_tbl")
 
 
 def _grupo_usuarios(grupo):
@@ -1961,9 +1962,11 @@ def _grupo_usuarios(grupo):
     # «sin contacto» no es la fila 3 de todos — sin esto se abriría otra ficha.
     # ⚠️ v598 · `single-cell`, como Files en v592: con `single-row` un toque en la celda solo
     # la enmarcaba (la ficha se abría únicamente marcando la casilla).
+    _gen_gu = int(st.session_state.get("_gen_gu_tbl", 0) or 0)     # v755 · `home_ui.soltar_tabla` la sube al soltarla
     _ev = st.dataframe(pd.DataFrame(_rows), hide_index=True, width="stretch",
                        on_select="rerun", selection_mode="single-cell",
-                       key=f"gu_tbl_{_filtro or 'todos'}", column_config=tabla.cfg())
+                       key=f"gu_tbl_{_filtro or 'todos'}" + (f"_{_gen_gu}" if _gen_gu else ""),
+                       column_config=tabla.cfg())
     st.caption(t(":material/touch_app: Tap a row to open and manage that person's record.  Credentials: valid / expiring / expired / — not recorded."))
     try:
         _s = _ev.selection        # v598 · la fila de la CELDA tocada (o la de la casilla)

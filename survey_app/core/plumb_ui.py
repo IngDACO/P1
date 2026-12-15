@@ -180,14 +180,27 @@ def render_plumb_tab():
             if st.session_state["_plb_cw_pdf"]["cw_lado"] in ("R", "L"):
                 st.session_state["plb_omega"] = st.session_state["_plb_cw_pdf"]["cw_lado"]
                 found.append(t("Omega side"))
+            # ⚠️ v755 · (lo visto al medir v754) subido a mano, RAIL NO salía del código del riel y el aviso decía que
+            # sí: con un riel fuera del catálogo quedaba en 0 con el icono de «del plano». Ahora, la regla del Survey.
+            _rc, _ra = plan_ui.riel_de_pdf(pdf)
+            from core.maps import literal_md
+            if _ra:
+                st.session_state["plb_rail"] = float(_ra)
+                found.append(f"RAIL ({_rc})")
+            elif _rc:
+                st.session_state["plb_rail"] = 0.0       # la del plano de antes no es la de este riel
             # ⚠️ v592 · Por `flash`: iban con `st.success`/`st.warning` justo antes del
             # `st.rerun()` y no los veía nadie.
             if found:
                 flash.exito(t(":material/check_circle: From the drawing: **{x}**. Fill in "
-                              "LengthTemplate; RAIL comes from the rail code; the BSR is measured "
-                              "per lift.", x=", ".join(found)))
+                              "LengthTemplate; the BSR is measured per lift.", x=", ".join(found)))
             else:
                 flash.aviso(t("No values were found in the drawing. Enter them by hand."))
+            if _rc and not _ra:
+                flash.aviso(t(":material/warning: Rail **{r}** is not in the rail catalogue: type RAIL (its tooth "
+                              "height from the back) by hand.", r=literal_md(_rc)))
+            elif not _rc:
+                flash.info(t(":material/info: The drawing does not give the car guide rail: type RAIL by hand."))
             st.rerun()
         elif pdf is not None:
             st.caption(t(":material/description: Drawing loaded: **{x}**", x=pdf.name))

@@ -414,24 +414,135 @@ def _donde(cur):
     return (cur, sub if sub in _ids else (_ids[0] if _ids else None))
 
 
-def _track_history(cur):
-    """Apila (sección, sub-pestaña) de la que venimos, para el botón Atrás (v204; con la
-    sub-pestaña desde v551). NO apila cuando el cambio fue un 'atrás' (para no rebotar).
-    Tope de 20."""
-    cur = _donde(cur)
+def _abiertos() -> tuple:
+    """v755 · #42 del tracker: lo ABIERTO encima de la pantalla (una obra, una ficha, un alta), las claves de
+    `_RE_ABIERTO` con su valor TAL CUAL (para volver a ponerlo), ordenadas. La foto de Library no: tiene su «←» (v629)."""
+    return tuple(sorted(((k, v) for k, v in st.session_state.items()
+                         if isinstance(k, str) and _RE_ABIERTO.match(k) and k not in _FUERA_DEL_HISTORIAL and v),
+                        key=lambda kv: kv[0]))
+
+
+def _completa(p) -> tuple:
+    """Una pantalla del historial con sus tres partes: (sección, sub-pestaña, lo abierto). Una entrada de antes de
+    v551 es solo la sección, una de antes de v755 (o una sin nada abierto) no lleva lo abierto."""
+    if isinstance(p, (tuple, list)):
+        return (p[0], p[1] if len(p) > 1 else None, tuple(p[2]) if len(p) > 2 else ())
+    return (p, None, ())
+
+
+def _compacta(p) -> tuple:
+    """Como se guarda en el historial: sin nada abierto, (sección, sub-pestaña) como siempre."""
+    s, u, ab = _completa(p)
+    return (s, u, ab) if ab else (s, u)
+
+
+def _pantalla(cur=None) -> tuple:
+    """v755 · La pantalla ENTERA: (sección, sub-pestaña, lo abierto)."""
+    s, u = _donde(st.session_state.get("_admin_sec", "") if cur is None else cur)
+    return (s, u, _abiertos())
+
+
+def _antes(ahora) -> tuple:
+    """La última pantalla apuntada (`_nav_cur`), con las tres partes. ⚠️ Una sesión abierta ANTES de v551 guarda solo
+    la sección, y una de antes de v755 no guarda lo abierto: se leen con lo de AHORA si es el mismo sitio, para no
+    apilar un falso cambio al desplegar."""
     prev = st.session_state.get("_nav_cur")
+    if prev is None:
+        return None
     if isinstance(prev, str):
-        # ⚠️ Una sesión abierta ANTES de v551 guarda solo la sección: se lee como «esa
-        # sección, en la sub-pestaña de ahora» para no apilar un falso cambio al desplegar.
-        prev = (prev, cur[1] if prev == cur[0] else None)
-    if prev is not None and tuple(prev) != cur:
-        if st.session_state.pop("_nav_back", False):
-            pass                                   # venimos de un 'atrás'
-        else:
-            hist = st.session_state.setdefault("_nav_hist", [])
-            hist.append(prev)
-            del hist[:-20]
-    st.session_state["_nav_cur"] = cur
+        prev = (prev, ahora[1] if prev == ahora[0] else None)
+    if len(prev) == 2:
+        prev = (prev[0], prev[1], ahora[2] if tuple(prev) == tuple(ahora[:2]) else ())
+    return _completa(prev)
+
+
+def _track_history(cur):
+    """Apila la pantalla de la que venimos, para el botón Atrás (v204; con la sub-pestaña desde v551; con lo abierto
+    desde v755). NO apila cuando el cambio fue un «←» o un «→» (para no rebotar). Tope de 20.
+
+    ⚠️ v755 · Se llama al FINAL de una pasada COMPLETA (`anotar_pantalla`, desde app.py), no desde el menú: una obra
+    que la pantalla abre en la misma pasada (la tabla de Users, sin relanzar) se apunta con ella, y una pantalla que
+    redirige a medias (un enlace viejo PRJ → su JOB, con `st.rerun()`) no entra. Ir a una pantalla NUEVA vacía el
+    «→» (como el navegador)."""
+    ahora = _pantalla(cur)
+    prev = _antes(ahora)
+    salto = st.session_state.pop("_nav_back", False)     # la pasada de un «←» o un «→»: se gasta aquí
+    if prev is not None and prev != ahora and not salto:
+        hist = st.session_state.setdefault("_nav_hist", [])
+        if not hist or _completa(hist[-1]) != prev:
+            hist.append(_compacta(prev))
+        del hist[:-20]
+        st.session_state.pop("_nav_fwd", None)
+    st.session_state["_nav_cur"] = ahora
+
+
+def anotar_pantalla():
+    """v755 · Al final de cada pasada completa (app.py, tras el contenido): apunta la pantalla para «←» y «→»."""
+    _track_history(st.session_state.get("_admin_sec", ""))
+
+
+def _cambia_ahora() -> bool:
+    """v755 · ¿Esta pasada va a apuntar un cambio de pantalla? «←» y «→» se pintan ANTES de que se apunte (al final):
+    sin esto, la primera vez que se navega, «←» saldría apagado hasta el clic siguiente."""
+    if st.session_state.get("_nav_back"):
+        return False
+    ahora = _pantalla()
+    prev = _antes(ahora)
+    return prev is not None and prev != ahora
+
+
+# v755 · lo abierto que NO es otra pantalla del historial: la foto de Library tiene su «←» (v629)
+_FUERA_DEL_HISTORIAL = ("_lib_open",)
+# v755 · cerrar una ficha cuya tabla CONSERVA la selección (Users, v634) tiene que soltarla, o la vuelve a abrir en la
+# pasada siguiente; y soltarla es otra clave (trampa 31: el navegador se queda con la selección de la clave vieja)
+_SOLTAR_AL_CERRAR = {"_gu_open": "gu_tbl"}
+
+
+def soltar_tabla(prefijo: str):
+    """Suelta las tablas `prefijo*` (todas sus claves y una generación nueva, `_gen_<prefijo>`, que va en la clave)."""
+    for _k in [k for k in st.session_state.keys() if str(k).startswith(prefijo)]:
+        st.session_state.pop(_k, None)
+    st.session_state["_gen_" + prefijo] = int(st.session_state.get("_gen_" + prefijo, 0) or 0) + 1
+
+
+def _soltar_si_hace_falta(clave: str):
+    if clave in _SOLTAR_AL_CERRAR:
+        soltar_tabla(_SOLTAR_AL_CERRAR[clave])
+
+
+def _cerrar(clave: str):
+    """Cierra una cosa abierta (y suelta su tabla si la conserva)."""
+    if st.session_state.pop(clave, None):
+        _soltar_si_hace_falta(clave)
+
+
+def _claves_abiertas(seccion: str, sub=None) -> list:
+    """Las claves de lo abierto en una sub-pestaña (o en TODAS las de la sección, con `sub=None`)."""
+    out = []
+    for (s, u), ab in _ABIERTO_EN_SUB.items():
+        if s == seccion and (sub is None or u == sub):
+            out += [k for k in (ab if isinstance(ab, tuple) else (ab,)) if k]
+    return out
+
+
+def _poner_abiertos(nuevos: dict):
+    """v755 · Deja abierto EXACTAMENTE lo de una pantalla del historial: cierra lo demás y pone lo suyo."""
+    for k in [k for k in list(st.session_state.keys())
+              if isinstance(k, str) and _RE_ABIERTO.match(k) and k not in _FUERA_DEL_HISTORIAL]:
+        if k not in nuevos:
+            _cerrar(k)
+    for k, v in nuevos.items():
+        if st.session_state.get(k) != v:
+            _soltar_si_hace_falta(k)
+            st.session_state[k] = v
+
+
+def _ir_a_pantalla(e):
+    """v755 · Vuelve a una pantalla del historial TAL CUAL: su sección, su sub-pestaña y lo que tenía abierto."""
+    sec, sub, ab = _completa(e)
+    _poner_abiertos(dict(ab))
+    st.session_state["_nav_back"] = True       # que _track_history no lo re-apile
+    navegar(sec, sub)
 
 
 # v563 · lo que una sub-pestaña tiene «abierto» encima de su lista: tocarla en el menú
@@ -443,7 +554,11 @@ _ABIERTO_EN_SUB = {("proyectos", "📊 Proyectos"): "_admin_open_proj",
                    # v580 · una cotización abierta, o el alta de una nueva
                    ("finanzas", "📄 Cotizaciones"): ("_cot_open", "_cot_nueva"),
                    # v582 · con un artículo abierto, «Catalogue» se quedaba en él
-                   ("finanzas", "📚 Catálogo"): "_cat_open"}
+                   ("finanzas", "📚 Catálogo"): "_cat_open",
+                   # v755 · #5 del tracker: las migas y el menú cierran también estas fichas
+                   ("planificacion", "👷 Usuarios"): "_gu_open",
+                   ("finanzas", "🧾 Facturas"): ("_fac_open", "_fac_nueva"),
+                   ("finanzas", "👥 Nóminas"): "_nom_open"}
 
 
 # v603 · lo ABIERTO encima de una sección (una ficha o un alta), por convención de nombre:
@@ -520,7 +635,15 @@ def _foto_abierta() -> bool:
 
 
 def puede_atras() -> bool:
+    if _cambia_ahora():         # v755 · la pantalla de antes se apunta al final de ESTA pasada
+        return True
     return bool(st.session_state.get("_nav_hist")) or _foto_abierta()
+
+
+def puede_adelante() -> bool:
+    """v755 · #2/D12 del tracker: hay algo hacia adelante (tras un «←»), y esta pasada no es una pantalla nueva (que lo
+    vacía)."""
+    return bool(st.session_state.get("_nav_fwd")) and not _cambia_ahora()
 
 
 def ir_atras():
@@ -531,12 +654,31 @@ def ir_atras():
         library_ui._volver()
         st.rerun()
     hist = st.session_state.get("_nav_hist") or []
+    ahora = _pantalla()
+    while hist and _completa(hist[-1]) == ahora:     # una entrada igual a donde estás: un «←» que no haría nada
+        hist.pop()
     if hist:
-        st.session_state["_nav_back"] = True       # que _track_history no lo re-apile
+        # v551 · (sección, sub-pestaña); una entrada de antes de v551 es solo la sección; v755 · y lo abierto
         _e = hist.pop()
-        # v551 · (sección, sub-pestaña); una entrada de antes de v551 es solo la sección
-        _sec, _sub = (_e[0], _e[1]) if isinstance(_e, (tuple, list)) else (_e, None)
-        navegar(_sec, _sub)
+        fwd = st.session_state.setdefault("_nav_fwd", [])
+        fwd.append(_compacta(ahora))
+        del fwd[:-20]
+        _ir_a_pantalla(_e)
+
+
+def ir_adelante():
+    """v755 · «→»: la pantalla de la que se volvió con «←», tal cual."""
+    fwd = st.session_state.get("_nav_fwd") or []
+    ahora = _pantalla()
+    while fwd and _completa(fwd[-1]) == ahora:
+        fwd.pop()
+    if fwd:
+        _e = fwd.pop()
+        hist = st.session_state.setdefault("_nav_hist", [])
+        if not hist or _completa(hist[-1]) != ahora:
+            hist.append(_compacta(ahora))
+        del hist[:-20]
+        _ir_a_pantalla(_e)
 
 
 def sidebar_menu() -> str:
@@ -642,8 +784,9 @@ def sidebar_menu() -> str:
                         for _ab in (_abierto if isinstance(_abierto, tuple) else (_abierto,)):
                             if _ab:
                                 st.session_state.pop(_ab, None)
+                                _soltar_si_hace_falta(_ab)     # v755 · Users: su tabla conserva la selección
                     navegar(_k, _sid)          # navega con el ID interno (deep-links intactos)
-    _track_history(_cur)
+    # ⚠️ v755 · el historial ya no se apunta aquí: al final de la pasada (`anotar_pantalla`, app.py), con lo abierto
     _estado_a_url(_cur)     # v337: la URL refleja dónde estás → el enlace se puede mandar
     return _cur
 
@@ -687,6 +830,9 @@ def render_topbar(grupo):
         "min-width:44px !important;}"
         ".st-key-cpxtop [data-testid='stColumn']:nth-child(4){flex:0 0 64px !important;"
         "min-width:64px !important;}"
+        # v755 · con «→» al lado, la columna de las flechas es de dos botones (44 + 8 + 44)
+        ".st-key-cpxtop [data-testid='stColumn']:nth-child(1):has(.st-key-nav_fwd_btn){flex:0 0 96px !important;"
+        "min-width:96px !important;}"
         "}"
         # ⚠️ v478 · En un MOVIL, Streamlit apila las columnas: esta barra pasaba de una
         # fila de 44 px a TRES bandas de 112, y el titulo de la pantalla empezaba en
@@ -704,17 +850,24 @@ def render_topbar(grupo):
         # v560 · en el móvil la campana tampoco cabía en 44 px («🔔·»): 64.
         ".st-key-cpxtop [data-testid='stColumn']:nth-child(4){flex:0 0 64px !important;"
         "min-width:64px !important;}"
+        ".st-key-cpxtop [data-testid='stColumn']:nth-child(1):has(.st-key-nav_fwd_btn){flex:0 0 96px !important;"
+        "min-width:96px !important;}"
         ".st-key-cpxtop button{width:100% !important;min-width:44px !important;}"
-        "}</style>", unsafe_allow_html=True)
+        "}"
+        + _css_migas() + "</style>", unsafe_allow_html=True)
     # ⚠️ El contenedor se usa como OBJETO (`_top.columns`), no con `with`: asi los
     # bloques de abajo no hay que reindentarlos, que es la clase de cambio que rompio
     # v120 y v148.
     _top = st.container(key="cpxtop")
     cback, c1, cver, c2 = _top.columns([1, 7, 1.4, 1])
     with cback:
-        if st.button("←", key="nav_back_btn", help=t("Go back"),
-                     width="stretch", disabled=not puede_atras()):
+        # v755 · #2/D12 del tracker: «→» al lado, pequeño, solo con algo hacia adelante (tras un «←»)
+        _fl = st.container(horizontal=True, gap="small", key="cpx_navarrows")
+        if _fl.button("←", key="nav_back_btn", help=t("Go back"),
+                      width="stretch", disabled=not puede_atras()):
             ir_atras()
+        if puede_adelante() and _fl.button("→", key="nav_fwd_btn", help=t("Go forward"), width="stretch"):
+            ir_adelante()
     with c1:
         # v330: el buscador YA busca. Para el CAMPO sigue sin mostrarse: su nav es
         # corta y todo lo suyo cuelga de "Mis proyectos", así que sería ruido.
@@ -1577,9 +1730,96 @@ def _sub_header(seccion):
     if sub not in _ids:
         sub = _ids[0]
     _disp = next((_d for _i, _d in _subs if _i == sub), sub)
-    st.markdown(f"## {titulo}  ·  {_disp}")
+    _migas(seccion, titulo, sub, _disp, _ids[0])
     st.markdown("---")
     return sub
+
+
+def _sin_icono(s) -> str:
+    return re.sub(r":material/[a-z_]+:\s*", "", str(s or "")).strip()
+
+
+def _css_migas() -> str:
+    """v755 · #5: las migas con el tamaño del título de sección (FS_H3) y los enlaces en el azul de la marca. Va en el
+    `<style>` de la barra superior (un bloque de estilo propio sería un hueco más en la página)."""
+    from core import theme as T
+    return (".st-key-cpx_crumbs{align-items:center !important;row-gap:0 !important;}"
+            ".st-key-cpx_crumbs [data-testid='stMarkdownContainer'] p,.st-key-cpx_crumbs button p{"
+            f"font-size:{T.FS_H3}px !important;font-weight:700 !important;margin:0 !important;"
+            "line-height:1.35 !important;}"
+            ".st-key-cpx_crumbs button{padding:0 2px !important;min-height:0 !important;}"
+            f".st-key-cpx_crumbs button p,.st-key-cpx_crumbs button span{{color:{T.AZUL} !important;}}"
+            ".st-key-cpx_crumbs button:hover p{text-decoration:underline;}")
+
+
+def _etiqueta_abierta(clave: str, valor) -> str:
+    """v755 · #5: el nombre de lo abierto en las migas, el que le da la app. ⚠️ Mirando ANTES la empresa: `get_factura`,
+    `get_user` y compañía buscan en toda la hoja (v351), y una ficha de otra empresa no se nombra. Vacío = sin miga."""
+    v = str(valor or "").strip()
+    if not v:
+        return ""
+    if re.search(r"_nuev[oa]$", clave):        # (sin «"_nuevo"» suelto: verif_v603 lo leería como una clave abierta)
+        return t("New")
+    if clave == "_jobt_open":
+        return t("Job types")
+    try:
+        from core import tenant
+        if clave == "_gu_open":
+            from core import auth
+            u = auth.get_user(v) or {}
+            return str(u.get("Name") or "").strip() if u and tenant.puede_ver(u.get("Group")) else ""
+        if clave == "_fac_open":
+            from core import invoices
+            f = invoices.get_factura(v) or {}
+            n = str(f.get("Number") or "").strip()
+            return t("No. {n}", n=n) if f and n and tenant.puede_ver(f.get("Group")) else ""
+        if clave == "_cot_open":
+            from core import quotes
+            q = quotes.get_cotizacion(v) or {}
+            n = str(q.get("Number") or "").strip()
+            return t("No. {n}", n=n) if q and n and tenant.puede_ver(q.get("Group")) else ""
+        if clave == "_nom_open":
+            from core import payroll
+            r = payroll.get_nomina(v) or {}
+            return str(r.get("Name") or "").strip() if r and tenant.puede_ver(r.get("Group")) else ""
+        if clave == "_cat_open":
+            from core import catalogo
+            r = catalogo.get_item(v) or {}
+            return str(r.get("Name") or "").strip() if r and tenant.puede_ver(r.get("Group")) else ""
+    except Exception as e:                       # una miga nunca tumba la pantalla
+        logger.warning("home_ui: la miga de %s no se pudo nombrar: %s", clave, e)
+        return ""
+    return v                                     # los ID de obra, agrupación, trabajo y localización, tal cual
+
+
+def _cerrar_y_ir(seccion: str, sub, todas: bool):
+    """v755 · Lo que hace una miga (en `on_click`: corre antes de la pasada): cierra lo abierto —en toda la sección o
+    solo en su sub-pestaña— y va ahí."""
+    for k in _claves_abiertas(seccion, None if todas else sub):
+        _cerrar(k)
+    st.session_state["_admin_nav_pending"] = (seccion, sub)
+
+
+def _migas(seccion, titulo, sub, disp, primera):
+    """v755 · #5 del tracker: «Planning › Users › Ana Torres». La sección lleva a su PRIMERA sub-pestaña y cierra lo
+    abierto en ella; la sub-pestaña, con algo abierto, lo cierra; lo abierto va al final con su nombre. Si la
+    sub-pestaña se llama como la sección (Projects › Projects), no se repite."""
+    from core.maps import literal_md
+    _ab = [(k, st.session_state.get(k)) for k in _claves_abiertas(seccion, sub) if st.session_state.get(k)]
+    _nombre = next((n for n in (_etiqueta_abierta(k, v) for k, v in _ab) if n), "")
+    with st.container(horizontal=True, gap="small", key="cpx_crumbs"):
+        st.button(titulo, key="crumb_sec", type="tertiary", help=t("Go to the start of this section"),
+                  on_click=_cerrar_y_ir, args=(seccion, primera, True))
+        if _sin_icono(disp) != _sin_icono(titulo):
+            st.markdown(":gray[›]", width="content")
+            if _ab:
+                st.button(disp, key="crumb_sub", type="tertiary", help=t("Back to the list"),
+                          on_click=_cerrar_y_ir, args=(seccion, sub, False))
+            else:
+                st.markdown(disp, width="content")
+        if _nombre:
+            st.markdown(":gray[›]", width="content")
+            st.markdown(literal_md(_nombre), width="content")
 
 
 def _seccion_planificacion(grupo):

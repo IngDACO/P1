@@ -85,15 +85,20 @@ ROTURAS = [
     # v726 · re-anclada: el catálogo del tablero se RETIRÓ (T2); activar o no vive en los TIPOS de trabajo
     ("los tipos de trabajo vuelven al español («Activo»)",
      "core/jobs_ui.py", [('t("Active (offered in new jobs)")', '"Activo (se ofrece)"')]),
+    # v755 · re-anclada: la pantalla la arma `_pantalla` (sección, sub-pestaña y lo abierto); la misma rotura
     ("⚠️ «←» vuelve a apilar solo la sección",
-     HU, [('    cur = _donde(cur)\n', '    cur = (cur, None)\n')]),
+     HU, [('    s, u = _donde(st.session_state.get("_admin_sec", "") if cur is None else cur)\n',
+           '    s, u = (st.session_state.get("_admin_sec", "") if cur is None else cur), None\n')]),
     ("`_donde` sin normalizar (primera visita = falso cambio, Atrás que no hace nada)",
      HU, [('    return (cur, sub if sub in _ids else (_ids[0] if _ids else None))',
            '    return (cur, sub)')]),
+    # v755 · re-anclada: «←» y «→» vuelven por `_ir_a_pantalla`; la misma rotura
     ("«←» ignora la sub-pestaña al volver",
-     HU, [('        navegar(_sec, _sub)', '        navegar(_sec)')]),
+     HU, [('    st.session_state["_nav_back"] = True       # que _track_history no lo re-apile\n    navegar(sec, sub)',
+           '    st.session_state["_nav_back"] = True       # que _track_history no lo re-apile\n    navegar(sec)')]),
+    # v755 · re-anclada: la sesión vieja la lee `_antes` (contra la pantalla de AHORA); la misma rotura
     ("una sesión de antes de v551 apila un falso cambio al desplegar",
-     HU, [('        prev = (prev, cur[1] if prev == cur[0] else None)',
+     HU, [('        prev = (prev, ahora[1] if prev == ahora[0] else None)',
            '        prev = (prev, None)')]),
     ("⚠️ el selector segmentado pierde el resaltado (`data-selected`)",
      TH, [('[class*="st-key-cpxseg_"] [data-testid="stRadioOption"][data-selected="true"] {{\n'
