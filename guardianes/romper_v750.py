@@ -56,6 +56,7 @@ ROTURAS = [
      [('    if cambiados:\n        lineas.append("⚠ %s DEJÓ', '    if False:\n        lineas.append("⚠ %s DEJÓ')]),
     ("no dice lo que intentó escribir", BS,
      [("    if bloqueadas:\n        lineas.append(", "    if False:\n        lineas.append(")]),
+    # v756 · la lista salió a `_ficheros()` (la comparte `con_crlf`): la línea es la misma y la rotura, la misma
     ("la huella no cuenta la guarda", BS,
      [('    fs += [f for f in AQUI.glob("*.py") if not f.name.startswith("_")]',
        '    fs += [f for f in AQUI.glob("*.py") if not f.name.startswith(("_", "bateria_segura"))]')]),

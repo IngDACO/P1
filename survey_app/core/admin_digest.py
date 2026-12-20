@@ -151,12 +151,14 @@ def group_digest(grupo) -> dict:
                 for p in en_marcha
                 if not [x for x in str(p.get("FieldAssigned", "")).split(";") if x.strip()]]
 
-    # Credenciales por vencer/vencidas del grupo
-    cred_venc = []
+    # Credenciales por vencer/vencidas del grupo. v756 · #16: `cred_venc` = nivel «Important» (vencida o ≤ 30 d, lo de
+    # siempre: cuenta como pendiente); `cred_pronto` = «Low» (de 31 d a 2 meses: se ve en el Home, no cuenta)
+    cred_venc, cred_pronto = [], []
     try:
         from core import credentials
         if credentials.is_configured():
-            cred_venc = credentials.expiring(grupo)
+            for _c in credentials.expiring(grupo, days=credentials.DIAS_AVISO_BAJO):
+                (cred_venc if _c.get("nivel") == credentials.NIVEL_IMPORTANTE else cred_pronto).append(_c)
     except Exception:
         pass
 
@@ -193,7 +195,7 @@ def group_digest(grupo) -> dict:
         "por_vencer": sorted(por_vencer, key=lambda x: x["dias"]),
         "vencidos": sorted(vencidos, key=lambda x: x["dias"]),
         "near_miss": near, "campo_sin_contacto": campo_sin, "sin_asignar": sin_asig,
-        "cred_venc": cred_venc, "sobre_presupuesto": sobre_pres,
+        "cred_venc": cred_venc, "cred_pronto": cred_pronto, "sobre_presupuesto": sobre_pres,
         "avisos_sin_canal": avisos_sin_canal, "partes_por_revisar": partes,
     }
 
@@ -283,10 +285,15 @@ def digest_text(d) -> str:
                  + ", ".join(f"{_nom.get(x['usuario'], x['usuario'])} ({x['rol']})"
                              for x in d["avisos_sin_canal"]))
     if d.get("cred_venc"):
-        L.append(t("Credentials expiring/expired:") + " "
+        L.append(t("Credentials expiring/expired (important):") + " "
                  + "; ".join(f"{_nom.get(str(c['usuario']), str(c['usuario']))} · {c['tipo']} "
                              f"({plazo_credencial(c['dias'])})"
                              for c in d["cred_venc"]))
+    if d.get("cred_pronto"):      # v756 · #16: el nivel bajo, dicho como tal
+        L.append(t("Credentials expiring within 2 months (low priority):") + " "
+                 + "; ".join(f"{_nom.get(str(c['usuario']), str(c['usuario']))} · {c['tipo']} "
+                             f"({plazo_credencial(c['dias'])})"
+                             for c in d["cred_pronto"]))
     if d.get("sobre_presupuesto"):
         L.append(t("Over budget:") + " "
                  + "; ".join(f"{x['nombre']} ({x['pct']}%)" for x in d["sobre_presupuesto"]))

@@ -177,7 +177,7 @@ def _nuevo_fin(pid, fecha, grupo, yo) -> tuple:
         except Exception as e:
             logger.warning("necesita_ui: aviso de la fecha de fin de %s: %r", pid, e)
     return True, (t("New end date: {d}.", d=_f.strftime("%d/%m/%Y"))
-                  + (" " + t("{n} field user(s) told.", n=_n) if _n else ""))
+                  + (" " + t("{n} of the crew told.", n=_n) if _n else ""))
 
 
 def _asignar(pid, usuarios, grupo) -> tuple:
@@ -541,6 +541,7 @@ def _p_tareas(c, grupo, k, **_):
 
 PANELES = {"alarmas": _p_alarmas, "pedidos": _p_pedidos, "paradas": _p_paradas, "vencidos": _p_vencidos,
            "near_miss": _p_near_miss, "credenciales": _p_credenciales, "ausencias": _p_ausencias,
+           "vencen_pronto": _p_credenciales,          # v756 · el nivel bajo, el mismo «Renew»
            "correcciones": _p_correcciones, "partes": _p_partes, "facturas": _p_facturas,
            "sin_asignar": _p_sin_asignar, "jobs_hechos": _p_jobs_hechos, "jobs_programar": _p_jobs_programar,
            "whatsapp": _p_whatsapp, "preguntas": _p_preguntas, "tareas": _p_tareas}
@@ -556,7 +557,7 @@ PANELES = {"alarmas": _p_alarmas, "pedidos": _p_pedidos, "paradas": _p_paradas, 
 # Una fila de solo botones (paginador, Approve/Reject) sigue en línea. Las casillas no cuentan como campo.
 _APILA_PX = 360
 _APILA_TODO_PX = 270
-_APILA_SLUGS = ("alarmas", "credenciales", "sin_asignar", "jobs_programar")
+_APILA_SLUGS = ("alarmas", "credenciales", "vencen_pronto", "sin_asignar", "jobs_programar")
 _COL_ENTERA = "{flex:1 1 100%!important;width:100%!important;min-width:100%!important}"
 _FILA = '.st-key-opsn_panel [data-testid="stHorizontalBlock"]'
 _CON_CAMPO = ':has(input:not([type="checkbox"]):not([type="radio"]))'

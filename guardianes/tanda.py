@@ -31,6 +31,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 import baterias_afectadas as BA                                    # noqa: E402
+import bateria_segura as BS                                        # noqa: E402
 
 APP = AQUI.parent / "survey_app"
 _MALAS = ("ESCAPA", "COLGADA", "YA esta", "ya falla", "ABORT")
@@ -126,13 +127,16 @@ def main(argv):
     lista = [b for b in lista if b not in sin]
     print("\n2. Baterías: %d (%d nuevas, sin corte)" % (len(lista), len(_nuevas)))
     malas = []
-    h0 = huella()
+    h0, crlf0 = huella(), BS.con_crlf()
     for b in lista:
         cod, txt, seg = correr(b, salida, entorno(b in _nuevas))
         mal = salio_mal(cod, txt)
         print("  %-5s %-16s %6s  %s" % ("MAL" if mal else "ok", b, _reloj(seg), _ultima(txt)))
         if mal:
             malas.append(b)
+        _lf = BS.devolver_lf(crlf0)      # v756 · la huella no lo ve, y un CRLF mata anclas (romper_v459: 82)
+        if _lf:
+            print("        ↳ dejó en CRLF %s: vueltos a LF" % ", ".join(_lf))
         _t = distintos(h0, huella())
         if _t:
             print("\n⚠️ %s DEJÓ TOCADO EL CÓDIGO: %s. Se para la tanda: mirar el diff." % (b, ", ".join(_t)))

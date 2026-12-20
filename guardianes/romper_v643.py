@@ -189,7 +189,8 @@ ROTURAS = [
     ("⚠️ un fallo del reloj tumba el asistente", A,
      [("""    except Exception:\n        dia = ""\n""", """    except ZeroDivisionError:\n        dia = ""\n""")]),
     ("⚠️ el menú de la oficina no es el de la app", A,
-     [(""""Absences, Time fixes, Users) · **Projects**""", """"Absences, Users) · **Projects**""")]),
+     # v756 · re-anclada: la pantalla es «Workers» (D8); la misma rotura
+     [(""""Absences, Time fixes, Workers) · **Projects**""", """"Absences, Workers) · **Projects**""")]),
     ("⚠️ no dice dónde está su Pre-Start", A,
      [("""**Library**. En la oficina el Pre-Start "
         "está dentro de **Tools**, y ahí mismo la lista de días sin registro."

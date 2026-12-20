@@ -42,8 +42,8 @@ ROTURAS = [
                 format_func=lambda u: _etq_us(campos).get(u, u) + ("" if (not asg or u in asg)
                                                                    else "  · " + t("not in the crew")),
                 key=f"np_ing_{key}", select_all=False,
-                help=(t("Field users of this company.") if campos else
-                      t("No field users yet: create them in Planning → Users.")))''',
+                help=(t("Workers of this company.") if campos else
+                      t("No workers yet: add them in Planning → Workers.")))''',   # v756 · re-anclada: «Workers» (D8/#24), la misma rotura
      '''            ing = [c1.text_input(t("Engineer in charge"), key=f"np_ing_{key}")]''',
      "vuelve el texto libre al crear la obra"),
 
@@ -85,16 +85,18 @@ ROTURAS = [
 cazadas = 0
 for i, (mod, viejo, nuevo, desc) in enumerate(ROTURAS, 1):
     p = CORE / mod
-    bak = p.read_text(encoding="utf-8")
+    # v756 · tal cual, con `newline=""`: `write_text` sin él guarda en CRLF en Windows, y dejó survey_ui.py y
+    # email_notify.py en CRLF con el contenido igual (82 anclas muertas en la tanda de v756)
+    bak = open(p, encoding="utf-8", newline="").read()
     n = bak.count(viejo)
     if n != 1:
         print(f"{i}. ANCLA x{n} — la rotura no probaria nada: {desc}")
         continue
-    p.write_text(bak.replace(viejo, nuevo, 1), encoding="utf-8")
+    open(p, "w", encoding="utf-8", newline="").write(bak.replace(viejo, nuevo, 1))
     r = subprocess.run([sys.executable, str(AQUI / "verif_v459.py")],
                        capture_output=True, text=True, encoding="utf-8", errors="replace",
                        cwd=r"C:\Users\diego\P1\survey_app", env=ENV)
-    p.write_text(bak, encoding="utf-8")
+    open(p, "w", encoding="utf-8", newline="").write(bak)
     ok = r.returncode != 0
     cazadas += ok
     print(f"{i}. {'CAZADA ' if ok else 'SE ESCAPA'} — {desc}")

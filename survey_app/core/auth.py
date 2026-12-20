@@ -76,6 +76,41 @@ PROVEEDORES_EMAIL = ("gmail.com", "hotmail.com", "outlook.com", "live.com", "yah
                      "outlook.com.au", "hotmail.com.au", "live.com.au", "yahoo.com.au",
                      "protonmail.com")
 _EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+'\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$")
+# v756 · #21 del tracker: la TERMINACIÓN también («a@b.commom» pasaba sin aviso). Las conocidas pasan; una que se
+# parece a una de las frecuentes (`_TLD_FRECUENTES`) es una errata probable y se pregunta, como la del proveedor.
+# Las de dos letras son de país y pasan, salvo las que son erratas famosas de «.com» (`_TLD_ERRATA`: Camerún y Omán).
+_TLD_FRECUENTES = ("com", "net", "org", "edu", "gov")
+_TLD_CONOCIDAS = frozenset(_TLD_FRECUENTES + (
+    "info", "biz", "io", "app", "dev", "xyz", "online", "tech", "site", "email", "group", "store", "cloud", "ai",
+    "pro", "name", "tv", "int", "mil", "asia", "eu", "net", "website", "solutions", "services", "company",
+    "construction", "engineering", "global", "digital", "systems", "build", "works", "plus", "live", "life",
+    "world", "today", "space", "studio", "design", "media", "network", "agency", "center", "consulting"))
+_TLD_ERRATA = {"cm": "com", "om": "com"}
+# Segundo nivel de los países que lo usan (Australia, Nueva Zelanda, Reino Unido): «b.comm.au» → «b.com.au»
+_SEGUNDO_NIVEL = {"au": ("com", "net", "org", "edu", "gov", "asn", "id"),
+                  "nz": ("co", "org", "net", "govt", "ac", "school"),
+                  "uk": ("co", "org", "ac", "gov", "ltd", "plc", "me", "net", "nhs")}
+
+
+def _errata_terminacion(dom: str) -> str:
+    """El dominio con su terminación corregida si parece una errata, o "" (v756)."""
+    import difflib
+    partes = dom.lower().split(".")
+    tld = partes[-1]
+    if tld in _TLD_ERRATA:
+        return ".".join(partes[:-1] + [_TLD_ERRATA[tld]])
+    for pais, seg in _SEGUNDO_NIVEL.items():          # «comau» → «com.au»
+        if tld.endswith(pais) and tld[:-len(pais)] in seg and len(partes) >= 2:
+            return ".".join(partes[:-1] + [tld[:-len(pais)], pais])
+    if tld in _SEGUNDO_NIVEL and len(partes) >= 3 and partes[-2] not in _SEGUNDO_NIVEL[tld]:
+        m = difflib.get_close_matches(partes[-2], _SEGUNDO_NIVEL[tld], n=1, cutoff=0.6)
+        if m:
+            return ".".join(partes[:-2] + [m[0], tld])
+        return ""
+    if len(tld) == 2 or tld in _TLD_CONOCIDAS:
+        return ""
+    m = difflib.get_close_matches(tld, _TLD_FRECUENTES, n=1, cutoff=0.6)
+    return ".".join(partes[:-1] + [m[0]]) if m else ""
 
 
 def revisar_email(email) -> dict:
@@ -97,7 +132,10 @@ def revisar_email(email) -> dict:
         return {"ok": True, "motivo": "", "sugerencia": ""}
     import difflib
     m = difflib.get_close_matches(dom.lower(), PROVEEDORES_EMAIL, n=1, cutoff=0.78)
-    return {"ok": True, "motivo": "", "sugerencia": f"{local}@{m[0]}" if m else ""}
+    if m:
+        return {"ok": True, "motivo": "", "sugerencia": f"{local}@{m[0]}"}
+    _d = _errata_terminacion(dom)             # v756 · #21: la terminación («.commom», «.cmo», «.comm.au»)
+    return {"ok": True, "motivo": "", "sugerencia": f"{local}@{_d}" if _d else ""}
 
 # Columnas (1-based) en la hoja Login
 # ⚠️ DERIVADO de LOGIN_HEADERS, nunca escrito a mano. Estaba a mano —un literal en

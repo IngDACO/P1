@@ -31,10 +31,11 @@ ROTURAS = [
     ("…o lee solo `.rows` (en `single-cell`, el toque no hace nada)", PU,
      [(_LEE8, "        _sr = list(_ev.selection.rows)\n")]),
     ("People vuelve a `single-row`", AU,
-     [('                       on_select="rerun", selection_mode="single-cell",\n'
-       '                       key=f"gu_tbl_{_filtro or \'todos\'}"',
-       '                       on_select="rerun", selection_mode="single-row",\n'
-       '                       key=f"gu_tbl_{_filtro or \'todos\'}"')]),
+     # v756 · re-anclada: el toque va a un callback (#10) y la clave en `_clave_gu`; la misma rotura
+     [('                       selection_mode="single-cell",\n'
+       '                       key=_clave_gu,',
+       '                       selection_mode="single-row",\n'
+       '                       key=_clave_gu,')]),
     ("…o lee solo `.rows`", AU, [(_LEE8, "        _sr = list(_ev.selection.rows)\n")]),
     ("Inventory vuelve a `single-row`", IU,
      # v599 · re-anclada: la tabla va ahora dentro del bloque al que bajan las cifras

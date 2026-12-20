@@ -436,7 +436,7 @@ def lectura_ia(grupo: str):
             logger.warning("projects_ui.lectura_ia: %s", e)
         return
     _ir = {"project": t("Open the project"), "absences": t("Go to Absences"), "time_fixes": t("Go to Time fixes"),
-           "panel": t("Go to Panel"), "users": t("Go to Users"), "invoices": t("Go to Invoices"),
+           "panel": t("Go to Panel"), "users": t("Go to Workers"), "invoices": t("Go to Invoices"),
            "expenses": t("Go to Expenses"), "prestart": t("Go to Pre-Start")}
     if res.get("titular"):
         st.markdown("**%s**" % maps.literal_md(res["titular"]))
@@ -498,8 +498,8 @@ def _cada_manana(grupo, usuario, idioma):
     if _on:
         _r = auth.get_user(usuario)
         if not (str(_r.get("Email", "")).strip() or str(_r.get("TelegramChatID", "")).strip()):
-            st.caption(t(":material/warning: Your user has no email or Telegram, so nothing can reach you: ask the "
-                         "office to add one in Users."))
+            st.caption(t(":material/warning: Your account has no email or Telegram, so nothing can reach you: ask the "
+                         "office to add one in your record."))
 
 
 # Documentos: tipos y permisos por rol
@@ -1363,7 +1363,7 @@ def _subir_documento(pid, es_campo, sube_tipos, usuario):
     """Subir un documento (el campo solo puede subir fotos)."""
     with st.expander(t("Upload document"), icon=":material/upload_file:", key=f"exp_updoc_{pid}"):
         if es_campo:
-            st.caption(t("As a field user you can only upload **photos**."))
+            st.caption(t("From the field you can only upload **photos**."))
         # ⚠️ v559 · generación: tras subirlo, el selector conservaba el archivo y otro clic
         # en «Upload» lo subía DOS veces. Un `file_uploader` no se vacía asignando: se
         # vacía con otra clave. Con la generación 0 la clave es la de siempre.
@@ -1526,7 +1526,7 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
 
         # v564 · por su NOMBRE (salían los logins) y sin «Select all»: un clic asignaba a
         # todo el campo y le mandaba el aviso a cada uno (barrido de selectores de personas).
-        asg = st.multiselect(t(":material/engineering: Field users assigned"), campos,
+        asg = st.multiselect(t(":material/engineering: Crew"), campos,
                              format_func=lambda u: _etq_us(campos).get(u, u),
                              key=f"np_asg_{key}", select_all=False)
         _certs = st.multiselect(t(":material/badge: Certificates the project requires"), credentials.CATALOGO,
@@ -1649,8 +1649,8 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
                 format_func=lambda u: _etq_us(campos).get(u, u) + ("" if (not asg or u in asg)
                                                                    else "  · " + t("not in the crew")),
                 key=f"np_ing_{key}", select_all=False,
-                help=(t("Field users of this company.") if campos else
-                      t("No field users yet: create them in Planning → Users.")))
+                help=(t("Workers of this company.") if campos else
+                      t("No workers yet: add them in Planning → Workers.")))
             # v718 · con false car, el encargado es quien hace su checklist (regla del usuario). Sin él se puede crear
             # (decisión del usuario), pero se dice qué pasa: la pregunta del false car va FUERA del form, así que se sabe
             if st.session_state.get(_clave_fc(key)):
@@ -2010,7 +2010,7 @@ def _cumplimiento_equipo(pid, grupo, prj):
     st.markdown(t("**:material/verified_user: Team certificate compliance**"))
     asign = [x.strip() for x in str(prj.get("FieldAssigned", "")).split(";") if x.strip()]
     if not asign:
-        st.caption(t("No field users assigned yet."))
+        st.caption(t("No crew assigned yet."))
         return
     # ⚠️ El estado se muestra con `etiqueta()` (v442), NO con un mapa propio. El que
     # había aquí traducía «vigente»→«vigente», así que las celdas salían en español
@@ -2049,11 +2049,11 @@ def _notificar_asignados(usuarios, info_prj, al_flash=False):
         except Exception:
             pass
     if n == len(usuarios):
-        _info(f":material/mail: {n} field user(s) notified.")
+        _info(t(":material/mail: {n} of the crew notified.", n=n))
     elif n:
         _aviso(f":material/mail: Notified {n} of {len(usuarios)}. The rest have no contact details.")
     else:
-        _aviso(t(":material/warning: Nobody could be notified: check email and Telegram in :material/build: My company → Users."))
+        _aviso(t(":material/warning: Nobody could be notified: check email and Telegram in Planning → Workers."))
 
 
 def _field_users(grupo):
@@ -2697,7 +2697,7 @@ def _induccion_section(pid, prj, grupo=None, allow_send=False):
                                 n += 1
                         except Exception:
                             pass
-                    st.success(f":material/send: Sent to {n} field user(s).")
+                    st.success(t(":material/send: Sent to {n} of the crew.", n=n))
 
 
 def _diagnostico(ps: dict) -> dict:
@@ -2955,7 +2955,7 @@ def _guardar_datos_obra(pid, grupo, prj, campos, ctx, cierre="", liberar=False):
             "avisados": ", ".join(_nombres_de(_avisados, grupo))}
         st.session_state["_reanudada_bajar"] = True
     else:
-        flash.exito(t("Changes saved.") + (" " + t(":material/send: {n} field user(s) notified: {l}.",
+        flash.exito(t("Changes saved.") + (" " + t(":material/send: {n} of the crew notified: {l}.",
                                                   n=_sent, l=", ".join(_nombres_de(_avisados, grupo)))
                                            if _sent else ""))
     if liberar:
@@ -2978,10 +2978,10 @@ def _aviso_reanudada(pid, info, grupo=None):
         _bajar_a("cpx_obra_reanudada", "_reanudada_bajar")
         _n = int(info.get("n") or 0)
         st.success(t(":material/play_circle: **Project restarted.**") + " "
-                   + (t("{n} field user(s) told they are back on it.", n=_n) if _n
+                   + (t("{n} of the crew told they are back on it.", n=_n) if _n
                       else t("Nobody is assigned to it yet.")))
         if info.get("nuevos"):
-            st.caption(t(":material/send: {n} field user(s) notified: {l}.", n=info["nuevos"], l=info.get("avisados", "")))
+            st.caption(t(":material/send: {n} of the crew notified: {l}.", n=info["nuevos"], l=info.get("avisados", "")))
         # Planning es de la oficina (el propietario no lo tiene, como en `_plan_semana_section`)
         _plan = str((st.session_state.get("auth") or {}).get("rol", "")) == "administrator"
         if _plan:
@@ -3752,7 +3752,7 @@ def _detalle_proyecto(pid: str, grupo: str = None):
         _opts = sorted(set(_campos_disp) | set(_actuales))
         # v559 · por su NOMBRE (salían los logins); se guarda el login, como siempre.
         _nm_asig = _etq_us(_opts)
-        asignados = st.multiselect(t(":material/engineering: Field users assigned"), _opts,
+        asignados = st.multiselect(t(":material/engineering: Crew"), _opts,
                                    default=_actuales, key=f"asig_{pid}",
                                    format_func=lambda u: _nm_asig.get(u, u),
                                    select_all=False)            # v564 · avisaría a todos
@@ -3912,8 +3912,8 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                 format_func=lambda u: _etq_us(_cmp_ed).get(u, u) + ("" if (not asignados or u in asignados)
                                                                     else "  · " + t("not in the crew")),
                 select_all=False,
-                help=(t("Field users of this company.") if _cmp_ed else
-                      t("No field users yet: create them in Planning → Users.")))
+                help=(t("Workers of this company.") if _cmp_ed else
+                      t("No workers yet: add them in Planning → Workers.")))
             try:
                 from core import falsecar as _FCd
                 _con_fc = _FCd.tiene(prj)
@@ -5965,10 +5965,10 @@ def _costos_section(pid, grupo, gastos, can_delete, key_prefix):
         if lb["sin_tarifa"]:
             st.warning(t(":material/warning: With no hourly rate, their hours add **$0** to the "
                          "cost: **{x}**. The rate is set in each person's record, in "
-                         "Planning → Users.",
+                         "Planning → Workers.",
                          x=", ".join(_nm.get(u, u) for u in lb["sin_tarifa"])))
             # v559 · decía «It is set in 🔧 Users» y Users vive en Planning: ahora lleva allí.
-            if can_delete and st.button(t(":material/group: Go to Users"),
+            if can_delete and st.button(t(":material/group: Go to Workers"),
                                         key=f"cst_ir_users_{pid}", type="tertiary"):
                 _ir_a("planificacion", "👷 Usuarios")
         if lb.get("de_baja"):          # v325: cuenta eliminada ≠ tarifa sin poner
@@ -7837,7 +7837,7 @@ def render_group_hours(grupo: str):
     if _sin_tar:
         # v559 · «It is set in 🔧 Users», y Users vive en Planning (el mismo texto de Costs).
         st.warning(t(":material/warning: With no **hourly rate**, their cost comes out at $0: "
-                     "**{x}**. The rate is set in each person's record, in Planning → Users "
+                     "**{x}**. The rate is set in each person's record, in Planning → Workers "
                      "(tap them in the table above).", x=", ".join(_sin_tar)))
     if _sin_tar_adm:
         st.warning(t(":material/warning: With no **hourly rate**, their cost comes out at $0: "

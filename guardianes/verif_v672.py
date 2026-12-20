@@ -597,12 +597,13 @@ at = AppTest.from_string(DET, default_timeout=90)
 at.run()
 _cap = " ".join(c.value for c in at.caption)
 chk("la colilla de un ADMINISTRADOR manda al propietario (Administration → Users), no a Planning → Users",
-    "Administration → Users" in _cap and "Planning → Users" not in _cap, _cap[:400])
+    "Administration → Users" in _cap and "Planning → Workers" not in _cap, _cap[:400])   # v756 · Workers (D8)
 at = AppTest.from_string(DET, default_timeout=90)
 at.session_state["_ROL"] = "field"
 at.run()
 _cap = " ".join(c.value for c in at.caption)
-chk("…y la de alguien de campo, a Planning → Users", "Planning → Users" in _cap, _cap[:400])
+# v756 · al día: la pantalla es «Workers» (D8 del tracker)
+chk("…y la de alguien de campo, a Planning → Workers", "Planning → Workers" in _cap, _cap[:400])
 _n, _fu = funcion("core/auth_ui.py", "_ficha_usuario")
 chk("guardar el fondo de super o el nº de nómina dice lo que quedó (no «Saved.»)",
     't("Super fund saved: {f}.", f=_lit(_sf.strip()))' in _fu and 't("Payroll ID saved: {p}.", p=_lit(_pid.strip()))' in _fu

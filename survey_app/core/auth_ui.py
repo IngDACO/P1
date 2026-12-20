@@ -2,6 +2,7 @@
 UI de login, barra de usuario y paneles de gestión (propietario / administrador).
 """
 from core.i18n import t, etiqueta as _etq
+import functools
 import time
 from datetime import date
 from html import escape as _esc_html
@@ -142,12 +143,16 @@ def _estado_cred(C, vence) -> str:
     """v627 · El estado de una credencial, dicho con su fecha: «expiring» no decía cuándo, y es lo
     primero que se pregunta en una obra."""
     _s, _n, _f = C.status(vence), C.dias_para(vence), _dmy(vence)
+    # v756 · #16 del tracker: y su nivel de aviso, «Important» (vencida o ≤ 30 d) o «Low» (de 31 d a 2 meses)
+    _imp = " · " + t(":red[**Important**]")
     if _s == "vencido":
-        return t(":red[:material/cancel:] **Expired** on {f}", f=_f)
+        return t(":red[:material/cancel:] **Expired** on {f}", f=_f) + _imp
     if _s == "por_vencer":
         return (t(":orange[:material/schedule:] **Expires today**") if _n == 0 else
                 t(":orange[:material/schedule:] **Expires tomorrow**") if _n == 1 else
-                t(":orange[:material/schedule:] **Expires in {n} days** · {f}", n=_n, f=_f))
+                t(":orange[:material/schedule:] **Expires in {n} days** · {f}", n=_n, f=_f)) + _imp
+    if _s == "vigente" and C.nivel(_n) == C.NIVEL_BAJO:
+        return t(":blue[:material/event_upcoming:] Valid until {f} · expires in {n} days", f=_f, n=_n) + " · " + t(":blue[Low]")
     if _s == "vigente":
         return t(":green[:material/check_circle:] Valid until {f}", f=_f)
     return t(":material/all_inclusive: No expiry")
@@ -209,20 +214,23 @@ def render_credenciales(usuario, grupo, editable=False, key_prefix="cr"):
                ("vigente", t(":material/check_circle: Valid"), _sts.count("vigente"),
                 t("up to date")),
                ("por_vencer", t(":material/schedule: Expiring"), _sts.count("por_vencer"),
-                t("within 30 days")),
+                t("within 30 days · Important")),
+               # v756 · #16: el nivel bajo, de 31 días a 2 meses (siguen vigentes: también cuentan en «Valid»)
+               ("bajo", t(":material/event_upcoming: Soon"), sum(1 for r in creds if C.nivel_de(r) == C.NIVEL_BAJO),
+                t("within 2 months · Low")),
                ("vencido", t(":material/cancel: Expired"), _sts.count("vencido"),
                 t("need renewing"))]
         if _sts.count("incompleta"):
             _kp.append(("incompleta", t(":material/report: Incomplete"), _sts.count("incompleta"),
                         t("need fixing")))
-        st.markdown(T.por_fila("cpx_cred_kpis", 4), unsafe_allow_html=True)
+        st.markdown(T.por_fila("cpx_cred_kpis", len(_kp) if len(_kp) <= 5 else 3), unsafe_allow_html=True)
         with st.container(key="cpx_cred_kpis"):
             for _col, (_s, _l, _v, _pie) in zip(st.columns(len(_kp)), _kp):
                 if _col.button(f"{_l}\n\n{_v}\n\n{_pie}", key=f"cpxkpi_cred_{_s or 'todas'}",
                                width="stretch"):
                     st.session_state[_kf] = "" if _f == _s else _s
                     st.rerun()
-        _vis = [r for r in creds if not _f or C.estado(r) == _f]
+        _vis = [r for r in creds if not _f or (C.nivel_de(r) == C.NIVEL_BAJO if _f == "bajo" else C.estado(r) == _f)]
         if _f and not _vis:
             st.caption(t("None in this state."))
         if not editable:
@@ -235,7 +243,9 @@ def render_credenciales(usuario, grupo, editable=False, key_prefix="cr"):
                 "Tipo": r.get("Type"),
                 "Estado": (_etq(C.estado(r)).capitalize() if r.get("ExpiryDate") or not C.completa(r)
                            else t("No expiry")),
-                "Vence": _dmy(r.get("ExpiryDate")), "Number": r.get("Number"),
+                "Vence": _dmy(r.get("ExpiryDate")),
+                "Alert": C.etiqueta_nivel(C.nivel_de(r)) or "—",          # v756 · #16: Important / Low
+                "Number": r.get("Number"),
                 "Clase": r.get("Class"), "Issued": _dmy(r.get("IssueDate")),
             } for r in _vis]), hide_index=True, width="stretch",
                 # ⚠️ `Tipo` ANCLADA: es la identidad, y sin anclar se escapa por la
@@ -561,7 +571,7 @@ def render_login() -> bool:
                 _do_login(force=True)
         # v714 · Quien olvida la contraseña: no hay cambio por correo, la pone la oficina en su ficha (🔑 Access)
         with st.expander(t("Forgot your password?"), key="exp_login_olvido"):
-            st.caption(t("Your office sets a new one for you: **Planning → Users →** your file **→ Access**. "
+            st.caption(t("Your office sets a new one for you: **Planning → Workers →** your record **→ Access**. "
                          "There is no reset by email."))
         try:
             from core import home_ui as _hu
@@ -1463,6 +1473,69 @@ def _owner_rieles():
 # ════════════════════════════════════════════════════════════
 # PANEL DEL ADMINISTRADOR — su grupo (proyectos + usuarios de campo)
 # ════════════════════════════════════════════════════════════
+def _celdas_tocadas(estado) -> list:
+    """Las filas tocadas de un `st.dataframe` desde su estado en la sesión (dict o atributos): la de la CELDA (v598)
+    o la de la casilla."""
+    def _de(x, campo):
+        return (x.get(campo) if isinstance(x, dict) else getattr(x, campo, None)) if x is not None else None
+    _sel = _de(estado, "selection")
+    return [c[0] for c in (_de(_sel, "cells") or [])] or list(_de(_sel, "rows") or [])
+
+
+def _gu_al_tocar(clave, usuarios):
+    """v756 · El toque en la tabla de Users (callback de `on_select`): una fila → abre su ficha (y baja a ella si es
+    otra persona); sin fila → la cierra (#10: desmarcar)."""
+    try:
+        _sr = _celdas_tocadas(st.session_state.get(clave))
+    except Exception:
+        return
+    if _sr and 0 <= _sr[0] < len(usuarios):
+        _u = usuarios[_sr[0]]
+        if st.session_state.get("_gu_tocado") != _u:
+            st.session_state["_gu_tocado"] = _u
+            st.session_state["_bajar_cpx_gu_ficha"] = True
+        st.session_state["_gu_open"] = _u
+    else:
+        st.session_state.pop("_gu_tocado", None)
+        st.session_state.pop("_gu_open", None)
+
+
+def _nombre_persona(u, grupo, k):
+    """v756 · #22 del tracker: el administrador no podía cambiar el NOMBRE de una persona. Se cambia aquí; el usuario
+    de entrada (login) no cambia, y todo —fichaje, tablero, partes, ausencias, credenciales— va por él (las filas
+    guardan el nombre de entonces como texto, y se agrupan por el login). Un nombre puede repetirse (el ID es la
+    identidad): se avisa, porque el proveedor de nóminas los casa por el nombre si no hay Payroll ID."""
+    sel = str(u.get("User", ""))
+    _actual = str(u.get("Name") or "").strip()
+    _n1, _n2 = st.columns(2)
+    with _n1:
+        _nuevo = st.text_input(t(":material/person: Name"), value=_actual, key=f"{k}_nombre_{_actual}",
+                               max_chars=80,
+                               help=t("How the app shows this person. Their username stays {u}: everything is "
+                                      "linked to it.", u=_lit(sel)))
+    _limpio = " ".join(str(_nuevo or "").split())
+    with _n2:
+        st.caption("")
+        _pulsado = st.button(t("Save name"), key=f"{k}_savenombre", width="stretch",
+                             disabled=not _limpio or _limpio == _actual)
+    try:
+        _otros = [x for x in auth.list_users(grupo)
+                  if str(x.get("User", "")) != sel and str(x.get("Name") or "").strip().lower() == _limpio.lower()]
+    except Exception:
+        _otros = []
+    if _limpio and _otros:
+        st.caption(t(":material/info: Someone else in this company is also called {n} ({u}). That is allowed (each "
+                     "person is their username), but set a Payroll ID so the pay provider tells them apart.",
+                     n=_lit(_limpio), u=", ".join(_lit(str(x.get("User", ""))) for x in _otros)))
+    if _pulsado:
+        ok, msg = auth.set_login_setting(sel, "Name", _limpio)
+        if ok:
+            flash.exito(t("Name saved: {n}. Their username is still {u}.", n=_lit(_limpio), u=_lit(sel)))
+            st.rerun()
+        else:
+            st.error(msg)
+
+
 def _ficha_usuario(u, grupo, owner=False, sel_key="gp_fichasel"):
     """Ficha 360° de UN usuario: identidad, acceso, contacto, credenciales y su
     trabajo (v153). Antes había que elegir a la persona en 3 desplegables distintos
@@ -1517,6 +1590,7 @@ def _ficha_usuario(u, grupo, owner=False, sel_key="gp_fichasel"):
                     horizontal=True, key=f"cpxseg_{k}_sec", label_visibility="collapsed")
 
     if _sec == "🔑 Acceso":
+        _nombre_persona(u, grupo, k)     # v756 · #22 del tracker: el nombre se cambia aquí; el usuario no
         _a1, _a2 = st.columns(2)      # v227: contraseña | tarifa lado a lado
         with _a1:
             # ⚠️ v557 · se REPITE (una errata dejaba a la persona sin poder entrar) y, al
@@ -1751,7 +1825,7 @@ def _error_email_alta(em, confirmado, obligatorio=True) -> str:
     usuario: con el correo después, una dirección rechazada dejaba la cuenta creada
     y sin correo."""
     if not str(em or "").strip():
-        return t("Email is required for field users.") if obligatorio else ""
+        return t("Email is required for workers.") if obligatorio else ""
     _rv = auth.revisar_email(em)
     if not _rv["ok"]:
         return _rv["motivo"]
@@ -1786,7 +1860,7 @@ def _crear_usuario_form(grupo):
         nm = st.text_input(t("Name"), key=f"fc_n_{_g}")
         pw = st.text_input(t("Password"), type="password", key=f"fc_p_{_g}",
                            help=t("At least {n} characters.", n=auth.MIN_PW))
-        em = st.text_input(t(":material/mail: Email (REQUIRED for field users)"), key=f"fc_e_{_g}")
+        em = st.text_input(t(":material/mail: Email (REQUIRED)"), key=f"fc_e_{_g}")
         em_ok = st.checkbox(t("The email is correct as written (skip the typo check)"),
                             key=f"fc_eok_{_g}")
         st.caption(t("Telegram is linked from their record once created."))
@@ -1828,8 +1902,8 @@ def _grupo_usuarios(grupo):
     gente = [u for u in users if u["Role"].lower() == "field"]
 
     if not gente:
-        st.info(t("You have no field users yet. Create the first one here."))
-        with st.expander(t("Create field user"), icon=":material/person_add:", expanded=True, key="exp_campo_nuevo_primero"):
+        st.info(t("You have no workers yet. Add the first one here."))
+        with st.expander(t("Add a worker"), icon=":material/person_add:", expanded=True, key="exp_campo_nuevo_primero"):
             _crear_usuario_form(grupo)
         return
 
@@ -1851,7 +1925,7 @@ def _grupo_usuarios(grupo):
             _nom = (str(_deep).rsplit("(", 1)[0].strip() if "(" in str(_deep) else "") or _du
             _otro = next((u for u in users if u["User"] == _du), None)
             if _otro is not None:
-                st.info(t(":material/info: **{n}** is not a field user ({r}): their record and "
+                st.info(t(":material/info: **{n}** is not a worker ({r}): their record and "
                           "hourly rate are kept by the owner, in Administration → Users.",
                           n=_nom, r=_etq(str(_otro.get("Role", "")))))
             else:
@@ -1963,9 +2037,15 @@ def _grupo_usuarios(grupo):
     # ⚠️ v598 · `single-cell`, como Files en v592: con `single-row` un toque en la celda solo
     # la enmarcaba (la ficha se abría únicamente marcando la casilla).
     _gen_gu = int(st.session_state.get("_gen_gu_tbl", 0) or 0)     # v755 · `home_ui.soltar_tabla` la sube al soltarla
+    _clave_gu = f"gu_tbl_{_filtro or 'todos'}" + (f"_{_gen_gu}" if _gen_gu else "")
+    # ⚠️ v756 · el toque se atiende en un CALLBACK, que corre ANTES de la pasada: (#10 del tracker) desmarcar la fila
+    # CIERRA la ficha —volver a Users no pasa por aquí (no cambia la selección) y la deja como estaba—, y la miga
+    # «Planning › Workers › nombre», que se pinta arriba, ya lleva el nombre (iba una pasada por detrás, visto al
+    # medir v755). Lo de abajo (la selección en la pasada) se queda: la ficha sigue abierta con la fila marcada.
     _ev = st.dataframe(pd.DataFrame(_rows), hide_index=True, width="stretch",
-                       on_select="rerun", selection_mode="single-cell",
-                       key=f"gu_tbl_{_filtro or 'todos'}" + (f"_{_gen_gu}" if _gen_gu else ""),
+                       on_select=functools.partial(_gu_al_tocar, _clave_gu, tuple(u["User"] for u in vista)),
+                       selection_mode="single-cell",
+                       key=_clave_gu,
                        column_config=tabla.cfg())
     st.caption(t(":material/touch_app: Tap a row to open and manage that person's record.  Credentials: valid / expiring / expired / — not recorded."))
     try:
@@ -2005,7 +2085,7 @@ def _grupo_usuarios(grupo):
                     st.dataframe(pd.DataFrame(filas), hide_index=True, width="stretch", column_config=tabla.cfg())
         except Exception:
             pass
-    with st.expander(t("Create field user"), icon=":material/person_add:", key="exp_campo_nuevo"):
+    with st.expander(t("Add a worker"), icon=":material/person_add:", key="exp_campo_nuevo"):
         _crear_usuario_form(grupo)
 
 

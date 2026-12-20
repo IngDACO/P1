@@ -139,7 +139,8 @@ AD.group_digest = lambda g: {
     "vencidos": [{"id": "PRJ-1", "nombre": "Uno", "fin": "2026-10-02", "dias": -6}],
     "alarmas": [{"id": "PRJ-3", "nombre": "Tres", "n": 2}]}
 C.is_configured = lambda: True
-C.expiring = lambda g: [{"tipo": "White Card", "usuario": "campo1", "dias": -3}]
+# v756 · al día: la campana lee a 2 meses (`days=`) y cada una trae su nivel (#16 del tracker)
+C.expiring = lambda g, days=30: [{"tipo": "White Card", "usuario": "campo1", "dias": -3, "nivel": "importante"}]
 INV.is_configured = lambda: True
 INV.alertas = lambda g: [{"tipo": "mantenimiento", "activo": "Taladro", "dias": 4}]
 auth.list_users = lambda *a, **k: [{"User": "campo1", "Name": "Campo Uno"}]

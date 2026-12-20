@@ -203,7 +203,7 @@ def render_nominas(grupo):
         st.warning(t(":material/payments: **{n}** — hours worked but **zero base pay**: no hourly "
                      "rate. The payslip comes out at zero and the work does not count towards the cost.",
                      n=", ".join(_cero)))
-        if st.button(t(":material/badge: Set rates in Users"), key="nom_ir_users"):
+        if st.button(t(":material/badge: Set rates in Workers"), key="nom_ir_users"):
             from core import home_ui
             home_ui.navegar("planificacion", "👷 Usuarios")
 
@@ -381,7 +381,7 @@ def _generar(grupo):
                          "(their payslip would be zero). Set the rate first, or generate and add "
                          "them later: the same period takes them without duplicating.",
                          l=", ".join(_sin)))
-            if st.button(t(":material/badge: Set rates in Users"), key="nom_gen_ir_users"):
+            if st.button(t(":material/badge: Set rates in Workers"), key="nom_gen_ir_users"):
                 from core import home_ui
                 home_ui.navegar("planificacion", "👷 Usuarios")
         # ⚠️ v672 · quien deja fuera una jornada de más de 16 h NO lleva base en la tabla: la vista previa lo
@@ -455,7 +455,7 @@ def _generar(grupo):
         if _st:
             flash.aviso(t(":material/person_off: **No payslip was generated for {l}**: they have no "
                           "hourly rate, so their payslip would come out at zero. Set the rate in "
-                          ":material/build: Planning → Users and generate this same period again — "
+                          ":material/build: Planning → Workers and generate this same period again — "
                           "they will be included without duplicating.", l=", ".join(_st)))
         # ⚠️ v364: periodos que SOLAPAN con una nómina ya emitida. Se bloquea y se NOMBRA
         # la nómina que estorba, porque el error es invisible después.
@@ -545,7 +545,7 @@ def _detalle(grupo, nid):
                     _faltan.append(t("{n}'s super fund (the account owner sets it in Administration → Users → their "
                                      "record)", n=literal_md(str(f.get("Name", "")))))
                 else:
-                    _faltan.append(t("{n}'s super fund (Planning → Users → their record)",
+                    _faltan.append(t("{n}'s super fund (Planning → Workers → their record)",
                                      n=literal_md(str(f.get("Name", "")))))
             if _faltan:
                 st.caption(t(":material/warning: This payslip is missing {x}.", x="; ".join(_faltan)))

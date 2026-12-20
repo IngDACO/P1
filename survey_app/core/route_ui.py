@@ -616,7 +616,7 @@ def render_ruta_dia(grupo):
 
     d = dia_de_ruta(grupo, fecha)
     if not d["n"]:
-        st.info(t("There are no field users in the group."))
+        st.info(t("There are no workers in this company."))
         return
     futuro, es_hoy = fecha > _hoy, fecha == _hoy
     _n_pers, n_plan = d["n"], len(d["gente"])

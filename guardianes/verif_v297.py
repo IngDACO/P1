@@ -119,8 +119,12 @@ for _fn in ("render_my_credentials", "render_mis_colillas", "render_mis_ausencia
 print("\n== D) la campana del campo solo muestra LO SUYO ==")
 import core.credentials as C, core.inventory as INV
 C.is_configured = lambda: True
-C.expiring = lambda g: [{"tipo": "White Card", "usuario": "campo1", "dias": -3},
-                        {"tipo": "Forklift", "usuario": "OTRO", "dias": 5}]
+# v756 · al día: la campana lee a 2 meses (`days=`, #16 del tracker), cada una con su nivel y la persona por su
+# nombre (`nombres_usuarios`, sustituido: sin él leería la hoja)
+C.expiring = lambda g, days=30: [{"tipo": "White Card", "usuario": "campo1", "dias": -3, "nivel": "importante"},
+                                 {"tipo": "Forklift", "usuario": "OTRO", "dias": 5, "nivel": "importante"}]
+import core.admin_digest as _AD297
+_AD297.nombres_usuarios = lambda: {}
 INV.is_configured = lambda: True
 INV.alertas = lambda g: [{"tipo": "mantenimiento", "activo": "Taladro", "dias": 4}]
 como("field")

@@ -365,8 +365,13 @@ _dp = ast.unparse(func("core/projects_ui.py", "_detalle_proyecto"))
 chk("la ficha avisa arriba, solo a gestión y no en una obra cerrada",
     "This project uses a false car and has no **head installer**" in _dp and "_rol_ok and (not (P.es_completada(prj) "
     "or P.es_cancelada(prj) or est == 'Archived'))" in _dp, "")
+# ⚠️ v756 · al día: desde v730 «Set the stops in Data» pone también «✏️ Datos» en esta función, y buscarlo en toda
+# ella aprobaba con este botón mandando a otra sección (lo destapó romper_v718). Se mira lo que hace ESTE botón.
+_i_enc = _dp.find("key=f'prj_enc_{pid}'")
+_tras_enc = _dp[_i_enc:_dp.find("st.rerun()", _i_enc)] if _i_enc > 0 else ""
 chk("…con «Choose the head installer», que lleva a Data y baja", "Choose the head installer" in _dp
-    and "f'prj_enc_{pid}'" in _dp and "st.session_state['_prj_sec_pending'] = '✏️ Datos'" in _dp)
+    and "st.session_state['_prj_sec_pending'] = '✏️ Datos'" in _tras_enc
+    and "st.session_state['_bajar_cpx_prj_sin_enc'] = True" in _tras_enc, _tras_enc[:160])
 _i_av, _i_radio = _dp.find("Choose the head installer"), _dp.find("Project section")
 chk("…ANTES del selector de secciones (se ve en todas)", 0 < _i_av < _i_radio, (_i_av, _i_radio))
 _i_cont, _i_form = _dp.find("st.container(key='cpx_prj_sin_enc')"), _dp.find("st.form(f'edit_{pid}'")

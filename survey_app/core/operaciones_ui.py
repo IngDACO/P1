@@ -1050,7 +1050,8 @@ def _equipo_dentro(grupo, eq, filas, c=None):
 # ─────────────────────────────────────────────────────────────────────────────
 # 9 · Needs you today: la frase, el detalle debajo y un botón que dice qué hacer
 # ─────────────────────────────────────────────────────────────────────────────
-_TONOS = {"rojo": (ROJO_BG, ROJO_TX), "ambar": (AMBAR_BG, AMBAR_TX)}
+_TONOS = {"rojo": (ROJO_BG, ROJO_TX), "ambar": (AMBAR_BG, AMBAR_TX),
+          "gris": (GRIS_BG, GRIS_TX)}          # v756 · lo de prioridad BAJA (credenciales a 31-60 días)
 
 
 def _pl(n, uno, varios) -> str:
@@ -1152,10 +1153,21 @@ def necesita(grupo, filas, d) -> tuple:
         _cr.append((f"{c['tipo']} · {_n} ({admin_digest.plazo_credencial(c['dias'])})", None,
                     lambda u=c["usuario"], n=_n: _ir("planificacion", "👷 Usuarios", gp_fichasel=f"{n} ({u})")))
         _crc.append(dict(c, nombre=_n))
+    # v756 · #16 del tracker: «Important» (vencida o ≤ 30 d) en ámbar, y «Low» (de 31 d a 2 meses) en gris, aparte
     _tipo("credenciales", ":orange[:material/badge:]",
           lambda n: _pl(n, "{n} credential to renew", "{n} credentials to renew"), t("Renew"), "ambar", _cr,
           ir_varios=lambda: _ir("planificacion", "👷 Usuarios"), vacio=t("credentials"), casos=_crc,
-          abrir=(t("Open Users"), t("Open Users")))
+          abrir=(t("Open Workers"), t("Open Workers")), extra=" · " + t("Important"))
+    _cb, _cbc = [], []
+    for c in d.get("cred_pronto", []):
+        _n = _nm.get(str(c["usuario"]), str(c["usuario"]))
+        _cb.append((f"{c['tipo']} · {_n} ({admin_digest.plazo_credencial(c['dias'])})", None,
+                    lambda u=c["usuario"], n=_n: _ir("planificacion", "👷 Usuarios", gp_fichasel=f"{n} ({u})")))
+        _cbc.append(dict(c, nombre=_n))
+    _tipo("vencen_pronto", ":gray[:material/badge:]",
+          lambda n: _pl(n, "{n} credential expiring within 2 months", "{n} credentials expiring within 2 months"),
+          t("Renew"), "gris", _cb, ir_varios=lambda: _ir("planificacion", "👷 Usuarios"), casos=_cbc,
+          abrir=(t("Open Workers"), t("Open Workers")), extra=" · " + t("Low"))
     _au, _auc = [], []
     try:
         from core import ausencias as AU
@@ -1275,8 +1287,8 @@ def necesita(grupo, filas, d) -> tuple:
               casos=_src, abrir=_wsp)
     except Exception as e:
         logger.warning("operaciones_ui.necesita whatsapp: %s", e)
-    # lo rojo primero (orden estable: lo de antes conserva el suyo)
-    out.sort(key=lambda x: x["tono"] != "rojo")
+    # lo rojo primero y lo de prioridad baja (gris, v756) al final (orden estable: lo de antes conserva el suyo)
+    out.sort(key=lambda x: {"rojo": 0, "gris": 2}.get(x["tono"], 1))
     return out, limpio
 
 

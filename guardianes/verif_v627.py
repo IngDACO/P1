@@ -375,7 +375,9 @@ chk("⚠️ v628 · cada cifra con su pie: el tema solo agranda el número en ta
     [str(b.label) for b in a.button if str(b.key).startswith("cpxkpi_cred_")])
 chk("sin `st.metric`: cifras que se pueden tocar", not list(a.metric)
     and sorted(b.key for b in a.button if str(b.key).startswith("cpxkpi_cred_"))
-    == ["cpxkpi_cred_por_vencer", "cpxkpi_cred_todas", "cpxkpi_cred_vencido", "cpxkpi_cred_vigente"])
+    # v756 · al día: + «Soon» (cpxkpi_cred_bajo), el nivel bajo de #16 (de 31 d a 2 meses)
+    == ["cpxkpi_cred_bajo", "cpxkpi_cred_por_vencer", "cpxkpi_cred_todas", "cpxkpi_cred_vencido",
+        "cpxkpi_cred_vigente"])
 _o = [x for x in _md if x.startswith("**") and "Expire" not in x]
 chk("⚠️ lo vencido primero, luego lo que vence antes, lo vigente y lo que no vence",
     _o == ["**First Aid**", "**Driver License**", "**Working at Heights**", "**Forklift \\(LF\\)**", "**White Card**"], _o)

@@ -257,8 +257,9 @@ for _k, _v in {"admin_nav": ":material/calendar_month: Planning", "_admin_sec": 
                "gu_tbl_todos": {"selection": {"rows": [0]}}}.items():
     at.session_state[_k] = _v
 at.run()
-_usr = [b for b in at.button if b.key and b.key.startswith("navsub_planificacion_") and "Users" in str(b.label)]
-chk("el menú pinta «Users» (la sonda ve el botón)", not at.exception and len(_usr) == 1,
+# v756 · al día: la sub-pestaña se llama «Workers» (D8 del tracker); su ID sigue «👷 Usuarios»
+_usr = [b for b in at.button if b.key and b.key.startswith("navsub_planificacion_") and "Workers" in str(b.label)]
+chk("el menú pinta «Workers» (la sonda ve el botón)", not at.exception and len(_usr) == 1,
     ([e.value for e in at.exception][:1], [b.key for b in at.button][:20]))
 if _usr:
     _usr[0].click().run()
@@ -269,7 +270,9 @@ if _usr:
 _au = fuente("core/auth_ui.py")
 chk("la tabla de Users lleva la generación en su clave, y soltarla la sube (lo que llega al navegador, trampa 31)",
     '_gen_gu = int(st.session_state.get("_gen_gu_tbl", 0) or 0)' in _au
-    and 'key=f"gu_tbl_{_filtro or \'todos\'}" + (f"_{_gen_gu}" if _gen_gu else "")' in _au
+    # v756 · la clave va en `_clave_gu` (la usa también el callback de #10) y la tabla la recibe de ahí
+    and '_clave_gu = f"gu_tbl_{_filtro or \'todos\'}" + (f"_{_gen_gu}" if _gen_gu else "")' in _au
+    and 'key=_clave_gu,' in _au
     and 'home_ui.soltar_tabla("gu_tbl")' in _au)
 _css = fuente("core/home_ui.py")
 chk("con «→», la columna de las flechas se ensancha (en el escritorio y en el móvil)",
@@ -301,8 +304,9 @@ def textos(at):
 
 at = migas({"adm_plan_sub": "👷 Usuarios"})
 _b = {b.key: b for b in at.button}
-chk("sin nada abierto: «Planning» se pulsa; «Users» es texto", not at.exception and "crumb_sec" in _b
-    and "Planning" in _b["crumb_sec"].label and "crumb_sub" not in _b and any("Users" in x for x in textos(at)),
+# v756 · al día: «Workers» (D8 del tracker)
+chk("sin nada abierto: «Planning» se pulsa; «Workers» es texto", not at.exception and "crumb_sec" in _b
+    and "Planning" in _b["crumb_sec"].label and "crumb_sub" not in _b and any("Workers" in x for x in textos(at)),
     ([e.value for e in at.exception][:1], list(_b), textos(at)))
 at.button(key="crumb_sec").click().run()
 chk("⚠️ «Planning» lleva a su PRIMERA sub-pestaña", at.session_state["_admin_nav_pending"] == ("planificacion",

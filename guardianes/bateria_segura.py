@@ -46,17 +46,41 @@ def opciones_raras(argv, fuente):
     return [a for a in argv if a.startswith("-") and a.split("=", 1)[0] not in fuente]
 
 
-def huella():
-    """La de `tanda.huella`: la app y los guardianes (sin los «_»), sin los finales de línea."""
+def _ficheros():
+    """Los .py de la app y de los guardianes, sin los «_» (las copias que escriben las baterías)."""
     fs = [f for f in APP.rglob("*.py") if "__pycache__" not in f.parts]
     fs += [f for f in AQUI.glob("*.py") if not f.name.startswith("_")]
-    return {str(f): hashlib.md5(f.read_bytes().replace(b"\r\n", b"\n")).hexdigest() for f in fs}
+    return fs
 
 
-def informe(bateria, antes, despues, bloqueadas):
+def huella():
+    """La de `tanda.huella`: la app y los guardianes (sin los «_»), sin los finales de línea."""
+    return {str(f): hashlib.md5(f.read_bytes().replace(b"\r\n", b"\n")).hexdigest() for f in _ficheros()}
+
+
+def con_crlf():
+    """v756 · Los .py de la app y de los guardianes (sin los «_») con algún CRLF. El código va en LF desde v752."""
+    return {str(f) for f in _ficheros() if b"\r\n" in f.read_bytes()}
+
+
+def devolver_lf(ya_estaban):
+    """v756 · Lo que una batería dejó en CRLF vuelve a LF, y se dice. La huella no cuenta los finales de línea
+    (v625), así que nadie lo veía: romper_v459 (`write_text` sin `newline`) dejó survey_ui.py y email_notify.py
+    en CRLF con el contenido igual, y la tanda acabó con 82 anclas muertas (`anclas_lectura` lee tal cual)."""
+    vueltos = []
+    for f in sorted(con_crlf() - set(ya_estaban)):
+        p = Path(f)
+        p.write_bytes(p.read_bytes().replace(b"\r\n", b"\n"))
+        vueltos.append(p.name)
+    return vueltos
+
+
+def informe(bateria, antes, despues, bloqueadas, a_lf=()):
     """Lo que hay que decir al acabar una batería relanzada."""
     cambiados = sorted(Path(f).name for f in set(antes) | set(despues) if antes.get(f) != despues.get(f))
     lineas = []
+    if a_lf:
+        lineas.append("%s dejó en CRLF %s: vueltos a LF (v756)." % (bateria, ", ".join(a_lf)))
     if bloqueadas:
         lineas.append("%s intentó escribir de verdad %d vez/veces: el arnés lo paró." % (bateria, bloqueadas))
     if cambiados:
@@ -86,12 +110,12 @@ def _relanzar(bateria, archivo):
         env["COPEX_CACHE_HOJA"] = os.path.join(tmp, "hoja")
         os.makedirs(env["COPEX_CACHE_HOJA"], exist_ok=True)
     print("%s: lanzada sin el arnés → se relanza CON él (ninguna escritura real; v750)." % bateria, flush=True)
-    antes = huella()
+    antes, crlf = huella(), con_crlf()
     codigo, lineas = 1, []
     try:
         codigo = subprocess.run([sys.executable, archivo, *sys.argv[1:]], env=env).returncode
     finally:
-        lineas = informe(bateria, antes, huella(), _bloqueadas(red, desde))
+        lineas = informe(bateria, antes, huella(), _bloqueadas(red, desde), devolver_lf(crlf))
         shutil.rmtree(tmp, ignore_errors=True)
         for l in lineas:
             print(l, flush=True)

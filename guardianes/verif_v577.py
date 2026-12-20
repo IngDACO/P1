@@ -386,8 +386,9 @@ print("\n9. Sin tarifa: cada uno, dónde se arregla")
 _w = [str(x.value) for x in _at_t.warning]
 _wc = [x for x in _w if "Dee Largo Apellido" in x]
 _wa = [x for x in _w if "They are administrators" in x]
-chk("el de campo, a Planning → Users", _wc and "Planning → Users" in _wc[0] and "Bob" not in _wc[0], _w)
-chk("⚠️ el ADMINISTRADOR, al propietario (su tarifa no está en Planning → Users)",
+# v756 · al día: la pantalla es «Workers» (D8 del tracker)
+chk("el de campo, a Planning → Workers", _wc and "Planning → Workers" in _wc[0] and "Bob" not in _wc[0], _w)
+chk("⚠️ el ADMINISTRADOR, al propietario (su tarifa no está en Planning → Workers)",
     _wa and "Bob" in _wa[0] and "Administration → Users" in _wa[0] and "Dee" not in _wa[0], _w)
 
 print("\n10. Users: quien no tiene ficha ahí ya no se pierde en silencio")
@@ -420,7 +421,7 @@ def _users(pedida):
 _u1 = _users("Bob (bob)")
 chk("se pinta sin excepción", not _u1.exception, [e.value for e in _u1.exception][:1])
 chk("⚠️ un ADMINISTRADOR pedido: lo dice y dice dónde está su ficha",
-    any("**Bob** is not a field user (administrator)" in str(i.value)
+    any("**Bob** is not a worker (administrator)" in str(i.value)      # v756 · «field user» → «worker» (#24/D8)
         and "Administration → Users" in str(i.value) for i in _u1.info), [str(i.value)[:90] for i in _u1.info])
 _u2 = _users("Zed (zed)")
 chk("⚠️ alguien sin cuenta: lo dice (no hay ficha que abrir)",
@@ -428,7 +429,7 @@ chk("⚠️ alguien sin cuenta: lo dice (no hay ficha que abrir)",
     [str(i.value)[:90] for i in _u2.info])
 _u3 = _users("Ana (ana)")
 chk("una de campo no saca ninguno de los dos avisos (abre su ficha, como siempre)",
-    not any("is not a field user" in str(i.value) or "has no account" in str(i.value) for i in _u3.info)
+    not any("is not a worker" in str(i.value) or "has no account" in str(i.value) for i in _u3.info)   # v756
     and _ss(_u3, "_gu_open") == "ana", _ss(_u3, "_gu_open"))
 
 print("\n8. El menú de Finanzas")

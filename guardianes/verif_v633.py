@@ -504,8 +504,13 @@ _pu, _hu = leer("core/projects_ui.py"), leer("core/home_ui.py")
 chk("⚠️ la ficha de Users", 'with st.container(key="cpx_gu_ficha"):\n            _PU._bajar_a("cpx_gu_ficha", "_bajar_cpx_gu_ficha", bloque="start")\n            _ficha_usuario(gente[_oi], grupo)' in _au)
 chk("...solo al CAMBIAR de persona, no en cada pasada",
     'if st.session_state.get("_gu_tocado") != vista[_sr[0]]["User"]:\n            st.session_state["_gu_tocado"] = vista[_sr[0]]["User"]\n            st.session_state["_bajar_cpx_gu_ficha"] = True' in _au)
+# ⚠️ v756 · al día: el callback del toque (#10) repite ese `else: pop("_gu_tocado")`, y buscarlo en todo el fichero
+# aprobaba sin el de la PASADA (lo destapó romper_v633), que es el que olvida a la persona al volver a Users (el
+# callback no corre: la selección no cambia). Se mira dentro de `_grupo_usuarios`.
+_gu_pasada = _au[_au.index("\ndef _grupo_usuarios("):]
+_gu_pasada = _gu_pasada.split("\ndef ", 2)[1]                     # (hoy es la última del fichero)
 chk("⚠️ v634 · y baja también con la persona que ya estaba abierta: al no haber fila, se olvida",
-    'else:\n        st.session_state.pop("_gu_tocado", None)' in _au)
+    'else:\n        st.session_state.pop("_gu_tocado", None)' in _gu_pasada)
 chk("...y también desde otra pantalla", 'st.session_state["_gu_open"] = _du\n        st.session_state["_bajar_cpx_gu_ficha"] = True' in _au)
 chk("⚠️ las acciones de una fila de Files", 'with st.container(key="cpx_arch_acc"):\n                _bajar_a("cpx_arch_acc", "_bajar_cpx_arch_acc")\n                _acciones_archivo(pid, _e, puede_borrar)' in _pu)
 chk("...una vez por fila elegida", 'if st.session_state.get("_arch_sel") != _sel:' in _pu)

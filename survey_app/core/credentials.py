@@ -36,6 +36,10 @@ CLASES_LICENCIA = ["", "C", "LR", "MR", "HR", "HC", "MC"]
 SIN_VENCIMIENTO = ("White Card",)
 
 DIAS_AVISO = 30   # umbral "por vencer"
+# v756 · #16 del tracker: dos niveles de aviso. «Important» = vencida o a 30 días o menos (lo de siempre, y lo único
+# que se manda por correo o Telegram); «Low» = de 31 días a 2 meses, solo en la campana, el Home y la ficha.
+DIAS_AVISO_BAJO = 60
+NIVEL_IMPORTANTE, NIVEL_BAJO = "importante", "bajo"
 FMT_FECHA  = "%Y-%m-%d"
 
 
@@ -159,6 +163,26 @@ def dias_para(vencimiento):
     return (v - clock.today()).days if v else None
 
 
+def nivel(dias) -> str:
+    """v756 · El nivel del aviso por los días que le quedan: NIVEL_IMPORTANTE (vencida o ≤ DIAS_AVISO),
+    NIVEL_BAJO (≤ DIAS_AVISO_BAJO) o "" (sin aviso, o sin fecha)."""
+    if dias is None:
+        return ""
+    if dias <= DIAS_AVISO:
+        return NIVEL_IMPORTANTE
+    return NIVEL_BAJO if dias <= DIAS_AVISO_BAJO else ""
+
+
+def nivel_de(r) -> str:
+    """v756 · El nivel del aviso de una FILA; una incompleta no avisa por fecha (ya sale como incompleta)."""
+    return nivel(dias_para(r.get("ExpiryDate"))) if completa(r) else ""
+
+
+def etiqueta_nivel(niv) -> str:
+    """«Important» / «Low», como se LEE."""
+    return {NIVEL_IMPORTANTE: t("Important"), NIVEL_BAJO: t("Low")}.get(niv, "")
+
+
 # ── Lecturas ─────────────────────────────────────────────────────
 def list_for(usuario) -> list:
     u = str(usuario or "").strip().lower()
@@ -256,7 +280,8 @@ def matrix(grupo) -> tuple:
 
 
 def expiring(grupo, days=DIAS_AVISO) -> list:
-    """Credenciales del grupo por vencer (≤days) o vencidas, ordenadas por urgencia."""
+    """Credenciales del grupo por vencer (≤days) o vencidas, ordenadas por urgencia. v756 · cada una con su `nivel`
+    (con `days=DIAS_AVISO_BAJO` entran también las de nivel bajo)."""
     out = []
     for r in list_group(grupo):
         dd = dias_para(r.get("ExpiryDate"))
@@ -264,7 +289,8 @@ def expiring(grupo, days=DIAS_AVISO) -> list:
             # v733 · y su ID: «Renew» de «Needs you today» la actualiza sin buscarla por usuario, tipo y fecha
             out.append({"usuario": r.get("User", ""), "tipo": r.get("Type", ""),
                         "vencimiento": r.get("ExpiryDate", ""), "dias": dd,
-                        "estado": status(r.get("ExpiryDate")), "id": str(r.get("ID", ""))})
+                        "estado": status(r.get("ExpiryDate")), "id": str(r.get("ID", "")),
+                        "nivel": nivel(dd)})
     out.sort(key=lambda x: x["dias"])
     return out
 
@@ -432,7 +458,7 @@ def notify_expiring(grupo, days=DIAS_AVISO) -> int:
         estado = "EXPIRED" if dd < 0 else f"expires in {dd} d"
         subject = f"🎫 Credential {estado}: {tipo} ({usr})"
         lines = [f"The <b>{tipo}</b> credential for <b>{usr}</b> {('has EXPIRED' if dd < 0 else f'expires in {dd} days')}"
-                 f" ({r.get('ExpiryDate','')}).", "Update it in the app → Users → Credentials."]
+                 f" ({r.get('ExpiryDate','')}).", "Update it in the app → Planning → Workers → their record → Credentials."]
         dests = list(dict.fromkeys(admins + [usr]))
         sent_any = False
         for d in dests:

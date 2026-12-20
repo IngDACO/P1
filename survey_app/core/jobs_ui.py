@@ -755,7 +755,7 @@ def _dinero(job, grupo, obras) -> None:
     if not c["personas"]:
         st.caption(t("Nobody has clocked in to it yet."))
     if c["sin_tarifa"]:
-        st.caption(t(":material/warning: {x} with no hourly rate: their hours add $0 (set it in Planning → Users).",
+        st.caption(t(":material/warning: {x} with no hourly rate: their hours add $0 (set it in Planning → Workers).",
                      x=", ".join(noms.get(u, u) for u in c["sin_tarifa"])))
     if _est_h and c["horas"] > _est_h:
         st.caption(":orange[" + t(":material/schedule: {x} over the {e} estimated in the price.",

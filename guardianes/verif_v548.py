@@ -52,7 +52,7 @@ def claves(f, trozo):
 
 
 print("1. Los 11 con los controles en una función auxiliar llevan clave")
-for f, trozo, n in (("core/auth_ui.py", "Create field user", 2),
+for f, trozo, n in (("core/auth_ui.py", "Add a worker", 2),   # v756 · «Create field user» → «Add a worker» (#24)
                     # v751 · CADUCADO por #38 del tracker: la etiqueta ya no es un literal, la da
                     # `plan_ui.etiqueta_otro_plano` (en `_et_plano`); el principio, el mismo: lleva clave
                     ("core/belting_ui.py", "_et_plano", 1),
@@ -67,8 +67,8 @@ for f, trozo, n in (("core/auth_ui.py", "Create field user", 2),
     _k = claves(f, trozo)
     chk("%s «%s»: %d con clave" % (os.path.basename(f), trozo, n),
         len(_k) == n and all(_k), _k)
-_cf = claves("core/auth_ui.py", "Create field user")
-chk("los dos «Create field user» (ramas excluyentes) con claves DISTINTAS",
+_cf = claves("core/auth_ui.py", "Add a worker")     # v756 · antes «Create field user» (#24)
+chk("los dos «Add a worker» (ramas excluyentes) con claves DISTINTAS",
     len(set(_cf)) == 2, _cf)
 
 print("\n2. Los que se abren solos según los datos llevan la condición en la clave")

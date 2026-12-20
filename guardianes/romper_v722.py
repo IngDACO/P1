@@ -105,7 +105,8 @@ ROTURAS = [
      # v733 · re-anclada: las preguntas se leen una vez (`_src`), que son también los casos de su panel; la misma rotura
      [("        _src = list(WA.sin_respuesta(grupo))\n", "        _src = []\n")]),
     ("lo rojo de WhatsApp no sube arriba", OP,
-     [('    out.sort(key=lambda x: x["tono"] != "rojo")\n', "")]),
+     # v756 · re-anclada: el orden tiene tres niveles (rojo, ámbar, gris del nivel bajo de #16); la misma rotura
+     [('    out.sort(key=lambda x: {"rojo": 0, "gris": 2}.get(x["tono"], 1))\n', "")]),
     ("tocar la fila no abre la pestaña WhatsApp de la obra", OP,
      [('        st.session_state["_prj_sec_pending"] = "💬 WhatsApp"\n', "")]),
     ("los compromisos no llegan a Next 7 days", OP,

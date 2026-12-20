@@ -273,7 +273,8 @@ if _r:
         len(_av) == 1 and "restarted" in _av[0][0] and _av[0][1] == ["campo000", "helper1"], _av)
     _suc = " ".join(str(x.value) for x in r.success)
     chk("«Project restarted.» con a cuántos se avisó (2) — y el nuevo, por su asignación",
-        "Project restarted." in _suc and "2 field user(s) told they are back on it." in _suc
+        # v756 · al día: «field user(s)» → «of the crew» (#24 del tracker)
+        "Project restarted." in _suc and "2 of the crew told they are back on it." in _suc
         and any("New One" in str(c.value) for c in r.caption), (_suc, [c.value for c in r.caption]))
     _btn = {str(b.key): str(b.label) for b in r.button}
     chk("…con «Plan it» y «Not now»", "reanudada_plan_PRJ-T" in _btn and "Plan it" in _btn["reanudada_plan_PRJ-T"]

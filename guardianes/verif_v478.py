@@ -114,7 +114,8 @@ for fn in ast.walk(ast.parse(SRC_A)):
                 break
 (ok if _orden[:3] == ["Tipo", "Estado", "Vence"] else fallo)(
     "lo que se mira primero va primero", _orden)
-(ok if len(_orden) == 6 else fallo)("y NO se oculto ninguna (priorizar != encoger)", _orden)
+# v756 · al día: 7 columnas, la 7ª es «Alert» (el nivel del aviso, #16 del tracker), tras «Vence»
+(ok if len(_orden) == 7 and _orden[3] == "Alert" else fallo)("y NO se oculto ninguna (priorizar != encoger)", _orden)
 (ok if "pinned=True" in SRC_A else fallo)("la identidad va anclada")
 
 # ── 6 ────────────────────────────────────────────────────────────────────────

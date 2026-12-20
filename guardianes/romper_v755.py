@@ -80,8 +80,9 @@ ROTURAS = [
      [('                                _soltar_si_hace_falta(_ab)     # v755 · Users: su tabla conserva la selección\n',
        '')]),
     ("⚠️ la tabla de Users sin la generación en su clave", AU,
-     [('key=f"gu_tbl_{_filtro or \'todos\'}" + (f"_{_gen_gu}" if _gen_gu else ""),',
-       'key=f"gu_tbl_{_filtro or \'todos\'}",')]),
+     # v756 · re-anclada: la clave va en `_clave_gu` (la usa también el callback de #10); la misma rotura
+     [('_clave_gu = f"gu_tbl_{_filtro or \'todos\'}" + (f"_{_gen_gu}" if _gen_gu else "")',
+       '_clave_gu = f"gu_tbl_{_filtro or \'todos\'}"')]),
     # ── #2/D12 «→» ──
     ("⚠️ «←» no guarda la pantalla para «→»", HU,
      [('        fwd.append(_compacta(ahora))\n', '')]),

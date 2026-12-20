@@ -92,7 +92,8 @@ chk("…y el pie «baseline set on» y el historial de replanificaciones, igual"
 # ciclo 2); la regla —el aviso por flash con a quién avisó, y el del tablero también— es la misma
 _gd = funcion("core/projects_ui.py", "_guardar_datos_obra")
 chk("H11 · «Save changes» lo dice por flash (con a quién avisó) y el tablero también; sin el toast que se perdía",
-    'flash.exito(t("Changes saved.") + (" " + t(":material/send: {n} field user(s) notified: {l}.",' in _gd
+    # v756 · al día: «field user(s)» → «of the crew» (#24 del tracker)
+    'flash.exito(t("Changes saved.") + (" " + t(":material/send: {n} of the crew notified: {l}.",' in _gd
     and '_autoagenda(grupo, pid, [] if cierre else nuevos, _quitados, ctx["f_ini"], ctx["f_fin"], al_flash=True)' in _gd
     and 'st.toast(t("Changes saved.")' not in _gd and "_avisados.append(un)" in _gd
     and "_guardar_datos_obra(pid, grupo, prj, _campos, _ctx)" in _dp)

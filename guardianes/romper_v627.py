@@ -131,14 +131,16 @@ ROTURAS = [
     ("⚠️ dentro del mismo estado, sin orden", AI,
      [("""                                          C.dias_para(x.get("ExpiryDate")) or 0)):\n""", """                                          0)):\n""")]),
     ("⚠️ la vencida sin fecha", AI,
-     [('        return t(":red[:material/cancel:] **Expired** on {f}", f=_f)\n', '        return t(":red[:material/cancel:] **Expired**")\n')]),
+     # v756 · re-anclada: detrás va su nivel (« · Important», #16); la misma rotura
+     [('        return t(":red[:material/cancel:] **Expired** on {f}", f=_f) + _imp\n', '        return t(":red[:material/cancel:] **Expired**") + _imp\n')]),
     ("⚠️ «Expires» sin decir cuándo", AI,
      [('t(":orange[:material/schedule:] **Expires in {n} days** · {f}", n=_n, f=_f))', 't(":orange[:material/schedule:] **Expiring**"))')]),
     ("«No expiry» se pierde en la oficina", AI,
      [('''"Estado": (_etq(C.estado(r)).capitalize() if r.get("ExpiryDate") or not C.completa(r)
                            else t("No expiry")),''', '''"Estado": _etq(C.estado(r)).capitalize(),''')]),
     ("⚠️ la tabla de la oficina, otra vez en ISO", AI,
-     [('"Vence": _dmy(r.get("ExpiryDate")), "Number": r.get("Number"),', '"Vence": r.get("ExpiryDate") or "—", "Number": r.get("Number"),')]),
+     # v756 · re-anclada: entre «Vence» y «Number» va «Alert» (#16); la misma rotura
+     [('                "Vence": _dmy(r.get("ExpiryDate")),\n', '                "Vence": r.get("ExpiryDate") or "—",\n')]),
     ("el número sin escapar", AI,
      [('_d.append(t("No. {x}", x=_lit(r.get("Number"))))', '_d.append(t("No. {x}", x=r.get("Number")))')]),
     ("vuelve el título de My credentials", AI,

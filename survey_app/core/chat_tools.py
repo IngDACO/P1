@@ -1366,7 +1366,7 @@ def _confirmar_asignacion(d, ctx) -> tuple:
         else:
             rr = notify.notify_assignment(u, prj)
             partes.append(t("They were told.") if rr.get("email") or rr.get("telegram")
-                          else t("They could not be told: check their email in Planning → Users."))
+                          else t("They could not be told: check their email in Planning → Workers."))
     except Exception as e:
         logger.warning("chat_tools: aviso de la asignación: %r", e)
         partes.append(t("They could not be told."))

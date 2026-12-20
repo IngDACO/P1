@@ -1095,7 +1095,7 @@ def render_planificacion(grupo):
 
     staff = _staff(grupo)
     if not staff:
-        st.info(t("You have no field staff yet. Create them in :material/build: Field users."))
+        st.info(t("You have no workers yet. Add them in Planning → Workers."))
         return
 
     lunes = _semana_activa()

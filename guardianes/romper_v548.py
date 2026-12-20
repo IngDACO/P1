@@ -36,8 +36,9 @@ def corre(g=G):
 
 ROTURAS = [
     ("⚠️ «Create field user» vuelve a ir sin clave (controles en una función auxiliar)",
-     AU, [('with st.expander(t("Create field user"), icon=":material/person_add:", key="exp_campo_nuevo"):',
-           'with st.expander(t("Create field user"), icon=":material/person_add:"):')]),
+     # v756 · re-anclada: el desplegable se llama «Add a worker» (#24 del tracker); la misma rotura
+     AU, [('with st.expander(t("Add a worker"), icon=":material/person_add:", key="exp_campo_nuevo"):',
+           'with st.expander(t("Add a worker"), icon=":material/person_add:"):')]),
 
     ("el «Upload drawing» de la plomada sin clave (controles dentro de `selector`)",
      PL, [(', icon=":material/description:", key="exp_plb_plano"):', ', icon=":material/description:"):')]),

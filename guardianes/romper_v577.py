@@ -78,8 +78,9 @@ ROTURAS = [
      [('        if not any(u["User"] == _du for u in gente):\n            _nom =',
        '        if False:\n            _nom =')]),
     ("…o a alguien sin cuenta lo da por administrador", AU,
-     [("            if _otro is not None:\n                st.info(t(\":material/info: **{n}** is not a field user",
-       "            if True:\n                st.info(t(\":material/info: **{n}** is not a field user")]),
+     # v756 · re-anclada: «is not a worker» (#24/D8); la misma rotura
+     [("            if _otro is not None:\n                st.info(t(\":material/info: **{n}** is not a worker",
+       "            if True:\n                st.info(t(\":material/info: **{n}** is not a worker")]),
     ("⚠️ la tarifa vuelve a «40.0»", PU,
      [('                "Rate/h": tabla.celda(d["tarifa"], 2, "$") if d["tarifa"] else "—",\n',
        '                "Rate/h": d["tarifa"],\n')]),

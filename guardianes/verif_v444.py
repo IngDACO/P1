@@ -192,10 +192,20 @@ chk("...y el ID de sub-pestaña NO se tocó (lo compara `sub ==`)",
 chk("el botón de navegar ya no dice «Ir a»", "→ Ir a {secn}" not in _pu)
 # v713 · en el Home «Operations» cada fila de «Needs you today» lleva su VERBO al lado: van por `t()`
 # ⚠️ CADUCADO por v733 (a propósito, maqueta aprobada): el verbo dice lo que se hace al desplegar la fila en el Home
-chk("…y los verbos de «Needs you today» van por t()", all(f't("{v}"), "' in _ho for v in
-                                                          ("Resolve", "Chase", "See", "New date", "Read", "Renew",
-                                                           "Decide", "Confirm", "Collect", "Assign", "Close",
-                                                           "Schedule")) and '"Aprobar"' not in _ho)
+# ⚠️ v756 · al día: «Renew» va ahora en DOS filas (la de nivel bajo de las credenciales, #16), y buscar el texto en
+# el fichero aprobaba con una de las dos devuelta al español (lo destapó romper_v444). Se mira el PRINCIPIO: el verbo
+# (4º argumento) de CADA `_tipo(...)` de `necesita` es una llamada a `t()` con un literal.
+import ast as _ast444                                                    # noqa: E402
+_nec = next(n for n in _ast444.walk(_ast444.parse(_ho))
+            if isinstance(n, _ast444.FunctionDef) and n.name == "necesita")
+_tipos = [c for c in _ast444.walk(_nec) if isinstance(c, _ast444.Call)
+          and isinstance(c.func, _ast444.Name) and c.func.id == "_tipo"]
+_sin_t = [_ast444.unparse(c.args[0]) for c in _tipos
+          if not (len(c.args) > 3 and isinstance(c.args[3], _ast444.Call)
+                  and isinstance(c.args[3].func, _ast444.Name) and c.args[3].func.id == "t"
+                  and c.args[3].args and isinstance(c.args[3].args[0], _ast444.Constant))]
+chk("…y los verbos de «Needs you today» van por t() (%d filas)" % len(_tipos),
+    len(_tipos) >= 15 and not _sin_t and '"Aprobar"' not in _ho, "sin t(): %s" % _sin_t)
 
 _hu = (RAIZ / "core/home_ui.py").read_text(encoding="utf-8")
 chk("buscador: las etiquetas de tipo van en inglés y las CLAVES no se tocan",

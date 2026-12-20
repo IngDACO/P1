@@ -61,7 +61,8 @@ ROTURAS = [
     ("⚠️ el filtro de salud deja de filtrar", AUI,
      [('    vista = _f[_filtro][2] if _filtro else gente\n', '    vista = gente\n')]),
     ("⚠️ una sola tabla para todos los filtros (la selección se cruza)", AUI,
-     [("key=f\"gu_tbl_{_filtro or 'todos'}\"", 'key="gu_tbl"')]),
+     # v756 · re-anclada: la clave va en `_clave_gu` (la usa también el callback de #10); la misma rotura
+     [("_clave_gu = f\"gu_tbl_{_filtro or 'todos'}\"", '_clave_gu = "gu_tbl"')]),
     ("la tarifa vuelve a salir sin «$»", AUI,
      [('        return f"${x:,.0f}" if x.is_integer() else f"${x:,.2f}"\n',
        '        return str(v)\n')]),

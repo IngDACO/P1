@@ -144,7 +144,8 @@ ROTURAS = [
     ("el near miss sin el ID de su alarma", AD,
      [('                     "alarma": str((_al or {}).get("ID", ""))})', '                     "alarma": ""})')]),
     ("`expiring` sin el ID de la credencial", CR,
-     [(', "id": str(r.get("ID", ""))})', '})')]),
+     # v756 · re-anclada: detrás va su nivel (`"nivel"`, #16); la misma rotura
+     [('"estado": status(r.get("ExpiryDate")), "id": str(r.get("ID", "")),', '"estado": status(r.get("ExpiryDate")),')]),
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", NU,

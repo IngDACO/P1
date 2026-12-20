@@ -153,7 +153,8 @@ try:
     chk("…y cada slug tiene su panel (y ningún panel sobra: también «jobs_programar»)",
         # v747 · al día: «tareas» (las de To-do «For Office», D1) solo sale con tareas de la oficina, y aquí no hay
         # (la prueba verif_v747 § 4 con su hoja sustituida)
-        set(_s) <= set(NU.PANELES) and set(NU.PANELES) - set(_s) == {"jobs_programar", "tareas"},
+        # v756 · y «vencen_pronto» (nivel bajo, #16): solo con credenciales a 31-60 días, y aquí no hay
+        set(_s) <= set(NU.PANELES) and set(NU.PANELES) - set(_s) == {"jobs_programar", "tareas", "vencen_pronto"},
         set(NU.PANELES) ^ set(_s))
     chk("⚠️ la frase de las alarmas cuenta ALARMAS: «2 field alarms open» (una fila por obra, 2 en ella)",
         _s["alarmas"]["frase"] == "2 field alarms open" and "2 open" in _s["alarmas"]["detalle"], _s["alarmas"]["frase"])
@@ -443,8 +444,9 @@ NU.render("G", FILAS, {}, EQ)
     chk("…y se le dice a la cuadrilla asignada QUÉ cambió (en inglés: el mensaje es para ella)",
         len(_nc) == 1 and _nc[0][0][0] == "P1" and _nc[0][0][3] == "adm" and _nc[0][0][4] == ["u1", "u2"]
         and "13/01/2027" in _nc[0][0][2], _nc)
-    chk("…con su aviso: «New end date: 13/01/2027. 2 field user(s) told.»",
-        ("ok", "New end date: 13/01/2027. 2 field user(s) told.") in flashes(at), flashes(at))
+    # v756 · al día: «field user(s)» → «of the crew» (#24 del tracker)
+    chk("…con su aviso: «New end date: 13/01/2027. 2 of the crew told.»",
+        ("ok", "New end date: 13/01/2027. 2 of the crew told.") in flashes(at), flashes(at))
 
     # Near miss
     at = nuevo(**{NU.ABIERTA: "near_miss"})
@@ -592,7 +594,8 @@ NU.render("G", FILAS, {}, EQ)
             if isinstance(n, ast.FunctionDef) and n.name.startswith("_p_")}
     chk("⚠️ trampa 37: ningún panel escribe; todo va por `_pedir` y se hace arriba, antes de pintar",
         # v747 · el número, DERIVADO de `PANELES` (trampa 16): eran 15 y «tareas» hace 16
-        len(_dir) == len(NU.PANELES) and not any(_dir.values()), _dir)
+        # v756 · las FUNCIONES distintas: «vencen_pronto» usa el mismo `_p_credenciales` (el mismo «Renew»)
+        len(_dir) == len({f.__name__ for f in NU.PANELES.values()}) and not any(_dir.values()), _dir)
     _rd = funcion(NU_T, "render")
     _cuerpo = [ast.unparse(s) for s in _rd.body if not isinstance(s, (ast.Import, ast.ImportFrom, ast.Expr))
                or (isinstance(s, ast.Expr) and not isinstance(s.value, ast.Constant))]

@@ -114,7 +114,8 @@ ROTURAS = [
     ("⚠️ las cifras dejan de sumar", A,
      [('        _sts = [C.estado(r) for r in creds]\n', '        _sts = [C.status(r.get("ExpiryDate")) for r in creds]\n')]),
     ("⚠️ «Valid» no enseña lo que no vence", A,
-     [('        _vis = [r for r in creds if not _f or C.estado(r) == _f]\n', '        _vis = [r for r in creds if not _f or C.status(r.get("ExpiryDate")) == _f]\n')]),
+     # v756 · re-anclada: el filtro también sabe «bajo» (la cifra «Soon», #16); la misma rotura
+     [('if _f == "bajo" else C.estado(r) == _f)]\n', 'if _f == "bajo" else C.status(r.get("ExpiryDate")) == _f)]\n')]),
     ("no se cuentan las incompletas", A,
      [('        if _sts.count("incompleta"):\n            _kp.append(', '        if False:\n            _kp.append(')]),
     # v749 · re-anclada: la etiqueta salió del `format_func=lambda` a `_etq_cred` (en una línea, sin el paréntesis de
@@ -144,9 +145,12 @@ ROTURAS = [
 """, """        st.session_state["_bajar_cpx_gu_ficha"] = True
 """)]),
     ("⚠️ v634 · la persona ya abierta no baja", A,
+     # v756 · re-anclada: el callback de #10 repite esas dos líneas; la de la pasada va seguida de `_op`, la misma rotura
      [("""    else:
         st.session_state.pop("_gu_tocado", None)
-""", "")]),
+    _op = st.session_state.get("_gu_open")
+""", """    _op = st.session_state.get("_gu_open")
+""")]),
     ("⚠️ v634 · la fila ya elegida no baja", P,
      [("""        else:
             st.session_state.pop("_arch_sel", None)        # v634 · como `_gu_tocado`

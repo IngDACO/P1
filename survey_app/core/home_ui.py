@@ -59,7 +59,7 @@ _SUBSECCIONES = {
         # pide, el admin aprueba— así que van junto a la otra bandeja en vez de
         # esconderse en Finanzas, donde nadie entra a aprobar nada.
         ("⏱ Correcciones", ":material/schedule_send: Time fixes"),
-        ("👷 Usuarios", ":material/badge: Users")]),
+        ("👷 Usuarios", ":material/badge: Workers")]),   # v756 · D8 del tracker: solo la gente de campo
     "proyectos": ("adm_proy_sub", [
         ("📊 Proyectos", ":material/format_list_bulleted: Projects"),
         ("🗂 Agrupaciones", ":material/account_tree: Groupings"),
@@ -801,7 +801,29 @@ def _mobile_back_trap():
         "P.__copexBack=true;P.history.pushState({c:1},'');"
         "P.addEventListener('popstate',function(){P.history.pushState({c:1},'');"
         "var b=P.document.querySelector('.st-key-nav_back_btn button');"
-        "if(b&&!b.disabled){b.click();}});}catch(e){}})();</script>")
+        "if(b&&!b.disabled){b.click();}});}catch(e){}})();</script>" + _TRAMPA_ARRIBA)
+
+
+# ⚠️ v756 · (visto al medir v755) En el Cloud la app va en un marco DENTRO del envoltorio de streamlit.app, que apunta
+# cada URL de la app en SU historial (`{usr, key, idx}`): el atrás del navegador lo recibe la ventana de arriba
+# (`popstate` solo ahí), su URL retrocede y la app ni se entera (la trampa de arriba vive en el marco de la app). Se
+# escucha también arriba (mismo origen): atrás → «←» de la app; adelante → «→». La dirección sale del `idx` que el
+# envoltorio pone en cada entrada (se apunta al cambiar: `pushState`/`replaceState` envueltos, pasan tal cual). En
+# local no hay envoltorio (arriba = el marco de la app) y no se instala. `__copexApp` se renueva en cada pasada: un
+# marco de la app recargado es otra ventana.
+_TRAMPA_ARRIBA = (
+    "<script>(function(){try{var P=window.parent,T=window.top;if(!T||T===P)return;T.__copexApp=P;"
+    "if(T.__copexBackTop)return;T.__copexBackTop=true;"
+    "var ix=function(){try{var s=T.history.state;return s&&typeof s.idx==='number'?s.idx:null;}catch(e){return null;}};"
+    "T.__copexIdx=ix();"
+    "['pushState','replaceState'].forEach(function(m){var o=T.history[m];T.history[m]=function(){"
+    "var r=o.apply(this,arguments);T.__copexIdx=ix();return r;};});"
+    "T.addEventListener('popstate',function(ev){var n=(ev&&ev.state&&typeof ev.state.idx==='number')?ev.state.idx:null;"
+    "var o=T.__copexIdx;T.__copexIdx=n;var A=T.__copexApp;if(!A||!A.document)return;"
+    "var sel=(n!==null&&o!==null&&n>o)?'.st-key-nav_fwd_btn button':'.st-key-nav_back_btn button';"
+    "var bs=A.document.querySelectorAll(sel);for(var i=0;i<bs.length;i++){var b=bs[i];"
+    "if(!b.disabled&&b.offsetParent!==null){b.click();return;}}"
+    "if(bs.length&&!bs[0].disabled){bs[0].click();}});}catch(e){}})();</script>")
 
 
 def render_topbar(grupo):
@@ -1473,13 +1495,25 @@ def _alertas_items(grupo) -> list:
     try:
         from core import credentials as C
         if C.is_configured():
-            for e in C.expiring(grupo)[:10]:
-                if _es_campo and str(e.get("usuario", "")).strip().lower() != _yo:
-                    continue
+            # v756 · #16 del tracker: dos niveles, «Important» (vencida o ≤ 30 d) y «Low» (de 31 d a 2 meses), las
+            # importantes primero; y la persona por su NOMBRE (salía el login)
+            from core.maps import literal_md as _lmd_c
+            _cr = [e for e in C.expiring(grupo, days=C.DIAS_AVISO_BAJO)
+                   if not _es_campo or str(e.get("usuario", "")).strip().lower() == _yo]
+            _cr.sort(key=lambda e: (e.get("nivel") != C.NIVEL_IMPORTANTE, e["dias"]))
+            try:
+                from core import admin_digest as _ADc
+                _nmc = _ADc.nombres_usuarios()
+            except Exception:
+                _nmc = {}
+            for e in _cr[:10]:
+                _imp = e.get("nivel") == C.NIVEL_IMPORTANTE
                 est = (t(":red[:material/cancel:] expired") if e["dias"] < 0
-                       else t(":orange[:material/schedule:] expires in {n} d")
-                            .replace("{n}", str(e["dias"])))
-                out.append({"texto": f":material/badge: {e['tipo']} · {e['usuario']} — {est}",
+                       else (t(":orange[:material/schedule:] expires in {n} d") if _imp
+                             else t(":blue[:material/schedule:] expires in {n} d")).replace("{n}", str(e["dias"])))
+                _niv = (t(":red[**Important**]") if _imp else t(":blue[Low]"))
+                _q = _lmd_c(str(_nmc.get(str(e.get("usuario", "")), e.get("usuario", ""))))
+                out.append({"texto": f":material/badge: {_lmd_c(str(e['tipo']))} · {_q} — {est} · {_niv}",
                             "destino": (("ir", "autogestion", "🎫 Credenciales")
                                         if _es_campo else ("ficha", e.get("usuario", "")))})
     except Exception:
@@ -1749,7 +1783,10 @@ def _css_migas() -> str:
             "line-height:1.35 !important;}"
             ".st-key-cpx_crumbs button{padding:0 2px !important;min-height:0 !important;}"
             f".st-key-cpx_crumbs button p,.st-key-cpx_crumbs button span{{color:{T.AZUL} !important;}}"
-            ".st-key-cpx_crumbs button:hover p{text-decoration:underline;}")
+            ".st-key-cpx_crumbs button:hover p{text-decoration:underline;}"
+            # v756 · el texto de la miga iba 8 px más bajo que el botón: Streamlit le pone al contenedor del markdown
+            # un `margin-bottom:-16px` (medido en producción; con 0, alineados)
+            ".st-key-cpx_crumbs [data-testid='stMarkdownContainer']{margin-bottom:0 !important;}")
 
 
 def _etiqueta_abierta(clave: str, valor) -> str:

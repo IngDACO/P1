@@ -95,6 +95,17 @@ def _survey_guardado(prj) -> dict:
     return d if isinstance(d, dict) else {}
 
 
+def _rail_a_mano(plano, pid) -> bool:
+    """v756 · ¿RAIL se teclea? Con el plano de la obra: si el catálogo no tiene su riel (y nadie puso la altura) o si
+    la puso la oficina a mano (v754, D6). Con un PDF subido a mano para ESTA obra (o sin obra), lo que dio ese PDF.
+    Sin plano ninguno, como los demás campos: «del plano»."""
+    _m = bool(plano) and (not float((plano or {}).get("rail_altura") or 0) or bool((plano or {}).get("rail_mano")))
+    _pdf = st.session_state.get("_plb_rail_mano_pdf")
+    if _pdf and _pdf[0] == st.session_state.get("plb_pdf_name") and _pdf[1] == pid:
+        _m = bool(_pdf[2])
+    return _m
+
+
 def render_plumb_tab():
     st.markdown(t("### :material/straighten: Plumb line calculation"))
     st.caption(t("One **template** for the shaft; the **BSR is measured per lift**. The values from the drawing fill themselves in; RAIL comes from the catalogue."))
@@ -184,6 +195,8 @@ def render_plumb_tab():
             # sí: con un riel fuera del catálogo quedaba en 0 con el icono de «del plano». Ahora, la regla del Survey.
             _rc, _ra = plan_ui.riel_de_pdf(pdf)
             from core.maps import literal_md
+            # v756 · si RAIL hay que teclearlo, su etiqueta lo dice (el icono era fijo, «del plano»; visto al medir v755)
+            st.session_state["_plb_rail_mano_pdf"] = (pdf.name, _pid_plb, not _ra)
             if _ra:
                 st.session_state["plb_rail"] = float(_ra)
                 found.append(f"RAIL ({_rc})")
@@ -212,7 +225,8 @@ def render_plumb_tab():
     c1, c2, c3, c4 = st.columns(4)
     bks  = c1.number_input(t(":material/description: BKS (mm)"),            step=0.5, key="plb_bks",
                            help=glosario.ayuda("BKS"))
-    rail = c2.number_input(t(":material/description: RAIL (mm)"),           step=0.5, key="plb_rail",
+    rail = c2.number_input(t(":material/edit: RAIL (mm)") if _rail_a_mano(_plano, _pid_plb)
+                           else t(":material/description: RAIL (mm)"), step=0.5, key="plb_rail",
                            help=glosario.ayuda("RAIL"))
     tksw = c3.number_input(t(":material/description: TKSW (mm)"),           step=0.5, key="plb_tksw",
                            help=glosario.ayuda("TKSW"))

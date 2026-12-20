@@ -131,8 +131,9 @@ chk("los campos y «Keep me signed in» MARCADA (v619)", at.text_input(key="logi
     and at.checkbox(key="login_remember").value is True)
 _exp = [e for e in at.expander if "Forgot your password?" in str(e.label)]
 _cap = " ".join(str(c.value) for c in at.caption)
-chk("«Forgot your password?»: la pone la oficina en su ficha (Planning → Users → Access)",
-    len(_exp) == 1 and "Planning → Users →" in _cap and "Access" in _cap, (len(_exp), _cap[:200]))
+# v756 · al día: la pantalla es «Workers» (D8 del tracker)
+chk("«Forgot your password?»: la pone la oficina en su ficha (Planning → Workers → Access)",
+    len(_exp) == 1 and "Planning → Workers →" in _cap and "Access" in _cap, (len(_exp), _cap[:200]))
 from core import home_ui as _HU                                                         # noqa: E402
 chk("el pie dice quién da las cuentas y la versión", "No account yet? Ask your company" in AU_SRC
     and "COPEX {_esc_html(_ver)}" in AU_SRC and _HU._version().startswith("v"))

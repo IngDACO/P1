@@ -41,8 +41,9 @@ ROTURAS = [
      [('q=_nombres_de([_o.get("por", "?")], grupo)[0]))', 'q=_o.get("por", "?")))')]),
     ("⚠️ «Save changes» vuelve al toast que se pierde", PU,
      # v670 · re-anclada: el guardado vive en `_guardar_datos_obra` (H18 del ciclo 2)
-     [('        flash.exito(t("Changes saved.") + (" " + t(":material/send: {n} field user(s) notified: {l}.",',
-       '        st.toast(t("Changes saved.") + (" " + t(":material/send: {n} field user(s) notified: {l}.",')]),
+     # v756 · re-anclada: «of the crew notified» (#24 del tracker); la misma rotura
+     [('        flash.exito(t("Changes saved.") + (" " + t(":material/send: {n} of the crew notified: {l}.",',
+       '        st.toast(t("Changes saved.") + (" " + t(":material/send: {n} of the crew notified: {l}.",')]),
     ("los avisos del tablero se vuelven a perder al guardar", PU,
      # v670 · re-anclada (`_guardar_datos_obra`)
      [('_autoagenda(grupo, pid, [] if cierre else nuevos, _quitados, ctx["f_ini"], ctx["f_fin"], al_flash=True)',
