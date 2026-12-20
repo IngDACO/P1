@@ -3575,6 +3575,20 @@ def _estado_section(pid: str, grupo: str, prj: dict):
         logger.warning("projects_ui: no se pudieron pintar los partes de %s: %s", pid, e)
 
 
+def umbral_cuatro_cifras(cifras) -> int:
+    """Ancho del bloque (px) por debajo del cual las cuatro cifras de la barra de dinero van 2 por fila (v759).
+
+    Medido en producción (v758, 26 px en negrita): «$3,660.80» pide 112 px → ~14 por dígito, ~7 por coma o punto y
+    ~15 el «$»; cada columna pierde 31 px de relleno y el bloque 3 huecos de ~17. Nunca menos de 600: por debajo,
+    las etiquetas («BUDGET (COST)», ~95 px) ya no caben en cuatro.
+    """
+    def _ancho(s):
+        # la etiqueta es markdown: `dinero()` escapa el «$» (`\$`) y esa barra no se pinta
+        return sum(14 if c.isdigit() else 7 if c in ",." else 15 for c in str(s).replace("\\", ""))
+    _w = max((_ancho(c) for c in cifras), default=0)
+    return max(600, int(4 * (_w + 34) + 52))
+
+
 def _barra_dinero(pid: str, grupo: str, prj: dict, pendiente: float):
     """La barra de dinero de la cabecera de la obra (v758, #58 del tracker; maqueta D11 aprobada, M2 y M3).
 
@@ -3660,36 +3674,50 @@ def _barra_dinero(pid: str, grupo: str, prj: dict, pendiente: float):
     except Exception as e:
         logger.warning("facturas de %s: %s", pid, e)
     _abierto = bool(st.session_state.get(f"_prj_facs_{pid}"))
-    _m = lambda v: _T.dinero_justo(v)                                  # noqa: E731
+    # ⚠️ v759 · medido en producción (v758): con el menú abierto la barra mide 422 px y las cuatro en fila dejaban 62 px
+    # de texto a una cifra de 112 («$3,660.8», «NOT INV…»). Sin céntimos, como las cifras de Invoices (la leyenda las
+    # lleva), y 2 por fila por el ancho del BLOQUE (`@container`, el reparto de Invoices y Gastos, v568) cuando las
+    # cifras de ESTA obra no caben en cuatro: a 650 px (1024 con el menú) caben cuatro de 150 con 119 de texto.
+    _m = lambda v: _T.dinero(v, 0)                                     # noqa: E731
+    _pp = b["presupuesto"]
+    _cifras = [_m(b["facturado"]), _m(b["pendiente"]), _m(b["ganado"] if _cerrado else b["ingreso"]),
+               _m(_pp) if _pp > 0 else "—"]
+    _umbral = umbral_cuatro_cifras(_cifras)
+    _ck = f".st-key-cpx_money_kpis_{pid}"
     st.markdown(f"<style>.st-key-cpxkpi_money_fac_{pid} button{{border-left-color:{_T.AZUL}!important}}"
                 + (f".st-key-cpxkpi_money_pend_{pid} button{{border-left-color:{_T.AMBAR}!important}}"
-                   if b["certificable"] > 0.005 else "") + "</style>", unsafe_allow_html=True)
-    k1, k2, k3, k4 = st.columns(4)
+                   if b["certificable"] > 0.005 else "")
+                + f"{_ck}{{container-type:inline-size}}"
+                f"@container (max-width:{_umbral}px){{{_ck} [data-testid='stHorizontalBlock']"
+                f"{{flex-wrap:wrap!important}}{_ck} [data-testid='stHorizontalBlock']"
+                ">[data-testid='stColumn']{flex:0 1 calc(50% - 0.5rem)!important;"
+                "min-width:calc(50% - 0.5rem)!important;width:calc(50% - 0.5rem)!important}}"
+                + "</style>", unsafe_allow_html=True)
+    k1, k2, k3, k4 = st.container(key=f"cpx_money_kpis_{pid}").columns(4)
     if _facs:
         _p1 = (t("Hide its invoices") if _abierto else t("Its invoices ({n})", n=len(_facs)))
     else:
         _p1 = t("No invoices yet")
     if _cerrado and _facs and not _abierto:
         _p1 = f"{_pct(b['pct_facturado'])}% · " + _p1
-    if k1.button(f"{t('Invoiced')}\n\n{_m(b['facturado'])}\n\n{_p1}", key=f"cpxkpi_money_fac_{pid}",
+    if k1.button(f"{t('Invoiced')}\n\n{_cifras[0]}\n\n{_p1}", key=f"cpxkpi_money_fac_{pid}",
                  width="stretch", disabled=not _facs,
                  help=t("This project's invoices, ex GST (the line amounts). Tap one to open it in Finance → Invoices.")):
         st.session_state[f"_prj_facs_{pid}"] = not _abierto
         st.rerun()
-    if k2.button(f"{t('Not invoiced')}\n\n{_m(b['pendiente'])}\n\n"
+    if k2.button(f"{t('Not invoiced')}\n\n{_cifras[1]}\n\n"
                  + (t("New invoice") if pendiente > 0 else t("Nothing left")),
                  key=f"cpxkpi_money_pend_{pid}", width="stretch", disabled=not pendiente > 0,
                  help=t("New invoice with this project and its client already chosen.")):
         _ir_a_facturar(pid, grupo)
         st.rerun()
-    if k3.button(f"{t('Work done')}\n\n{_m(b['ganado'] if _cerrado else b['ingreso'])}\n\n"
+    if k3.button(f"{t('Work done')}\n\n{_cifras[2]}\n\n"
                  + (t("{p}% of the contract", p=_pct(b["avance"])) if _cerrado else t("So far, at its price")),
                  key=f"cpxkpi_money_done_{pid}", width="stretch",
                  help=t("What the work done is worth, ex GST. Opens Status (progress and schedule).")):
         st.session_state["_prj_sec_pending"] = "📊 Estado"
         st.rerun()
-    _pp = b["presupuesto"]
-    if k4.button(f"{t('Budget (cost)')}\n\n{_m(_pp) if _pp > 0 else '—'}\n\n"
+    if k4.button(f"{t('Budget (cost)')}\n\n{_cifras[3]}\n\n"
                  + (t("Costs") if _pp > 0 else t("Set it in Data")),
                  key=f"cpxkpi_money_bud_{pid}", width="stretch",
                  help=t("What the project is planned to COST (not its price).")):

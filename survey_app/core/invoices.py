@@ -242,7 +242,13 @@ def barra_dinero(pid: str, grupo: str, prj: dict = None) -> dict:
 
     def _pc(v):
         return round(100.0 * min(max(v, 0.0), ingreso) / ingreso, 1) if ingreso > 0 else 0.0
-    if pendiente <= 0.005 and facturado > 0.005:
+    # ⚠️ v759 · medido en PRJ-0040 (a costo): $250 facturados y $63.15 trabajados decía «Fully invoiced». A costo el
+    # «total» es lo trabajado hasta hoy, así que pasarse es ir POR DELANTE; con precio cerrado, el contrato entero
+    # facturado sigue siendo «entera» aunque la obra vaya por detrás (la marca negra lo enseña). Un trabajo SIN precio
+    # no tiene valor con que compararse: sigue como antes.
+    if not cerrado and not rev.get("sin_precio") and adelantado > 0.5:
+        caso = "adelantado"
+    elif pendiente <= 0.005 and facturado > 0.005:
         caso = "entera"
     elif certificable > 0.005:
         caso = "listo"

@@ -21,6 +21,7 @@ import ast
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -430,8 +431,11 @@ chk("la de arriba sigue detrás de la de v205 (`_TRAMPA_ARRIBA`)", '"if(b&&!b.di
 # ─────────────────────────────────────────────────────────────────────────────
 print("\n8. Lo de siempre")
 _ng = fuente("../NEGOCIO.md")
+# v759 · CADUCADA por la forma (trampa 16): pedía el literal «(v532-v758)» y esa línea sube con cada versión a
+# propósito (check_negocio_al_dia la vigila); ahora, que llegue AL MENOS a v758.
+_hasta = re.search(r"\(v532-v(\d+)\)", _ng)
 chk("NEGOCIO.md: la barra de dinero de la obra y la columna «Invoiced»",
-    "barra en la cabecera de cada obra" in _ng and "«Invoiced»" in _ng and "(v532-v758)" in _ng)
+    "barra en la cabecera de cada obra" in _ng and "«Invoiced»" in _ng and bool(_hasta) and int(_hasta.group(1)) >= 758)
 
 print(f"\n=== {N_OK[0] + len(FALLOS)} comprobaciones · {len(FALLOS)} fallos ===")
 sys.exit(1 if FALLOS else 0)

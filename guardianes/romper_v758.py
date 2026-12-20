@@ -62,7 +62,8 @@ ROTURAS = [
      [('    if modelo in ("trabajo_obra", "cancelada"):\n        return {}',
        '    if modelo in ("trabajo_obra",):\n        return {}')]),
     ("«Fully invoiced» no sale nunca", IN,
-     [('    if pendiente <= 0.005 and facturado > 0.005:\n        caso = "entera"', '    if False:\n        caso = "entera"')]),
+     # v759 · re-anclada: «entera» va ahora DETRÁS del adelantado a costo (un `elif`); la misma rotura
+     [('    elif pendiente <= 0.005 and facturado > 0.005:\n        caso = "entera"', '    elif False:\n        caso = "entera"')]),
     ("⚠️ las facturas de la obra incluyen las de OTRAS obras", IN,
      [('            if any(str(ln.get("proyecto_id", "")).strip() == str(pid) for ln in lineas_de(f))]',
        '            if lineas_de(f)]')]),
@@ -87,8 +88,9 @@ ROTURAS = [
      [('                 key=f"cpxkpi_money_pend_{pid}", width="stretch", disabled=not pendiente > 0,',
        '                 key=f"cpxkpi_money_pend_{pid}", width="stretch", disabled=False,')]),
     ("«Work done» lleva a Costs", PU,
-     [('        st.session_state["_prj_sec_pending"] = "📊 Estado"\n        st.rerun()\n    _pp = b["presupuesto"]',
-       '        st.session_state["_prj_sec_pending"] = "💰 Costos"\n        st.rerun()\n    _pp = b["presupuesto"]')]),
+     # v759 · re-anclada: `_pp` se lee ahora arriba (con las cuatro cifras), detrás va el botón de Budget; la misma rotura
+     [('        st.session_state["_prj_sec_pending"] = "📊 Estado"\n        st.rerun()\n    if k4.button(',
+       '        st.session_state["_prj_sec_pending"] = "💰 Costos"\n        st.rerun()\n    if k4.button(')]),
     ("sin presupuesto, «Budget (cost)» no lleva a Data", PU,
      [('"💰 Costos" if _pp > 0 else "✏️ Datos"', '"💰 Costos"')]),
     ("abrir una factura de la tabla no la abre en Finance", PU,
