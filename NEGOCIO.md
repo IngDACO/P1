@@ -54,7 +54,8 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 **Seguridad y personal**
 - **Pre-Start diario** digitalizado, con **firma dibujada** por asistente, PDF archivado y alarma
   automática si hay *near miss* o un control en NO. Quien llega después también firma.
-- **Credenciales/tickets** por persona con vencimiento, documento y avisos automáticos.
+- **Credenciales/tickets** por persona con vencimiento, documento y avisos automáticos, en dos niveles
+  (v756): «Important» (vencida o a ≤ 30 días: también por correo/Telegram) y «Low» (a 2 meses, para planificar).
 - **Ausencias**: el equipo pide vacaciones o día libre y avisa de bajas; al aprobar se escribe solo
   en el planificador y se paga en la nómina.
 - **Fichaje de dos relojes** (jornada + proyecto) con corrección de olvidos revisada por el admin.
@@ -74,7 +75,7 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 - **Contactos/CRM** de clientes, enlazado a obras, cotizaciones y facturas.
 - **Biblioteca técnica** de fotos, manuales y fichas, con buscador y taxonomía marca/modelo/sección.
 - **Navegación como un navegador** (v755): «←» vuelve a la obra o la ficha que estaba abierta y «→» deshace
-  el «←»; arriba, la ruta («Planning › Users › Ana Torres») se pulsa para subir un nivel.
+  el «←»; arriba, la ruta («Planning › Workers › Ana Torres») se pulsa para subir un nivel.
 - **Asistente IA** por rol, con banco de manuales indexado.
 - **Multi-empresa**: cada cliente es un grupo AISLADO, y desde v359 puede tener **su propio libro
   de Google**. La demo ya vive en uno aparte.
@@ -445,4 +446,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 15/12/2026 (v532-v755).*
+*Última puesta al día del estado de hecho: 20/12/2026 (v532-v756).*
