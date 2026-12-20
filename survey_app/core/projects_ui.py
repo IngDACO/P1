@@ -2211,8 +2211,18 @@ def _cartera_clickeable(proys, alarmas, delays, aheads, costos,
                     st.rerun()
 
 
+def _pct_facturado(facturado, pendiente):
+    """El % facturado de una obra para la columna «Invoiced» de la cartera (v758, #58): facturado / (facturado + lo que
+    falta por facturar), con la regla de `pct_tabla` (nunca «0» con algo facturado ni «100» sin todo). `None` si no
+    hay ni lo uno ni lo otro: la celda va vacía."""
+    f, p = max(0.0, P._num(facturado)), max(0.0, P._num(pendiente))
+    if f + p <= 0.005:
+        return None
+    return max(0, min(100, _pct_tabla(100.0 * f / (f + p))))
+
+
 def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
-                   grupo="", puede_facturar=False):
+                   grupo="", puede_facturar=False, facturados=None):
     """Vista LISTA de la cartera (v228): la típica tabla — proyectos por filas, datos por
     columnas. Alternativa a `_cartera_clickeable`; se elige con el toggle de vista.
 
@@ -2283,6 +2293,10 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
             # visible (hay que desplazarse) por uno invisible (lees un nombre a medias).
             # La cura es la de v398: no achicar, PRIORIZAR lo que se ve primero.
             "Progress": max(0, min(100, _pct_tabla(p.get("Progress")))),     # v731 · nunca «0%» con algo hecho
+            # v758 · #58: cuánto del precio está facturado (sin GST), junto al avance (maqueta D11). Facturado / (facturado
+            # + por facturar) = facturado / el precio de hoy, la misma base que la barra de la cabecera; a costo, el
+            # precio de hoy es lo trabajado (M3). Sin nada que facturar ni facturado, vacío (no «0%»).
+            "Invoiced": _pct_facturado((facturados or {}).get(_pid, 0.0), pendientes.get(_pid, 0.0)),
             # ⚠️ v558 · «Pace», su propia clave. La migración al inglés (v444) dejó
             # «Situación» y «Estado» las dos como «Status»: en un dict la segunda PISA a
             # la primera, así que el ritmo no salía nunca (visto en producción: 12
@@ -2307,6 +2321,10 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
         column_config=tabla.cfg(None, {
             "Progress": st.column_config.ProgressColumn(
                 t("Progress"), min_value=0, max_value=100, format="%d%%", width=78),
+            "Invoiced": st.column_config.ProgressColumn(
+                t("Invoiced"), min_value=0, max_value=100, format="%d%%", width=82,
+                help=t("How much of the price is already invoiced, ex GST. A cost-plus project has no fixed price: "
+                       "there it is the share of the work done so far.")),
             # ⚠️ v399: la coma del formato NO es cosmética. Con `"$%.0f"` esta
             # celda pintaba `$27883` mientras la tarjeta de al lado —y el pie de
             # esta misma tabla, que sale de `theme.dinero`— ponían `$27,883`: la
@@ -2318,8 +2336,8 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
             # REDONDEA (3305.76 → $3,305 vs $3,306), así que sustituirlo movería
             # cifras en pantalla sin que nadie lo pidiera.
             "Not invoiced": st.column_config.NumberColumn(
-                t("Not invoiced"), format="$%,.0f", width=104,
-                help=t("The project's estimated revenue minus what has already been invoiced. You invoice from the card or from the project itself.")),
+                t("Not invoiced · ex GST"), format="$%,.0f", width=150,
+                help=t("The project's estimated revenue minus what has already been invoiced, ex GST (like the invoice lines). You invoice from the card or from the project itself.")),
             # ⚠️ v408 · `pinned` en las dos de identidad. Antes, al desplazarse para
             # llegar a `Ritmo`/`Avisos`, el `ID` se salía por la izquierda — o sea que
             # justo mientras mirabas qué obra tiene problemas dejabas de saber CUÁL es,
@@ -2356,8 +2374,8 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
         # ⚠️ `theme` se importa por función en este módulo, no arriba (v342).
         from core import theme as _Tl
         _n = sum(1 for p in proys if pendientes.get(str(p.get("ID", "")), 0.0) > 0)
-        st.caption(f":material/receipt: **{_Tl.dinero(_tot, 0)}** not invoiced "
-                   f"in {_n} of the projects shown.")
+        st.caption(t(":material/receipt: **{x}** not invoiced (ex GST) in {n} of the projects shown.",
+                     x=_Tl.dinero(_tot, 0), n=_n))
     st.caption(t(":material/touch_app: Tap a row and choose what to do with it.  Budget = % of the budget used (:orange[:material/warning:] if it went over) and over = over budget."))
     try:
         _s = _ev.selection        # v598 · la fila de la CELDA tocada (o la de la casilla)
@@ -2376,8 +2394,9 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
         _cs = st.columns([4.4, 1.5, 1.5]) if _con_fac else st.columns([5.9, 1.5])
         _cs[0].markdown(
             f"**{_sp.get('Name', '')}**  \n"
-            + (f":material/receipt: {_Tb.dinero(_spf, 0)} not invoiced"
-               if _spf > 0 else ":material/check: nothing left to invoice"))
+            # v758 · M2: el importe sin GST, dicho (como la columna y la barra de la obra)
+            + (t(":material/receipt: {x} not invoiced (ex GST)", x=_Tb.dinero(_spf, 0))
+               if _spf > 0 else t(":material/check: nothing left to invoice")))
         if _cs[1].button(t("Open →"), key="cartlist_open", width="stretch"):
             st.session_state["_admin_open_proj"] = _spid
             st.session_state.pop("cart_tbl", None)   # limpia la selección → no re-abre al volver
@@ -2579,6 +2598,10 @@ def _panel_proyectos(grupo: str):
         _pend = _INV.pendiente_por_proyecto(grupo)
     except Exception:
         _pend = {}
+    try:
+        _facd = _INV.facturado_por_proyecto(grupo)          # v758 · la columna «Invoiced»
+    except Exception:
+        _facd = {}
     if not _proys_f:
         # v558 · con los filtros recordados, «nada coincide» necesita una salida a mano.
         with st.container(horizontal=True, vertical_alignment="center", gap="small"):
@@ -2589,7 +2612,7 @@ def _panel_proyectos(grupo: str):
                 st.rerun()
     elif _view == "📋 Lista":
         _cartera_lista(_proys_f, alarmas, delays, aheads, costos, pendientes=_pend,
-                       grupo=grupo, puede_facturar=True)
+                       grupo=grupo, puede_facturar=True, facturados=_facd)
     else:
         st.caption(t("Each card shows the summary; tap «Open» to see the detail."))
         _cartera_clickeable(_proys_f, alarmas, delays, aheads, costos,
@@ -3552,6 +3575,136 @@ def _estado_section(pid: str, grupo: str, prj: dict):
         logger.warning("projects_ui: no se pudieron pintar los partes de %s: %s", pid, e)
 
 
+def _barra_dinero(pid: str, grupo: str, prj: dict, pendiente: float):
+    """La barra de dinero de la cabecera de la obra (v758, #58 del tracker; maqueta D11 aprobada, M2 y M3).
+
+    Azul = facturado; ámbar = hecho y sin facturar (dinero esperando); gris = el resto del contrato; la marca negra =
+    cuánto va hecho. Todo SIN GST, dicho en la barra (M2). A costo, sin total (M3): lo facturado y lo hecho sin facturar
+    sobre lo trabajado hasta hoy. Debajo, el caso en un chip y las cuatro cifras de la maqueta, que se pulsan:
+    «Invoiced» → las facturas de la obra; «Not invoiced» → «Invoice» (el alta con la obra y su cliente; `pendiente` es
+    `pendiente_de_facturar`, como el botón de antes); «Work done» → Status; «Budget (cost)» → Costs (sin presupuesto,
+    Data, donde se pone).
+    """
+    from core import invoices as _INV
+    from core import theme as _T
+    try:
+        b = _INV.barra_dinero(pid, grupo, prj)
+    except Exception as e:
+        logger.warning("barra de dinero %s: %s", pid, e)
+        b = {}
+    if not b:
+        # sin dinero propio (una cancelada: lo dice la cabecera); «Invoice» sigue si quedara algo por pedir
+        if pendiente > 0 and st.button(t(":material/receipt_long: Invoice"), key=f"faccab_{pid}", type="primary",
+                                       help=t("New invoice with this project and its client already chosen.")):
+            _ir_a_facturar(pid, grupo)
+            st.rerun()
+        return
+    _dh = lambda v: _T.dinero_justo(v, html=True)   # noqa: E731 (la d sola es del motor de idioma, verif_v443)
+    _cerrado = b["cerrado"]
+    if _cerrado:
+        _tot = t("Contract {x} ex GST", x=f'<b style="color:#1f2937;font-size:16px;">{_dh(b["total"])}</b>')
+    else:
+        _tot = t("Cost plus · {x} · ex GST", x='<b style="color:#1f2937;">' + t("no fixed price") + "</b>")
+    _seg = (f'<span style="width:{b["pct_facturado"]}%;background:{_T.AZUL};"></span>'
+            f'<span style="width:{b["pct_listo"]}%;background:{_T.AMBAR};"></span>')
+    _marca = ""
+    if _cerrado:
+        _x = min(b["pct_hecho"], 99.6)
+        _marca = (f'<i style="position:absolute;top:-4px;bottom:-4px;left:{_x}%;width:0;'
+                  f'border-left:2px solid #1f2937;"></i>')
+    _cua = ('<i style="display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;'
+            'vertical-align:-1px;background:{c};{x}"></i>')
+    _gris = "border:1px solid #d5dae1;"
+    _ley = []
+    if b["certificable"] > 0.005 and not _cerrado:
+        _ley.append(_cua.format(c=_T.AMBAR, x="") + t("Work done, not invoiced {x}", x=f'<b>{_dh(b["certificable"])}</b>'))
+    _ley.append(_cua.format(c=_T.AZUL, x="") + t("Invoiced {x}", x=f'<b>{_dh(b["facturado"])}</b>')
+                + (f' · {_pct(b["pct_facturado"])}%' if _cerrado else ""))
+    if _cerrado and b["certificable"] > 0.005:
+        _ley.append(_cua.format(c=_T.AMBAR, x="") + t("Work done, not invoiced {x}", x=f'<b>{_dh(b["certificable"])}</b>'))
+        _resto = round(b["pendiente"] - b["certificable"], 2)
+        if _resto > 0.005:
+            _ley.append(_cua.format(c=_T.PISTA, x=_gris) + t("Rest of the contract {x}", x=f'<b>{_dh(_resto)}</b>'))
+    elif _cerrado and b["pendiente"] > 0.005:
+        _ley.append(_cua.format(c=_T.PISTA, x=_gris) + t("Not invoiced {x}", x=f'<b>{_dh(b["pendiente"])}</b>'))
+    if _cerrado:
+        _ley.append('<span style="color:#c5cbd3;">|</span> '
+                    + t("Work done {x}", x=f'<b>{_pct(b["avance"])}%</b>')
+                    + (f' · {_dh(b["ganado"])}' if b["ganado"] > 0.005 else ""))
+    _pie = t("All amounts <b>ex GST</b>, the same as on the invoices.")
+    st.markdown(
+        '<div class="cpx-money" style="border:1px solid #e6e9ef;border-radius:10px;padding:10px 16px 12px;'
+        'margin:2px 0 6px;background:#fff;">'
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;'
+        'margin-bottom:8px;">'
+        f'<div style="font-weight:600;color:#1f2937;">{t("Invoicing")}</div>'
+        f'<div style="font-size:13px;color:{_T.GRIS_TXT};">{_tot}</div></div>'
+        '<div style="position:relative;">'
+        f'<div style="height:14px;border-radius:6px;background:{_T.PISTA};overflow:hidden;display:flex;">'
+        f'{_seg}</div>{_marca}</div>'
+        f'<div style="display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:9px;font-size:13px;color:{_T.GRIS_TXT};">'
+        + "".join(f"<span>{x}</span>" for x in _ley) + '</div>'
+        f'<div style="font-size:12px;color:{_T.GRIS_SUAVE};margin-top:5px;">{_pie}</div></div>',
+        unsafe_allow_html=True)
+    _chips = {"adelantado": (t("Invoiced ahead of the work · {x}", x=_dh(b["adelantado"])), "#fff4e0", _T.AMBAR_TXT),
+              "listo": (t("Ready to invoice · {x}", x=_dh(b["certificable"])), "#fff4e0", _T.AMBAR_TXT),
+              "entera": (t("Fully invoiced"), "#e8f6ee", _T.VERDE),
+              "nada": (t("Nothing to invoice yet"), "#eef1f5", _T.GRIS_SUAVE)}
+    _c, _bg, _fg = _chips[b["caso"]]
+    st.markdown(f'<div><span style="display:inline-block;border-radius:999px;padding:3px 10px;font-size:13px;'
+                f'font-weight:600;background:{_bg};color:{_fg};">{_c}</span></div>', unsafe_allow_html=True)
+    # las cuatro cifras (maqueta D11): cada una lleva a su sitio (elementos activos)
+    _facs = []
+    try:
+        _facs = _INV.facturas_de_proyecto(grupo, pid)
+    except Exception as e:
+        logger.warning("facturas de %s: %s", pid, e)
+    _abierto = bool(st.session_state.get(f"_prj_facs_{pid}"))
+    _m = lambda v: _T.dinero_justo(v)                                  # noqa: E731
+    st.markdown(f"<style>.st-key-cpxkpi_money_fac_{pid} button{{border-left-color:{_T.AZUL}!important}}"
+                + (f".st-key-cpxkpi_money_pend_{pid} button{{border-left-color:{_T.AMBAR}!important}}"
+                   if b["certificable"] > 0.005 else "") + "</style>", unsafe_allow_html=True)
+    k1, k2, k3, k4 = st.columns(4)
+    if _facs:
+        _p1 = (t("Hide its invoices") if _abierto else t("Its invoices ({n})", n=len(_facs)))
+    else:
+        _p1 = t("No invoices yet")
+    if _cerrado and _facs and not _abierto:
+        _p1 = f"{_pct(b['pct_facturado'])}% · " + _p1
+    if k1.button(f"{t('Invoiced')}\n\n{_m(b['facturado'])}\n\n{_p1}", key=f"cpxkpi_money_fac_{pid}",
+                 width="stretch", disabled=not _facs,
+                 help=t("This project's invoices, ex GST (the line amounts). Tap one to open it in Finance → Invoices.")):
+        st.session_state[f"_prj_facs_{pid}"] = not _abierto
+        st.rerun()
+    if k2.button(f"{t('Not invoiced')}\n\n{_m(b['pendiente'])}\n\n"
+                 + (t("New invoice") if pendiente > 0 else t("Nothing left")),
+                 key=f"cpxkpi_money_pend_{pid}", width="stretch", disabled=not pendiente > 0,
+                 help=t("New invoice with this project and its client already chosen.")):
+        _ir_a_facturar(pid, grupo)
+        st.rerun()
+    if k3.button(f"{t('Work done')}\n\n{_m(b['ganado'] if _cerrado else b['ingreso'])}\n\n"
+                 + (t("{p}% of the contract", p=_pct(b["avance"])) if _cerrado else t("So far, at its price")),
+                 key=f"cpxkpi_money_done_{pid}", width="stretch",
+                 help=t("What the work done is worth, ex GST. Opens Status (progress and schedule).")):
+        st.session_state["_prj_sec_pending"] = "📊 Estado"
+        st.rerun()
+    _pp = b["presupuesto"]
+    if k4.button(f"{t('Budget (cost)')}\n\n{_m(_pp) if _pp > 0 else '—'}\n\n"
+                 + (t("Costs") if _pp > 0 else t("Set it in Data")),
+                 key=f"cpxkpi_money_bud_{pid}", width="stretch",
+                 help=t("What the project is planned to COST (not its price).")):
+        st.session_state["_prj_sec_pending"] = "💰 Costos" if _pp > 0 else "✏️ Datos"
+        st.rerun()
+    if _facs and _abierto:
+        from core import invoices_ui as _IU
+        # la tabla de Finance → Invoices: lleva su generación en la clave (trampa 31: al volver no reabre la misma)
+        _fsel = _IU.tabla_facturas(_facs, f"prj_facs_tbl_{pid}", con_cliente=False)
+        if _fsel:
+            st.session_state["_fac_open"] = str(_fsel.get("ID", ""))
+            st.session_state["_admin_nav_pending"] = ("finanzas", "🧾 Facturas")
+            st.rerun()
+
+
 def _detalle_proyecto(pid: str, grupo: str = None):
     prj = P.get_project(pid)
     if not prj:
@@ -3652,14 +3805,9 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                 st.warning(t(":material/warning: Invoiced **{x}** over the price of this project. It has no quote, so its "
                              "price is its cost plus the profit set in Costs: if the client agreed to pay this, add it "
                              "there as a fixed profit.", x=_Tc.dinero(_demas_cab)))
-        if _pend_cab > 0:
-            _fc1, _fc2 = st.columns([3, 1])
-            _fc1.markdown(f":material/receipt: Not invoiced: **{_Tc.dinero(_pend_cab, 0)}**")
-            if _fc2.button(t(":material/receipt_long: Invoice"), key=f"faccab_{pid}",
-                           width="stretch", type="primary",
-                           help=t("New invoice with this project and its client already chosen.")):
-                _ir_a_facturar(pid, grupo)
-                st.rerun()
+        # v758 · #58: la barra de dinero (maqueta D11): lo facturado, lo hecho sin facturar y el resto del contrato,
+        # sin GST (M2); a costo, sin total (M3). Sus cifras llevan a su sitio: las facturas de la obra y «Invoice».
+        _barra_dinero(pid, grupo, prj, _pend_cab)
 
     # v718 · con false car y SIN encargado, el checklist se pide a todos: la alerta se queda arriba mientras falte
     # (decisión del usuario) y lleva a elegirlo (nada pasivo).
@@ -5640,7 +5788,9 @@ def _por_oficio(pid, _items, _gh, _nm, _T):
     Un oficio que vende por debajo de lo que cuesta esa persona no se aplica: se dice."""
     from core import auth, catalogo as CAT
     try:
-        _g = str((P.get_project(pid) or {}).get("Grupo", ""))
+        # ⚠️ v758 · la columna es «Group» (la hoja va en inglés): con «Grupo» salía vacío y no se ofrecía NADA (visto al
+        # medir v757 en producción; el guardián le pasaba una obra falsa con «Grupo», la trampa 42)
+        _g = str((P.get_project(pid) or {}).get("Group", ""))
         _of = auth.trade_map(_g) if _g else {}
     except Exception:
         return

@@ -177,6 +177,93 @@ def pendiente_de_facturar(pid: str, grupo: str, prj: dict = None) -> float:
     return round(max(0.0, ingreso - ya), 2)
 
 
+def ganado_de(rev: dict, p: dict, avance: float) -> float:
+    """Lo que vale el trabajo HECHO de una obra: su ingreso (`finance.project_revenue`) con su avance (%).
+
+    v758 · sale de `por_certificar` tal cual para que la barra de dinero (`barra_dinero`) use la MISMA regla: una sola
+    definición de lo ganado.
+    """
+    ingreso = _num(rev["ingreso"])
+    modelo = str(rev.get("modelo", ""))
+    if modelo == "cotizado":
+        # precio CERRADO: se gana con el avance (lo que se factura antes es un adelanto)
+        ganado = round(ingreso * avance / 100.0, 2)
+    elif modelo == "trabajo":
+        # v727 · un trabajo AISLADO se gana entero cuando su cuadrilla lo marca hecho (Done, y luego Closed); antes,
+        # facturarlo es un adelanto. No tiene avance por actividades.
+        from core import jobs as _J
+        ganado = ingreso if _J.estado(p) in (_J.HECHO, _J.CERRADO, _J.ARCHIVADO) else 0.0
+    else:
+        # ⚠️ v669 · obra POR HORAS (sin cotización): su ingreso ES lo ya trabajado (costo + la ganancia de esas
+        # horas), así que está ganado al gastarse; solo la ganancia FIJA va por avance. Ciclo 2: PRJ-0040 con
+        # 0.01 h decía «no progress yet… $0.45 in advance», y con avance habría recortado lo trabajado a ingreso × %.
+        _fija = _num(rev.get("ganancia_fija"))
+        ganado = round(ingreso - _fija * (1 - avance / 100.0), 2)
+    return ganado
+
+
+def precio_cerrado(rev: dict) -> bool:
+    """v758 · M3: solo una obra de PRECIO CERRADO (con cotización, o un trabajo con su precio puesto) tiene un total en
+    la barra de dinero: el contrato, sin impuesto. Las demás van a costo (por horas, por rubro, con ganancia fija): su
+    precio crece con el trabajo, así que se dice lo hecho y lo facturado, sin total («Cost plus · no fixed price»)."""
+    m = str(rev.get("modelo", ""))
+    return m == "cotizado" or (m == "trabajo" and not rev.get("sin_precio"))
+
+
+def barra_dinero(pid: str, grupo: str, prj: dict = None) -> dict:
+    """La barra de dinero de la cabecera de una obra (v758, #58 del tracker; maqueta D11 en C:\\CopeX\\diseno\\tracker_d11).
+
+    TODO SIN impuesto (M2): el precio es el de `finance.project_revenue` (el Subtotal de la cotización + las variaciones
+    aprobadas, o lo trabajado) y lo facturado suma los importes de LÍNEA, también sin impuesto: la misma base que
+    `pendiente_de_facturar`, así que la barra y «Not invoiced» no se contradicen nunca.
+    `{modelo, cerrado, total, ingreso, facturado, pendiente, ganado, certificable, adelantado, avance, caso,
+    pct_facturado, pct_listo, pct_hecho, presupuesto}`:
+    - `total`: el precio pactado; `None` a costo (M3). Los anchos van sobre el precio de hoy (`ingreso`): a costo, lo
+      trabajado hasta hoy, que es su precio hasta hoy.
+    - `caso`: «adelantado» (facturado por delante de lo hecho), «listo» (hecho y sin facturar), «entera» (todo
+      facturado), «nada» (nada que facturar aún).
+    `{}` sin dinero propio: un trabajo DE una obra (se factura con ella) o una obra cancelada (lo dice la cabecera).
+    """
+    from core import finance as F
+    from core import projects as _P
+    p = prj or _P.get_project(pid) or {}
+    rev = F.project_revenue(pid, grupo, p)
+    modelo = str(rev.get("modelo", ""))
+    if modelo in ("trabajo_obra", "cancelada"):
+        return {}
+    avance = max(0.0, min(100.0, _num(p.get("Progress"))))
+    ingreso = round(max(0.0, _num(rev["ingreso"])), 2)
+    facturado = round(_num(facturado_por_proyecto(grupo).get(str(pid), 0.0)), 2)
+    ganado = round(min(ingreso, max(0.0, ganado_de(rev, p, avance))), 2)
+    pendiente = round(max(0.0, ingreso - facturado), 2)
+    certificable = round(min(pendiente, max(0.0, ganado - facturado)), 2)
+    adelantado = round(max(0.0, facturado - ganado), 2)
+    cerrado = precio_cerrado(rev)
+
+    def _pc(v):
+        return round(100.0 * min(max(v, 0.0), ingreso) / ingreso, 1) if ingreso > 0 else 0.0
+    if pendiente <= 0.005 and facturado > 0.005:
+        caso = "entera"
+    elif certificable > 0.005:
+        caso = "listo"
+    elif adelantado > 0.5:
+        caso = "adelantado"
+    else:
+        caso = "nada"
+    return {"modelo": modelo, "cerrado": cerrado, "total": ingreso if cerrado else None, "ingreso": ingreso,
+            "facturado": facturado, "pendiente": pendiente, "ganado": ganado, "certificable": certificable,
+            "adelantado": adelantado, "avance": avance, "caso": caso,
+            "pct_facturado": _pc(facturado), "pct_listo": _pc(certificable), "pct_hecho": _pc(ganado),
+            "presupuesto": round(_num(p.get("Budget")), 2)}
+
+
+def facturas_de_proyecto(grupo: str, pid: str) -> list:
+    """Las facturas con alguna línea de esta obra (v758: «Invoiced» de la barra lleva a ellas), anuladas incluidas
+    (la tabla dice su estado)."""
+    return [f for f in list_facturas(grupo)
+            if any(str(ln.get("proyecto_id", "")).strip() == str(pid) for ln in lineas_de(f))]
+
+
 def por_certificar(pid: str, grupo: str, prj: dict = None) -> dict:
     """Lo que vale el trabajo HECHO frente a lo facturado (v664).
 
@@ -198,23 +285,9 @@ def por_certificar(pid: str, grupo: str, prj: dict = None) -> dict:
     modelo = ""
     if pendiente > 0:
         rev = F.project_revenue(pid, grupo, p)
-        ingreso = _num(rev["ingreso"])
         modelo = str(rev.get("modelo", ""))
         ya = _num(facturado_por_proyecto(grupo).get(str(pid), 0.0))
-        if modelo == "cotizado":
-            # precio CERRADO: se gana con el avance (lo que se factura antes es un adelanto)
-            ganado = round(ingreso * avance / 100.0, 2)
-        elif modelo == "trabajo":
-            # v727 · un trabajo AISLADO se gana entero cuando su cuadrilla lo marca hecho (Done, y luego Closed); antes,
-            # facturarlo es un adelanto. No tiene avance por actividades.
-            from core import jobs as _J
-            ganado = ingreso if _J.estado(p) in (_J.HECHO, _J.CERRADO, _J.ARCHIVADO) else 0.0
-        else:
-            # ⚠️ v669 · obra POR HORAS (sin cotización): su ingreso ES lo ya trabajado (costo + la ganancia de esas
-            # horas), así que está ganado al gastarse; solo la ganancia FIJA va por avance. Ciclo 2: PRJ-0040 con
-            # 0.01 h decía «no progress yet… $0.45 in advance», y con avance habría recortado lo trabajado a ingreso × %.
-            _fija = _num(rev.get("ganancia_fija"))
-            ganado = round(ingreso - _fija * (1 - avance / 100.0), 2)
+        ganado = ganado_de(rev, p, avance)            # v758 · la regla, en UN sitio (la usa también la barra de dinero)
         certificable = round(min(pendiente, max(0.0, ganado - ya)), 2)
     return {"pendiente": pendiente, "avance": avance, "ganado": ganado, "certificable": certificable,
             "modelo": modelo, "adelanto": round(max(0.0, pendiente - certificable), 2)}

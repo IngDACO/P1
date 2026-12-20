@@ -359,7 +359,9 @@ G_GH = r'''
 import streamlit as st
 st.session_state.setdefault("auth", {"usuario": "Admin2", "rol": "administrator", "grupo": "cliente1"})
 from core import projects_ui as PU, projects as P, auth, catalogo as CAT, theme as T
-P.get_project = lambda pid: {"ID": pid, "Grupo": "cliente1"}
+# ⚠️ v758 · la obra falsa con las cabeceras REALES de la hoja (`PROJECTS_HEADERS`), no escritas a mano: con «Grupo» a
+# mano el guardián aprobaba un `_por_oficio` que en producción no enseñaba nada (la columna es «Group»; trampa 42)
+P.get_project = lambda pid: dict({h: "" for h in P.PROJECTS_HEADERS}, ID=pid, **{P.PROJECTS_HEADERS[1]: "cliente1"})
 auth.trade_map = lambda g=None: {"ana": "CAT-00007", "bob": "CAT-00007"}
 CAT.get_item = lambda cid: st.session_state["_SERV"]
 P.set_ganancia_hora = lambda pid, d: (st.session_state.__setitem__("_GH", d), (True, "Saved."))[1]

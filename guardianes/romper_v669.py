@@ -26,8 +26,10 @@ ROTURAS = [
     ("es_cancelada también con Archived", PR,
      [('return str((p or {}).get("Status", "")) == "Cancelled"',
        'return str((p or {}).get("Status", "")) in ("Cancelled", "Archived")')]),
+    # v758 · re-anclada: la regla de lo ganado salió a `invoices.ganado_de` (la usa también la barra de dinero), con
+    # una sangría menos; la misma rotura
     ("⚠️ por horas vuelve a ganarse con el avance (el adelanto de $0.45)", IN,
-     [('        if modelo == "cotizado":\n', '        if True:\n')]),
+     [('    if modelo == "cotizado":\n', '    if True:\n')]),
     ("la ganancia fija por horas deja de ir por avance", IN,
      [("ganado = round(ingreso - _fija * (1 - avance / 100.0), 2)", "ganado = round(ingreso, 2)")]),
     ("⚠️ «sin facturar» vuelve a ser el contrato entero", FI,

@@ -267,8 +267,13 @@ sec(at, "💰 Costos")
 chk("Costs: sin excepción", not at.exception, [e.value for e in at.exception][:1])
 chk("Costs: ⚠️ sin el segundo botón de facturar", b(at, "fac_atajo_PRJ-0015") is None)
 _mdc = " | ".join(m.value for m in at.markdown)
+# ⚠️ v758 · al día: la cabecera ya no escribe «Not invoiced: **$X**» en un markdown; lo dice la BARRA de dinero
+# (#58, maqueta D11), en su cifra «Not invoiced», que lleva a facturar. El principio es el mismo: con algo pendiente,
+# Costs no dice «Everything invoiced» y la cabecera dice lo que falta.
+_bpend = b(at, "cpxkpi_money_pend_PRJ-0015")
 chk("Costs: con algo pendiente NO dice «Everything invoiced» (lo dice la cabecera)",
-    "Not invoiced" in _mdc and "Everything invoiced" not in _mdc)
+    _bpend is not None and _bpend.label.startswith("Not invoiced") and not _bpend.disabled
+    and "Everything invoiced" not in _mdc, (_bpend.label if _bpend is not None else None))
 _cpc = " | ".join(c.value for c in at.caption)
 chk("Costs: sin presupuesto, la leyenda no habla de la línea del presupuesto",
     "Cumulative cost day by day." in _cpc and "budget" not in _cpc.split("Cumulative cost")[1][:200])

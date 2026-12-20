@@ -110,7 +110,9 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   con su precio, su coste, su factura y su ganancia, sin el plan de una instalación.
 - **El dinero de la obra, más cerrado** (ciclos 1-7, v663-v706): la certificación **es** la factura
   (v702), los cobros van de COPEX a Xero con la factura aprobada (v704) y una sola definición del
-  dinero de la obra en toda la app (v669).
+  dinero de la obra en toda la app (v669). Desde v758, una **barra en la cabecera de cada obra** dice lo
+  facturado, lo hecho sin facturar y el resto del contrato, todo sin GST (las obras a costo, sin total), con
+  sus cifras que llevan a las facturas o a facturar, y la lista de obras tiene la columna «Invoiced».
 - **Un diseño propio** (v707-v716, v725, v733-v737): marco, login con la marca, Home «Operations» para la
   oficina —donde lo que le toca hoy («Needs you today»: alarmas, pedidos atrasados, credenciales,
   ausencias, correcciones, partes, cobros, asignar…) se resuelve SIN salir del Home, con las mismas
@@ -451,4 +453,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 20/12/2026 (v532-v757).*
+*Última puesta al día del estado de hecho: 20/12/2026 (v532-v758).*

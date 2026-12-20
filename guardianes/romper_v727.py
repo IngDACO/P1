@@ -63,8 +63,9 @@ ROTURAS = [
      [('          "n_precio": sum(1 for x in _tc if x.get("modelo") == "trabajo"),', '          "n_precio": len(_tc),')]),
     # ── facturar ──
     ("⚠️ el aislado se gana ANTES de hacerse (se facturaría por adelantado sin decirlo)", IN,
-     [('            ganado = ingreso if _J.estado(p) in (_J.HECHO, _J.CERRADO, _J.ARCHIVADO) else 0.0',
-       '            ganado = ingreso')]),
+     # v758 · re-anclada: la regla de lo ganado salió a `invoices.ganado_de`, con una sangría menos; la misma rotura
+     [('        ganado = ingreso if _J.estado(p) in (_J.HECHO, _J.CERRADO, _J.ARCHIVADO) else 0.0',
+       '        ganado = ingreso')]),
     ("⚠️ el de una obra se factura SOLO (dos veces)", IN,
      [('    for p in _P.list_projects(grupo=grupo, incluir_archivados=incluir_archivados, incluir_trabajos=True):\n'
        '        if _P.es_trabajo(p) and str(p.get("ParentID", "")).strip():\n            continue\n',

@@ -79,7 +79,9 @@ SALTAR = {("home_ui.py", "_abrir_resultado", "proyecto"),
           ("survey_ui.py", "render_survey_tab", "proyecto"),
           # v727 · «cancelada» aquí es el MODELO de ingreso que devuelve `finance.project_revenue` (literal
           # interno: lo produce finance.py y lo lee esta función), no el estado viejo de la hoja «Cancelada»
-          ("projects_ui.py", "_rot_sinfac", "cancelada")}
+          ("projects_ui.py", "_rot_sinfac", "cancelada"),
+          # v758 · el mismo MODELO de ingreso de `finance.project_revenue`: una cancelada no tiene barra de dinero
+          ("invoices.py", "barra_dinero", "cancelada")}
 quedan = []
 for p in sorted(list(Path("core").glob("*.py")) + [Path("app.py")]):
     if p.name in ("valores.py", "i18n.py", "columnas.py"):

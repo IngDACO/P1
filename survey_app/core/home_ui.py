@@ -796,10 +796,20 @@ def _mobile_back_trap():
     """Atrapa el gesto/botón de retroceso del móvil (que CERRABA la app, al ser una sola
     página) y lo redirige al botón '← Atrás' interno (v205). Corre en el iframe del
     componente pero toca `window.parent` (mismo origen: sandbox con allow-same-origin).
-    Mantiene una entrada de historial 'trampa' para que el back nunca salga de la app."""
+    Mantiene una entrada de historial 'trampa' para que el back nunca salga de la app.
+
+    ⚠️ v758 · (visto al medir v757) En el Cloud el MARCO de la app también apunta entradas en el historial, que es UNO
+    para las dos ventanas: Streamlit hace `pushState` de «/~/+/?s=…» en cada pantalla, y una entrada nueva del marco
+    BORRA lo de adelante igual que una de arriba (la trampa de arriba solo veía las suyas). Y si el atrás caía en una
+    entrada del marco, esta trampa volvía a apuntar `{c:1}`: otra vez sin adelante. Con envoltorio (arriba ≠ el marco),
+    el `pushState` del marco es un `replaceState`: la historia de la app la lleva el envoltorio (lo refleja arriba por su
+    cuenta; medido en vivo, sigue igual) y el marco se queda con su entrada trampa, que solo se pisa al llegar al
+    principio, como siempre (`oPush`, el de verdad). En local (sin envoltorio) no cambia nada."""
     incrustar.script("<script>(function(){try{var P=window.parent;if(P.__copexBack)return;"
-        "P.__copexBack=true;P.history.pushState({c:1},'');"
-        "P.addEventListener('popstate',function(){P.history.pushState({c:1},'');"
+        "P.__copexBack=true;var HP=P.history,oPush=HP.pushState;oPush.call(HP,{c:1},'');"
+        "var T=window.top;if(T&&T!==P){var oRepl=HP.replaceState;"
+        "HP.pushState=function(s,ti,u){return oRepl.call(this,s,ti,u);};}"
+        "P.addEventListener('popstate',function(){oPush.call(HP,{c:1},'');"
         "var b=P.document.querySelector('.st-key-nav_back_btn button');"
         "if(b&&!b.disabled){b.click();}});}catch(e){}})();</script>" + _TRAMPA_ARRIBA)
 
