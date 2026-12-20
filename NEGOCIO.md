@@ -114,12 +114,13 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   facturado, lo hecho sin facturar y el resto del contrato, todo sin GST (las obras a costo, sin total), con
   sus cifras que llevan a las facturas o a facturar (y avisa si una obra a costo va facturada por delante de
   lo trabajado, v759), y la lista de obras tiene la columna «Invoiced».
-- **Un diseño propio** (v707-v716, v725, v733-v737): marco, login con la marca, Home «Operations» para la
+- **Un diseño propio** (v707-v716, v725, v733-v737, v760): marco, login con la marca, Home «Operations» para la
   oficina —donde lo que le toca hoy («Needs you today»: alarmas, pedidos atrasados, credenciales,
   ausencias, correcciones, partes, cobros, asignar…) se resuelve SIN salir del Home, con las mismas
   reglas de cada pantalla (v733), sin que la página salte al guardar y cabiendo en móvil y tableta
   (v734-v737: en la tableta, las cajas a partes iguales, la fecha final y el nombre entero de cada obra a la
-  vista)— y manual de identidad visual (`IDENTIDAD_VISUAL.md`) que vigila un guardián.
+  vista)—, los selectores de pestañas que en el teléfono van en filas REPARTIDAS de 44 px en vez de partir una
+  palabra o dejar una opción suelta (v760), y manual de identidad visual (`IDENTIDAD_VISUAL.md`) que vigila un guardián.
 
 ## Roles (base del modelo de licencias)
 - **Propietario**: dueño de la plataforma (COPEX). Ve todo, crea grupos (empresas) y administradores.
@@ -454,4 +455,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 20/12/2026 (v532-v759).*
+*Última puesta al día del estado de hecho: 21/12/2026 (v532-v760).*

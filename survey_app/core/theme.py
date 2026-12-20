@@ -460,9 +460,16 @@ body:has([data-testid="stStatusWidget"])::before {{
    la bolita queda `display:none`, el elegido sale `rgb(232,238,246)` y el otro
    transparente. (v292 lo resaltaba con `:has(input:checked)` dentro de `@supports`;
    desde v551 lo hace `data-selected`, que el DOM de 1.64 trae de serie.) */
+/* ⚠️ v760 · En el teléfono se partían en dos líneas (las pestañas de la obra dejaban «To-do» sola abajo; medidos en
+   producción y en una mini-app, se partían SEIS). Decisión del usuario (maqueta en C:\\CopeX\\diseno\\segmentado_movil):
+   filas REPARTIDAS. La raya entre opciones es el hueco de 1 px, que deja ver el fondo del color del borde: así separa
+   también una fila de otra, y cada fila se llena entera (las opciones crecen). En una línea se ve igual que antes.
+   El bloque toma todo el ancho para que `core/segmentado.py` mida SU hueco (`@container`) y reparta las filas. */
+[class*="st-key-cpxseg_"] {{ width: 100% !important; container-type: inline-size; }}
 [class*="st-key-cpxseg_"] div[role="radiogroup"] {{
-  gap: 0 !important; display: inline-flex !important; background: #fff;
+  gap: 1px !important; display: inline-flex !important; background: {BORDE};
   border: 1px solid {BORDE}; border-radius: 9px; overflow: hidden;
+  flex-wrap: wrap !important; max-width: 100%; align-items: stretch !important;
 }}
 /* ⚠️ v551 · Reescrito para Streamlit 1.64. El radio pasó a react-aria y su DOM es
    `radiogroup > div > label[data-testid=stRadioOption] > span(input oculto) + div(bolita
@@ -471,13 +478,21 @@ body:has([data-testid="stStatusWidget"])::before {{
    bolitas y ningún resaltado (visto en el Panel y en las pestañas de la obra). Ahora se
    ancla en `data-testid` y en `data-selected`, que marca la elegida sin necesitar
    `:has()`. Probado antes en producción con un estilo temporal. */
-[class*="st-key-cpxseg_"] div[role="radiogroup"] > div {{ margin: 0 !important; }}
+[class*="st-key-cpxseg_"] div[role="radiogroup"] > div {{
+  margin: 0 !important; flex: 1 1 auto; display: flex !important; background: #fff;
+}}
 [class*="st-key-cpxseg_"] [data-testid="stRadioOption"] {{
   margin: 0 !important; padding: 6px 14px !important; border-radius: 0 !important;
-  border-right: 1px solid {BORDE};
+  flex: 1 1 auto; display: flex !important; align-items: center;
 }}
-[class*="st-key-cpxseg_"] div[role="radiogroup"] > div:last-child [data-testid="stRadioOption"] {{
-  border-right: none;
+[class*="st-key-cpxseg_"] [data-testid="stRadioOption"] > div {{ flex: 1 1 auto; }}
+[class*="st-key-cpxseg_"] div[role="radiogroup"][aria-orientation="horizontal"] [data-testid="stRadioOption"] > div {{
+  justify-content: center;
+}}
+/* v760 · en el teléfono, 8 px a cada lado (las cinco pestañas de la obra caben: 328 px de 353) y 44 de alto, el de
+   los botones del móvil (app.py): con guantes, 35 px se quedaban cortos. */
+@media (max-width: 640px) {{
+  [class*="st-key-cpxseg_"] [data-testid="stRadioOption"] {{ padding: 6px 8px !important; min-height: 44px; }}
 }}
 [class*="st-key-cpxseg_"] [data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) {{
   display: none !important;

@@ -44,6 +44,10 @@ scroll horizontal: cuando las columnas no caben —en el móvil, casi siempre—
 en la lista de Inventory: contenido 175, vista 165). → Una tabla de 1 a 10 filas sin altura
 propia recibe la de su contenido MÁS la barra: medido en una mini-app, con 35×(filas+1)+13 la
 vista cabe entera (176 de 175); sin scroll horizontal, la rejilla rellena esos px sin más.
+
+## v760 · Los segmentados (`radio` con clave `cpxseg_*`), en filas repartidas
+
+Se envuelve `radio` desde aquí para que se instale con lo demás; la regla vive en `core/segmentado.py`.
 """
 import functools
 import inspect
@@ -241,4 +245,7 @@ def instalar() -> list:
         if isinstance(_p, DeltaGenerator):
             setattr(st, nom, getattr(_p, nom))
         hechos.append(nom)
+    from core import segmentado                        # v760 · los segmentados, en filas repartidas
+    if segmentado.instalar():
+        hechos.append("radio")
     return hechos

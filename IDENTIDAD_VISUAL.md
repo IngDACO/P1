@@ -163,7 +163,7 @@ SVG van aparte (escala de dibujo técnico, para el PDF).
 | Botón `cpxkpi_*` | kit (CSS) | Tarjeta KPI que se pulsa: `etiqueta\n\nvalor\n\npie`, tres líneas (una de dos pinta la cifra como pie, trampa 49). |
 | `theme.chip(texto, color)` | kit | Píldora de estado dentro de HTML. |
 | `theme.section(título, sub)` | kit | Cabecera de sección con línea. |
-| Radio `cpxseg_*` | kit (CSS) | Control segmentado (una opción entre pocas). |
+| Radio `cpxseg_*` | kit (CSS) + `core/segmentado.py` | Control segmentado (una opción entre pocas). La raya entre opciones es un hueco de 1 px del color del borde; en el teléfono, 44 px de alto y 8 a cada lado. Si no cabe en una línea, filas REPARTIDAS e iguales (6 → 3 + 3, 7 → 4 + 3) por el ancho de SU hueco, también con el menú abierto (v760). Nunca dentro de un `st.container(horizontal=True)`. |
 | `theme.dinero` / `dinero_html` | kit | Importes («-$128»; escapa el `$` para que dos no sean LaTeX). |
 | `theme.dinero_justo` | kit | Lo que PROMETE una cifra (un botón «Invoice $137.50», un precio, lo que queda por facturar): céntimos solo cuando los hay («$138», «$137.50»). `dinero(x, 0)` es para un resumen que redondea a propósito (v743). |
 | `theme.icono` | kit | Icono dentro de HTML. |
