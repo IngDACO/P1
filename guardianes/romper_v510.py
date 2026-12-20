@@ -71,9 +71,10 @@ ROTURAS = [
     ('⚠️ un 429 vuelve a culpar a la configuracion', "core/catalogo.py",
      # v582 · re-anclada: detrás va ahora la validación ÚNICA del alta y la edición
      '        return False, timeclock.motivo_sin_hoja()   # v510: no mientas, puede ser un 429'
-     + N + '    _err = _valida(tipo, nombre, costo_unit, horas_est, tarifa_hora)',
+     # v757 · re-anclada: la validación lleva ahora el precio de venta (`tarifa_venta_`, D7); la misma rotura
+     + N + '    _err = _valida(tipo, nombre, costo_unit, horas_est, tarifa_hora, tarifa_venta_)',
      '        return False, t("Google Sheets is not configured.")'
-     + N + '    _err = _valida(tipo, nombre, costo_unit, horas_est, tarifa_hora)'),
+     + N + '    _err = _valida(tipo, nombre, costo_unit, horas_est, tarifa_hora, tarifa_venta_)'),
     ('⚠️ los dos motivos dan el MISMO mensaje (el arreglo no hace nada)',
      "core/timeclock.py",
      '    return t("The sheet could not be opened right now — this is usually a temporary "'

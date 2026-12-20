@@ -393,8 +393,11 @@ def _precio(grupo, tp, pref, actual=None) -> dict:
             _m = float(auth.group_margin_default(grupo) or 0)
         except Exception:
             _m = 0.0
+        # v757 · D7: un servicio con precio de venta por hora empieza en horas × ese precio (no en el margen por
+        # defecto): lo decidió la empresa en el catálogo
+        _pv = CAT.precio_venta_de(it, cant)
         _g0 = float(actual["ganancia"]) if "ganancia" in actual and actual.get("catalogo_id") == el \
-            else round(costo * _m / 100.0, 2)
+            else (round(_pv - costo, 2) if _pv > 0 else round(costo * _m / 100.0, 2))
         gan = c.number_input(t("Profit ($)"), value=_g0, step=10.0, key=f"{pref}_gan_{el}")
         precio = d.number_input(t("Price ex GST"), min_value=0.0, value=round(costo + gan, 2), step=10.0,
                                 key=f"{pref}_prec_{el}_{round(costo + gan, 2)}",
@@ -403,6 +406,9 @@ def _precio(grupo, tp, pref, actual=None) -> dict:
         st.caption(t("Cost from the catalogue: {h} h × {r} = **{c}** · the {h} h are what the job is measured "
                      "against (hours from the time clock).", h=f"{horas:g}", r=T.dinero_justo(it.get("HourlyRate")),
                      c=T.dinero_justo(costo)))
+        if _pv > 0:
+            st.caption(t(":material/sell: Sell price from the catalogue: {h} h × {v} = **{p}**.", h=f"{horas:g}",
+                         v=T.dinero_justo(CAT.tarifa_venta(it)), p=T.dinero_justo(_pv)))
         return {"origen": "catalogue", "catalogo_id": el, "concepto": str(it.get("Name", "")), "cantidad": cant,
                 "horas": horas, "costo": costo, "ganancia": round(float(precio) - costo, 2),
                 "precio": round(float(precio), 2)}
@@ -915,15 +921,34 @@ def _pedir_precio(job, grupo) -> None:
     """E1 (aprobada el 06/12): un aislado SIN precio no sale a $0. «Close and invoice» lo pide aquí, con lo que costó
     a la vista; se guarda en el trabajo (tecleado) antes de cerrarlo."""
     from core import expenses as E
+    from core import finance as F
     jid = str(job.get("ID", ""))
     try:
         _c = E.costo_trabajo(jid, grupo)["total"]
     except Exception:
         _c = 0.0
+    # v757 · D7 del tracker: lo que saldría por el OFICIO de cada uno (horas × su precio de venta + recibos a costo).
+    # Es una propuesta: la caja la trae puesta y la oficina la cambia; se guarda solo con el botón.
+    try:
+        _po = F.precio_por_oficios(jid, grupo)
+    except Exception:
+        _po = {"total": 0.0, "personas": [], "sin_oficio": [], "compras": 0.0}
     with st.container(border=True, key=f"jobd_precio_box_{jid}"):
         st.markdown(t(":material/sell: **This job has no price yet.** It cost {c} so far: what do you charge for it?",
                       c=T.dinero_justo(_c)))     # v744 · como «Cost so far» de la ficha
-        v = st.number_input(t("Price ex GST"), min_value=0.0, value=0.0, step=50.0, key=f"jobd_precio_{jid}")
+        if _po["personas"]:
+            _ne = _nombres([x["usuario"] for x in _po["personas"]] + list(_po["sin_oficio"]))
+            st.caption(t(":material/engineering: From their trades: {x}{r} = **{p}**.", x="; ".join(
+                f"{_ne.get(x['usuario'], x['usuario'])} {x['horas']:g} h × {T.dinero_justo(x['venta'])} "
+                f"({x['oficio']})" for x in _po["personas"]),
+                r=(t(" + receipts at cost {c}", c=T.dinero_justo(_po["compras"])) if _po["compras"] > 0 else ""),
+                p=T.dinero_justo(_po["total"])))
+        if _po["sin_oficio"]:
+            _ne = _nombres(list(_po["sin_oficio"]))
+            st.caption(t(":material/person_alert: No trade with a sell price, so their hours are not in that figure: "
+                         "{x} (set it in Planning → Workers).", x=", ".join(_ne.get(u, u) for u in _po["sin_oficio"])))
+        v = st.number_input(t("Price ex GST"), min_value=0.0, value=float(_po["total"] if _po["personas"] else 0.0),
+                            step=50.0, key=f"jobd_precio_{jid}")
         if st.button(t(":material/receipt_long: Save the price, close and invoice"), type="primary", width="stretch",
                      key=f"jobd_precio_ok_{jid}", disabled=v <= 0):
             _diferir("cerrar_facturar", jid, precio=float(v))

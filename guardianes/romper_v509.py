@@ -57,10 +57,12 @@ ROTURAS = [
 
     # ── la hoja ──
     ('«QtyRule» deja de ser la ULTIMA columna', "core/catalogo.py",
-     '           "QtyRule"]', '           "QtyRule", "Zzz"]'),
+     # v757 · re-anclada: detrás de «QtyRule» va ahora «SellRate» (D7), así que es la PENÚLTIMA; la misma rotura
+     '           "QtyRule",', '           "QtyRule", "Zzz",'),
     ('falta el valor en la fila posicional del catalogo', "core/catalogo.py",
-     '                      str(qty_rule or "")],    # v509: de dónde sale su cantidad',
-     '                      ],'),
+     # v757 · re-anclada: detrás va ahora el precio de venta (`_venta`, D7); la misma rotura
+     '                      str(qty_rule or ""),     # v509: de dónde sale su cantidad',
+     '                      '),
 
     # ── la pantalla ──
     ('⚠️ la pantalla REEMPLAZA lo ya escrito en vez de añadir',

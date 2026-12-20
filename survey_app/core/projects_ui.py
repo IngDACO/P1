@@ -5570,6 +5570,7 @@ def _editor_ganancia_hora(pid, _items, _gh, _T):
     # columna OCULTA (`Usuario`: None en el column_config) y es la que se lee al guardar.
     # Leer el nombre para guardar sería indexar por algo que puede repetirse (v306).
     _nm = _etq_us([str(x.get("usuario", "")) for x in _items])
+    _gen = st.session_state.get(f"_gh_gen_{pid}", 0)          # v757 · ver la clave de la tabla
     _ed = st.data_editor(
             pd.DataFrame([{
                 "Usuario": str(x.get("usuario", "")),
@@ -5582,7 +5583,9 @@ def _editor_ganancia_hora(pid, _items, _gh, _T):
                 "Ganas": round(P._num(x.get("horas"))
                                * P._num(_gh.get(str(x.get("usuario", "")), 0)), 2),
             } for x in _items]),
-            hide_index=True, width="stretch", key=f"gh_ed_{pid}",
+            # ⚠️ v757 · la clave lleva GENERACIÓN: «Use their trade prices» guarda otras ganancias y la tabla con la misma
+            # clave seguiría enseñando lo tecleado antes (trampa 31: un data_editor se vacía con OTRA clave)
+            hide_index=True, width="stretch", key=f"gh_ed_{pid}_{_gen}",
             # ⚠️ Solo se teclea la GANANCIA. Precio/h y «Ganas» son consecuencia y van
             # bloqueados, igual que en la cotización (v355).
             disabled=["Usuario", "Persona", "Horas", "Costo/h", "Precio/h", "Ganas"],
@@ -5610,6 +5613,7 @@ def _editor_ganancia_hora(pid, _items, _gh, _T):
     st.caption(t("With these values you would make **{x}** on the labour clocked so far. "
                  "Materials are invoiced at cost.")
                .replace("{x}", _T.dinero(_tot)))
+    _por_oficio(pid, _items, _gh, _nm, _T)        # v757 · D7: el precio de su oficio, con un botón
     _c1, _c2 = st.columns([2, 1])
     if _c1.button(t(":material/save: Save profits"), key=f"gh_save_{pid}",
                   type="primary", width="stretch"):
@@ -5626,6 +5630,51 @@ def _editor_ganancia_hora(pid, _items, _gh, _T):
         ok, msg = P.set_ganancia_hora(pid, {})
         (flash.exito if ok else st.error)(msg)
         if ok:
+            st.rerun()
+
+
+def _por_oficio(pid, _items, _gh, _nm, _T):
+    """v757 · D7 del tracker: el precio por hora del OFICIO de cada persona (Planning → Workers → Trade, un servicio
+    del Catálogo con precio de venta). Se ofrece, no se aplica solo: «Use their trade prices» pone la ganancia/h =
+    precio de venta − su costo/h de los que tienen oficio (los demás se quedan como estaban) y se guarda con el botón.
+    Un oficio que vende por debajo de lo que cuesta esa persona no se aplica: se dice."""
+    from core import auth, catalogo as CAT
+    try:
+        _g = str((P.get_project(pid) or {}).get("Grupo", ""))
+        _of = auth.trade_map(_g) if _g else {}
+    except Exception:
+        return
+    _usa, _bajo = {}, []
+    for x in _items:
+        u = str(x.get("usuario", ""))
+        it = CAT.get_item(_of.get(u, "")) if _of.get(u) else None
+        v = CAT.tarifa_venta(it) if it else 0.0
+        if v <= 0:
+            continue
+        c = P._num(x.get("tarifa"))
+        if v <= c:
+            _bajo.append(f"{_nm.get(u, u)} ({str(it.get('Name', ''))} {_T.dinero_justo(v)}/h ≤ {_T.dinero_justo(c)}/h)")
+            continue
+        _usa[u] = (round(v - c, 2), v, str(it.get("Name", "")))
+    if not _usa and not _bajo:
+        return
+    if _usa:
+        st.caption(t(":material/engineering: Their trades sell at: {x}.", x="; ".join(
+            f"{_nm.get(u, u)} {_T.dinero_justo(v)}/h ({n})" for u, (_g, v, n) in _usa.items())))
+    if _bajo:
+        st.caption(t(":material/warning: These trades sell at or below what the person costs, so they are not used: {x}.",
+                     x="; ".join(_bajo)))
+    _igual = all(abs(P._num(_gh.get(u, 0)) - g) < 0.005 for u, (g, _v, _n) in _usa.items())
+    if _usa and st.button(t(":material/sell: Use their trade prices"), key=f"gh_oficio_{pid}", width="stretch",
+                          disabled=_igual,
+                          help=t("Sets each person's profit/h so that their price/h is the sell price of their trade. "
+                                 "Whoever has no trade keeps what they have.")):
+        _nuevo = {str(k): P._num(v) for k, v in (_gh or {}).items() if P._num(v) > 0}
+        _nuevo.update({u: g for u, (g, _v, _n) in _usa.items()})
+        ok, msg = P.set_ganancia_hora(pid, _nuevo)
+        (flash.exito if ok else st.error)(msg)
+        if ok:
+            st.session_state[f"_gh_gen_{pid}"] = st.session_state.get(f"_gh_gen_{pid}", 0) + 1
             st.rerun()
 
 

@@ -61,6 +61,10 @@ def _regla_lbl(r) -> str:
 _AYUDA_REGLA = ("Used by Quotes → «Price it from the drawing»: the quantity of this item is "
                 "taken from the PDF of the drawing (fixed, one per stop, or one per stop "
                 "minus one). «Manual» = you set it by hand on each quote.")
+# v757 · D7 del tracker
+_AYUDA_VENTA = ("What the client is charged per hour of this service. With it, quotes and the price of a job start "
+                "at hours × this price, and the service can be a person's trade (Planning → Workers). Empty: it is "
+                "priced by profit when quoting, as before. The rate/hour above is what it costs you.")
 
 
 def render_catalogo(grupo):
@@ -135,6 +139,9 @@ def render_catalogo(grupo):
                 # en `tabla.celda`). Un producto no tiene horas, y se veía «None».
                 "Horas": (tabla.celda(i.get("EstHours"), 2)
                           if str(i.get("Type", "")) == CAT.SERVICIO else ""),
+                # v757 · D7: lo que se COBRA por hora (vacío = se cotiza por margen). Texto, no NaN (`tabla.celda`)
+                # (sin escapar el «$»: una celda no es markdown)
+                "Venta": (T.dinero_justo(CAT.tarifa_venta(i), html=True) + "/h" if CAT.tarifa_venta(i) > 0 else ""),
                 "Activo": _activo_txt(i),
             } for i in items])
             # «Active» solo cuando se ven los desactivados: si no, era una columna de 🟢
@@ -151,6 +158,9 @@ def render_catalogo(grupo):
                                    "Tipo": st.column_config.TextColumn(t("Type")),
                                    "Unidad": st.column_config.TextColumn(t("Unit")),
                                    "Horas": tabla.derecha(t("Hours")),
+                                   "Venta": st.column_config.TextColumn(
+                                       t("Sell/h"), help=t("Service: what the client is charged per hour. "
+                                                           "Empty: it is priced by profit when quoting.")),
                                    "Activo": st.column_config.TextColumn(t("Status"))}))
             _s = getattr(_ev, "selection", None)
             _fs = ([c[0] for c in (getattr(_s, "cells", None) or [])]
@@ -221,6 +231,10 @@ def _alta(grupo, vacio=False):
                                         key=f"cat_new_h_{_g}")
                 tarifa = c4.number_input(t("Rate/hour (cost)"), min_value=0.0, step=5.0,
                                          key=f"cat_new_r_{_g}")
+                # v757 · D7: el precio de VENTA por hora (opcional). Con él, la cotización y el precio de un trabajo
+                # salen de aquí, y se le puede poner como oficio a una persona (Planning → Workers)
+                venta = st.number_input(t("Sell price/hour (optional)"), min_value=0.0, step=5.0,
+                                        key=f"cat_new_v_{_g}", help=t(_AYUDA_VENTA))
                 costo, unidad = 0.0, ""
             else:
                 c3, c4 = st.columns(2)
@@ -228,7 +242,7 @@ def _alta(grupo, vacio=False):
                                         key=f"cat_new_c_{_g}")
                 unidad = c4.selectbox(t("Unit"), CAT.UNIDADES, key=f"cat_new_uni_{_g}",
                                       format_func=_etq)
-                horas = tarifa = 0.0
+                horas = tarifa = venta = 0.0
             # ⚠️ v582 · sin esto «Price it from the drawing» no podía proponer NADA: todos los
             # artículos nacían «manual» y la cotización mandaba a ponerlo aquí, donde no estaba
             regla = st.selectbox(t("Quantity from the drawing"), list(QP.REGLAS),
@@ -248,7 +262,7 @@ def _alta(grupo, vacio=False):
                 ok, msg = CAT.crear(grupo, nombre, tipo=tipo, costo_unit=costo,
                                     horas_est=horas, tarifa_hora=tarifa, unidad=unidad,
                                     categoria=categoria, descripcion=desc,
-                                    creado_por=_creado_por(), qty_rule=regla)
+                                    creado_por=_creado_por(), qty_rule=regla, tarifa_venta_=venta)
                 if ok:
                     st.session_state["_cat_new_gen"] = _g + 1
                     st.session_state.pop("_cat_dupde", None)
@@ -335,8 +349,12 @@ def _detalle(grupo, cid):
                                     value=float(_num(it.get("EstHours"))))
             tarifa = c4.number_input(t("Rate/hour (cost)"), min_value=0.0, step=5.0,
                                      value=float(_num(it.get("HourlyRate"))))
+            # v757 · D7: el precio de venta por hora (0 = por margen)
+            venta = st.number_input(t("Sell price/hour (optional)"), min_value=0.0, step=5.0,
+                                    value=float(CAT.tarifa_venta(it)), help=t(_AYUDA_VENTA))
             # v582 · un servicio sin unidad (ver `catalogo.crear`)
-            campos = {"EstHours": horas, "HourlyRate": tarifa, "Unit": ""}
+            campos = {"EstHours": horas, "HourlyRate": tarifa, "Unit": "",
+                      "SellRate": str(venta) if venta > 0 else ""}
         else:
             c3, c4 = st.columns(2)
             costo = c3.number_input(t("Unit cost"), min_value=0.0, step=1.0,
@@ -346,7 +364,8 @@ def _detalle(grupo, cid):
                 # v582 · de servicio a producto: no trae unidad (o trae la «hora» de antes)
                 _unis, _uni = list(CAT.UNIDADES), 0
             unidad = c4.selectbox(t("Unit"), _unis, index=_uni, format_func=_etq)
-            campos = {"UnitCost": costo, "Unit": unidad}
+            # v757 · un producto no lleva precio de venta por hora (de servicio a producto, se quita)
+            campos = {"UnitCost": costo, "Unit": unidad, "SellRate": ""}
         _rg = CAT.regla_de(it)
         regla = st.selectbox(t("Quantity from the drawing"), list(QP.REGLAS),
                              index=list(QP.REGLAS).index(_rg), format_func=_regla_lbl,

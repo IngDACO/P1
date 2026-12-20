@@ -363,7 +363,9 @@ chk("al generar, el aviso de quién quedó fuera por una jornada de más de 16 h
 
 # ═════════════════════════════════════════════════════════════════════════════
 sec("4. La colilla (H25)")
-chk("Login lleva la columna SuperFund, al final", A.LOGIN_HEADERS[-1] == "SuperFund")
+# v757 · al día: detrás va «Trade» (el oficio, D7 del tracker); SuperFund sigue al final de lo de antes
+chk("Login lleva la columna SuperFund, al final (detrás, solo Trade, v757)",
+    A.LOGIN_HEADERS[A.LOGIN_HEADERS.index("SuperFund"):] == ["SuperFund", "Trade"])
 _n, _fu = funcion("core/auth_ui.py", "_ficha_usuario")
 chk("…y se pone en la ficha de la persona", 'auth.set_login_setting(sel, "SuperFund", _sf)' in _fu)
 from core import payslip_pdf as PP                                         # noqa: E402

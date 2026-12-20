@@ -811,19 +811,29 @@ def _mobile_back_trap():
 # envoltorio pone en cada entrada (se apunta al cambiar: `pushState`/`replaceState` envueltos, pasan tal cual). En
 # local no hay envoltorio (arriba = el marco de la app) y no se instala. `__copexApp` se renueva en cada pasada: un
 # marco de la app recargado es otra ventana.
+# ⚠️ v757 · (visto al medir v756) el ADELANTE no llegaba: al pulsar «←» por el atrás del navegador, la app cambia de
+# pantalla y el envoltorio apunta esas URL con `pushState` (hasta 3 por pantalla), que BORRA lo que había hacia
+# adelante. Durante 4 s tras un atrás/adelante del navegador, esos `pushState` se apuntan con `replaceState` en la
+# entrada donde estás, y lo de adelante sigue ahí. La dirección ya no sale del `idx` del envoltorio (con las entradas
+# reescritas deja de decir la posición): cada entrada lleva la NUESTRA (`__cpx`, un campo más en su estado que el
+# envoltorio no lee); las de antes de instalarse, su `idx`.
 _TRAMPA_ARRIBA = (
     "<script>(function(){try{var P=window.parent,T=window.top;if(!T||T===P)return;T.__copexApp=P;"
     "if(T.__copexBackTop)return;T.__copexBackTop=true;"
-    "var ix=function(){try{var s=T.history.state;return s&&typeof s.idx==='number'?s.idx:null;}catch(e){return null;}};"
-    "T.__copexIdx=ix();"
-    "['pushState','replaceState'].forEach(function(m){var o=T.history[m];T.history[m]=function(){"
-    "var r=o.apply(this,arguments);T.__copexIdx=ix();return r;};});"
-    "T.addEventListener('popstate',function(ev){var n=(ev&&ev.state&&typeof ev.state.idx==='number')?ev.state.idx:null;"
-    "var o=T.__copexIdx;T.__copexIdx=n;var A=T.__copexApp;if(!A||!A.document)return;"
-    "var sel=(n!==null&&o!==null&&n>o)?'.st-key-nav_fwd_btn button':'.st-key-nav_back_btn button';"
-    "var bs=A.document.querySelectorAll(sel);for(var i=0;i<bs.length;i++){var b=bs[i];"
-    "if(!b.disabled&&b.offsetParent!==null){b.click();return;}}"
-    "if(bs.length&&!bs[0].disabled){bs[0].click();}});}catch(e){}})();</script>")
+    "var H=T.history,oP=H.pushState,oR=H.replaceState;"
+    "var posOf=function(s){return s&&typeof s.__cpx==='number'?s.__cpx:(s&&typeof s.idx==='number'?s.idx:null);};"
+    "var withPos=function(s,n){return (s&&typeof s==='object')?Object.assign({},s,{__cpx:n}):s;};"
+    "T.__copexPos=posOf(H.state);if(T.__copexPos===null)T.__copexPos=0;T.__copexUntil=0;"
+    "H.pushState=function(s,ti,u){var r;if(Date.now()<T.__copexUntil){r=oR.call(this,withPos(s,T.__copexPos),ti,u);}"
+    "else{T.__copexPos+=1;r=oP.call(this,withPos(s,T.__copexPos),ti,u);}return r;};"
+    "H.replaceState=function(s,ti,u){return oR.call(this,withPos(s,T.__copexPos),ti,u);};"
+    "T.addEventListener('popstate',function(ev){var n=posOf(ev&&ev.state),o=T.__copexPos;if(n!==null)T.__copexPos=n;"
+    "var A=T.__copexApp;if(!A||!A.document||n===o)return;"
+    "var sel=(n!==null&&n>o)?'.st-key-nav_fwd_btn button':'.st-key-nav_back_btn button';"
+    "var bs=A.document.querySelectorAll(sel),hit=null;for(var i=0;i<bs.length;i++){"
+    "if(!bs[i].disabled&&bs[i].offsetParent!==null){hit=bs[i];break;}}"
+    "if(!hit&&bs.length&&!bs[0].disabled)hit=bs[0];"
+    "if(hit){T.__copexUntil=Date.now()+4000;hit.click();}});}catch(e){}})();</script>")
 
 
 def render_topbar(grupo):
@@ -1320,11 +1330,13 @@ def _pantalla_busqueda(q: str, grupo) -> bool:
         return True
 
     res = buscar(qn, grupo)
-    _c1, _c2 = st.columns([6, 1])
-    _c1.markdown(f"#### :material/search: {len(res)} result(s) for «{qn}»")
-    if _c2.button(t("Clear"), key="busq_limpiar", width="stretch"):
-        st.session_state["_search_clear"] = True
-        st.rerun()
+    # ⚠️ v757 · lo visto al medir v756: en una columna de 1/7, con el menú abierto (796 px), «Clear» se partía en
+    # «Clea / r». En una fila FLEXIBLE el botón toma su ancho y el título el resto.
+    with st.container(horizontal=True, gap="small", vertical_alignment="center", key="cpx_busq_cab"):
+        st.markdown(f"#### :material/search: {len(res)} result(s) for «{qn}»")
+        if st.button(t("Clear"), key="busq_limpiar", width="content", wrap=False):
+            st.session_state["_search_clear"] = True
+            st.rerun()
 
     if not res:
         st.info(t(":material/search_off: No matches in projects, people, jobs, the library, assets, invoices or quotes. The search covers name, ID, number, client, location, login, email, brand, model and serial."))

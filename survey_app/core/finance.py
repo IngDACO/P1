@@ -46,6 +46,39 @@ def precio_trabajo(job) -> float:
         return 0.0
 
 
+def precio_por_oficios(jid: str, grupo: str) -> dict:
+    """Lo que se COBRARÍA por un trabajo según el oficio de cada persona (v757, D7 del tracker): sus horas del fichaje
+    × el precio de venta por hora de su oficio (`Login.Trade` → `Catalogue.SellRate`), más los recibos a COSTO (la regla
+    de v360: los materiales van a costo). Es una PROPUESTA para «Close and invoice» de un trabajo sin precio: la
+    oficina la ve y la cambia; no se guarda sola.
+
+    {total, mano_obra, compras, personas:[{usuario, horas, oficio, venta, importe}], sin_oficio:[usuario]}.
+    `sin_oficio` = gente con horas y sin oficio con precio: sus horas NO suman (y la pantalla lo dice)."""
+    from core import catalogo as CAT
+    c = E.costo_trabajo(jid, grupo)
+    try:
+        oficios = auth.trade_map(grupo)
+    except Exception as e:
+        logger.warning("precio_por_oficios(%s): %s", jid, e)
+        oficios = {}
+    personas, sin = [], []
+    for x in c.get("personas") or []:
+        u = str(x.get("usuario", ""))
+        h = _num(x.get("horas"))
+        if h <= 0:
+            continue
+        it = CAT.get_item(oficios.get(u, "")) if oficios.get(u) else {}
+        v = CAT.tarifa_venta(it) if it and str(it.get("Group", "")) == str(grupo) else 0.0
+        if v <= 0:
+            sin.append(u)
+            continue
+        personas.append({"usuario": u, "horas": round(h, 2), "oficio": str(it.get("Name", "")), "venta": v,
+                         "importe": round(h * v, 2)})
+    mo = round(sum(p["importe"] for p in personas), 2)
+    return {"total": round(mo + _num(c.get("compras")), 2), "mano_obra": mo, "compras": round(_num(c.get("compras")), 2),
+            "personas": personas, "sin_oficio": sin}
+
+
 def _revenue_trabajo(pid: str, grupo: str, job: dict) -> dict:
     """El dinero de un TRABAJO (v727). La misma forma que `project_revenue`, `modelo` «trabajo».
 

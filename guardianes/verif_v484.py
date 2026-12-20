@@ -265,8 +265,9 @@ ck("...y lo dice", any(str(contable._MAX_DIAS) in a for a in _lg["avisos"]), Tru
 print("\n[6] el identificador de nómina")
 # ⚠️ v671 · tras ella va «SuperFund» (H25 del ciclo 2), también al final: la regla es que PayrollID quede DETRÁS
 # de las históricas y que lo nuevo vaya después, nunca en medio
-ck("la columna va al final (detrás, solo lo nuevo: SuperFund, v671)",
-   auth.LOGIN_HEADERS[auth.LOGIN_HEADERS.index("PayrollID"):], ["PayrollID", "SuperFund"])
+# v757 · al día: y detrás, «Trade» (el oficio de la persona, D7 del tracker), también al final
+ck("la columna va al final (detrás, solo lo nuevo: SuperFund, v671; Trade, v757)",
+   auth.LOGIN_HEADERS[auth.LOGIN_HEADERS.index("PayrollID"):], ["PayrollID", "SuperFund", "Trade"])
 # ⚠️ Y lo que de verdad protege la regla: que NADA se cuele antes de las históricas.
 # Comprobar solo el último elemento dejaba pasar una columna insertada en medio, que
 # es justo el fallo de v363 — las filas se escriben por POSICIÓN.
@@ -275,7 +276,7 @@ _HIST = ["User", "Password", "Role", "Name", "Active", "Group", "SessionToken",
 ck("las columnas históricas siguen en su orden y al principio",
    auth.LOGIN_HEADERS[:len(_HIST)], _HIST)
 # v671 · y detrás de PayrollID, SuperFund (H25 del ciclo 2)
-ck("...y lo nuevo va DESPUÉS", auth.LOGIN_HEADERS[len(_HIST):], ["PayrollID", "SuperFund"])
+ck("...y lo nuevo va DESPUÉS", auth.LOGIN_HEADERS[len(_HIST):], ["PayrollID", "SuperFund", "Trade"])
 ck("sin duplicados en la cabecera",
    len(auth.LOGIN_HEADERS), len(set(auth.LOGIN_HEADERS)))
 # ⚠️ `_COL` se DERIVA desde v433: si volviera a escribirse a mano, la escritura

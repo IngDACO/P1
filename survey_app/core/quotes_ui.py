@@ -251,6 +251,11 @@ def _editor_lineas(grupo, key: str, lineas: list) -> list:
         return lineas
 
     st.markdown(t("**Lines** — enter **how much you want to make** on each item; the markup % and the price follow on their own"))
+    # v757 · D7: las que salen del precio de venta por hora del catálogo, dichas (su ganancia no es el margen por defecto)
+    _por_venta = [str(l.get("concepto", "")) for l in lineas if _num(l.get("tarifa_venta")) > 0]
+    if _por_venta:
+        st.caption(t(":material/sell: Priced at the sell price per hour of the catalogue (hours × sell price): {x}. "
+                     "Type another profit to change it on this quote.", x=", ".join(_por_venta)))
     ed = st.data_editor(
         pd.DataFrame([{
             "Concepto": l.get("concepto", ""),

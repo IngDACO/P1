@@ -339,17 +339,47 @@ def _p_credenciales(c, grupo, k, **_):
     _caso(f"{c['tipo']} — {c['nombre']}",
           (t("expired {n} d ago", n=-int(c["dias"])) if c["dias"] < 0 else t("expires in {n} d", n=c["dias"]))
           + f" ({dmy(c.get('vencimiento'))})")
+    # ⚠️ v757 · D9 del tracker: la tarjeta nueva PRIMERO y FUERA del formulario: la IA lee su caducidad y la pone en
+    # «New expiry» (asignada antes de pintarse, trampa 31); la oficina la comprueba y guarda
+    arch = st.file_uploader(t("The new card (optional)"), type=["pdf", "png", "jpg", "jpeg"], key=f"{k}_a",
+                            help=t("The assistant reads its expiry and puts it below. Check it and save."))
+    _leer_renovada(arch, c, grupo, k)
     with st.form(f"{k}_form", enter_to_submit=False, border=False):
-        a, b = st.columns([1, 1.3], vertical_alignment="bottom")
-        nf = a.date_input(t("New expiry"), value=None, format="DD/MM/YYYY", key=f"{k}_f",
-                          min_value=clock.today(grupo))
-        arch = b.file_uploader(t("The new card (optional)"), type=["pdf", "png", "jpg", "jpeg"], key=f"{k}_a")
+        nf = st.date_input(t("New expiry"), value=None, format="DD/MM/YYYY", key=f"{k}_f",
+                           min_value=clock.today(grupo))
         if st.form_submit_button(t("Save the renewed one"), type="primary", key=f"{k}_ok"):
             if nf is None:
                 flash.error(t("Set the new expiry date."))
                 st.rerun()
             _pedir(a="renovar", id=str(c.get("id", "")), usuario=c["usuario"], tipo=c["tipo"], fecha=nf.isoformat(),
                    archivo=(arch.name, arch.getvalue(), arch.type or "application/octet-stream") if arch else None)
+
+
+def _leer_renovada(arch, c, grupo, k) -> None:
+    """v757 · D9: lo leído de la tarjeta nueva. Su caducidad va a «New expiry» UNA vez, si es posterior a hoy (una
+    anterior no es una renovación: se dice); y se avisa si la tarjeta parece de OTRO tipo o de otra persona."""
+    from core import auth_ui as AUI
+    _l, _m, nueva = AUI.lectura_tarjeta(arch, f"_crlec_{k}", grupo)
+    if arch is None:
+        return
+    if not _l:
+        AUI.aviso_sin_lectura(_m)
+        return
+    _v = _l.get("vencimiento")
+    _hoy = clock.today(grupo)
+    if _v and _v > _hoy:
+        if nueva:
+            st.session_state[f"{k}_f"] = _v
+        st.info(t(":material/auto_awesome: **Read from the card:** expires {d}. Check it and save.", d=dmy(_v.isoformat())))
+    elif _v:
+        st.warning(t(":material/event_busy: The card says it expires on {d}: that is not a renewal. Check the file.",
+                     d=dmy(_v.isoformat())))
+    else:
+        st.caption(t(":material/edit: No expiry could be read on the card: set it by hand."))
+    if _l.get("tipo") and str(c.get("tipo", "")) and _l["tipo"] != str(c.get("tipo", "")) \
+            and not (_l["tipo"] == "Other" and _l.get("tipo_otro")):
+        st.warning(t(":material/warning: This card looks like a **{x}**, not a {y}.", x=_l["tipo"], y=c.get("tipo", "")))
+    AUI.aviso_titular(str(_l.get("titular") or ""), str(c.get("nombre", "")))
 
 
 def _p_ausencias(c, grupo, k, **_):

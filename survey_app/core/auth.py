@@ -43,7 +43,11 @@ LOGIN_HEADERS = ["User", "Password", "Role", "Name", "Active", "Group",
                  "PayrollID",
                  # v671 · el fondo de super de la persona (nombre y nº de socio): una colilla australiana lo lleva
                  # (H25 del ciclo 2: salía «Superannuation $0.98» sin decir a qué fondo). OPCIONAL, al final → migra sola.
-                 "SuperFund"]
+                 "SuperFund",
+                 # v757 · D7 del tracker: el OFICIO de la persona = el ID de un servicio del Catálogo con precio de VENTA
+                 # por hora («Installer», «Electrician»…): lo que se le cobra al cliente por cada hora suya. `HourlyRate`
+                 # sigue siendo lo que CUESTA. OPCIONAL, al final → migra sola.
+                 "Trade"]
 GROUPS_SHEET   = "Groups"
 GROUPS_HEADERS = ["Group", "Description", "Active", "TimeZone", "DefaultMargin", "DefaultTax",
                   "DefaultSuper", "DefaultWithholding",
@@ -1064,6 +1068,48 @@ def etiqueta_usuarios(users) -> dict:
         _nom = str(u.get("Name") or "") or _u
         out[_u] = f"{_nom} ({_u})" if _n.get(str(u.get("Name") or ""), 0) > 1 else _nom
     return out
+
+
+def set_trade(usuario: str, servicio_id) -> tuple:
+    """El oficio de la persona (v757, D7): el ID de un servicio del Catálogo con precio de venta, o "" para quitarlo.
+    Decide lo que se le cobra al cliente por sus horas (el precio de un trabajo que se cierra sin precio)."""
+    lws, err = _get_login_ws()
+    if err:
+        return False, err
+    row, rec = _find_row(lws, usuario)
+    if row is None:
+        return False, t("User not found.")
+    _antes = dict(rec or {})
+    _val = str(servicio_id or "").strip()
+    # ⚠️ del Catálogo de SU empresa, y con precio de venta: un ID ajeno o sin precio no se guarda
+    if _val:
+        from core import catalogo as CAT
+        it = CAT.get_item(_val)
+        if not it or str(it.get("Group", "")) != str(_antes.get("Group", "")):
+            return False, t("That trade is not in this company's catalogue.")
+        if CAT.tarifa_venta(it) <= 0:
+            return False, t("That service has no sell price per hour: set it in Finance → Catalogue first.")
+    try:
+        lws.update_cell(row, _COL["Trade"], _val)
+    except Exception as e:
+        return False, f"Error: {e}"
+    _invalidate_login()
+    # v342: decide lo que se le cobra al cliente → deja rastro, como la tarifa
+    try:
+        from core import auditoria
+        auditoria.registrar("usuario", usuario, auditoria.diff(_antes, {"Trade": _val}),
+                            grupo=str(_antes.get("Group", "")))
+    except Exception as e:
+        logger.warning("auth.set_trade: auditoría: %s", e)
+    return True, (t("Trade saved.") if _val else t("Trade removed."))
+
+
+def trade_map(grupo: str = None) -> dict:
+    """{usuario: ID del servicio de su oficio} de la gente CON oficio (v757, D7). Por **usuario** (el ID de la
+    persona, regla v306); el respaldo por nombre de `rate_map` no hace falta: las horas ya llegan por usuario
+    (`timeclock.clave_de`)."""
+    return {str(u.get("User", "")): str(u.get("Trade", "")).strip()
+            for u in list_users(grupo) if u.get("User") and str(u.get("Trade", "")).strip()}
 
 
 def rate_map(grupo: str = None) -> dict:

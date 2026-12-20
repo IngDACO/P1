@@ -25,10 +25,12 @@ ROTURAS = [
     ("…o la carcasa del desplegable fantasma", "core/theme.py",
      [(':has([data-stale="true"]):not(:has([data-stale="false"])) {{\n', ' {{\n')]),
     ("⚠️ la edición vuelve a aceptar costo 0", CM,
-     [('    if any(k in escritos for k in ("Name", "Type", "UnitCost", "EstHours", "HourlyRate")):\n',
+     # v757 · re-anclada: la edición valida también el precio de venta («SellRate», D7); la misma rotura
+     [('    if any(k in escritos for k in ("Name", "Type", "UnitCost", "EstHours", "HourlyRate", "SellRate")):\n',
        "    if False:\n")]),
     ("…o el alta deja de validar", CM,
-     [("    _err = _valida(tipo, nombre, costo_unit, horas_est, tarifa_hora)\n    if _err:\n"
+     # v757 · re-anclada: la validación lleva ahora el precio de venta (`tarifa_venta_`, D7); la misma rotura
+     [("    _err = _valida(tipo, nombre, costo_unit, horas_est, tarifa_hora, tarifa_venta_)\n    if _err:\n"
        "        return False, _err\n", "")]),
     ("⚠️ un servicio vuelve a nacer con la unidad que le llegue («hora»)", CM,
      [('    if tipo == SERVICIO:\n        unidad = ""\n', "")]),
@@ -45,8 +47,9 @@ ROTURAS = [
      [('                    flash.exito(t("Item «{n}» created.", n=str(nombre).strip()))\n',
        '                    flash.exito(f"Item {msg} created.")\n')]),
     ("⚠️ la regla de cantidad no llega al motor", CU,
-     [("                                    creado_por=_creado_por(), qty_rule=regla)\n",
-       "                                    creado_por=_creado_por())\n")]),
+     # v757 · re-anclada: detrás va ahora el precio de venta (`tarifa_venta_=venta`, D7); la misma rotura
+     [("                                    creado_por=_creado_por(), qty_rule=regla, tarifa_venta_=venta)\n",
+       "                                    creado_por=_creado_por(), tarifa_venta_=venta)\n")]),
     ("⚠️ la tabla vuelve a `single-row` (tocar la celda solo la enmarca)", CU,
      [('                               on_select="rerun", selection_mode="single-cell",\n',
        '                               on_select="rerun", selection_mode="single-row",\n')]),

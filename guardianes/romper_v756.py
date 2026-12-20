@@ -148,16 +148,18 @@ ROTURAS = [
     ("(3) el PDF de OTRA obra decide el icono", PLU,
      [('and _pdf[1] == pid:', ':')]),
     ("⚠️ (4) el atrás del navegador pulsa «→»", HU,
-     [("var sel=(n!==null&&o!==null&&n>o)?'.st-key-nav_fwd_btn button':'.st-key-nav_back_btn button';",
-       "var sel=(n!==null&&o!==null&&n<o)?'.st-key-nav_fwd_btn button':'.st-key-nav_back_btn button';")]),
+     # v757 · re-anclada: la dirección sale ahora de la posición propia (`__cpx`); la misma rotura
+     [("var sel=(n!==null&&n>o)?'.st-key-nav_fwd_btn button':'.st-key-nav_back_btn button';",
+       "var sel=(n!==null&&n<o)?'.st-key-nav_fwd_btn button':'.st-key-nav_back_btn button';")]),
     ("(4) la trampa no se instala arriba", HU,
      [('if(b&&!b.disabled){b.click();}});}catch(e){}})();</script>" + _TRAMPA_ARRIBA)',
        'if(b&&!b.disabled){b.click();}});}catch(e){}})();</script>")')]),
     ("(4) la trampa se instala dos veces arriba (cada «←» saltaría dos)", HU,
      [('"if(T.__copexBackTop)return;T.__copexBackTop=true;"', '"T.__copexBackTop=true;"')]),
     ("(4) tras un pushState del envoltorio la dirección se pierde", HU,
-     [('"var r=o.apply(this,arguments);T.__copexIdx=ix();return r;};});"',
-       '"var r=o.apply(this,arguments);return r;};});"')]),
+     # v757 · re-anclada: el `pushState` envuelto apunta ahora la posición propia; la misma rotura (no la apunta)
+     [('"else{T.__copexPos+=1;r=oP.call(this,withPos(s,T.__copexPos),ti,u);}return r;};"',
+       '"else{r=oP.call(this,s,ti,u);}return r;};"')]),
     ("(4) en local (sin envoltorio) también se instala", HU,
      [('if(!T||T===P)return;T.__copexApp=P;', 'if(!T)return;T.__copexApp=P;')]),
     # ── lo visto en la tanda: una batería que deja un fichero en CRLF (romper_v459: 82 anclas muertas) ──

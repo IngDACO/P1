@@ -178,7 +178,10 @@ ck("...y no toca el resto de la linea",
 
 # ═════ 7 · la hoja y la pantalla ═════════════════════════════════════════════
 print("\n[7] catalogo y pantalla")
-ck("«QtyRule» es la ULTIMA columna del catalogo", CAT.HEADERS[-1], "QtyRule")
+# v757 · al día: detrás va «SellRate» (el precio de venta por hora, D7 del tracker), al final: la regla es que
+# QtyRule quede detrás de las de antes y lo nuevo después, nunca en medio (las filas se escriben por POSICIÓN)
+ck("«QtyRule» va detrás de las de antes, y solo lo nuevo después (SellRate, v757)",
+   CAT.HEADERS[CAT.HEADERS.index("QtyRule"):], ["QtyRule", "SellRate"])
 _tr = ast.parse(_fuente("core/catalogo.py"))
 _cr = next(n for n in ast.walk(_tr) if isinstance(n, ast.FunctionDef) and n.name == "crear")
 _ap = next((n for n in ast.walk(_cr) if isinstance(n, ast.Call)

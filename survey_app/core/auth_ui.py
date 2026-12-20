@@ -139,6 +139,109 @@ def _fecha_input(col, label, valor_actual="", *, key):
     return d.isoformat() if d else ""
 
 
+_MOTIVO_LECTURA = {
+    "no_key": "The assistant is not available here: fill it in by hand.",
+    "unreadable": "The assistant could not see a credential in that file: fill it in by hand.",
+    "nothing": "The assistant could not read anything useful on that card: fill it in by hand.",
+    "image": "That photo could not be opened: try a JPG or PNG, or fill it in by hand.",
+    "too_big": "That PDF is too big to read (over 5 MB): fill it in by hand.",
+}
+
+
+def _poner_lectura(kp, cg, lec) -> None:
+    """v757 · D9: lo leído de la tarjeta, ASIGNADO a los campos del alta antes de pintarse (trampa 31). Solo lo que se
+    leyó: un campo vacío en la lectura no pisa lo que ya hubiera."""
+    if lec.get("tipo"):
+        st.session_state[f"{kp}_tipo"] = lec["tipo"]
+    if lec.get("tipo_otro"):
+        st.session_state[f"{kp}_tipootro"] = lec["tipo_otro"]
+    if lec.get("numero"):
+        st.session_state[f"{kp}_num_{cg}"] = lec["numero"]
+    if lec.get("clase"):
+        st.session_state[f"{kp}_clase"] = lec["clase"]
+    if lec.get("emision"):
+        st.session_state[f"{kp}_emi_{cg}"] = lec["emision"]
+    if lec.get("vencimiento"):
+        st.session_state[f"{kp}_ven_{cg}"] = lec["vencimiento"]
+
+
+def lectura_tarjeta(arch, clave, grupo) -> tuple:
+    """v757 · D9 del tracker: la IA lee la foto de una credencial UNA vez por archivo (por su huella: cada pasada lo
+    trae otra vez). `(lectura | None, motivo | None, recien_leida)`. La usan el alta (aquí) y «Renew» del Home."""
+    import hashlib
+    from core import credencial_lectura as CLX
+    if arch is None:
+        st.session_state.pop(clave, None)
+        return None, None, False
+    datos = arch.getvalue()
+    sha = hashlib.sha256(datos).hexdigest()
+    lec = st.session_state.get(clave) or {}
+    nueva = lec.get("sha") != sha
+    if nueva:
+        if not CLX.disponible():
+            lec = {"sha": sha, "motivo": "no_key"}
+        else:
+            with st.spinner(t("Reading the card…")):
+                _l, _i = CLX.leer(datos, getattr(arch, "type", "") or "", hoy=clock.today(grupo))
+            lec = {"sha": sha, "lectura": _l, "motivo": None if _l else _i}
+        st.session_state[clave] = lec
+    return lec.get("lectura"), lec.get("motivo"), nueva
+
+
+def aviso_sin_lectura(motivo) -> None:
+    """Por qué no hay lectura de la tarjeta, y que se rellena a mano (v757)."""
+    _m = str(motivo or "")
+    st.caption(":material/edit: " + (t(_MOTIVO_LECTURA[_m]) if _m in _MOTIVO_LECTURA else
+                                      t("The card could not be read right now ({m}): fill it in by hand.", m=_m)))
+
+
+def aviso_titular(titular, nombre) -> None:
+    """El nombre impreso en la tarjeta, y un aviso si no se parece al de la persona (v757)."""
+    from core import credencial_lectura as CLX
+    if not titular:
+        return
+    if CLX.parecido_nombre(titular, nombre):
+        st.caption(t(":material/badge: Name on the card: {n}.", n=_lit(titular)))
+    else:
+        st.warning(t(":material/person_alert: The name on the card is **{n}**, not {p}: is it this person's "
+                     "card?", n=_lit(titular), p=_lit(nombre)))
+
+
+def _leer_tarjeta(arch, kp, cg, grupo, usuario) -> None:
+    """v757 · D9 del tracker: lee la tarjeta subida en el alta y rellena los campos UNA vez (luego manda lo que la
+    persona corrija); dice qué leyó, el nombre de la tarjeta, las otras clases de la misma tarjeta y lo que no valía.
+    Sin clave o sin lectura, se rellena a mano."""
+    _l, _m, nueva = lectura_tarjeta(arch, f"_crlec_{kp}_{cg}", grupo)
+    if arch is None:
+        return
+    if not _l:
+        aviso_sin_lectura(_m)
+        return
+    if nueva:
+        _poner_lectura(kp, cg, _l)
+    _partes = [x for x in (
+        (_l.get("tipo_otro") or _l.get("tipo", "")) if _l.get("tipo") else "",
+        t("No. {n}", n=_l["numero"]) if _l.get("numero") else "",
+        f"{t('class')} {_l['clase']}" if _l.get("clase") else "",
+        t("issued {d}", d=_dmy(_l["emision"].isoformat())) if _l.get("emision") else "",
+        t("expires {d}", d=_dmy(_l["vencimiento"].isoformat())) if _l.get("vencimiento") else "",
+    ) if x]
+    st.info(t(":material/auto_awesome: **Read from the card:** {x}. Check it below and press **Add**.",
+              x=_lit(" · ".join(_partes)) if _partes else "—"))
+    try:
+        _nom = str((auth.get_user(usuario) or {}).get("Name") or usuario)
+    except Exception:
+        _nom = usuario
+    aviso_titular(str(_l.get("titular") or ""), _nom)
+    if _l.get("otras"):
+        st.caption(t(":material/library_add: The same card also shows {x}: add each one as its own credential.",
+                     x=", ".join(_l["otras"])))
+    if _l.get("descartado"):
+        st.caption(t(":material/help: Some of what was read did not make sense and was left empty ({x}): fill it in "
+                     "from the card.", x=", ".join({"type": t("Type"), "issued": t("Issued"), "expiry": t("Expiry")}.get(x, x)
+                                         for x in _l["descartado"])))
+
+
 def _estado_cred(C, vence) -> str:
     """v627 · El estado de una credencial, dicho con su fecha: «expiring» no decía cuándo, y es lo
     primero que se pregunta en una obra."""
@@ -268,6 +371,18 @@ def render_credenciales(usuario, grupo, editable=False, key_prefix="cr"):
     admin_usr = st.session_state.get("auth", {}).get("usuario", "")
 
     with st.expander(t("Add credential"), icon=":material/add_circle:", key=f"{key_prefix}_exp_addcred"):
+        # ⚠️ v557 · como el alta de usuarios: `clear_on_submit=True` borraba lo escrito
+        # también cuando `C.add` fallaba. Se conserva, y se vacía solo al guardar
+        # (formulario por generación).
+        _cg = st.session_state.get(f"_crgen_{key_prefix}", 0)
+        # ⚠️ v757 · D9 del tracker: la foto va PRIMERO y FUERA del formulario. Al subirla, la IA lee la tarjeta y
+        # rellena los campos de abajo (se ASIGNAN antes de pintarse, trampa 31); la persona los comprueba y pulsa
+        # «Add»: nada se guarda solo. Dentro del formulario no habría pasada hasta el envío.
+        arch = st.file_uploader(t("Photo or document of the card (optional)"),
+                                type=["pdf", "png", "jpg", "jpeg"], key=f"{key_prefix}_file_{_cg}",
+                                help=t("The assistant reads it and fills in the fields below. Check them and "
+                                       "press Add: nothing is saved until you do."))
+        _leer_tarjeta(arch, key_prefix, _cg, grupo, usuario)
         # 'Tipo' va FUERA del form (v189): así, al cambiarlo, la app se re-renderiza
         # y podemos mostrar solo los campos que aplican — "especifica" para 'Otro' y
         # "Clase" solo para licencia de conducir. Dentro de un form no hay rerun hasta
@@ -278,10 +393,6 @@ def render_credenciales(usuario, grupo, editable=False, key_prefix="cr"):
         _es_lic  = (tipo == "Driver License")
         tipo_otro = (st.text_input(t("Specify the type"), key=f"{key_prefix}_tipootro")
                      if _es_otro else "")
-        # ⚠️ v557 · como el alta de usuarios: `clear_on_submit=True` borraba lo escrito
-        # también cuando `C.add` fallaba. Se conserva, y se vacía solo al guardar
-        # (formulario por generación).
-        _cg = st.session_state.get(f"_crgen_{key_prefix}", 0)
         with st.form(f"{key_prefix}_add_{usuario}_{_cg}", clear_on_submit=False, enter_to_submit=False):
             if _es_lic:
                 c1, c2 = st.columns(2)
@@ -293,8 +404,6 @@ def render_credenciales(usuario, grupo, editable=False, key_prefix="cr"):
             c3, c4 = st.columns(2)
             emi = _fecha_input(c3, t("Issued"), key=f"{key_prefix}_emi_{_cg}")
             ven = _fecha_input(c4, t("Expiry"), key=f"{key_prefix}_ven_{_cg}")
-            arch = st.file_uploader(t("Photo or document (optional)"),
-                                    type=["pdf", "png", "jpg", "jpeg"], key=f"{key_prefix}_file_{_cg}")
             nota = st.text_input(t("Note"), key=f"{key_prefix}_nota_{_cg}")
             if st.form_submit_button(t("Add")):
                 _tp = tipo_otro.strip() if (_es_otro and tipo_otro.strip()) else tipo
@@ -1536,6 +1645,50 @@ def _nombre_persona(u, grupo, k):
             st.error(msg)
 
 
+def _oficio(u, sel, grupo, k):
+    """v757 · D7 del tracker: el OFICIO de la persona, un servicio de mano de obra del Catálogo con su precio de VENTA
+    por hora. Lo usan el precio que se propone al cerrar un trabajo sin precio y la ganancia por hora de una obra. La
+    «Hourly rate» de al lado sigue siendo lo que CUESTA. Solo los servicios con precio de venta; el guardado se queda
+    en la lista aunque ya no lo tenga (si no, el selector lo cambiaría solo)."""
+    from core import catalogo as CAT
+    from core import theme as T
+    _t0 = str(u.get("Trade", "") or "").strip()
+    try:
+        _ofs = CAT.oficios(grupo, incluir=[_t0] if _t0 else ())
+    except Exception:
+        _ofs = []
+    _por_id = {str(i.get("ID", "")): i for i in _ofs}
+    if not _por_id and not _t0:
+        st.caption(t(":material/engineering: **Trade**: no labour service has a sell price per hour yet. Set one in "
+                     "Finance → Catalogue and choose it here."))
+        return
+    _etq_cat = CAT.etiqueta_items(_ofs)
+
+    def _etq_of(cid):
+        if not cid:
+            return t("— no trade —")
+        it = _por_id.get(cid)
+        if not it:
+            return t("{x} (not in the catalogue)", x=cid)
+        _v = CAT.tarifa_venta(it)
+        # (sin escapar el «$»: las opciones de un selector no son markdown, trampa 24)
+        return (f"{_etq_cat.get(cid, cid)} · " + (t("{p}/h sell", p=T.dinero_justo(_v, html=True)) if _v > 0
+                                                  else t("no sell price")))
+
+    _ops = [""] + list(_por_id) + ([_t0] if _t0 and _t0 not in _por_id else [])
+    ui.etiquetas_al_dia(f"{k}_oficio_{_t0}", _ops, _etq_of)       # v749: la etiqueta lleva el precio
+    # (`_t0` va SIEMPRE en `_ops`: sin el «… if _t0 in _ops else 0» que vigila verif_v487)
+    of = st.selectbox(t(":material/engineering: Trade"), _ops, index=_ops.index(_t0),
+                      key=f"{k}_oficio_{_t0}", format_func=_etq_of,
+                      help=t("What the client is charged for their hours: a labour service of Finance → Catalogue "
+                             "with its sell price per hour. The hourly rate is what they cost you."))
+    if st.button(t("Save trade"), key=f"{k}_saveoficio", width="stretch", disabled=of == _t0):
+        ok, msg = auth.set_trade(sel, of)
+        (flash.exito if ok else st.error)(msg)
+        if ok:
+            st.rerun()
+
+
 def _ficha_usuario(u, grupo, owner=False, sel_key="gp_fichasel"):
     """Ficha 360° de UN usuario: identidad, acceso, contacto, credenciales y su
     trabajo (v153). Antes había que elegir a la persona en 3 desplegables distintos
@@ -1624,6 +1777,7 @@ def _ficha_usuario(u, grupo, owner=False, sel_key="gp_fichasel"):
                 ok, msg = auth.set_rate(sel, tar); (flash.exito if ok else st.error)(msg)
                 if ok:
                     st.rerun()
+            _oficio(u, sel, grupo, k)        # v757 · D7: lo que se COBRA por sus horas (la tarifa es lo que cuesta)
         # ⚠️ v433: la FECHA DE ALTA decide el año de vacaciones de esa persona (en AU
         # va por aniversario, no por año natural). Sin ella el saldo se estima por año
         # natural y la pantalla del campo lo dice, así que aquí se ve qué falta.

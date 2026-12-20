@@ -125,7 +125,10 @@ try:
                         unidad="hora", creado_por="t", qty_rule="per_stop")
     _f = _w.filas[-1] if _w.filas else []
     chk("⚠️ un servicio nace SIN unidad aunque le llegue «hora»", ok and _f[5] == "", _f[:6])
-    chk("…y con su regla de cantidad (última columna)", _f[-1] == "per_stop", _f[-1:])
+    # v757 · al día: detrás de «QtyRule» va ahora «SellRate» (D7, vacío en un servicio sin precio de venta): la regla
+    # es la PENÚLTIMA columna, en su sitio de la cabecera
+    chk("…y con su regla de cantidad (su columna, la penúltima)",
+        _f[CAT.HEADERS.index("QtyRule")] == "per_stop" and _f[-1] == "", _f[-2:])
 finally:
     for _n, _v in _o.items():
         setattr(CAT, _n, _v)
@@ -275,7 +278,8 @@ print("\n5, 6, 12, 10. La tabla")
 _df = at.dataframe[0] if at.dataframe else None
 _v = _df.value if _df is not None else None
 chk("⚠️ el COSTO delante (se quedaba fuera de la vista a 846 px y en el móvil)",
-    _v is not None and list(_v.columns) == ["Item", "Costo", "Tipo", "Category", "Unidad", "Horas"],
+    # v757 · al día: + «Venta» (el precio de venta por hora de un servicio, D7), la última: el costo sigue delante
+    _v is not None and list(_v.columns) == ["Item", "Costo", "Tipo", "Category", "Unidad", "Horas", "Venta"],
     list(_v.columns) if _v is not None else None)
 _c = _cols(_df)
 chk("el nombre FIJADO", (_c.get("Item") or {}).get("pinned") is True)

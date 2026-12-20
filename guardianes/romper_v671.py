@@ -87,7 +87,8 @@ ROTURAS = [
     ("H25 · el detalle deja de avisar de lo que falta", PI,
      [("            if _faltan:\n                st.caption(", "            if False:\n                st.caption(")]),
     ("H25 · Login sin la columna", AU,
-     [('                 "SuperFund"]', "                 ]")]),
+     # v757 · re-anclada: detrás de «SuperFund» va ahora «Trade» (D7); la misma rotura (Login sin la columna)
+     [('                 "SuperFund",', "")]),
     ("H25 · la ficha no guarda el fondo", AI,
      [('ok, msg = auth.set_login_setting(sel, "SuperFund", _sf)', 'ok, msg = True, ""')]),
 ]

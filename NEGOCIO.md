@@ -56,6 +56,8 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   automática si hay *near miss* o un control en NO. Quien llega después también firma.
 - **Credenciales/tickets** por persona con vencimiento, documento y avisos automáticos, en dos niveles
   (v756): «Important» (vencida o a ≤ 30 días: también por correo/Telegram) y «Low» (a 2 meses, para planificar).
+  Desde v757 la IA lee la foto de la credencial (tipo, número, clase, emisión, caducidad y el nombre impreso, ~1
+  céntimo) y rellena el alta o la renovación; la persona lo comprueba y guarda.
 - **Ausencias**: el equipo pide vacaciones o día libre y avisa de bajas; al aprobar se escribe solo
   en el planificador y se paga en la nómina.
 - **Fichaje de dos relojes** (jornada + proyecto) con corrección de olvidos revisada por el admin.
@@ -63,6 +65,9 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 **Dinero**
 - **Cotizaciones** desde un catálogo propio: se escribe la **ganancia** y el margen sale solo;
   aceptar una cotización **crea la obra** con su presupuesto y su precio pactado.
+- **El oficio de cada persona** (v757): un servicio de mano de obra del catálogo con su **precio de venta** por
+  hora (el costo/hora sigue aparte). Lo usan la cotización (horas × precio de venta), el precio que se propone al
+  cerrar un trabajo sin precio (horas de cada uno × su oficio + recibos a costo) y la ganancia por hora de una obra.
 - **Facturas** con impuesto, cobros parciales y PDF; **nóminas** con colilla en PDF.
 - **Costos por obra**: compras con recibo, mano de obra, presupuesto, órdenes de compra (dinero
   comprometido) y curva de gasto.
@@ -446,4 +451,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 20/12/2026 (v532-v756).*
+*Última puesta al día del estado de hecho: 20/12/2026 (v532-v757).*

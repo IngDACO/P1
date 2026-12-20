@@ -46,7 +46,12 @@ HEADERS = ["ID", "Group", "Type", "Name", "Description", "Unit", "Category",
            # v509: de dónde sale la CANTIDAD de este ítem cuando se cotiza leyendo el
            # plano (`quote_from_plan.REGLAS`). ⚠️ AL FINAL (v363) y opcional: sin valor
            # vale `manual`, que es NO proponerlo — un ítem sin regla no se adivina.
-           "QtyRule"]
+           "QtyRule",
+           # v757 · D7 del tracker: el PRECIO DE VENTA por hora de un servicio de mano de obra (lo que se le cobra al
+           # cliente por cada hora de un «Installer», un «Electrician»…). `HourlyRate` sigue siendo el COSTO. Cada persona
+           # lleva su oficio (`Login.Trade` = el ID de un servicio con precio de venta). AL FINAL (v363) y opcional: sin
+           # él, el precio sale del margen, como siempre.
+           "SellRate"]
 
 PRODUCTO, SERVICIO = "product", "service"
 TIPOS = (PRODUCTO, SERVICIO)
@@ -137,6 +142,36 @@ def costo_de(item: dict, cantidad=1) -> float:
     if str(item.get("Type", "")) == SERVICIO:
         return round(_num(item.get("EstHours")) * _num(item.get("HourlyRate")) * c, 2)
     return round(_num(item.get("UnitCost")) * c, 2)
+
+
+def tarifa_venta(item: dict) -> float:
+    """El precio de VENTA por hora de un servicio (v757, D7), o 0: un producto no lo tiene y un servicio sin él se
+    cotiza por margen, como siempre."""
+    if str((item or {}).get("Type", "")) != SERVICIO:
+        return 0.0
+    return round(max(0.0, _num((item or {}).get("SellRate"))), 2)
+
+
+def precio_venta_de(item: dict, cantidad=1) -> float:
+    """Lo que se le COBRA al cliente por `cantidad` de un servicio con precio de venta (horas × precio de venta ×
+    cantidad), o 0 si no lo tiene. La pareja de `costo_de` (v757, D7)."""
+    v = tarifa_venta(item)
+    if v <= 0:
+        return 0.0
+    return round(_num(item.get("EstHours")) * v * _num(cantidad, 0.0), 2)
+
+
+def oficios(grupo, incluir=()) -> list:
+    """Los servicios ACTIVOS con precio de venta: lo que se le puede poner a una persona como oficio (v757, D7).
+    `incluir` = IDs que se añaden aunque ya no lo sean (el oficio guardado de alguien: no desaparece del selector)."""
+    out = [i for i in list_items(grupo, tipo=SERVICIO) if tarifa_venta(i) > 0]
+    _ya = {str(i.get("ID", "")) for i in out}
+    for cid in incluir or ():
+        if cid and str(cid) not in _ya:
+            it = get_item(cid)
+            if it:
+                out.append(it)
+    return out
 
 
 def horas_de(item: dict, cantidad=1) -> float:
@@ -246,7 +281,7 @@ def _next_id() -> str:
         return f"CAT-{mx + 1:05d}"
 
 
-def _valida(tipo, nombre, costo_unit, horas_est, tarifa_hora) -> str:
+def _valida(tipo, nombre, costo_unit, horas_est, tarifa_hora, tarifa_venta_=None) -> str:
     """Lo que un artículo necesita para poder COTIZARSE, o «» si lo tiene.
 
     ⚠️ v582 · UNA regla para el alta y la edición. Solo el alta la tenía: editar el costo
@@ -264,29 +299,35 @@ def _valida(tipo, nombre, costo_unit, horas_est, tarifa_hora) -> str:
             return t("A service needs estimated hours and an hourly rate greater than 0.")
     elif _num(costo_unit) <= 0:
         return t("The unit cost must be greater than 0.")
+    # v757 · D7: el precio de venta es opcional (0 = se cotiza por margen), pero nunca negativo
+    if tarifa_venta_ is not None and _num(tarifa_venta_) < 0:
+        return t("The sell price per hour cannot be negative.")
     return ""
 
 
 def crear(grupo, nombre, tipo=PRODUCTO, costo_unit="", horas_est="", tarifa_hora="",
           unidad="unit", categoria="", descripcion="", nota="", creado_por="",
-          qty_rule="") -> tuple:
+          qty_rule="", tarifa_venta_="") -> tuple:
     w = _ws()
     if w is None:
         return False, timeclock.motivo_sin_hoja()   # v510: no mientas, puede ser un 429
-    _err = _valida(tipo, nombre, costo_unit, horas_est, tarifa_hora)
+    _err = _valida(tipo, nombre, costo_unit, horas_est, tarifa_hora, tarifa_venta_)
     if _err:
         return False, _err
     # v582 · un servicio NO tiene unidad: cuesta horas × tarifa × cantidad, y la pantalla
     # le ponía «hora» (en español, y llegaba así al PDF: «1 hora» por un montaje de 8 h)
     if tipo == SERVICIO:
         unidad = ""
+    # v757 · D7: un producto no lleva precio de venta por hora
+    _venta = str(_num(tarifa_venta_)) if (tipo == SERVICIO and _num(tarifa_venta_) > 0) else ""
     cid = _next_id()
     try:
         w.append_row([cid, str(grupo), str(tipo), str(nombre).strip(), str(descripcion),
                       str(unidad), str(categoria), str(_num(costo_unit)),
                       str(_num(horas_est)), str(_num(tarifa_hora)), "SI", str(nota),
                       str(creado_por), clock.now(grupo).strftime("%Y-%m-%d %H:%M"),
-                      str(qty_rule or "")],    # v509: de dónde sale su cantidad
+                      str(qty_rule or ""),     # v509: de dónde sale su cantidad
+                      _venta],                 # v757 · D7: el precio de venta por hora
                      value_input_option="RAW")
     except Exception as e:
         return False, f"{t('Error saving')}: {e}"
@@ -324,10 +365,10 @@ def actualizar(cid, fields: dict) -> tuple:
         return False, t("No recognised field") + ": " + ", ".join(ignorados)
     # ⚠️ v582 · la MISMA validación que el alta, sobre cómo QUEDARÍA el artículo (lo que
     # hay más lo que cambia). Activar o desactivar no la pasa: no toca el precio.
-    if any(k in escritos for k in ("Name", "Type", "UnitCost", "EstHours", "HourlyRate")):
+    if any(k in escritos for k in ("Name", "Type", "UnitCost", "EstHours", "HourlyRate", "SellRate")):
         _q = dict(antes or {}, **escritos)
         _err = _valida(str(_q.get("Type", "")), _q.get("Name", ""), _q.get("UnitCost"),
-                       _q.get("EstHours"), _q.get("HourlyRate"))
+                       _q.get("EstHours"), _q.get("HourlyRate"), _q.get("SellRate"))
         if _err:
             return False, _err
     lote = [{"range": f"{_col_letter(_COL[k])}{row}", "values": [[str(v)]]}

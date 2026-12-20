@@ -142,14 +142,23 @@ def linea_de(item: dict, cantidad=1, margen_pct=None, ganancia=None) -> dict:
     como el usuario lo pide: «pongo lo que quiero ganar y el % sale solo»). Si llegan
     los dos, manda la ganancia — es el dato que la persona escribió.
 
+    ⚠️ v757 · D7 del tracker: un SERVICIO con precio de venta por hora (`SellRate`) sale a horas × ese precio, y el
+    margen es consecuencia: el precio de venta lo decidió la empresa en el catálogo, y un margen por defecto lo
+    pisaría. Solo una ganancia ESCRITA (la tecleada, o la que conserva `actualizar_precios`) manda sobre él. La
+    línea guarda el precio de venta usado (`tarifa_venta`): es parte del SNAPSHOT.
+
     ⚠️ SNAPSHOT: se copian el costo y el margen, no una referencia. Ver el módulo.
     """
     from core import catalogo as CAT
     cant = _num(cantidad, 0.0)
     costo = CAT.costo_de(item, cant)
+    _venta = CAT.tarifa_venta(item)
     if ganancia is not None:
         m = margen_de(costo, ganancia)
         precio = round(costo + _num(ganancia), 2)
+    elif _venta > 0:
+        precio = CAT.precio_venta_de(item, cant)
+        m = margen_de(costo, precio - costo)
     else:
         m = _num(margen_pct, 0.0)
         precio = round(costo * (1.0 + m / 100.0), 2)
@@ -167,6 +176,8 @@ def linea_de(item: dict, cantidad=1, margen_pct=None, ganancia=None) -> dict:
         "costo_total": costo,
         "margen_pct": m,
         "precio_total": precio,
+        # v757 · D7: el precio de venta por hora con que salió (0 = por margen). `actualizar_precios` lo usa
+        "tarifa_venta": _venta if (ganancia is None and _venta > 0) else 0.0,
     }
 
 
@@ -183,6 +194,11 @@ def recalcular(linea: dict, ganancia=None) -> dict:
         l["precio_total"] = round(costo + _num(ganancia), 2)
     else:
         l["precio_total"] = round(costo * (1.0 + _num(l.get("margen_pct")) / 100.0), 2)
+    # v757 · D7: si el precio ya no es horas × el precio de venta con que salió (alguien tecleó otra ganancia), la
+    # línea deja de seguirlo: «Update prices» no le pisará lo tecleado
+    _v = _num(l.get("tarifa_venta"))
+    if _v > 0 and abs(_num(l.get("precio_total")) - round(_num(l.get("horas")) * _v, 2)) > 0.01:
+        l["tarifa_venta"] = 0.0
     return l
 
 
@@ -220,7 +236,10 @@ def desactualizadas(c: dict) -> list:
                         "motivo": t("no longer in the catalogue")})
             continue
         hoy = CAT.costo_de(it, _num(l.get("cantidad")))
-        if abs(hoy - _num(l.get("costo_total"))) > 0.005:
+        # v757 · D7: una línea que salió del precio de venta también se queda vieja si ESE cambia
+        _v0 = _num(l.get("tarifa_venta"))
+        _vend = _v0 > 0 and abs(CAT.tarifa_venta(it) - _v0) > 0.005
+        if abs(hoy - _num(l.get("costo_total"))) > 0.005 or _vend:
             out.append({"i": i, "linea": l, "item": it, "costo_hoy": hoy,
                         "motivo": t("changed in the catalogue")})
     return out
@@ -249,8 +268,14 @@ def actualizar_precios(cid) -> tuple:
             huerf.append(str(d["linea"].get("concepto", "")))
             continue
         l = lineas[d["i"]]
-        lineas[d["i"]] = linea_de(d["item"], _num(l.get("cantidad")),
-                                  ganancia=ganancia_de(l))
+        # v757 · D7: la que salió del precio de venta (y nadie tocó su ganancia) vuelve a salir del de HOY; las demás
+        # conservan la ganancia en dinero (v355)
+        from core import catalogo as _CAT
+        if _num(l.get("tarifa_venta")) > 0 and _CAT.tarifa_venta(d["item"]) > 0:
+            lineas[d["i"]] = linea_de(d["item"], _num(l.get("cantidad")))
+        else:
+            lineas[d["i"]] = linea_de(d["item"], _num(l.get("cantidad")),
+                                      ganancia=ganancia_de(l))
         n += 1
     ok, msg = guardar_lineas(cid, lineas)
     if not ok:

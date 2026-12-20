@@ -400,7 +400,11 @@ _tr_src = HU._TRAMPA_ARRIBA
 chk("(4) la trampa de arriba va con la de siempre (`_mobile_back_trap`)", "_TRAMPA_ARRIBA)" in _hu
     and "window.top" in _tr_src and "T===P" in _tr_src)
 _js = re.sub(r"</?script>", "", _tr_src)
+# v757 · al día: tras un atrás/adelante del navegador, la trampa apunta 4 s los `pushState` del envoltorio como
+# `replaceState` (para no borrar lo de adelante). Aquí las entradas nuevas llegan DESPUÉS de esos 4 s: el reloj se
+# controla (`reloj`) y se adelanta antes de ellas; lo de dentro de los 4 s lo mira verif_v757.
 _harn = r'''
+var reloj=0; var Date={now:function(){return reloj;}};
 function boton(cls){return {cls:cls,disabled:false,offsetParent:{},clicks:0,click:function(){this.clicks++;}};}
 var back=boton('back'), fwd=boton('fwd');
 var P={document:{querySelectorAll:function(s){return s.indexOf('nav_back_btn')>=0?[back]:(s.indexOf('nav_fwd_btn')>=0?[fwd]:[]);}}};
@@ -415,6 +419,7 @@ out.instalada=oyentes.length;
 T.history.pushState({idx:6},'',null);
 pop(5); out.atras1=[back.clicks,fwd.clicks];
 pop(6); out.adelante=[back.clicks,fwd.clicks];
+reloj=100000;
 T.history.pushState({idx:7},'',null); T.history.pushState({idx:8},'',null);
 pop(7); out.atras2=[back.clicks,fwd.clicks];
 (function(){ CODIGO })();
