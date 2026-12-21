@@ -27,10 +27,13 @@ ROTURAS = [
      [('"DSTS (mm)": tabla.mm1(t("DSTS (mm)"))', '"DSTS (mm)": st.column_config.Column(t("DSTS (mm)"))')]),
     # ⚠️ v739 · re-anclada con su razón: `mm1` lleva ahora `width`/`help` (la tabla del belting caso II a 375 px)
     ("…o con otro formato (sin decimal)", TB,
-     [('    return st.column_config.NumberColumn(label, format="%.1f", width=width, help=help)\n',
-       '    return st.column_config.NumberColumn(label, format="%.0f", width=width, help=help)\n')]),
+     # v763 · re-anclada: `mm1` es texto a la derecha (las celdas, `cota(v, 1)`); la misma rotura (un número sin decimal)
+     [('        return st.column_config.Column(label, width=width, help=help, alignment="right")\n',
+       '        return st.column_config.NumberColumn(label, format="%.0f", width=width, help=help)\n')]),
     ("…o pierde su etiqueta (la regla de v579)", TB,
-     [('    return st.column_config.NumberColumn(label, format=', '    return st.column_config.NumberColumn(format=')]),
+     # v763 · re-anclada: `mm1` es texto a la derecha; la misma rotura (sin etiqueta)
+     [('        return st.column_config.Column(label, width=width, help=help, alignment=',
+       '        return st.column_config.Column(width=width, help=help, alignment=')]),
     # v762 · re-anclada: las cotas pasan por `num.cota` (A4 de Codex, 21/12) y cambiaron la forma; la misma rotura
     ("⚠️ el diagrama vuelve a «DSTS 21 mm»", BL,
      [("DSTS {cota(dsts, 1)} mm</text>", "DSTS {dsts:.0f} mm</text>")]),

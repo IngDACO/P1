@@ -24,8 +24,9 @@ from core.num import nombre_archivo as _archivo
 
 
 def _result_matrix(labels, per_elev_values, n):
-    """DataFrame: filas = labels, columnas = Elevador 1..n."""
-    cols = {f"{d('Lift')} {i+1}": [round(per_elev_values[i][lab], 1) for lab in labels]
+    """DataFrame: filas = labels, columnas = Elevador 1..n. v763 · cada celda, el TEXTO de `cota(v, 1)` (al menos un
+    decimal y hasta dos, los que tenga, A4): a 1 decimal, LFKK 1200.25 daba un corte «.3» (ver `tabla.mm1`)."""
+    cols = {f"{d('Lift')} {i+1}": [cota(per_elev_values[i][lab], 1) for lab in labels]
             for i in range(n)}
     return pd.DataFrame(cols, index=labels)
 
@@ -38,6 +39,7 @@ SIGLAS_PDF_2 = ["LFKK", "LFGK", "RZ", "RO", "RF", "RB", "CutRZ", "CutRO", "CutRF
 def _cfg_mm(n, nombres=None):
     """v597 · Las columnas de cortes («Lift 1»…) con UN decimal, como el resumen guardado y el
     PDF (sin formato la tabla quitaba el «.0»: «650» junto a «650.5»). Con su etiqueta (v579).
+    v763 · y hasta dos, los que tenga: las celdas vienen de `_result_matrix` como texto de `cota`.
     v753 · la etiqueta es el nombre del plano si lo da («Lift 1B.2»); la CLAVE de la columna no cambia."""
     return tabla.cfg(extra={f"{d('Lift')} {i+1}": tabla.mm1(plan_ui.nombre_ascensor(nombres, i))
                             for i in range(n)})
@@ -328,9 +330,10 @@ def render_rail_cut_tab():
             incrustar.dibujo('<!DOCTYPE html><html><body style="margin:0;background:transparent">'
                 + svg + '</body></html>', 390)
 
-            _filas = [{d("Lift"): plan_ui.fila_ascensor(_e.get("nombres"), i, d), "L (mm)": round(x["L"], 1),
-                       "RC (mm)": round(x["RC"], 1), "CutRC (mm)": round(x["CutRC"], 1),
-                       "RCW (mm)": round(x["RCW"], 1), "CutRCW (mm)": round(x["CutRCW"], 1)}
+            # v763 · el texto de `cota(v, 1)`, como la tabla de la pantalla (era `round(…, 1)`: perdía la centésima)
+            _filas = [{d("Lift"): plan_ui.fila_ascensor(_e.get("nombres"), i, d), "L (mm)": cota(x["L"], 1),
+                       "RC (mm)": cota(x["RC"], 1), "CutRC (mm)": cota(x["CutRC"], 1),
+                       "RCW (mm)": cota(x["RCW"], 1), "CutRCW (mm)": cota(x["CutRCW"], 1)}
                       for i, x in enumerate(res["elevadores"])]
             _pdf = tool_pdf(
                 d("Rail cutting — Case 1"),
@@ -484,7 +487,7 @@ def render_rail_cut_tab():
                 + svg + '</body></html>', 330)
 
             _filas = [{d("Lift"): plan_ui.fila_ascensor(_e.get("nombres"), i, d),
-                       **{k: round(float(x.get(k) or 0), 1)
+                       **{k: cota(float(x.get(k) or 0), 1)                   # v763 · como la pantalla
                           for k in ("CutRZ", "CutRO", "CutRF", "CutRB")}}
                       for i, x in enumerate(res)]
             _sub_doc = d("above the FFL") if _e["subcaso"] == "encima" else d("below the FFL")

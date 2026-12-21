@@ -235,8 +235,9 @@ def render_buffer_cut_tab():
     _col_mm = d("Shims (mm)") if _rhyd else d("Cut (mm)")
     filas = [{
         "Buffer":     d("Buffer {n}", n=b["n"]),
-        f"{_rM} (mm)":  round(b["HKPR"], 1),
-        _col_mm: b["CutBuffer"],
+        # v763 · el texto de `cota(v, 1)`, como el PDF y el resumen («420.25», «19.75», «20.0»): ver `tabla.mm1`
+        f"{_rM} (mm)":  cota(b["HKPR"], 1),
+        _col_mm: cota(b["CutBuffer"], 1),
         d("What to do"): BC.que_hacer(b, res),
         # v682 · con mayúscula, como los estados (v672); v752 · un hidráulico con suplementos por cambiar, «Adjust»
         d("Status"):   d("Check") if b["warn"] else (d("Adjust") if BC.accion(b, res) in ("quitar", "poner") else "OK"),
@@ -248,7 +249,7 @@ def render_buffer_cut_tab():
         # v753 · el hidráulico NUNCA se corta (D4): su título decía «cuts» sobre una tabla de suplementos (visto al medir v752)
         st.subheader(t("Result — shims (mm)") if _rhyd else t("Result — cuts (mm)"))
     # v597 · UN decimal, como el resumen y el PDF (salía «20» y «7.5» en la misma columna y
-    # «Buffer 1: 20.0» en lo guardado, visto en producción)
+    # «Buffer 1: 20.0» en lo guardado, visto en producción); v763 · y hasta dos, los que tenga
     st.dataframe(pd.DataFrame(filas), width="stretch", hide_index=True,
                  column_config=tabla.cfg(extra={f"{_rM} (mm)": tabla.mm1(f"{_rM} (mm)"),
                                                 _col_mm: tabla.mm1(t("Shims (mm)") if _rhyd else t("Cut (mm)")),

@@ -62,9 +62,13 @@ def _cols(a):
 
 
 def _mm1(cfg, clave, etiqueta):
+    # ⚠️ v763 · Al día con su razón: `tabla.mm1` ya no es un número con «%.1f» (un formato por COLUMNA no puede decir
+    # «20.0» y «19.75» a la vez, y 440 − 420.25 salía «19.8»): es una columna de TEXTO a la derecha y cada celda la
+    # escribe `cota(v, 1)` (al menos un decimal, hasta dos). La regla de v597 sigue: con su etiqueta, y nunca «20».
     c = cfg.get(clave) or {}
     tc = c.get("type_config") or {}
-    return c.get("label") == etiqueta and tc.get("type") == "number" and tc.get("format") == "%.1f"
+    return c.get("label") == etiqueta and c.get("alignment") == "right" and tc.get("type") != "number" \
+        and not tc.get("format")
 
 
 def _textos(svg):
@@ -237,6 +241,12 @@ chk("el diagrama: «HGPR 120.0» y «HGPR 70.5» (decía «HGPR 120»)",
 _pt = (_ss(ag, "_PDFT", []) or [("", {})])[-1]
 _fil = (_pt[1].get("tablas") or [("", [])])[0][1]
 chk("…y la tabla del PDF («120.0», «70.5»)", [str(f.get("HGPR (mm)")) for f in _fil] == ["120.0", "70.5"], _fil)
+# ⚠️ v763 · y la TABLA de la pantalla: las celdas son el TEXTO de `cota` («120.0», no el número 120.0, que la tabla pinta
+# «120»). Con `tool_pdf` formateando los floats, el PDF ya no delata un número crudo (trampa 55: la 1ª tanda de v763,
+# romper_v597 21/22 escapaba «el PDF con el valor sin redondear»): esta es la única que lo ve.
+_v0 = list(ag.dataframe[-1].value["HGPR (mm)"]) if list(ag.dataframe) else []
+chk("…y las celdas de la tabla, el texto «120.0» y «70.5» (un número, la tabla lo pinta «120»)",
+    _v0 == ["120.0", "70.5"] and all(isinstance(x, str) for x in _v0), _v0)
 # Un HGPR con dos decimales: el PDF imprime `str()` del valor, así que sin redondear saldría
 # «120.25» con «120.2» en la tabla (trampa 1: con 120 y 70.5 eso no se ve)
 ag.number_input(key="belt_hgpr_0").set_value(120.25).run()
@@ -245,9 +255,9 @@ ag.run()
 _pt = (_ss(ag, "_PDFT", []) or [("", {})])[-1]
 _fil = (_pt[1].get("tablas") or [("", [])])[0][1]
 _v = list(ag.dataframe[-1].value["HGPR (mm)"]) if list(ag.dataframe) else []
-chk("…con dos decimales tecleados, el PDF dice lo mismo que la tabla (al décimo)",
-    bool(_fil) and str(_fil[0].get("HGPR (mm)")) == str(_v[0]) and len(str(_v[0]).split(".")[-1]) == 1,
-    (_fil[:1], _v))
+# ⚠️ v763 · Al día con su razón: a la CENTÉSIMA (A4 de Codex, visto al medir v762): la tabla y el PDF, «120.25» los dos
+chk("…con dos decimales tecleados, el PDF dice lo mismo que la tabla (a la centésima)",
+    bool(_fil) and str(_fil[0].get("HGPR (mm)")) == str(_v[0]) == "120.25", (_fil[:1], _v))
 
 print("\n7. Plumb: los dibujos con UN decimal y ⚠️ el PDF con cabeceras en inglés")
 from core import plumb as PL                                       # noqa: E402
@@ -273,9 +283,13 @@ _r2 = PL.compute_plumb({"BKS": 1600, "RAIL": 62, "TKSW": 965, "LengthTemplate": 
                         "SF2": 51, "BSR": 1985.25, "BS": 1998, "SG": 300, "TG": 60, "OMEGA_SIDE": "R"})
 _dos = {c: any(round(v[c], 1) != round(v[c], 2) for v in _r2["lines"].values()) for c in ("x0", "x")}
 _fil = PL.plumb_table(_r2)
-chk("`plumb_table` a UN decimal (iba a dos) y con sus claves de siempre (dato, las leen los informes)",
+# ⚠️ v763 · Al día con su razón: `plumb_table` da el TEXTO de `cota(v, 1)` — la centésima que tiene (A4: con `round(…, 1)`
+# la tabla decía 69.2 y el dibujo 69.25); la regla de v597 (lo mismo que el dibujo, nunca sin su decimal) sigue
+from core.num import cota as _cota                                 # noqa: E402
+chk("`plumb_table` con `cota(v, 1)` (la tabla y el dibujo dicen lo mismo) y con sus claves de siempre",
     _dos == {"x0": True, "x": True}
-    and all(round(f[k], 1) == f[k] for f in _fil for k in ("X inicial (mm)", "X final (mm)"))
+    and [f["X final (mm)"] for f in _fil] == [_cota(v["x"], 1) for v in _r2["lines"].values()]
+    and [f["X inicial (mm)"] for f in _fil] == [_cota(v["x0"], 1) for v in _r2["lines"].values()]
     and set(_fil[0]) == {"Línea", "X inicial (mm)", "X final (mm)", "Desplazada"}, (_dos, _fil[:2]))
 _doc = PL.plumb_table_doc(_r)
 chk("`plumb_table_doc`: las cabeceras del documento («Line · X start (mm) · X end (mm) · Shifted»)",
@@ -312,9 +326,9 @@ chk("«X inicial (mm)» y «X final (mm)» con `tabla.mm1`; «Distancia (mm)» t
 print("\n9. El helper y la documentación")
 from core import tabla                                             # noqa: E402
 _m = tabla.mm1("HKPR (mm)")
-chk("`tabla.mm1`: número, «%.1f» y CON etiqueta (la regla de v579)",
-    _m.get("label") == "HKPR (mm)" and (_m.get("type_config") or {}).get("format") == "%.1f"
-    and (_m.get("type_config") or {}).get("type") == "number", _m)
+# ⚠️ v763 · Al día con su razón: texto a la derecha (las celdas las escribe `cota`), CON etiqueta (v579)
+chk("`tabla.mm1`: texto a la derecha y CON etiqueta (la regla de v579)", _mm1({"HKPR (mm)": _m}, "HKPR (mm)", "HKPR (mm)"),
+    _m)
 _cl = io.open(os.path.join(RAIZ, "..", "CLAUDE.md"), encoding="utf-8").read()
 chk("CLAUDE.md ya no dice que el buscador está «aún sin backend» (busca desde v330)",
     "aún sin backend" not in _cl and "busca de verdad desde v330" in _cl)

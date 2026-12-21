@@ -214,7 +214,7 @@ def rail_cut_svg(res: dict, caso: int = 1, n2500: int = 0, n5000: int = 0,
                 p.append(f'<rect x="{x:.1f}" y="{y0:.1f}" width="36" '
                          f'height="{largo*esc:.1f}" fill="#f7fafd" '
                          f'stroke="#1a3a5c" stroke-width="1.1"/>')
-                if abs(corte) > 0.05:
+                if abs(corte) > 0.005:                    # v763 · a la centésima, como la cifra (era 0.05)
                     # ⚠️ El corte va en el PRIMER riel instalado (el de ABAJO), así
                     # que se marca AL PIE de la columna, no arriba. corte<0 = se
                     # recorta (rojo); corte>0 = falta y se añade al primer riel (verde).

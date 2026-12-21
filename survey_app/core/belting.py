@@ -25,8 +25,10 @@ def compute_belting(hgp, hq, hgpr_list) -> list:
     """DSTS por elevador. hgpr_list = lista de HGPR (uno por elevador)."""
     out = []
     for i, h in enumerate(hgpr_list):
+        # ⚠️ v763 · a la CENTÉSIMA, como la cota (A4): HQ/1000 lleva tres decimales (14045 → 14.045) y a 1 decimal
+        # el DSTS de 120 − 85 − 14.045 salía «21.0» en vez de 20.96 (visto al medir v762)
         out.append({"elevador": i + 1, "hgpr": float(h),
-                    "dsts": round(compute_dsts(hgp, hq, h), 1)})
+                    "dsts": round(compute_dsts(hgp, hq, h), 2)})
     return out
 
 
@@ -126,9 +128,9 @@ def belting_svg(results: list, proyecto: str = "", nombres=None) -> str:
                          f'y2="{yy:.1f}" stroke="{AMBER}" stroke-width="1.3"/>')
 
         # etiquetas al pie (línea base fija, alineadas entre elevadores)
-        if dsts > 0.05:
+        if dsts > 0.005:                              # v763 · a la centésima, como la cifra (era 0.05)
             _dir, _dc = _d("below FFL"), RED
-        elif dsts < -0.05:
+        elif dsts < -0.005:
             _dir, _dc = _d("above FFL"), CABS
         else:
             _dir, _dc = _d("at FFL"), MUT
@@ -183,7 +185,7 @@ def dcs_medido(pos, dcs) -> float:
 
 def compute_caso2(hsg, hss2, hp, hgp, hgp_tol, e, lifts) -> dict:
     """El caso II por ascensor. `lifts` = [(posición del sill de la cabina, DCSFFLP)], uno por ascensor; `e` = la
-    elongación (de `elongacion` o a mano). Todo en mm, al décimo."""
+    elongación (de `elongacion` o a mano). Todo en mm, a la centésima (v763: era al décimo, A4)."""
     hsg, hss2, hp, hgp, e = (float(x or 0) for x in (hsg, hss2, hp, hgp, e))
     tol = abs(float(hgp_tol or 0))
     buf = hss2 + hp
@@ -194,10 +196,10 @@ def compute_caso2(hsg, hss2, hp, hgp, hgp_tol, e, lifts) -> dict:
     for i, (pos, dcs) in enumerate(lifts):
         m = dcs_medido(pos, dcs)
         s = _SIGNO.get(pos, 0) * m
-        filas.append({"elevador": i + 1, "pos": pos, "dcs": round(m, 1),
-                      "dtf": round(a + s, 1), "dtf_tol": round(a_tol + s, 1)})
-    return {"buf": round(buf, 1), "b": round(b, 1), "a": round(a, 1), "a_tol": round(a_tol, 1),
-            "e": e, "tol": round(tol, 1), "filas": filas}
+        filas.append({"elevador": i + 1, "pos": pos, "dcs": round(m, 2),
+                      "dtf": round(a + s, 2), "dtf_tol": round(a_tol + s, 2)})
+    return {"buf": round(buf, 2), "b": round(b, 2), "a": round(a, 2), "a_tol": round(a_tol, 2),
+            "e": e, "tol": round(tol, 2), "filas": filas}
 
 
 def mm_txt(x) -> str:
@@ -422,8 +424,9 @@ def caso2_svg(r: dict, hsg, hss2, hp, hgp, hq_mm, proyecto: str = "", e_tope=Non
     p.append(f'<text x="18" y="{VH-26}" font-size="9" fill="{INK}">A = B − (E + HGP) = {_b} − ({_e} + {mm_txt(hgp)})'
              f' = <tspan font-weight="bold">{_a}</tspan> · B = HSG − (HSS2 + HP) = {mm_txt(hsg)} − '
              f'({mm_txt(hss2)} + {mm_txt(hp)})</text>')
-    _orig = (_d("HQ {h} m ≤ {t} m", h=f"{hq_mm/1000:.1f}", t=e_tope) if e_tope else
-             _d("by hand: HQ {h} m, over the {t} m of the table", h=f"{hq_mm/1000:.1f}", t=HQ_MAX_TABLA_M))
+    # v763 · HQ en metros con sus tres decimales, como arriba y en la pantalla («14.045 m»; decía «14.0 m»)
+    _orig = (_d("HQ {h} m ≤ {t} m", h=f"{hq_mm/1000:.3f}", t=e_tope) if e_tope else
+             _d("by hand: HQ {h} m, over the {t} m of the table", h=f"{hq_mm/1000:.3f}", t=HQ_MAX_TABLA_M))
     _rango = (" · " + _d("with HGP −{t}: {x} ± DCSFFLP", t=mm_txt(tol), x=_at)) if tol > 0 else ""
     p.append(f'<text x="18" y="{VH-12}" font-size="9" fill="{INK}">E = {_e} mm ({_orig}) · DTFFLCWS = A ± DCSFFLP'
              f'{_rango}</text>')

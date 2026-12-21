@@ -672,7 +672,9 @@ for _n in ast.walk(_tsv):
         _a0 = ast.unparse(_n.args[0])
         if ".style." in _a0:
             _n_st += 1
-            if not _a0.endswith(".format(precision=1)"):
+            # ⚠️ v763 · Al día con su razón: `.format(_cota1)` (al menos un decimal y hasta dos: un WR de 31.25 salía
+            # «31.2» con `precision=1`); la regla de v534 sigue: nunca los seis decimales del Styler
+            if not _a0.endswith(".format(_cota1)"):
                 _mal.append(_a0[:60])
 chk("las tres tablas coloreadas del Survey se encontraron", _n_st == 3, _n_st)
 chk("⚠️ las tres fijan UN decimal (sin `format`, un Styler manda «76.000000»)", not _mal, _mal)
@@ -684,7 +686,8 @@ import streamlit as st
 df = pd.DataFrame({"WR": [76.0, 82.5], "n": [1, 2], "Status": ["a", "b"]})
 f = lambda d: pd.DataFrame("", index=d.index, columns=d.columns)
 st.dataframe(df.style.apply(f, axis=None))
-st.dataframe(df.style.apply(f, axis=None).format(precision=1))
+from core.survey_ui import _cota1
+st.dataframe(df.style.apply(f, axis=None).format(_cota1))
 '''
 at = AppTest.from_string(GUION_S, default_timeout=60)
 at.run()
@@ -700,7 +703,7 @@ _sin_f = _pintado(_dfs[0]) if len(_dfs) == 2 else {}
 _con_f = _pintado(_dfs[1]) if len(_dfs) == 2 else {}
 chk("la sonda VE el fallo: sin `format`, lo que viaja al navegador es «76.000000»",
     _sin_f.get("WR") == ["76.000000", "82.500000"], _sin_f)
-chk("⚠️ con `format(precision=1)` viaja «76.0» y «82.5»; los enteros y el texto, intactos",
+chk("⚠️ con `format(_cota1)` viaja «76.0» y «82.5»; los enteros y el texto, intactos",
     _con_f.get("WR") == ["76.0", "82.5"] and _con_f.get("n") == ["1", "2"]
     and _con_f.get("Status") == ["a", "b"], _con_f)
 

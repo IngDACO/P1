@@ -29,6 +29,7 @@ C_ZEBRA = colors.HexColor("#f4f7fb")
 
 
 from core.pdf_texto import esc_pdf       # v653 · el texto de la hoja, escapado
+from core.num import cota                  # v763 · un float de una tabla, como cota (A4)
 
 
 # v739 · lo que pide libre en la página una tabla larga para empezar en ella: su título, la cabecera y ~2 filas (pt)
@@ -59,7 +60,11 @@ def _tabla(filas, ss, W, anchos=None):
     cols = list(filas[0].keys())
     data = [[Paragraph(esc_pdf(c), ss["THead"]) for c in cols]]
     for f in filas:
-        data.append([Paragraph(esc_pdf(f.get(c, "")), ss["TCell"]) for c in cols])
+        # ⚠️ v763 · un FLOAT de una tabla es una cota en mm de las herramientas: con `cota(v, 1)` («20.0», «19.75»).
+        # `str()` daba «1512.4999999» o «-650.0», según viniera, y el que llegaba redondeado a 1 decimal perdía la
+        # centésima (visto al medir v762). Un entero o un texto, tal cual.
+        data.append([Paragraph(esc_pdf(cota(f.get(c), 1) if isinstance(f.get(c), float) else f.get(c, "")),
+                               ss["TCell"]) for c in cols])
     _an = ([W * a for a in anchos] if anchos and len(anchos) == len(cols) else [W / len(cols)] * len(cols))
     t = Table(data, colWidths=_an, repeatRows=1)
     cmds = [("BACKGROUND", (0, 0), (-1, 0), C_COPEX),

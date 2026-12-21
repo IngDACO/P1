@@ -25,10 +25,12 @@ ROTURAS = [
                           """output_config={"effort": ESFUERZO})""")]),
     ("un rechazo se da por bueno", IP, [("""    if r.stop_reason in ("refusal", "max_tokens"):\n        return None, "the AI stopped (%s)" % r.stop_reason\n""", "")]),
     # ── A · los hechos ──
-    ("⚠️ RL positivo, a la DERECHA", IP, [("""    return "left" if rl > 0.05 else "right" if rl < -0.05 else "none"\n""",
-                                          """    return "right" if rl > 0.05 else "left" if rl < -0.05 else "none"\n""")]),
-    ("⚠️ FB positivo, hacia el FRENTE", IP, [("""    return "rear" if fb > 0.05 else "front" if fb < -0.05 else "none"\n""",
-                                             """    return "front" if fb > 0.05 else "rear" if fb < -0.05 else "none"\n""")]),
+    # v763 · re-anclada: el umbral pasó a 0.005 (lo que se ve distinto de 0, cuenta); la misma rotura
+    ("⚠️ RL positivo, a la DERECHA", IP, [("""    return "left" if rl > 0.005 else "right" if rl < -0.005 else "none"\n""",
+                                          """    return "right" if rl > 0.005 else "left" if rl < -0.005 else "none"\n""")]),
+    # v763 · re-anclada: el umbral pasó a 0.005; la misma rotura
+    ("⚠️ FB positivo, hacia el FRENTE", IP, [("""    return "rear" if fb > 0.005 else "front" if fb < -0.005 else "none" """,
+                                             """    return "front" if fb > 0.005 else "rear" if fb < -0.005 else "none" """)]),
     ("⚠️ «sigue fuera» lo que la solución no cuenta (OR/OL del Caso 2)", IP, [("""            if int(_num(por_col.get(c))) <= 0:\n                continue\n""",
                                                                               """            if False:\n                continue\n""")]),
     ("lo que sigue fuera, sin sus pisos", IP, [(""""floors": pisos if len(pisos) == int(_num(por_col.get(c))) else None,""", """"floors": None,""")]),
@@ -36,8 +38,9 @@ ROTURAS = [
     ("⚠️ el cliente no se entera de lo que sigue fuera", IP, [("""    for q in s.get("still_out_of_limit") or []:\n""", """    for q in []:\n""")]),
     ("⚠️ B · los desplazamientos sin la plantilla de plomadas", IP, [("""    out = ["Set out the plumb template and the plumb lines with these shifts from the drawing position:",""",
                                                                       """    out = ["Move the car block with these shifts:",""")]),
-    ("⚠️ los cortes, del lado contrario", IP, [("""            partes.append("%.1f mm on the left side" % c["cut_left_side_of_opening_mm"])\n""",
-                                               """            partes.append("%.1f mm on the right side" % c["cut_left_side_of_opening_mm"])\n""")]),
+    # v763 · re-anclada: la cifra la escribe `cota` (A4); la misma rotura
+    ("⚠️ los cortes, del lado contrario", IP, [("""            partes.append("%s mm on the left side" % cota(c["cut_left_side_of_opening_mm"], 1))""",
+                                               """            partes.append("%s mm on the right side" % cota(c["cut_left_side_of_opening_mm"], 1))""")]),
     # ── A · `revisar` ──
     ("⚠️ no mira las cifras", IP, [("""            if any(abs(v - a) < 0.051 for a in permitidos) or (v == int(v) and v <= tope_entero):\n""",
                                     """            if True:\n""")]),

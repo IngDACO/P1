@@ -42,16 +42,18 @@ ROTURAS = [
     ("⚠️ el muro vuelve a ser un corte", INT,
      [('        if muro and i + 1 == muro["stop"]:', "        if False:")]),
     ("el último piso del controlador contra el límite normal", INT,
-     [('c_or = round(float(row.get("OR", 0) or 0) - (lim_or - (70 if _ult and ctrl == "R" else 0)), 1)',
-       'c_or = round(float(row.get("OR", 0) or 0) - lim_or, 1)')]),
+     # v763 · re-anclada: a la centésima (A4); la misma rotura (sin los 70 del controlador)
+     [('c_or = round(float(row.get("OR", 0) or 0) - (lim_or - (70 if _ult and ctrl == "R" else 0)), 2)',
+       'c_or = round(float(row.get("OR", 0) or 0) - lim_or, 2)')]),
     ("«still out of limit» repite las aperturas", INT,
      [("            if c in _MAXIMO:\n                continue\n            if int(_num(por_col.get(c))) <= 0:",
        "            if int(_num(por_col.get(c))) <= 0:")]),
     ("los hechos sin el muro", INT, [("        _m = muro_de(p)\n        if _m:", "        _m = None\n        if _m:")]),
     ("el empuje sin decir que el muro no se corta", INT,
      # v682 · re-anclada: el texto dice ahora los mm del desplazamiento aplicado
-     [('"• This front-back shift (%.1f mm towards the REAR) clears the limiting wall at floor %d (%s side), "',
-       '"• This front-back shift (%.1f mm towards the REAR) clears the wall at floor %d (%s side), "')]),
+     # v763 · re-anclada: la cifra la escribe `cota` («%s»); la misma rotura
+     [('"• This front-back shift (%s mm towards the REAR) clears the limiting wall at floor %d (%s side), "',
+       '"• This front-back shift (%s mm towards the REAR) clears the wall at floor %d (%s side), "')]),
     ("esquivado sin empujar, sin decirlo", INT,
      [('    elif _w and _w.get("already_clear_without_extra_push"):', "    elif False:")]),
     ("el prompt: WR/WL vuelven al bloque", INT,

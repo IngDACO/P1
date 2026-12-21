@@ -671,7 +671,7 @@ def plumb_card_svg(res: dict, proyecto: str = "") -> str:
     # decía «CHECK» en verde, aunque el resumen y el dibujo decían que no encaja. Lleva el mismo estado que el resumen.
     _disp = res.get("displacement") or {}
     _nofit = bool(_disp.get("fuera_rango"))
-    VH = 96 + fila * len(items) + 58 + (0 if _cok and not _nofit else 14)
+    VH = 96 + fila * len(items) + 58 + (0 if _cok and not _nofit else 14) + (6 if _nofit else 0)   # v763 · el título
     p = [f'<svg viewBox="0 0 {VW} {VH}" xmlns="http://www.w3.org/2000/svg" '
          f'style="width:100%;max-width:{VW}px;font-family:Arial,Helvetica,sans-serif;'
          f'display:block;margin:0 auto">',
@@ -696,14 +696,16 @@ def plumb_card_svg(res: dict, proyecto: str = "") -> str:
 
     if _nofit:
         _falta = float(_disp.get("omega_sacrificio", 0) or 0) - float(_disp.get("limit_ob", 0) or 0)
-        p.append(f'<rect x="0" y="{y-14:.0f}" width="{VW}" height="60" fill="#fcebeb"/>')
-        p.append(f'<text x="20" y="{y+4:.0f}" font-size="9.5" fill="#c0392b" '
-                 f'font-weight="bold">{_d("DOES NOT FIT — DO NOT SET OUT")}</text>')
+        # ⚠️ v763 · el título es lo que PARA el replanteo: a 9.5 salía más pequeño que su propia explicación (visto al
+        # medir v762). A 14, como el «SET-OUT CARD» de arriba, y el bloque crece para él
+        p.append(f'<rect x="0" y="{y-14:.0f}" width="{VW}" height="66" fill="#fcebeb"/>')
+        _fs, _tx = texto_svg.ajustado(_d("DOES NOT FIT — DO NOT SET OUT"), VW - 40, 14, True)
+        p.append(f'<text x="20" y="{y+7:.0f}" font-size="{_fs}" fill="#c0392b" font-weight="bold">{_tx}</text>')
         _fs, _tx = texto_svg.ajustado(_d("The shaft is {d} mm narrower than the drawing: {f} mm short on the Omega "
                                          "side.", d=_n(_disp.get("dif_bs", 0)), f=_n(_falta)), VW - 40, 10, True)
-        p.append(f'<text x="20" y="{y+20:.0f}" font-size="{_fs}" fill="#c0392b" font-weight="bold">{_tx}</text>')
+        p.append(f'<text x="20" y="{y+26:.0f}" font-size="{_fs}" fill="#c0392b" font-weight="bold">{_tx}</text>')
         _fs, _tx = texto_svg.ajustado(_d("Re-measure the BSR or review the fit with the office."), VW - 40, 8.5)
-        p.append(f'<text x="20" y="{y+35:.0f}" font-size="{_fs}" fill="#1f2937">{_tx}</text>')
+        p.append(f'<text x="20" y="{y+41:.0f}" font-size="{_fs}" fill="#1f2937">{_tx}</text>')
     elif _cok:
         p.append(f'<rect x="0" y="{y-14:.0f}" width="{VW}" height="46" fill="#eaf3de"/>')
         p.append(f'<text x="20" y="{y+4:.0f}" font-size="9.5" fill="#3b6d11" '
@@ -730,9 +732,11 @@ def plumb_table(res: dict) -> list:
         moved = abs(d["x"] - d["x0"]) > 1e-6
         rows.append({
             "Línea":          LINE_NAMES.get(name, name),
-            # v597 · al décimo, como todo lo demás en mm (iba a 2 decimales)
-            "X inicial (mm)": round(d["x0"], 1),
-            "X final (mm)":   round(d["x"], 1),
+            # v597 · al décimo, como todo lo demás en mm (iba a 2 decimales). v763 · el TEXTO de `cota(v, 1)`: al
+            # menos un decimal y hasta dos, los que tenga (A4; con BSR 1985.25 las X llevan .75 y salían «.8»). Lo
+            # imprimen tal cual la pantalla (`tabla.mm1`), los dos informes del Survey y el PDF de la herramienta
+            "X inicial (mm)": cota(d["x0"], 1),
+            "X final (mm)":   cota(d["x"], 1),
             "Desplazada":     _d("Yes") if moved else "—",
         })
     return rows
@@ -752,7 +756,7 @@ def plumb_checks(res: dict) -> list:
     v = res.get("verif") or {}
     return [
         {"Medida": _d("Left real wall → left rail plumb line"),
-         "Distancia (mm)": round(v.get("plomo_izq_pared_izq", 0.0), 1)},
+         "Distancia (mm)": cota(v.get("plomo_izq_pared_izq", 0.0), 1)},     # v763 · texto, como `plumb_table`
         {"Medida": _d("Right rail plumb line → right real wall"),
-         "Distancia (mm)": round(v.get("plomo_der_pared_der", 0.0), 1)},
+         "Distancia (mm)": cota(v.get("plomo_der_pared_der", 0.0), 1)},
     ]

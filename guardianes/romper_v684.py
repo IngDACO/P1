@@ -18,8 +18,9 @@ ROTURAS = [
     ("⚠️ el muro vuelve a «within_its_limit»", INT,
      [("                \"how_it_is_handled\": _como, \"needs_attention\": False,", "                \"within_its_limit\": not _ev,")]),
     ("el muro esquivado empujando, sin decir con qué", INT,
-     [("    _como = (\"cleared by the %.1f mm shift towards the REAR (it includes %.1f mm of extra push for the wall)\"",
-       "    _como = (\"pushed %.1f mm towards the REAR (it includes %.1f mm of extra push for the wall)\"")]),
+     # v763 · re-anclada: las cifras las escribe `cota` («%s»); la misma rotura
+     [("            _como = (\"cleared by the %s mm shift towards the REAR (it includes %s mm of extra push for the wall)\"",
+       "            _como = (\"pushed %s mm towards the REAR (it includes %s mm of extra push for the wall)\"")]),
     ("el muro ya esquivado, sin decirlo", INT,
      [("\"already clear: at that floor the car is far enough towards the REAR\" if _ev else", "\"\" if _ev else")]),
     ("cómo leerlo, sin el muro ni los buffers", CT,

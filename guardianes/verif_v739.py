@@ -223,8 +223,11 @@ chk("⚠️ las 4 columnas con ancho FIJO: Lift 40 · Car sill 84 · DTFFLCWS 10
     _w == {"Lift": 40, "Car sill": 84, "DTFFLCWS (mm)": 108, "With HGP −30 (mm)": 108}, _w)
 chk("…que suman 340 (a 375 px quedan 342–351 de ancho útil; antes pedía 362)", sum(x or 999 for x in _w.values()) <= 340, _w)
 _c = _cfg.get("With HGP −30 (mm)") or {}
-chk("en pantalla la cabecera corta «HGP −30 (mm)» (la de siempre pide ~129 px), con UN decimal",
-    _c.get("label") == "HGP −30 (mm)" and (_c.get("type_config") or {}).get("format") == "%.1f", _c)
+# ⚠️ v763 · Al día con su razón: `tabla.mm1` es TEXTO a la derecha y la celda la escribe `cota(v, 1)` (un formato
+# «%.1f» por columna decía «19.8» de un 19.75); la cabecera corta, la misma
+chk("en pantalla la cabecera corta «HGP −30 (mm)» (la de siempre pide ~129 px), texto a la derecha",
+    _c.get("label") == "HGP −30 (mm)" and _c.get("alignment") == "right"
+    and (_c.get("type_config") or {}).get("type") != "number", _c)
 chk("…y la ayuda dice qué es", _c.get("help") == "DTFFLCWS with the HGP at its minimum (HGP −30)", _c.get("help"))
 _df = at.dataframe[0].value if at.dataframe else None
 chk("las claves NO cambian (el CSV y verif_v738)", _df is not None and list(_df.columns) ==

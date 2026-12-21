@@ -48,6 +48,7 @@ _LOGO = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "icon
 
 
 from core.pdf_texto import esc_pdf       # v653 · el texto de la hoja, escapado
+from core.num import cota                  # v763 · A4: las cotas con los decimales que tienen (hasta 2)
 
 
 def numero_informe() -> str:
@@ -370,8 +371,9 @@ def generate_user_report(project_params, calculated, optimizer_result,
         fb = best.get("fb_applied", best.get("fb", 0))
         off = best.get("total_off", 0)
         story += [_kpi_cards([
-            (d("Lateral shift (RL)"), f"{rl:+.1f} mm", None),
-            (d("Front shift (FB)"), f"{fb:+.1f} mm", None),
+            # v763 · RL/FB en pasos de 0.5 desde un radio con centésimas: `cota` (A4; `:+.1f` daba «-3.2» con −3.25)
+            (d("Lateral shift (RL)"), f"{cota(rl, 1, signo=True)} mm", None),
+            (d("Front shift (FB)"), f"{cota(fb, 1, signo=True)} mm", None),
             (d("Values out of limit"), f"{off}", "#1e8449" if off == 0 else "#c0392b"),
             (d("Stops"), str(meta["ns"]), None),
         ], styles), _sp(8)]
@@ -384,7 +386,7 @@ def generate_user_report(project_params, calculated, optimizer_result,
         story += [_callout(
             d("<b>Main action:</b> shift the car block <b>{lat} mm</b> to the {dir_lat} "
               "and <b>{frt} mm</b> to the {dir_frt}, relative to the design position.",
-              lat=f"{abs(rl):.1f}", frt=f"{abs(fb):.1f}",
+              lat=cota(abs(rl), 1), frt=cota(abs(fb), 1),
               dir_lat=_SENT.get(_sentido_lateral(rl), d("right")),
               dir_frt=_SENT.get(_sentido_frontal(fb), d("rear"))), styles), _sp(8)]
     else:
@@ -421,7 +423,7 @@ def generate_user_report(project_params, calculated, optimizer_result,
             cells = [Paragraph(esc_pdf(i + 1), styles["UCell"])]
             for ci, c in enumerate(survey_cols, start=1):
                 v = mrow.get(c, 0)
-                cells.append(Paragraph(f"{v:.1f}", styles["UCell"]))
+                cells.append(Paragraph(cota(v, 1), styles["UCell"]))       # v763 · A4 (un WR 31.25 salía «31.2»)
                 lim = lim_map.get(c)
                 if lim is not None:
                     bad = (v > lim) if c in ("OR", "OL") else (v < lim)
@@ -524,7 +526,7 @@ def generate_user_report(project_params, calculated, optimizer_result,
         if _pd.get("origen") == "survey":
             story += [Paragraph(
                 d("Shift applied: lateral = <b>{a} mm</b> · front = <b>{b} mm</b>.",
-                  a=f"{_pd.get('rl', 0):.1f}", b=f"{_pd.get('fb', 0):.1f}"), styles["UBody"]), _sp(4)]
+                  a=cota(_pd.get('rl', 0), 1), b=cota(_pd.get('fb', 0), 1)), styles["UBody"]), _sp(4)]
         pdraw = _svg_flowable(plumb_svg(plumb, proyecto=meta["proyecto"]), W)
         if pdraw is not None:
             story += [pdraw, _sp(6)]
@@ -635,8 +637,8 @@ def generate_user_report(project_params, calculated, optimizer_result,
     if best:
         _concl = [
             d("The proposed positioning is RL {rl} mm and FB {fb} mm.",
-              rl=f"{best.get('rl', 0):+.1f}",
-              fb=f"{best.get('fb_applied', best.get('fb', 0)):+.1f}"),
+              rl=cota(best.get('rl', 0), 1, signo=True),
+              fb=cota(best.get('fb_applied', best.get('fb', 0)), 1, signo=True)),
             d("The floor plans show, level by level, how the car fits in the shaft."),
         ]
         if _off:

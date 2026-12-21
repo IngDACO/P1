@@ -139,6 +139,14 @@ def init_state():
     st.session_state["ingeniero"]      = ""
     st.session_state["initialized"]    = True
 
+def _cota1(v):
+    """v763 · Una celda de las matrices del Survey (ajustada, solución, registro): un float, con `cota(v, 1)` (al menos
+    un decimal y hasta dos, los que tenga: A4); un entero (pisos, cuentas) o un texto, tal cual. ⚠️ Era
+    `Styler.format(precision=1)`: los offsets llevan (BSR−BS)/2 y RAIL/2, y un WR de 31.25 salía «31.2» (visto al
+    medir v762)."""
+    return cota(v, 1) if isinstance(v, float) else v
+
+
 def _por_paradas(df):
     """v682 · Una copia de la matriz con las filas numeradas como las PARADAS (1…NS), para pintarla. ⚠️ Solo para pintar:
     lo guardado y lo calculado siguen con su índice de siempre. El resaltado (`make_highlighter`) recorre `df.index`,
@@ -520,9 +528,11 @@ def render_survey_tab(_ROL, _GRUPO):
             # ⚠️ v590 · ACTIVAS (eran `st.metric`, pasivas): cada cifra lleva al INICIO de lo
             # que resume — el desplazamiento a la plomada, lo fuera de límite a los pisos con
             # problemas, las soluciones a la optimización.
-            _K = [("rl", t("Lateral (RL)"), f"{_b['rl']:+.1f} mm", t("see the plumb setting"),
+            # v763 · RL y FB van en pasos de 0.5 desde un radio que puede llevar centésimas (−3.25, −2.75…): con
+            # `cota`, los decimales que tienen (A4; `:+.1f` daba «-3.2» con un −3.25 calculado)
+            _K = [("rl", t("Lateral (RL)"), f"{cota(_b['rl'], 1, signo=True)} mm", t("see the plumb setting"),
                    "cpx_sv_plomo"),
-                  ("fb", t("Front (FB)"), f"{_b.get('fb_applied', _b['fb']):+.1f} mm",
+                  ("fb", t("Front (FB)"), f"{cota(_b.get('fb_applied', _b['fb']), 1, signo=True)} mm",
                    t("see the plumb setting"), "cpx_sv_plomo"),
                   ("off", t("Out of limit"), str(_off),
                    t("in {c}", c=", ".join(_cols_off)) if _cols_off else t("all within limit"),
@@ -569,7 +579,7 @@ def render_survey_tab(_ROL, _GRUPO):
         # v534 · Sin `format`, un Styler manda cada número con SEIS decimales («76.000000»): la
         # matriz no cabía y había que desplazarla de lado para leer un milímetro.
         # v682 · numerada como las paradas (1…NS), como la matriz de entrada (H5, visto verificando v681: decía 0…11)
-        st.dataframe(_por_paradas(survey_adj_df).style.apply(highlight, axis=None).format(precision=1),
+        st.dataframe(_por_paradas(survey_adj_df).style.apply(highlight, axis=None).format(_cota1),
                      width="stretch", column_config=tabla.cfg())
         _leyenda_matriz()
 
@@ -653,7 +663,7 @@ def render_survey_tab(_ROL, _GRUPO):
                 # etiqueta y las soluciones no se podían distinguir en el desplegable.
                 # v534 · «fuera» salía en español en el desplegable (un trozo de f-string,
                 # invisible para las redes de i18n). Con placeholder, como pide `t()`.
-                _lbl = [f"RL {s['rl']:+.1f} · FB {s.get('fb_applied', s['fb']):+.1f} · "
+                _lbl = [f"RL {cota(s['rl'], 1, signo=True)} · FB {cota(s.get('fb_applied', s['fb']), 1, signo=True)} · "
                         + t("{n} out of limit", n=s["total_off"]) for s in sorted_solutions]
                 _sel = st.selectbox(
                     t(":material/star: Active solution — used in diagrams, plumb setting and reports"),
@@ -693,9 +703,10 @@ def render_survey_tab(_ROL, _GRUPO):
                 is_best   = idx_sol == _idx_act
                 fb_ap     = sol.get("fb_applied", sol["fb"])
                 # v590 · «FB applied» (salía «FB aplic.» en el título de la solución)
-                fb_suffix = ("  |  " + t("FB applied = {x} mm", x=f"{fb_ap:.1f}")
+                fb_suffix = ("  |  " + t("FB applied = {x} mm", x=cota(fb_ap, 1))      # v763 · A4
                              if abs(fb_ap - sol["fb"]) > 0.01 else "")
-                sol_label = f"{':material/star: ' if is_best else ''}{t('Solution')} {idx_sol+1} — RL = {sol['rl']:+.1f} mm  |  FB = {sol['fb']:+.1f} mm{fb_suffix}"
+                sol_label = (f"{':material/star: ' if is_best else ''}{t('Solution')} {idx_sol+1} — "
+                             f"RL = {cota(sol['rl'], 1, signo=True)} mm  |  FB = {cota(sol['fb'], 1, signo=True)} mm{fb_suffix}")
                 with st.expander(sol_label, expanded=is_best):
                     sol_df  = pd.DataFrame(sol["matrix"])
                     sol_min = {f"MIN_{c}": min(sol_df[c]) for c in SURVEY_COLS}
@@ -707,15 +718,15 @@ def render_survey_tab(_ROL, _GRUPO):
                     from core.interpretation import cortes_por_piso as _cpp
                     _cps = {c["piso"]: c for c in _cpp(limits, sol, all_params)}
                     # v537 · en texto, por lo mismo: «» y números mezclados.
-                    sol_df.insert(3, "CUT OR", [f"{_cps[i + 1]['cortar_OR_mm']:.1f}"
+                    sol_df.insert(3, "CUT OR", [cota(_cps[i + 1]['cortar_OR_mm'], 1)                # v763 · A4
                                                 if _cps.get(i + 1, {}).get("cortar_OR_mm") else ""
                                                 for i in range(len(sol_df))])
-                    sol_df.insert(7, "CUT OL", [f"{_cps[i + 1]['cortar_OL_mm']:.1f}"
+                    sol_df.insert(7, "CUT OL", [cota(_cps[i + 1]['cortar_OL_mm'], 1)
                                                 if _cps.get(i + 1, {}).get("cortar_OL_mm") else ""
                                                 for i in range(len(sol_df))])
                     sol_highlighter = make_highlighter(lim_map, sol_min, sol_max, cut_cols,
                                                        ctrl_in_frame_, ctrl_side_)
-                    st.dataframe(_por_paradas(sol_df).style.apply(sol_highlighter, axis=None).format(precision=1),
+                    st.dataframe(_por_paradas(sol_df).style.apply(sol_highlighter, axis=None).format(_cota1),
                                  width="stretch", column_config=tabla.cfg())        # v682 · 1…NS
                     _leyenda_matriz()
                     st.caption(t("CUT OR / CUT OL: how much to cut if OR/OL exceeds the limit (OR/OL − LIMIT). Positive = a cut is needed. Blank = within the limit."))
@@ -793,7 +804,7 @@ def render_survey_tab(_ROL, _GRUPO):
                             if row["Status"] == "OPTIMAL":
                                 return ["background-color:#1a3a2a;color:#a8e6cf"] * len(row)
                             return [""] * len(row)
-                        st.dataframe(df_log.style.apply(_hl, axis=1).format(precision=1),
+                        st.dataframe(df_log.style.apply(_hl, axis=1).format(_cota1),
                                      width="stretch", hide_index=True, column_config=tabla.cfg())
         else:
             st.error(t("No valid combination was found."))
@@ -866,10 +877,10 @@ def render_survey_tab(_ROL, _GRUPO):
         if not bs_result.get("needed"):
             st.success(t("BSR ≥ BS — no shaft adjustment is needed."))
         elif bs_result.get("step") is None:
-            st.error(t("No step was found. DIF BS = {x} mm", x=bs_result.get('dif_original')))
+            st.error(t("No step was found. DIF BS = {x} mm", x=cota(bs_result.get('dif_original'), 1)))    # v763 · A4
         else:
             st.success(t(":green[:material/check_circle:] Step: **{s} mm**  |  Range: **{r}**  |  "
-                         "Zone: **{z}**", s=bs_result['step'], r=bs_result['range'],
+                         "Zone: **{z}**", s=cota(bs_result['step'], 1), r=bs_result['range'],
                          z=bs_result['range_name']))
 
         # ── Plomado definitivo (con el desplazamiento del survey) ──
@@ -879,11 +890,11 @@ def render_survey_tab(_ROL, _GRUPO):
         st.caption(t("Plumb layout with the shifts the survey worked out. The assembly (plumb points + theoretical walls + template) moves; the real walls stay fixed (zero axis = real left wall)."))
         if plumb_res and best:
             st.info(t("Shift applied:  lateral (rl) = **{a} mm**  ·  front (fb) = **{b} mm**.",
-                      a=f"{best['rl']:.1f}", b=f"{best['fb_applied']:.1f}"))
+                      a=cota(best['rl'], 1), b=cota(best['fb_applied'], 1)))       # v763 · A4
             pm1, pm2, pm3 = st.columns(3)
-            pm1.metric(t("DBP"),  f"{plumb_res['dbp']:.1f} mm")
-            pm2.metric(t("DBPW"), f"{plumb_res['dbpw']:.1f} mm")
-            pm3.metric("RW",   f"{plumb_res['rw']:.1f} mm")
+            pm1.metric(t("DBP"),  f"{cota(plumb_res['dbp'], 1)} mm")
+            pm2.metric(t("DBPW"), f"{cota(plumb_res['dbpw'], 1)} mm")
+            pm3.metric("RW",   f"{cota(plumb_res['rw'], 1)} mm")
             # v597 · las posiciones con UN decimal, como las cifras de arriba y los dibujos
             st.dataframe(pd.DataFrame(plumb_table(plumb_res)),
                          width="stretch", hide_index=True,
@@ -1897,8 +1908,8 @@ def render_survey_tab(_ROL, _GRUPO):
                         _matriz = (r["survey_orig"].to_dict("records")
                                    if hasattr(r.get("survey_orig"), "to_dict") else [])
                         _best = (r.get("optimizer_result") or {}).get("best") or {}
-                        _resumen = (f"RL {_best.get('rl', 0):+.1f} · "
-                                    f"FB {_best.get('fb_applied', _best.get('fb', 0)):+.1f} · "
+                        _resumen = (f"RL {cota(_best.get('rl', 0), 1, signo=True)} · "              # v763 · A4
+                                    f"FB {cota(_best.get('fb_applied', _best.get('fb', 0)), 1, signo=True)} · "
                                     f"{_best.get('total_off', 0)} out of limit")
                         # La pregunta de verdad, FRESCA (lo de arriba sale de la caché): otro
                         # instalador puede haber guardado el suyo hace un momento.

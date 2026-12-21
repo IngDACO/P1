@@ -357,9 +357,9 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
         p.append(f'<text x="{dxb+6}" y="{dyb+15}" font-size="8" fill="#1a3a5c" '
                  f'font-weight="bold">{_d("SHIFT")}</text>')
         p.append(f'<text x="{dxb+6}" y="{dyb+30}" font-size="8" fill="#1f2937">'
-                 f'RL {_rl:+.1f} mm  ({_d("lateral")})</text>')
+                 f'RL {cota(_rl, 1, signo=True)} mm  ({_d("lateral")})</text>')      # v763 · A4
         p.append(f'<text x="{dxb+6}" y="{dyb+44}" font-size="8" fill="#1f2937">'
-                 f'FB {_fb:+.1f} mm  ({_d("front")})</text>')
+                 f'FB {cota(_fb, 1, signo=True)} mm  ({_d("front")})</text>')
 
     # ── Cajetín ────────────────────────────────────────────
     tx, ty, tw, th = 492, 336, 152, 86

@@ -86,8 +86,9 @@ ROTURAS = [
      [("    elif medida(hq2) > BL.HQ_MAX_TABLA_M * 1000:\n", "    elif False:\n")]),
     ("a nivel, el DCSFFLP sigue encendido", UI, [('disabled=(_pos == "Level"),', "disabled=False,")]),
     ("⚠️ la tabla vuelve a más columnas (en el móvil se desplazaba)", UI,
-     [('_sill(f["pos"], f["dcs"]), "DTFFLCWS (mm)": f["dtf"]}', '_sill(f["pos"], f["dcs"]), "DCSFFLP (mm)": f["dcs"], '
-                                                               '"DTFFLCWS (mm)": f["dtf"]}')]),
+     # v763 · re-anclada: la celda es `cota(…, 1)` (A4); la misma rotura
+     [('_sill(f["pos"], f["dcs"]), "DTFFLCWS (mm)": cota(f["dtf"], 1)}', '_sill(f["pos"], f["dcs"]), "DCSFFLP (mm)": f["dcs"], '
+                                                                      '"DTFFLCWS (mm)": cota(f["dtf"], 1)}')]),
     ("⚠️ las cifras de dos líneas (el número como un pie, trampa 49)", UI,
      [('if _col.button(f"{_l}\\n\\n{_v}\\n\\n{_p}", key=f"cpxkpi_belt2_{_s}"',
        'if _col.button(f"{_l}\\n\\n{_v}", key=f"cpxkpi_belt2_{_s}"')]),

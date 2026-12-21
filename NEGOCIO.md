@@ -27,6 +27,8 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   Desde v762 cada cota sale con los decimales que tiene (435.5 no se redondea a 436 ni en pantalla ni en el
   PDF), un valor que no es un número no llega a un PDF ni se guarda, y las plomadas dicen hacia qué lado mover
   el conjunto por el signo del cálculo y «DOES NOT FIT — DO NOT SET OUT» cuando el hueco no da.
+  Desde v763 también los RESULTADOS van a la centésima (un corte de 19.75 ya no sale «19.8»): las tablas
+  dicen lo mismo que el PDF y lo guardado, y el Survey y los textos que escribe la app para el cliente igual.
 - **El plano se lee UNA vez** al crear la obra y alimenta a las cinco. Desde v751 lo lee en la mitad de
   tiempo (una pasada por página, con el texto idéntico comprobado en 6393 páginas de 451 planos reales) y
   trae también el lado del contrapeso, que pone el lado Omega del Survey y de las plomadas. Desde v753
@@ -461,4 +463,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 21/12/2026 (v532-v762).*
+*Última puesta al día del estado de hecho: 21/12/2026 (v532-v763).*

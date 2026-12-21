@@ -32,6 +32,7 @@ import re
 
 from core.i18n import d
 from core.num import num as _num
+from core.num import cota                  # v763 · A4: las cotas con los decimales que tienen (hasta 2)
 
 try:
     import anthropic
@@ -132,22 +133,24 @@ def _esquema(claves) -> dict:
 # ═════════════════════════════════════════════════════════════════
 def _sentido_lateral(rl) -> str:
     """⚠️ RL positivo = a la IZQUIERDA (el optimizador hace WR += rl, WL -= rl)."""
-    return "left" if rl > 0.05 else "right" if rl < -0.05 else "none"
+    # v763 · el umbral a la centésima (era 0.05): la cifra se escribe con `cota`, y un RL de −0.02 (pasos de 0.5 desde un
+    # radio de 3.02) salía «-0.02 mm» en las cifras y «no lateral shift» en el texto
+    return "left" if rl > 0.005 else "right" if rl < -0.005 else "none"
 
 
 def _sentido_frontal(fb) -> str:
     """⚠️ FB positivo = hacia ATRÁS (FR += fb, FL += fb: se aleja de la pared frontal)."""
-    return "rear" if fb > 0.05 else "front" if fb < -0.05 else "none"
+    return "rear" if fb > 0.005 else "front" if fb < -0.005 else "none"          # v763 · ídem
 
 
 def _txt_lateral(rl) -> str:
     s = _sentido_lateral(rl)
-    return "no lateral shift" if s == "none" else "%.1f mm to the %s" % (abs(rl), s.upper())
+    return "no lateral shift" if s == "none" else "%s mm to the %s" % (cota(abs(rl), 1), s.upper())   # v763 · A4
 
 
 def _txt_frontal(fb) -> str:
     s = _sentido_frontal(fb)
-    return "no front-back shift" if s == "none" else "%.1f mm towards the %s" % (abs(fb), s.upper())
+    return "no front-back shift" if s == "none" else "%s mm towards the %s" % (cota(abs(fb), 1), s.upper())
 
 
 def _fuera(v, lim, col) -> bool:
@@ -172,15 +175,19 @@ def _cortes(cortes) -> list:
     for c in cortes or []:
         x = {"floor": int(c.get("piso", 0))}
         if c.get("cortar_OR_mm"):
-            x["cut_right_side_of_opening_mm"] = round(_num(c["cortar_OR_mm"]), 1)
+            x["cut_right_side_of_opening_mm"] = round(_num(c["cortar_OR_mm"]), 2)      # v763 · A4
         if c.get("cortar_OL_mm"):
-            x["cut_left_side_of_opening_mm"] = round(_num(c["cortar_OL_mm"]), 1)
+            x["cut_left_side_of_opening_mm"] = round(_num(c["cortar_OL_mm"]), 2)
         out.append(x)
     return out
 
 
 def solucion_de(calc_results) -> list:
-    """`[rl, fb aplicado]` de la solución que se interpreta: con ella se sabe si el texto es de la ACTIVA (C)."""
+    """`[rl, fb aplicado]` de la solución que se interpreta: con ella se sabe si el texto es de la ACTIVA (C).
+
+    ⚠️ v763 · Se queda a 1 decimal A PROPÓSITO: es una IDENTIDAD (se guarda en `_sol` con el texto y se compara al
+    reabrir), no una cota que se enseñe. Pasarla a 2 daría por viejos los textos ya guardados de una solución con
+    centésimas. Exenta en la red de verif_v763."""
     b = ((calc_results or {}).get("optimizer_result") or {}).get("best") or {}
     if not b:
         return []
@@ -188,14 +195,17 @@ def solucion_de(calc_results) -> list:
 
 
 def hechos(calc_results: dict, all_params: dict) -> dict:
-    """Todo lo que el modelo puede decir, calculado aquí. ⚠️ Es la ÚNICA verdad de los dos textos."""
+    """Todo lo que el modelo puede decir, calculado aquí. ⚠️ Es la ÚNICA verdad de los dos textos.
+
+    v763 · Las cifras, a la CENTÉSIMA (eran a 1 decimal, A4): RL y FB van en pasos de 0.5 desde un radio con centésimas
+    y los límites llevan RAIL/2 y (SG − TG/2)×0.3; el texto del cliente decía «3.2 mm» con un −3.25 calculado."""
     p, r = all_params or {}, calc_results or {}
     lim = r.get("limits") or {}
     ana = r.get("analysis") or {}
     best = (r.get("optimizer_result") or {}).get("best") or {}
     bs = r.get("bs_result") or {}
     caso2 = not bool(p.get("WALL_LIMITING"))
-    limite = {c: round(_num(lim.get("LIMIT_%s" % c)), 1) for c in _COLS}
+    limite = {c: round(_num(lim.get("LIMIT_%s" % c)), 2) for c in _COLS}
     antes = _filas(r.get("survey_adj"))
     # v681 · H3 del ciclo 4 (decidido por el usuario): el muro limitante no se corta NUNCA; el resto de aperturas sí
     f = {
@@ -207,22 +217,22 @@ def hechos(calc_results: dict, all_params: dict) -> dict:
         "geometry_mm": {**{k: p.get(k) for k in ("BS", "BSR", "BKS", "RAIL", "SF1", "SF2", "BT", "FRAME", "TS", "TKSW", "FS", "TSW")
                            if p.get(k) is not None},
                         # lo que el modelo suele calcular por su cuenta: dado, para que no lo invente
-                        "car_block_width": round(_num(p.get("BKS")) + 2 * _num(p.get("RAIL")), 1)},
+                        "car_block_width": round(_num(p.get("BKS")) + 2 * _num(p.get("RAIL")), 2)},
         "configuration": {k: p.get(k) for k in ("OFFSET_CABIN", "OFFSET_SIDE", "OMEGA_SIDE", "WALL_STOP", "WALL_SIDE")
                           if p.get(k) not in (None, "")},
         # lo que cada columna PIDE desplazar (el análisis), distinto de lo que se desplaza (la solución)
-        "shift_needed_mm": {"lateral": round(_num(ana.get("MAX_OFF_RL")), 1),
-                            "front_back": round(_num(ana.get("MAX_OFF_FB")), 1)},
+        "shift_needed_mm": {"lateral": round(_num(ana.get("MAX_OFF_RL")), 2),
+                            "front_back": round(_num(ana.get("MAX_OFF_FB")), 2)},
         "limits_mm": {**{c: {"limit": limite[c], "rule": "maximum" if c in _MAXIMO else "minimum"} for c in _COLS},
-                      "max_rear_push": round(_num(lim.get("FB_MAX_BACK")), 1)},
-        "before_shifting": {c: {"lowest": round(_num(ana.get("MIN_%s" % c)), 1),
-                                "highest": round(_num(ana.get("MAX_%s" % c, ana.get("MIN_%s" % c))), 1),
+                      "max_rear_push": round(_num(lim.get("FB_MAX_BACK")), 2)},
+        "before_shifting": {c: {"lowest": round(_num(ana.get("MIN_%s" % c)), 2),
+                                "highest": round(_num(ana.get("MAX_%s" % c, ana.get("MIN_%s" % c))), 2),
                                 "floors_out_of_limit": _pisos_fuera(antes, limite[c], c) if antes else None,
                                 "how_many_out": int(_num(ana.get("%s_OFF_COUNT" % c)))} for c in _COLS},
     }
     if best:
-        rl = round(_num(best.get("rl")), 1)
-        fb = round(_num(best.get("fb_applied", best.get("fb"))), 1)
+        rl = round(_num(best.get("rl")), 2)
+        fb = round(_num(best.get("fb_applied", best.get("fb"))), 2)
         filas = _filas(best.get("matrix"))
         por_col = best.get("off_by_col") or {}
         quedan = []
@@ -239,7 +249,7 @@ def hechos(calc_results: dict, all_params: dict) -> dict:
             vals = [_num(filas[i - 1].get(c)) for i in pisos]
             quedan.append({"column": c, "how_many_floors": int(_num(por_col.get(c))),
                            "floors": pisos if len(pisos) == int(_num(por_col.get(c))) else None,
-                           "worst_mm": round((max(vals) if c in _MAXIMO else min(vals)), 1) if vals else None,
+                           "worst_mm": round((max(vals) if c in _MAXIMO else min(vals)), 2) if vals else None,
                            "limit_mm": limite[c], "rule": "maximum" if c in _MAXIMO else "minimum"})
         f["solution"] = {
             "lateral_shift": _txt_lateral(rl), "lateral_shift_mm": abs(rl), "lateral_direction": _sentido_lateral(rl),
@@ -250,15 +260,15 @@ def hechos(calc_results: dict, all_params: dict) -> dict:
             "everything_within_limits": not quedan,
         }
         if best.get("fb_extra_applied"):
-            f["solution"]["front_back_shift_before_extra_push_mm"] = round(abs(_num(best.get("fb"))), 1)
+            f["solution"]["front_back_shift_before_extra_push_mm"] = round(abs(_num(best.get("fb"))), 2)
         _m = muro_de(p)
         if _m:
             _ev = bool(best.get("wall_evaded", best.get("fb_extra_applied")))
             # ⚠️ v684 · Visto verificando v683: el Management assistant leyó `within_its_limit: false` como «el muro SIGUE
             # fuera tras el empuje: check that wall on site». Significaba «sin el empuje estaría fuera». Ahora lo dice en
             # palabras y con `needs_attention: false` (este hecho lo lee también el modelo del informe del cliente).
-            _como = ("cleared by the %.1f mm shift towards the REAR (it includes %.1f mm of extra push for the wall)"
-                     % (abs(fb), empuje_extra(best)) if best.get("fb_extra_applied") else
+            _como = ("cleared by the %s mm shift towards the REAR (it includes %s mm of extra push for the wall)"
+                     % (cota(abs(fb), 1), cota(empuje_extra(best), 1)) if best.get("fb_extra_applied") else
                      "already clear: at that floor the car is far enough towards the REAR" if _ev else
                      "within its limit with these shifts")
             f["solution"]["limiting_wall"] = {
@@ -271,7 +281,7 @@ def hechos(calc_results: dict, all_params: dict) -> dict:
         f["solution"] = None
     f["cuts"] = _cortes(cortes_por_piso(lim, best, p)) if best else []
     f["bsr_vs_bs"] = {"bsr_mm": p.get("BSR"), "bs_mm": p.get("BS"),
-                      "difference_mm": round(_num(p.get("BS")) - _num(p.get("BSR")), 1),
+                      "difference_mm": round(_num(p.get("BS")) - _num(p.get("BSR")), 2),
                       "adjustment_needed": bool(bs.get("needed")), "step_mm": bs.get("step"), "range": bs.get("range_name")}
     return f
 
@@ -287,8 +297,8 @@ def texto_desplazamientos(f) -> str:
     if _w and s.get("extra_push_to_clear_limiting_wall"):
         # v681 · H3: con su parada, su lado y los mm, y que NO se corta. v682 · los mm del desplazamiento hacia atrás
         # (lo que se replantea), no la parte «extra», que cambiaba entre soluciones equivalentes (19 o 13 mm)
-        out.append("• This front-back shift (%.1f mm towards the REAR) clears the limiting wall at floor %d (%s side), "
-                   "which is not cut." % (s["front_back_shift_mm"], _w["stop"], _w["side"].lower()))
+        out.append("• This front-back shift (%s mm towards the REAR) clears the limiting wall at floor %d (%s side), "
+                   "which is not cut." % (cota(s["front_back_shift_mm"], 1), _w["stop"], _w["side"].lower()))
     elif s.get("extra_push_to_clear_limiting_wall"):
         out.append("• The front-back shift includes the extra push needed to clear the limiting wall.")
     elif _w and _w.get("already_clear_without_extra_push"):
@@ -304,9 +314,10 @@ def texto_desplazamientos(f) -> str:
                  "FL": "the front distance to the left rail", "OR": "the space at the right of the door opening",
                  "OL": "the space at the left of the door opening"}[q["column"]]
         _donde = ("floors " + ", ".join(str(x) for x in q["floors"])) if q.get("floors") else "%d floor(s)" % q["how_many_floors"]
-        out.append("Still out of limit after these shifts: %s on %s (worst %.1f mm against a %s of %.1f mm). The "
+        out.append("Still out of limit after these shifts: %s on %s (worst %s mm against a %s of %s mm). The "
                    "engineering office will confirm how this is treated before installation."
-                   % (_lado, _donde, q["worst_mm"] if q["worst_mm"] is not None else 0.0, q["rule"], q["limit_mm"]))
+                   % (_lado, _donde, cota(q["worst_mm"] if q["worst_mm"] is not None else 0.0, 1), q["rule"],
+                      cota(q["limit_mm"], 1)))
     return "\n".join(out)
 
 
@@ -321,9 +332,9 @@ def texto_cortes(f) -> str:
     for c in cuts:
         partes = []
         if c.get("cut_left_side_of_opening_mm"):
-            partes.append("%.1f mm on the left side" % c["cut_left_side_of_opening_mm"])
+            partes.append("%s mm on the left side" % cota(c["cut_left_side_of_opening_mm"], 1))     # v763 · A4
         if c.get("cut_right_side_of_opening_mm"):
-            partes.append("%.1f mm on the right side" % c["cut_right_side_of_opening_mm"])
+            partes.append("%s mm on the right side" % cota(c["cut_right_side_of_opening_mm"], 1))
         out.append("• Floor %d: cut %s of the opening." % (c["floor"], " and ".join(partes)))
     return "\n".join(out)
 
@@ -358,7 +369,7 @@ def _numeros(x, out):
     if isinstance(x, bool) or x is None:
         return out
     if isinstance(x, (int, float)):
-        out.add(round(abs(float(x)), 1))
+        out.add(round(abs(float(x)), 2))          # v763 · a la centésima, como los hechos (con ±0.051 al comparar)
     elif isinstance(x, dict):
         for v in x.values():
             _numeros(v, out)
@@ -367,7 +378,7 @@ def _numeros(x, out):
             _numeros(v, out)
     elif isinstance(x, str):
         for m in _NUM.finditer(x):
-            out.add(round(float(m.group(1).replace(",", "") + (m.group(2) or "")), 1))
+            out.add(round(float(m.group(1).replace(",", "") + (m.group(2) or "")), 2))
     return out
 
 
@@ -521,7 +532,7 @@ def muro_de(params) -> dict:
 def empuje_extra(best) -> float:
     """Los mm de empuje EXTRA hacia atrás que esquivaron el muro (FB aplicado − FB del barrido)."""
     b = best or {}
-    return round(abs(_num(b.get("fb_applied", b.get("fb"))) - _num(b.get("fb"))), 1)
+    return round(abs(_num(b.get("fb_applied", b.get("fb"))) - _num(b.get("fb"))), 2)        # v763 · A4
 
 
 def texto_muro(muro, best) -> str:
@@ -530,8 +541,8 @@ def texto_muro(muro, best) -> str:
     b = best or {}
     if b.get("fb_extra_applied"):
         # v682 · el desplazamiento hacia atrás que se replantea, no la parte «extra» (cambiaba entre equivalentes)
-        return ("Floor %d, %s side: limiting wall. It is not cut: the %.1f mm shift towards the rear clears it."
-                % (muro["stop"], lado, abs(_num(b.get("fb_applied", b.get("fb"))))))
+        return ("Floor %d, %s side: limiting wall. It is not cut: the %s mm shift towards the rear clears it."
+                % (muro["stop"], lado, cota(abs(_num(b.get("fb_applied", b.get("fb")))), 1)))       # v763 · A4
     if b.get("wall_evaded"):
         return ("Floor %d, %s side: limiting wall. It is not cut: at that floor the car is already far enough towards "
                 "the rear to clear it." % (muro["stop"], lado))
@@ -561,8 +572,9 @@ def cortes_por_piso(lim: dict, best: dict, params=None) -> list:
     out = []
     for i, row in enumerate(filas):
         _ult = i == len(filas) - 1
-        c_or = round(float(row.get("OR", 0) or 0) - (lim_or - (70 if _ult and ctrl == "R" else 0)), 1)
-        c_ol = round(float(row.get("OL", 0) or 0) - (lim_ol - (70 if _ult and ctrl == "L" else 0)), 1)
+        # v763 · a la CENTÉSIMA (A4): el límite lleva BKS/2 + RAIL/2 − BT/2, y un corte de 17.25 salía «17.2»
+        c_or = round(float(row.get("OR", 0) or 0) - (lim_or - (70 if _ult and ctrl == "R" else 0)), 2)
+        c_ol = round(float(row.get("OL", 0) or 0) - (lim_ol - (70 if _ult and ctrl == "L" else 0)), 2)
         if muro and i + 1 == muro["stop"]:
             if muro["side"] == "R":
                 c_or = 0.0

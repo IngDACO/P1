@@ -228,15 +228,20 @@ def derecha(label):
 
 
 def mm1(label, width=None, help=None):
-    """Columna NUMÉRICA de una medida en mm, con UN decimal (v597). `width`/`help`, de Streamlit (v739: la tabla
-    del belting caso II, con anchos fijos para caber en 375 px).
+    """Columna de una medida en mm, ya escrita con `num.cota(v, 1)`: al menos UN decimal y hasta dos, los que
+    tenga (v763). Alineada a la derecha, como un número. `width`/`help`, de Streamlit (v739: la tabla del belting
+    caso II, con anchos fijos para caber en 375 px). Con su ETIQUETA (regla v579).
 
-    ⚠️ Sin formato, la tabla quita el «.0»: el mismo corte salía «20» en pantalla y «20.0» en el
-    resumen guardado y el PDF, y una columna con 20.0 y 7.5 mezclaba «20» y «7.5» (visto en
-    producción en Buffers y Belting). Los valores van ya redondeados a 1 decimal en Python, así
-    que el formato solo añade el «.0» — no redondea por su cuenta. Con su ETIQUETA (regla v579).
-    """
-    return st.column_config.NumberColumn(label, format="%.1f", width=width, help=help)
+    ⚠️ v597 · Sin formato, la tabla quita el «.0»: el mismo corte salía «20» en pantalla y «20.0» en el
+    resumen guardado y el PDF (visto en producción en Buffers y Belting). Entonces se puso `%.1f`.
+    ⚠️ v763 · Y `%.1f` se comía la centésima: HKP 440 − HKPR 420.25 salía «19.8» al lado de un «420.25»
+    (visto al medir v762). Un formato es uno por COLUMNA y no puede decir «20.0» y «19.75» a la vez,
+    así que las celdas llegan como TEXTO de `cota(v, 1)`, lo mismo que el resumen guardado y el PDF
+    (`tool_pdf`): una celda numérica aquí se pintaría sin su «.0» (verif_v763 lo vigila)."""
+    try:
+        return st.column_config.Column(label, width=width, help=help, alignment="right")
+    except TypeError:                                     # Streamlit sin `alignment` (ver `derecha`)
+        return st.column_config.Column(label, width=width, help=help)
 
 
 def celda(valor, dec: int = 2, simbolo: str = "", vacio: str = "") -> str:

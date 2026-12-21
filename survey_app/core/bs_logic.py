@@ -9,6 +9,8 @@ Tres rangos consecutivos:
 """
 from typing import Optional
 
+from core.num import cota                  # v763 · A4
+
 STEP_SIZE  = 0.5
 RANGE3_MAX = 1000.0
 
@@ -47,11 +49,12 @@ def find_bs_step(bsr: float, bs: float, limit_zb: float, limit_ob: float) -> dic
 
     dif_bs = bs - bsr
 
-    # Rangos consecutivos
+    # Rangos consecutivos. ⚠️ v763 · las etiquetas con `cota` (A4): con el float en bruto, SF1 51 daba
+    # «[0, 15.299999999999999]» (51 × 0.3)
     ranges = [
-        (0.0,                 limit_zb,                 "ZB",       f"[0, {limit_zb}]"),
-        (limit_zb,            limit_zb + limit_ob,      "OB",       f"[{limit_zb}, {limit_zb + limit_ob}]"),
-        (limit_zb + limit_ob, RANGE3_MAX,               "Extended", f"[{limit_zb + limit_ob}, {RANGE3_MAX:.0f}]"),
+        (0.0,                 limit_zb,                 "ZB",       f"[0, {cota(limit_zb)}]"),
+        (limit_zb,            limit_zb + limit_ob,      "OB",       f"[{cota(limit_zb)}, {cota(limit_zb + limit_ob)}]"),
+        (limit_zb + limit_ob, RANGE3_MAX,               "Extended", f"[{cota(limit_zb + limit_ob)}, {cota(RANGE3_MAX)}]"),
     ]
     for start, end, name, label in ranges:
         result = _scan_range(dif_bs, start, end, name, label, dif_bs)

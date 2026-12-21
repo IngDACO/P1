@@ -96,14 +96,17 @@ chk("viewBox de 540 de ancho (el ancho mínimo de la caja en el móvil sale de a
     re.search(r'viewBox="0 0 540 ', _svg) is not None and "_DIBUJO_MIN_PX = 540" in fuente("core/belting_ui.py"))
 for _q in ("Set the CW striker at:", "Lift 1: 422.0 mm", "car sill 12 above", "Lift 2: 410.0 mm", "car sill level",
            "Lift 3: 402.0 mm", "car sill 8 below", "A 410", "B 775", "HSS2 400", "HP 1125", "DTFFLCWS", "410 ± DCSFFLP",
-           "(HGP −30: 440)", "E = 115 mm (HQ 101.3 m ≤ 120 m)", "with HGP −30: 440 ± DCSFFLP"):
+           # ⚠️ v763 · Al día con su razón: HQ en metros con sus 3 decimales, como la pantalla («101.325 m»; con
+           # «101.3» un HQ de 120.04 m se leía «120.0 m ≤ 120 m»)
+           "(HGP −30: 440)", "E = 115 mm (HQ 101.325 m ≤ 120 m)", "with HGP −30: 440 ± DCSFFLP"):
     chk("el dibujo dice «%s»" % _q, _q in _txt, _txt[:160])
 _r6 = BL.compute_caso2(2300, 400, 1125, 250, 0, 140, [("Level", 0)] * 6)
 _t6 = " ".join("".join(t.itertext()) for t in ET.fromstring(BL.caso2_svg(_r6, 2300, 400, 1125, 250, 160000)).iter())
 chk("con 6 ascensores: 3 en el cuadro y «+3 more — see the table» (no pisa el corte del recorrido)",
     "Lift 3:" in _t6 and "Lift 4:" not in _t6 and "+3 more — see the table" in _t6, _t6[:200])
+# ⚠️ v763 · Al día con su razón: HQ en metros con 3 decimales, como ya lo dice la pantalla (`belting_ui`, «.3f»)
 chk("sin tolerancia no hay línea «HGP −…»; E a mano (sin tramo) lo dice", "HGP −" not in _t6
-    and "by hand: HQ 160.0 m, over the 150 m of the table" in _t6, _t6[-200:])
+    and "by hand: HQ 160.000 m, over the 150 m of the table" in _t6, _t6[-200:])
 _raro = BL.compute_caso2(50, 400, 1125, 250, 0, 45, [("Level", 0)])           # datos que no cuadran
 _ys = [float(v) for v in re.findall(r'\by[12]?="(-?\d+(?:\.\d+)?)"', BL.caso2_svg(_raro, 50, 400, 1125, 250, 5000))]
 chk("con datos que no cuadran (foso de 50) el dibujo no se sale de su caja", _ys and min(_ys) >= 0 and max(_ys) <= 500,
@@ -298,8 +301,9 @@ chk("tres cifras ACTIVAS de tres líneas (la cifra grande, trampa 49)",
 _df = at.dataframe[0].value if at.dataframe else None
 chk("⚠️ la tabla en CUATRO columnas: Lift · Car sill · DTFFLCWS · With HGP −30",
     _df is not None and list(_df.columns) == ["Lift", "Car sill", "DTFFLCWS (mm)", "With HGP −30 (mm)"]
-    and _df.to_dict("records")[0] == {"Lift": 1, "Car sill": "12 above", "DTFFLCWS (mm)": 422.0,
-                                      "With HGP −30 (mm)": 452.0}, None if _df is None else _df.to_dict("records"))
+    # ⚠️ v763 · Al día con su razón: las cifras son el TEXTO de `cota(v, 1)` (A4: la centésima que tengan)
+    and _df.to_dict("records")[0] == {"Lift": 1, "Car sill": "12 above", "DTFFLCWS (mm)": "422.0",
+                                      "With HGP −30 (mm)": "452.0"}, None if _df is None else _df.to_dict("records"))
 chk("la cuenta con los números y de dónde sale la E",
     "DTFFLCWS = [2300 − (400 + 1125)] − [115 + 250] ± DCSFFLP = 410 ± DCSFFLP mm" in _txt(at.caption)
     and "E = 115 mm: HQ 101.325 m ≤ 120 m in Schindler's table" in _txt(at.caption), _txt(at.caption)[-400:])
@@ -309,7 +313,8 @@ chk("⚠️ el dibujo en una caja que se desplaza de lado, con ancho mínimo de 
 _pt = _ss(at, "_PDFT", ("", {}))
 chk("el PDF: «Belting case II — counterweight position», con el dibujo, la tabla y las cifras",
     _pt[0] == "Belting case II — counterweight position" and "HSG (pit depth)" in (_pt[1].get("meta") or {})
-    and len(_pt[1].get("svgs") or []) == 1 and (_pt[1].get("tablas") or [[None, []]])[0][1][0].get("DTFFLCWS (mm)") == 422.0,
+    # ⚠️ v763 · Al día con su razón: la celda es el TEXTO de `cota(v, 1)`, la misma que la pantalla (A4)
+    and len(_pt[1].get("svgs") or []) == 1 and (_pt[1].get("tablas") or [[None, []]])[0][1][0].get("DTFFLCWS (mm)") == "422.0",
     _pt)
 chk("…y su descarga «Download belting case II (PDF)»",
     [x.proto.label for x in at.get("download_button")] == [":material/download: Download belting case II (PDF)"])
@@ -422,7 +427,8 @@ _ret = [n for n in ast.walk(_rb) if isinstance(n, ast.If) and ast.unparse(n.test
         and any(isinstance(x, ast.Return) for x in n.body)]
 chk("…y vuelve ANTES de los datos del caso I", len(_ret) == 1)
 chk("la cuenta del caso I, igual: DSTS = HGPR − HGP − HQ/1000",
-    [x["dsts"] for x in BL.compute_belting(85, 14045, [120.0])] == [round(120 - 85 - 14.045, 1)])
+    # ⚠️ v763 · Al día con su razón: a la centésima (A4: 20.955 salía 21.0)
+    [x["dsts"] for x in BL.compute_belting(85, 14045, [120.0])] == [round(120 - 85 - 14.045, 2)])
 
 print("\n" + "=" * 70)
 print("%d comprobaciones — %s" % (n_ok + len(fallos), "TODO OK" if not fallos else "FALLOS: %d" % len(fallos)))

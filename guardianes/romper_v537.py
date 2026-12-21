@@ -63,7 +63,8 @@ ROTURAS = [
 
     ("los cortes CUT OR vuelven a mezclar numeros y vacios",
      # v681 · re-anclada: las columnas salen de `cortes_por_piso` en una lista por comprensión (H3 del ciclo 4)
-     SV, [('sol_df.insert(3, "CUT OR", [f"{_cps[i + 1][\'cortar_OR_mm\']:.1f}"',
+     # v763 · re-anclada: el texto lo escribe `cota(…, 1)` (A4); la misma rotura (vuelve a ser un número)
+     SV, [('sol_df.insert(3, "CUT OR", [cota(_cps[i + 1][\'cortar_OR_mm\'], 1)',
            'sol_df.insert(3, "CUT OR", [round(_cps[i + 1][\'cortar_OR_mm\'], 1)')]),
 
     ("el aviso de Session State vuelve a los logs",

@@ -370,15 +370,16 @@ def _violations_block(surv_list, lim_map, survey_cols, styles,
             el = lim
             if ctrl_applies_to_cell(i, total_rows, col, ctrl_in_frame, ctrl_side):
                 el -= 70
+            # v763 · a la CENTÉSIMA (A4): la celda se escribe con `cota(val, 1)` y llegaba ya redondeada a 1 decimal
             if col in OR_OL_COLS:
                 viol   = v > el
-                excess = round(v - el, 1)
+                excess = round(v - el, 2)
             else:
                 viol   = v < el
-                excess = round(el - v, 1)
+                excess = round(el - v, 2)
             if viol:
                 col_viols[col].append(i + 1)
-            cell_data[(i, col)] = (viol, round(v, 1), el, excess)
+            cell_data[(i, col)] = (viol, round(v, 2), el, excess)
 
     # ── Tabla resumen por columna ───────────────────────────────
     hdr_s = [Paragraph(f"<b>{h}</b>", styles["Normal2"]) for h in
@@ -916,7 +917,9 @@ def generate_report(project_params, calculated, survey_original,
             fb_ap     = sol.get("fb_applied", sol["fb"])
             fb_suffix = f"  |  FB applied = {cota(fb_ap, 1)} mm" if abs(fb_ap - sol["fb"]) > 0.01 else ""
             story += [
-                _subheader(f"{prefix}Solution {idx_sol+1} of {n_sol} — RL = {sol['rl']} mm  |  FB = {sol['fb']} mm{fb_suffix}", styles),
+                # v763 · con `cota`: en bruto, un paso de un radio de 3.02 salía «RL = -0.020000000000000018 mm»
+                _subheader(f"{prefix}Solution {idx_sol+1} of {n_sol} — RL = {cota(sol['rl'], 1)} mm  |  "
+                           f"FB = {cota(sol['fb'], 1)} mm{fb_suffix}", styles),
                 sp(3),
                 Paragraph(_d("Matrix with displacements applied:"), styles["Note"]), sp(3),
             ]
@@ -1026,8 +1029,9 @@ def generate_report(project_params, calculated, survey_original,
         ]
         if bs_result.get("step") is not None:
             story += [_calc_block(_d("Result"), _d("Step found"),
-                f"Rango: {bs_result.get('range')}  |  Zona: {bs_result.get('range_name')}",
-                f"Paso = {bs_result.get('step')} mm", styles, ok=True)]
+                # v763 · en el idioma del documento (decía «Rango», «Zona» y «Paso», visto al leer para A4) y el paso con `cota`
+                _d("Range: {r}  |  Zone: {z}", r=bs_result.get('range'), z=bs_result.get('range_name')),
+                _d("Step = {s} mm", s=cota(bs_result.get('step'), 1)), styles, ok=True)]
         else:
             story += [Paragraph(_d("No step was found in any range."), styles["Normal2"])]
         story.append(sp(4))

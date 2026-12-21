@@ -52,7 +52,7 @@ def _posicion(dsts) -> str:
     """v595 · «21.0 mm below the top FFL» (decía «21 mm below from the top FFL»: a entero —el
     DSTS lleva un decimal— y mal dicho)."""
     v = float(dsts)
-    if abs(v) < 0.05:
+    if abs(v) < 0.005:                                   # v763 · a la centésima, como la cifra (era 0.05)
         return d("at the top FFL")
     return (d("{x} mm below the top FFL", x=cota(abs(v), 1)) if v > 0
             else d("{x} mm above the top FFL", x=cota(abs(v), 1)))
@@ -238,8 +238,9 @@ def render_belting_tab():
                 st.rerun()
     filas = [{
         d("Lift"):   plan_ui.fila_ascensor(_nom, int(r["elevador"]) - 1, d),     # v753 · el del plano, o 1, 2…
-        "HGPR (mm)": round(float(r["hgpr"]), 1),      # v597 · al décimo, como el DSTS
-        "DSTS (mm)": r["dsts"],
+        # v597 · al décimo, como el DSTS; v763 · el texto de `cota(v, 1)`, hasta dos decimales (ver `tabla.mm1`)
+        "HGPR (mm)": cota(r["hgpr"], 1),
+        "DSTS (mm)": cota(r["dsts"], 1),
         d("Position"): _posicion(r["dsts"]),
     } for r in results]
     st.subheader(t(":material/table_rows: Results (DSTS per lift)"))
@@ -468,9 +469,9 @@ def _render_caso2(_prj, _pr, _lifts=()):
     filas2 = []
     for f in r["filas"]:
         _fila = {d("Lift"): plan_ui.fila_ascensor(_nom2, int(f["elevador"]) - 1, d),       # v753 · el del plano
-                 d("Car sill"): _sill(f["pos"], f["dcs"]), "DTFFLCWS (mm)": f["dtf"]}
+                 d("Car sill"): _sill(f["pos"], f["dcs"]), "DTFFLCWS (mm)": cota(f["dtf"], 1)}   # v763 · texto
         if _tol > 0:
-            _fila[_c_tol] = f["dtf_tol"]
+            _fila[_c_tol] = cota(f["dtf_tol"], 1)
         filas2.append(_fila)
     st.subheader(t(":material/table_rows: Results (DTFFLCWS per lift)"))
     # ⚠️ v739 · a 375 px la tabla pedía 362 px en 351 (la última cifra, cortada) y la cabecera «With HGP −30 (mm)»

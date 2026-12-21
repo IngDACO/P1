@@ -24,7 +24,9 @@ from core.i18n import d as _d
 from core import texto_svg
 from core.num import cota                  # v762 · A4
 
-_TOL = 0.05
+# v763 · lo que se ve distinto de 0 a la centésima cuenta (era 0.05, para un decimal): con 0.05 salía «0.04» al lado de
+# «No cut»; la cota y lo que se dice, de acuerdo (A4)
+_TOL = 0.005
 
 
 def _accion(cut: float, hidraulico: bool) -> str:
@@ -42,8 +44,10 @@ def compute_buffer_cut(hkp: float, hkpr_list: list, contrapeso: bool = False,
     buffers = []
     for i, hkpr in enumerate(hkpr_list, start=1):
         v = float(hkpr or 0)
-        cut = round(hkp - v, 1)
-        buffers.append({"n": i, "HKPR": v, "CutBuffer": cut, "mm": round(abs(cut), 1),
+        # ⚠️ v763 · a la CENTÉSIMA, como la cota (A4): a 1 decimal, 440 − 420.25 salía «19.8» junto al «420.25»
+        # (visto al medir v762)
+        cut = round(hkp - v, 2)
+        buffers.append({"n": i, "HKPR": v, "CutBuffer": cut, "mm": round(abs(cut), 2),
                         "accion": _accion(cut, hidraulico),
                         # «revisar en obra»: solo el estándar que queda por DEBAJO (el hidráulico se suplementa)
                         "warn": (not hidraulico) and cut < -_TOL})

@@ -52,7 +52,9 @@ ROTURAS = [
     ("de las equivalentes, la de MENOR fb del barrido", "core/optimizer.py",
      [("        if k not in _una or s[\"fb\"] > _una[k][\"fb\"]:", "        if k not in _una or s[\"fb\"] < _una[k][\"fb\"]:")]),
     ("la nota del muro vuelve a la parte «extra»", "core/interpretation.py",
-     [("% (muro[\"stop\"], lado, abs(_num(b.get(\"fb_applied\", b.get(\"fb\"))))))", "% (muro[\"stop\"], lado, empuje_extra(b)))")]),
+     # v763 · re-anclada: la cifra la escribe `cota` (A4); la misma rotura (la parte «extra»)
+     [("% (muro[\"stop\"], lado, cota(abs(_num(b.get(\"fb_applied\", b.get(\"fb\")))), 1)))",
+       "% (muro[\"stop\"], lado, cota(empuje_extra(b), 1)))")]),
     ("la matriz ajustada vuelve a 0…NS−1", SU,
      [("st.dataframe(_por_paradas(survey_adj_df).style", "st.dataframe(survey_adj_df.style")]),
     ("las soluciones vuelven a 0…NS−1", SU,

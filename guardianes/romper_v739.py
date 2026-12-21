@@ -55,7 +55,8 @@ ROTURAS = [
      [('width=108,\n                                       help=t("DTFFLCWS with the HGP at its minimum (HGP −{x})", x=_x))}))',
        'width=108)}))')]),
     ("`tabla.mm1` se traga el ancho", TB,
-     [('format="%.1f", width=width, help=help)', 'format="%.1f")')]),
+     # v763 · re-anclada: `mm1` es texto a la derecha (las celdas, `cota`); la misma rotura (se traga el ancho)
+     [('width=width, help=help, alignment="right")', 'alignment="right")')]),
     # ── el PDF ──
     ("⚠️ el título de la tabla suelto otra vez (sin KeepTogether)", TP,
      [("            story.append(KeepTogether(bloque))\n", "            story += bloque\n")]),

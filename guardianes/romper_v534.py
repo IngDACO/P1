@@ -197,12 +197,14 @@ ROTURAS = [
 
     ("⚠️ la matriz ajustada vuelve a seis decimales (codigo exacto de v533)",
      # v682 · re-anclada: la tabla se pinta numerada 1…NS (`_por_paradas`)
-     SV, [("        st.dataframe(_por_paradas(survey_adj_df).style.apply(highlight, axis=None).format(precision=1),",
+     # v763 · re-anclada: `.format(_cota1)` (A4, hasta dos decimales); la misma rotura (sin `format`)
+     SV, [("        st.dataframe(_por_paradas(survey_adj_df).style.apply(highlight, axis=None).format(_cota1),",
            "        st.dataframe(_por_paradas(survey_adj_df).style.apply(highlight, axis=None),")]),
 
     ("la matriz de cada solucion pierde el formato",
      # v682 · re-anclada (ídem)
-     SV, [("st.dataframe(_por_paradas(sol_df).style.apply(sol_highlighter, axis=None).format(precision=1),",
+     # v763 · re-anclada: `.format(_cota1)` (A4, hasta dos decimales); la misma rotura (sin `format`)
+     SV, [("st.dataframe(_por_paradas(sol_df).style.apply(sol_highlighter, axis=None).format(_cota1),",
            "st.dataframe(_por_paradas(sol_df).style.apply(sol_highlighter, axis=None),")]),
 ]
 

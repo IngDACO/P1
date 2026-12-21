@@ -25,6 +25,7 @@ sin empujar ni descartar, y el informe pedía cortarlo.
 import numpy as np
 
 from core.i18n import t
+from core.num import cota                  # v763 · A4: «|RL|=3.25 > LIMIT R=3.2» decía «3.2 > 3.2»
 
 
 def optimize(survey_adjusted: list, limits: dict, params: dict) -> dict:
@@ -98,7 +99,7 @@ def optimize(survey_adjusted: list, limits: dict, params: dict) -> dict:
         if rl < 0 and abs(rl) > limit_r:
             step_log.append({
                 "rl": float(rl), "fb": None, "status": "SKIP",
-                "reason": f"|RL|={abs(rl):.1f} > LIMIT R={limit_r:.1f}",
+                "reason": f"|RL|={cota(abs(rl), 1)} > LIMIT R={cota(limit_r, 1)}",
                 "skip_type": "physical_rl",
                 "total_off": None, "off_by_col": {}, "min_by_col": {}, "max_by_col": {},
             })
@@ -106,7 +107,7 @@ def optimize(survey_adjusted: list, limits: dict, params: dict) -> dict:
         if rl > 0 and abs(rl) > limit_l:
             step_log.append({
                 "rl": float(rl), "fb": None, "status": "SKIP",
-                "reason": f"|RL|={abs(rl):.1f} > LIMIT L={limit_l:.1f}",
+                "reason": f"|RL|={cota(abs(rl), 1)} > LIMIT L={cota(limit_l, 1)}",
                 "skip_type": "physical_rl",
                 "total_off": None, "off_by_col": {}, "min_by_col": {}, "max_by_col": {},
             })
@@ -123,7 +124,7 @@ def optimize(survey_adjusted: list, limits: dict, params: dict) -> dict:
             if fb > fb_max_back:
                 step_log.append({
                     "rl": float(rl), "fb": float(fb), "status": "SKIP",
-                    "reason": f"FB={fb:.1f} > FB_MAX_BACK={fb_max_back:.1f}",
+                    "reason": f"FB={cota(fb, 1)} > FB_MAX_BACK={cota(fb_max_back, 1)}",
                     "skip_type": "physical_fb",
                     "total_off": None, "off_by_col": {}, "min_by_col": {}, "max_by_col": {},
                 })
@@ -190,7 +191,7 @@ def optimize(survey_adjusted: list, limits: dict, params: dict) -> dict:
                     "status":           "SKIP",
                     # v589 · en el idioma base (decía «Apertura tapada»)
                     "reason":           t("Opening covered: |RL|={rl} > FRAME={f}",
-                                          rl="%.1f" % abs(rl), f="%.1f" % frame),
+                                          rl=cota(abs(rl), 1), f=cota(frame, 1)),
                     "skip_type":        "frame_opening",
                     "total_off":        None,
                     "off_by_col":       {},
@@ -251,11 +252,11 @@ def optimize(survey_adjusted: list, limits: dict, params: dict) -> dict:
                 if wall_side == "R" and stop_row["OR"] > full_lim_map["OR"]:
                     wall_fail   = True
                     wall_reason = t("Wall: OR at stop {s} = {v} > LIMIT OR = {l}", s=wall_stop,
-                                    v="%.1f" % stop_row["OR"], l="%.1f" % full_lim_map["OR"])
+                                    v=cota(stop_row["OR"], 1), l=cota(full_lim_map["OR"], 1))
                 if wall_side == "L" and stop_row["OL"] > full_lim_map["OL"]:
                     wall_fail   = True
                     wall_reason = t("Wall: OL at stop {s} = {v} > LIMIT OL = {l}", s=wall_stop,
-                                    v="%.1f" % stop_row["OL"], l="%.1f" % full_lim_map["OL"])
+                                    v=cota(stop_row["OL"], 1), l=cota(full_lim_map["OL"], 1))
 
             log_entry = {
                 "rl":               float(rl),

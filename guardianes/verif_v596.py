@@ -71,8 +71,11 @@ chk("(el caso: DSTS 21.0 y -28.5 — uno entero y otro no, la mezcla de producci
     [x["dsts"] for x in _r.get("results", [])] == [21.0, -28.5], _r.get("results"))
 _cols = json.loads(at.dataframe[0].proto.columns) if list(at.dataframe) else {}
 _tc = (_cols.get("DSTS (mm)") or {}).get("type_config") or {}
-chk("⚠️ la columna «DSTS (mm)» con formato «%.1f» (salía «21» junto a «21.0»)",
-    _tc.get("type") == "number" and _tc.get("format") == "%.1f", _cols.get("DSTS (mm)"))
+# ⚠️ v763 · Al día con su razón: la columna es TEXTO a la derecha y cada celda la escribe `cota(v, 1)` («%.1f» por
+# columna no puede decir «20.0» y «20.95» a la vez); la regla de v596 sigue: nunca «21» junto a «21.0»
+chk("⚠️ la columna «DSTS (mm)»: «21.0» y «-28.5», texto a la derecha (salía «21» junto a «21.0»)",
+    _tc.get("type") != "number" and (_cols.get("DSTS (mm)") or {}).get("alignment") == "right"
+    and list(at.dataframe[0].value["DSTS (mm)"]) == ["21.0", "-28.5"], _cols.get("DSTS (mm)"))
 # (la 1ª suite dio un rojo de VERDAD en verif_v579: el formato iba SIN etiqueta, y la regla de
 # v579 exige que ninguna columna configurada quede sin etiqueta ni traducción)
 chk("…con su ETIQUETA «DSTS (mm)» (la regla de v579)",

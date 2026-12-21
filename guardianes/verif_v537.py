@@ -160,8 +160,10 @@ def _es_texto_cut(n):
     lc = n.args[2]
     if not (isinstance(lc, ast.ListComp) and isinstance(lc.elt, ast.IfExp)):
         return False
-    _fmt = [v for v in ast.walk(lc.elt.body) if isinstance(v, ast.FormattedValue)]
-    return (isinstance(lc.elt.body, ast.JoinedStr) and bool(_fmt) and ".1f" in ast.unparse(_fmt[0])
+    # ⚠️ v763 · Al día con su razón: el texto lo escribe `cota(…, 1)` (A4: «17.25», no «17.2»); sigue siendo TEXTO
+    b = lc.elt.body
+    return (isinstance(b, ast.Call) and getattr(b.func, "id", "") == "cota" and len(b.args) == 2
+            and isinstance(b.args[1], ast.Constant) and b.args[1].value == 1
             and isinstance(lc.elt.orelse, ast.Constant) and lc.elt.orelse.value == "")
 
 
