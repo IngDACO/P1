@@ -182,7 +182,7 @@ def _limpiar_survey():
     for _k in ("proyecto", "cliente", "ubicacion", "ingeniero", "modelo"):
         st.session_state[_k] = ""
     # v530: la solución activa y los pisos ya no tienen clave fija (una por cálculo).
-    for _k in ("last_excel_id", "_calc_sig", "ns_msg", "rail_ref_msg", "sched_rows",
+    for _k in ("last_excel_id", "_calc_sig", "ns_msg", "rail_ref_msg", "sched_rows", "_sv_pdf_huella",
                "sched_start", "_rebuilt_from", "_rebuilt_campo", "_diag_pdf", "_sv_ns_obra", "_sv_omega_obra",
                "_sv_cw_pdf"):
         st.session_state.pop(_k, None)
@@ -449,6 +449,10 @@ def render_survey_tab(_ROL, _GRUPO):
             "matriz": st.session_state.survey_df.to_dict("records"),
         }
         return hashlib.md5(_json.dumps(base, sort_keys=True, default=str).encode()).hexdigest()
+
+    def _calc_desactualizado() -> bool:
+        """v761 · A8 · ¿Lo calculado es de OTRAS entradas? (la huella del último cálculo no es la de ahora)."""
+        return bool(st.session_state.get("_calc_sig")) and st.session_state["_calc_sig"] != _survey_signature()
 
     def _leyenda_matriz():
         """Clave de color de las tablas.
@@ -801,7 +805,7 @@ def render_survey_tab(_ROL, _GRUPO):
         st.caption(t("Top view of how the car fits in the shaft on each floor (matrix of the selected solution). Green = within limit, orange = at the limit, red = out."))
         if best and best.get("matrix"):
             n_floors = len(best["matrix"])
-            _prob = floors_with_issues(best, lim_map)
+            _prob = floors_with_issues(best, lim_map, ctrl_in_frame_, ctrl_side_)    # v761 · el límite efectivo
 
             with st.expander(t("Isometric view of the shaft"), icon=":material/view_in_ar:", expanded=False):
                 incrustar.dibujo(shaft_iso_svg(all_params, limits, best, n_floors, lim_map,
@@ -833,18 +837,29 @@ def render_survey_tab(_ROL, _GRUPO):
                                             ctrl_in_frame_, ctrl_side_, floors=_floors),
                     min(500 * len(_floors) + 20, 8000), scroll=True)
                 # Exportar los diagramas sueltos (para mandar a obra sin el informe)
-                if st.button(t(":material/picture_as_pdf: Prepare a PDF of these diagrams"), key="btn_diag_pdf"):
+                # ⚠️ v761 · A8 (Codex ZL05): con el cálculo desactualizado, el PDF esperaba a recalcular; y A1: lo
+                # preparado va con su huella (el cálculo, las plantas elegidas y las entradas), o se ofrecía otro
+                from core import preparado as _PREP
+                _viejo_d = _calc_desactualizado()
+                _h_diag = lambda: _PREP.huella(r.get("_n"), best.get("rl"), best.get("fb"),     # noqa: E731
+                                               list(_floors), _survey_signature())
+                if st.button(t(":material/picture_as_pdf: Prepare a PDF of these diagrams"), key="btn_diag_pdf",
+                             disabled=_viejo_d):
                     with st.spinner(t("Generating the diagrams PDF...")):
-                        st.session_state["_diag_pdf"] = floor_plans_pdf(
+                        _PREP.guardar("_diag_pdf", floor_plans_pdf(
                             all_params, limits, best, lim_map, ctrl_in_frame_, ctrl_side_,
                             floors=_floors,
                             titulo=_d("Positioning diagrams — {x}",
-                                      x=all_params.get('PROYECTO') or 'Survey'))
-                if st.session_state.get("_diag_pdf"):
+                                      x=all_params.get('PROYECTO') or 'Survey')), _h_diag())
+                _dpdf, _dcad, _ = _PREP.vigente("_diag_pdf", _h_diag)
+                if _dpdf and not _viejo_d:
                     st.download_button(t(":material/download: Download diagrams (PDF)"),
-                                       data=st.session_state["_diag_pdf"],
+                                       data=_dpdf,
                                        file_name="positioning_diagrams.pdf",
                                        mime="application/pdf", key="dl_diag_pdf")
+                elif _dcad:
+                    st.caption(t(":material/update: The floors or the calculation changed since you prepared the "
+                                 "PDF: prepare it again."))
 
         # ── BSR vs BS ─────────────────────────────────────────
         st.subheader(t(":material/straighten: BSR vs BS analysis"))
@@ -1217,11 +1232,16 @@ def render_survey_tab(_ROL, _GRUPO):
         else:
             pdf_file = col_pdf.file_uploader(t("Drawings PDF"), type=["pdf"], key=_k_pdf)
 
-        if pdf_file is not None and pdf_file.name != st.session_state.get("last_pdf_name"):
+        # ⚠️ v761 · A2 (Codex Z06/ZL03 y los de las otras herramientas): la identidad es el CONTENIDO, no el nombre
+        _hf_sv = plan_store.huella(pdf_file)
+        if pdf_file is not None and _hf_sv != st.session_state.get("_sv_pdf_huella"):
             with st.spinner(t(":material/hourglass_empty: Extracting data from the PDF...")):
                 extracted = extract_from_pdf(pdf_file)
+            # v761 · A3/D6: ¿había otro plano? (uno subido antes, o el de la obra) → lo que este no trae, a 0
+            _habia_sv = bool(st.session_state.get("_sv_pdf_huella")) or bool((_plano_sv or {}).get("params"))
             st.session_state.pdf_extracted = extracted
-            st.session_state.last_pdf_name = pdf_file.name
+            st.session_state["_sv_pdf_huella"] = _hf_sv
+            st.session_state.last_pdf_name = pdf_file.name     # el NOMBRE, para el correo (ya no es la identidad)
             st.session_state.pdf_bytes     = pdf_file.getvalue()   # guardar para adjuntar en correo
             # Plano de la sesion: lo heredan Plomadas, Cortes y Belting,
             # que hasta v127 pedian cada una su propio PDF.
@@ -1229,6 +1249,8 @@ def render_survey_tab(_ROL, _GRUPO):
             for p in PDF_PARAMS:
                 if extracted.get(p) is not None:
                     st.session_state[f"inp_{p}"] = float(extracted[p])
+            plan_store.soltar([f"inp_{p}" for p in PDF_PARAMS],
+                              [f"inp_{p}" for p in PDF_PARAMS if extracted.get(p) is not None], _habia_sv)
             # ── Riel de cabina: leer referencia del plano → autocompletar RAIL del catálogo ──
             st.session_state["rail_ref_msg"] = ""
             try:
@@ -1244,11 +1266,17 @@ def render_survey_tab(_ROL, _GRUPO):
                             "(tooth height from the back, from the catalogue).",
                             c=_code, a=_info['altura'])
                     else:
+                        # v761 · D6: el RAIL de antes era de OTRO riel (lo que v755 hizo en Plumb)
+                        st.session_state["inp_RAIL"] = 0.0
                         st.session_state["rail_ref_msg"] = t(
                             ":orange[:material/warning:] Rail **{c}** was detected but **it is not in "
                             "the Rails catalogue**. Enter RAIL by hand or add it to the catalogue.",
                             c=_code)
                 else:
+                    # ⚠️ v761 · D6 (Codex AU18/AU19/AUL03, decidido por el usuario el 21/12): sin código de riel, el
+                    # RAIL que venía de otro plano (leído o tecleado para él) se vacía; sin plano anterior, se queda
+                    if _habia_sv:
+                        st.session_state["inp_RAIL"] = 0.0
                     st.session_state["rail_ref_msg"] = t(
                         ":blue[:material/info:] The car guide rail code was not detected; enter RAIL by hand.")
             except Exception:
@@ -1277,7 +1305,7 @@ def render_survey_tab(_ROL, _GRUPO):
             # v590 · fuera el `st.warning` de los que faltan: iba antes del `st.rerun()` y no se
             # veía nunca. Los dice, y se quedan, «Fill in by hand» de los parámetros (abajo).
             st.rerun()
-        elif pdf_file and pdf_file.name == st.session_state.get("last_pdf_name"):
+        elif pdf_file and _hf_sv == st.session_state.get("_sv_pdf_huella"):
             # v590 · sin «— see the sidebar»: ese panel lateral se quitó en v93
             st.info(t(":material/description: Data from: **{f}**.", f=pdf_file.name))
 
@@ -1420,7 +1448,10 @@ def render_survey_tab(_ROL, _GRUPO):
         st.session_state.pop("_sv_de_cero", None)
 
         # Cargar Excel
-        uploaded_excel = sc2.file_uploader(t(":material/folder_open: Load matrix (.xlsx)"), type=["xlsx"], key="excel_uploader")
+        # ⚠️ v761 · A8 (Codex Z11/ZL04): «Clear all» volvía a cargar el Excel: `_limpiar_survey` sube la generación del
+        # PDF y este cargador tenía la clave fija. Con la MISMA generación nace vacío.
+        uploaded_excel = sc2.file_uploader(t(":material/folder_open: Load matrix (.xlsx)"), type=["xlsx"],
+                                           key=f"excel_uploader_{int(st.session_state.get('_sv_pdf_gen', 0))}")
         # Por defecto solo se importa la MATRIZ: si ya cargaste el plano, los parámetros del
         # PDF mandan y no deben ser pisados por los que venían guardados en el Excel.
         # v589 · corto: «Also restore parameters and con…» se cortaba con «…»
@@ -1429,14 +1460,15 @@ def render_survey_tab(_ROL, _GRUPO):
                                  help=t("Ticked, the Excel file's drawing parameters and configuration "
                                         "replace the ones on screen. Unticked, only the measurement "
                                         "matrix is imported."))
-        if st.session_state.get("last_excel_id") and sc2.button(t(":material/refresh: Import the Excel again"),
-                                                                key="btn_reimport_xls"):
+        # v761 · A8 (Codex Z12): solo con un archivo en el cargador (salía con el cargador vacío y no hacía nada)
+        if (uploaded_excel is not None and st.session_state.get("last_excel_id")
+                and sc2.button(t(":material/refresh: Import the Excel again"), key="btn_reimport_xls")):
             st.session_state.pop("last_excel_id", None)
             st.rerun()
         # ⚠️ GUARDA obligatoria: el file_uploader conserva el archivo entre reruns, así que
         # sin esta condición el import se repetiría en CADA rerun y pisaría los valores del
         # PDF o los que escriba el usuario. Mismo patrón que la carga de PDF.
-        _xls_id = f"{uploaded_excel.name}:{uploaded_excel.size}" if uploaded_excel is not None else None
+        _xls_id = plan_store.huella(uploaded_excel) or None      # v761 · A2: por el CONTENIDO (era nombre:tamaño)
         if uploaded_excel is not None and _xls_id != st.session_state.get("last_excel_id"):
             try:
                 imported = import_survey_excel(uploaded_excel)
@@ -1592,8 +1624,11 @@ def render_survey_tab(_ROL, _GRUPO):
                 st.rerun()
             return
         else:
-            if st.session_state.get("_calc_sig") and st.session_state["_calc_sig"] != _survey_signature():
-                st.warning(t(":material/warning: You changed data since the last calculation. What is below belongs to the previous one — recalculate to update it."))
+            _calc_viejo = _calc_desactualizado()
+            if _calc_viejo:
+                # v761 · A8 (Codex ZL05): se avisaba, pero se podía guardar y sacar el PDF de lo viejo
+                st.warning(t(":material/warning: You changed data since the last calculation. What is below belongs "
+                             "to the previous one — recalculate to update it. Saving and the PDFs wait until you do."))
             if st.button(t(":material/sync: Recalculate with the current data"), width="stretch",
                          key="btn_recalc"):
                 _do_calculo()
@@ -1686,7 +1721,7 @@ def render_survey_tab(_ROL, _GRUPO):
                             st.text_area(t(_IU_TITULOS[_k]), value=interp_usr.get(_k) or "", key=_clave_iu(r, _k),
                                          height=170 if _k in ("implementacion", "verificacion", "cortes") else 120)
                     _gen_cli = st.button(t(":material/description: Generate the client report"), width="stretch",
-                                         key="sv_gen_informe_cliente")
+                                         key="sv_gen_informe_cliente", disabled=_calc_viejo)
                 # ⚠️ v685 · Con cambios de la oficina en las cajas, pregunta antes: reescribir los sustituye (y antes
                 # los tiraba sin decirlo). Sin cambios, reescribe sin más.
                 _edit_iu = _cajas_editadas(r) if interp_usr.get("_ok") else []
@@ -1840,10 +1875,12 @@ def render_survey_tab(_ROL, _GRUPO):
                     except Exception:
                         pass
 
+                    if _calc_viejo:
+                        st.caption(t(":material/sync: Recalculate first: what would be saved is the previous calculation."))
                     if st.button(t(":material/save: Save as a new calculation") if _ya_hay else
                                  t(":material/save: Save the survey to this project"),
                                  width="stretch", key="sv_save_prj",
-                                 disabled=(_prj is None)):
+                                 disabled=(_prj is None) or _calc_viejo):
                         _pid = str(_prj.get("ID", ""))
                         # ⚠️ v681 · H2 del ciclo 4: lo que se archiva en la obra lleva la identidad de ESA obra. Calculado
                         # sin obra arriba (cálculo suelto) y guardado aquí, el informe del cliente archivado salía con

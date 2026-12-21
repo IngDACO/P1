@@ -1081,13 +1081,22 @@ def _etiquetas_nuevas(grupo, et):
         st.markdown(t(":material/qr_code_2: The labels stuck on {n} asset(s) still say the old category: they are "
                       "in «{c}» now.", n=len(_act), c=_etq(et.get("cat", ""))))
         c1, c2 = st.columns([3, 1])
+        # ⚠️ v761 · A1 (Codex AH15/AH20/AHL04): el lote se hacía UNA vez y seguía con un equipo dado de baja y con la
+        # categoría vieja, mientras el botón decía «(n)» con la lista de AHORA. Va con la huella de lo que se imprime
+        # (lo que lleva la etiqueta, `asset_label_pdf._tarjeta`) y se rehace en cuanto cambia.
+        from core import contable as _CB
+        from core import preparado
+        _leg = _CB.identidad(grupo).get("legal") or grupo
+        _h = preparado.huella([[a.get(k) for k in ("ID", "Name", "Category", "Brand", "Model", "Serial")]
+                               for a in _act], _leg)
+        if et.get("huella") != _h:
+            et.pop("pdf", None)
+            et["huella"] = _h
         if "pdf" not in et:
             try:
                 from core import asset_label_pdf
-                from core import contable as _CB
                 et["pdf"] = asset_label_pdf.generate_labels_pdf(
-                    [(a, INV.qr_png(str(a.get("ID", "")))) for a in _act],
-                    _CB.identidad(grupo).get("legal") or grupo)
+                    [(a, INV.qr_png(str(a.get("ID", "")))) for a in _act], _leg)
             except Exception as e:
                 et["pdf"] = None
                 logger.warning("inventory_ui._etiquetas_nuevas: %s", e)

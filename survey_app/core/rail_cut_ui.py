@@ -151,14 +151,21 @@ def render_rail_cut_tab():
         st.caption(t("LFKK and LFGK will be read from this PDF. Normally they already come from the project drawing."))
         pdf = plan_store.selector(t("Drawing PDF (for LFKK / LFGK)"), "rc_pdf")   # v595 · por `t()`
         _lifts = plan_ui.ascensores_pdf(pdf, "rc_n", _lifts, reabierto=bool(_reab))     # v754 · también a mano
-        if pdf is not None and pdf.name != st.session_state.get("rc_pdf_name"):
+        _hf = plan_store.huella(pdf)          # v761 · A2: por el CONTENIDO (una revisión con el mismo nombre)
+        if pdf is not None and _hf != st.session_state.get("rc_pdf_name"):
             with st.spinner(t("Reading LFKK / LFGK from the PDF...")):
                 lf = extract_lf(pdf)
-            st.session_state["rc_pdf_name"] = pdf.name
+            # v761 · A3 (Codex AE10/AEL04): un plano sin LFGK conservaba el LFGK del anterior
+            _habia = bool(st.session_state.get("rc_pdf_name")) or bool((_plano or {}).get("lfkk")
+                                                                         or (_plano or {}).get("lfgk"))
+            st.session_state["rc_pdf_name"] = _hf
             if lf.get("LFKK") is not None:
                 st.session_state["rc_lfkk"] = float(lf["LFKK"])
             if lf.get("LFGK") is not None:
                 st.session_state["rc_lfgk"] = float(lf["LFGK"])
+            plan_store.soltar(["rc_lfkk", "rc_lfgk"],
+                              [k for k, x in (("rc_lfkk", "LFKK"), ("rc_lfgk", "LFGK")) if lf.get(x) is not None],
+                              _habia)
             # ⚠️ v597 · «no encontrado» es un AVISO, no un éxito: salía en verde «Found in the PDF:
             # none.» (visto en producción); y si falta una de las dos, se dice cuál.
             found = [f"{k}={lf[k]:.0f}" for k in ("LFKK", "LFGK") if lf.get(k) is not None]

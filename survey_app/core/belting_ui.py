@@ -124,11 +124,19 @@ def render_belting_tab():
         pdf = plan_store.selector(t(":material/description: Drawing PDF (fills in HQ and HGP)"),
                                   "belt_pdf")
         _lifts = plan_ui.ascensores_pdf(pdf, "belt_ns", _lifts, reabierto=bool(_reab))  # v754 · también a mano
-        if pdf is not None and pdf.name != st.session_state.get("belt_pdf_name"):
+        _hf = plan_store.huella(pdf)          # v761 · A2: por el CONTENIDO (una revisión con el mismo nombre)
+        if pdf is not None and _hf != st.session_state.get("belt_pdf_name"):
             from extractors.schindler import extract_belting
             with st.spinner(t("Reading the drawing...")):
                 ex = extract_belting(pdf)
-            st.session_state["belt_pdf_name"] = pdf.name
+            # v761 · A3: lo que este plano no trae y venía del anterior, a 0 (el «Fill in» lo pide)
+            _habia = bool(st.session_state.get("belt_pdf_name")) or bool(
+                any((_plano or {}).get(_x) for _x in ("hq", "hgp", "hsg", "hss2", "hp")))
+            st.session_state["belt_pdf_name"] = _hf
+            _mapa_b = {"HQ": "belt_hq", "HGP": "belt_hgp", "HSG": "belt_hsg", "HSS2": "belt_hss2", "HP": "belt_hp",
+                       "HGP_TOL": "belt_hgptol"}
+            plan_store.soltar(list(_mapa_b.values()), [v for k, v in _mapa_b.items() if ex.get(k) is not None],
+                              _habia)
             _found = []
             if ex.get("HQ") is not None:
                 st.session_state["belt_hq"] = float(ex["HQ"]);  _found.append(f"HQ={ex['HQ']:.0f}")

@@ -102,11 +102,15 @@ def render_buffer_cut_tab():
       with st.expander(_et_plano, icon=":material/description:", key="exp_buf_plano"):
         st.caption(t("{s} will be read from this PDF. Normally it already comes from the project drawing.", s=_S))
         pdf = plan_store.selector(t("Drawing PDF (for {s})", s=_S), "bc_pdf")   # v595 · por `t()`
-        if pdf is not None and (pdf.name, _S) != st.session_state.get("bc_pdf_name"):
+        _hf = plan_store.huella(pdf)          # v761 · A2: por el CONTENIDO (Codex AR20/AR21: 30 mm por fila del viejo)
+        if pdf is not None and (_hf, _S) != st.session_state.get("bc_pdf_name"):
             with st.spinner(t("Reading {s} from the PDF...", s=_S)):
                 # v752 · D2: el HGP con la regla del belting (la misma que el plano de la obra); el texto ya está leído
                 ex = {"HKP": extract_hkp(pdf).get("HKP")} if not _cw else {"HGP": extract_belting(pdf).get("HGP")}
-            st.session_state["bc_pdf_name"] = (pdf.name, _S)
+            # v761 · A3: sin el valor en este plano, el del plano anterior no se queda
+            _habia = bool(st.session_state.get("bc_pdf_name")) or bool((_plano or {}).get("hgp" if _cw else "hkp"))
+            st.session_state["bc_pdf_name"] = (_hf, _S)
+            plan_store.soltar([_kd], [_kd] if ex.get(_S) is not None else [], _habia)
             if ex.get(_S) is not None:
                 st.session_state[_kd] = float(ex[_S])
                 st.success(t("{s} found in the PDF: {x} mm. Check below.", s=_S, x=f"{ex[_S]:.0f}"))

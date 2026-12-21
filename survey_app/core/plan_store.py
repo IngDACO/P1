@@ -8,10 +8,14 @@ Y `extractors/schindler.py` ya tenía todos los extractores juntos, o sea que un
 único PDF puede alimentarlas todas.
 
 El Survey guarda el plano al cargarlo (`guardar`) y las demás lo ofrecen con
-`selector()`, que devuelve un objeto tipo fichero **con atributo `.name`**:
-los llamadores lo usan como guarda de identidad (`pdf.name != ..._pdf_name`),
-el patrón obligatorio para uploaders con efectos (v112).
+`selector()`, que devuelve un objeto tipo fichero con atributo `.name`.
+
+⚠️ v761 · A2 (Codex X, Z, AE, AQ, AR y BH): la guarda de identidad era `pdf.name != ..._pdf_name` (v112) y una
+REVISIÓN con el mismo nombre (a veces con el mismo tamaño) se quedaba con las cotas del plano anterior: Plumb con BS
+1800 y RAIL 80 del viejo, Rails 200 mm de menos, Buffers 30 mm por fila. La identidad es ahora `huella(f)`: el nombre
+y el sha1 del CONTENIDO (ya está en memoria). Ningún llamador compara `.name` como identidad (lo vigila verif_v761).
 """
+import hashlib
 import io
 
 import streamlit as st
@@ -38,6 +42,45 @@ def actual() -> tuple:
 def limpiar() -> None:
     for k in (_K_NOM, _K_BYT):
         st.session_state.pop(k, None)
+
+
+def huella(archivo) -> str:
+    """v761 · A2 · La IDENTIDAD de un archivo subido (PDF o Excel): su nombre y el sha1 de su contenido. Dos archivos
+    con el mismo nombre y tamaño pero otro contenido (una revisión) son DOS. «» sin archivo."""
+    if archivo is None:
+        return ""
+    try:
+        datos = archivo.getvalue()
+    except Exception:
+        try:
+            archivo.seek(0)
+            datos = archivo.read()
+            archivo.seek(0)
+        except Exception:
+            datos = b""
+    return "%s#%s" % (getattr(archivo, "name", ""), hashlib.sha1(datos or b"").hexdigest()[:20])
+
+
+def soltar(claves, encontrados, habia_plano) -> list:
+    """v761 · A3 + D6 · Al leer OTRO plano, lo que este no trae y venía del anterior (leído, o tecleado para él) se
+    pone a 0, y el «Fill in» lo pide: Rails conservaba el LFGK de otro plano (Codex AE10/AEL04) y Plumb el RAIL (21 mm
+    de más en el PDF, AU18/AU19). Sin plano anterior (`habia_plano` falso), lo tecleado se queda: no era de nadie.
+    `claves` = las claves de los campos que da el plano; `encontrados` = las que el nuevo SÍ trae. Devuelve las
+    soltadas (las que tenían un valor)."""
+    if not habia_plano:
+        return []
+    out = []
+    for k in claves:
+        if k in (encontrados or ()):
+            continue
+        try:
+            v = float(st.session_state.get(k) or 0)
+        except (TypeError, ValueError):
+            v = 0.0
+        if v:
+            st.session_state[k] = 0.0
+            out.append(k)
+    return out
 
 
 class _Plano(io.BytesIO):

@@ -78,6 +78,12 @@ def _se_puede(bks, rail, tksw, lt, bs, bsr_list, nombres=()) -> bool:
         _faltan.append(t("the BSR measured on {x}", x=", ".join(plan_ui.nombre_ascensor(nombres, i) for i in _sin)))
     elif _sin:
         _faltan.append(t("the BSR measured on lift {x}", x=", ".join(str(i + 1) for i in _sin)))
+    if st.session_state.get("_plb_bsr_confirmar"):
+        # v761 · A3 (Codex AUL04): los ascensores cambiaron y su BSR no se pudo emparejar por el nombre: antes de
+        # calcular, la persona confirma que cada BSR está en su ascensor (el aviso y el botón, encima de la tabla)
+        st.session_state.pop("plb_res_multi", None)
+        st.warning(t(":material/warning: Confirm first that each BSR is on its lift (above the table)."))
+        return False
     if not _faltan:
         return True
     st.session_state.pop("plb_res_multi", None)
@@ -93,6 +99,26 @@ def _survey_guardado(prj) -> dict:
     except Exception:
         return {}
     return d if isinstance(d, dict) else {}
+
+
+def bsr_por_ascensor(nombres_antes, bsr_antes, nombres) -> tuple:
+    """v761 · A3 (Codex AU10/AU11/AU12/AUL04) · Los BSR medidos, en la tabla de ascensores NUEVA. `(valores, confirmar)`.
+
+    Iban por POSICIÓN de fila: un plano con los ascensores en otro orden les cambiaba el ancho (40 mm de más a uno y 40
+    de menos al otro, y el PDF salía así). Ahora por el NOMBRE del ascensor: el que sigue, conserva el suyo; uno nuevo,
+    0. Si ninguno se puede emparejar y había algo medido (los nombres cambiaron del todo: «Lift 1» → «Lift 1B.1»), se
+    quedan por posición y `confirmar` = True: la pantalla lo pide antes de calcular. Sin nombres antes (la tabla nueva,
+    o el BSR del Survey), por posición sin preguntar: no hay nada que emparejar."""
+    nombres = list(nombres or [])
+    antes = [medida(x) for x in (bsr_antes or [])]
+    n = len(nombres)
+    if not nombres_antes:
+        return (antes + [0.0] * n)[:n], False
+    por_nombre = {str(k): v for k, v in zip(nombres_antes, antes)}
+    if any(str(x) in por_nombre for x in nombres):
+        return [float(por_nombre.get(str(x), 0.0)) for x in nombres], False
+    _medido = any(antes)
+    return (antes + [0.0] * n)[:n], bool(_medido)
 
 
 def _rail_a_mano(plano, pid) -> bool:
@@ -175,17 +201,21 @@ def render_plumb_tab():
         pdf = plan_store.selector(t(":material/description: Drawing PDF (fills in from the drawing)"),
                                   "plb_pdf")   # v595 · por `t()`
         _lifts = plan_ui.ascensores_pdf(pdf, "plb_n", _lifts, reabierto=bool(_reab))   # v754 · también a mano
-        if pdf is not None and pdf.name != st.session_state.get("plb_pdf_name"):
+        _hf = plan_store.huella(pdf)          # v761 · A2: por el CONTENIDO (una revisión con el mismo nombre)
+        if pdf is not None and _hf != st.session_state.get("plb_pdf_name"):
             from extractors.schindler import extract_from_pdf
             with st.spinner(t("Reading the drawing...")):
                 ex = extract_from_pdf(pdf)
-            st.session_state["plb_pdf_name"] = pdf.name
+            # v761 · A3/D6: ¿había otro plano? (el subido antes, o el de la obra) → lo que este no trae, a 0
+            _habia = bool(st.session_state.get("plb_pdf_name")) or bool((_plano or {}).get("params"))
+            st.session_state["plb_pdf_name"] = _hf
             mapping = {"BKS": "plb_bks", "TKSW": "plb_tksw", "SF1": "plb_sf1", "SF2": "plb_sf2",
                        "BS": "plb_bs", "SG": "plb_sg", "TG": "plb_tg"}
             found = []
             for src, key in mapping.items():
                 if ex.get(src) is not None:
                     st.session_state[key] = float(ex[src]); found.append(src)
+            plan_store.soltar(list(mapping.values()), [mapping[x] for x in found], _habia)
             # v751 · D1: también subido a mano, el lado del contrapeso → «Omega side»
             st.session_state["_plb_cw_pdf"] = plan_ui.lado_de_pdf(pdf)
             if st.session_state["_plb_cw_pdf"]["cw_lado"] in ("R", "L"):
@@ -196,12 +226,16 @@ def render_plumb_tab():
             _rc, _ra = plan_ui.riel_de_pdf(pdf)
             from core.maps import literal_md
             # v756 · si RAIL hay que teclearlo, su etiqueta lo dice (el icono era fijo, «del plano»; visto al medir v755)
-            st.session_state["_plb_rail_mano_pdf"] = (pdf.name, _pid_plb, not _ra)
+            st.session_state["_plb_rail_mano_pdf"] = (_hf, _pid_plb, not _ra)
             if _ra:
                 st.session_state["plb_rail"] = float(_ra)
                 found.append(f"RAIL ({_rc})")
             elif _rc:
                 st.session_state["plb_rail"] = 0.0       # la del plano de antes no es la de este riel
+            elif _habia:
+                # ⚠️ v761 · D6 (Codex AU18/AU19/AUL03): sin código de riel, tampoco se queda el RAIL que venía de OTRO
+                # plano (leído o tecleado para él): salía un PDF con 21 mm de más
+                st.session_state["plb_rail"] = 0.0       # D6: de otro plano
             # ⚠️ v592 · Por `flash`: iban con `st.success`/`st.warning` justo antes del
             # `st.rerun()` y no los veía nadie.
             if found:
@@ -256,13 +290,24 @@ def render_plumb_tab():
         # ⚠️ v593 · Cambiar el nº de ascensores CONSERVA los BSR tecleados (antes la tabla
         # nacía entera en 0) y estrena la tabla editable (v542).
         _prev = [medida(x) for x in (list(base["BSR (mm)"]) if base is not None else [])]
+        _prev_nom = [str(x) for x in (list(base["Elevador"]) if base is not None and "Elevador" in base else [])]
         if not _prev and st.session_state.get("_plb_bsr_sv"):         # v682 · el BSR del Survey de la obra
             _prev = [float(st.session_state.pop("_plb_bsr_sv"))]
+        _hubo = bool(_prev)
+        _prev, _confirmar = bsr_por_ascensor(_prev_nom, _prev, _filas_n)    # v761 · A3: por el NOMBRE del ascensor
+        st.session_state["_plb_bsr_confirmar"] = _confirmar
         # v534 · «Elevador 1» salía en español; solo cambia lo que se lee (ver rail_cut_ui).
         base = pd.DataFrame({"Elevador": _filas_n,
                              "BSR (mm)": (_prev + [0.0] * n)[:n]})
-        if _prev:
+        if _hubo:
             estado_vivo.tabla_nueva("plb")
+    if st.session_state.get("_plb_bsr_confirmar"):
+        # v761 · A3 (Codex AU10–AU12/AUL04): los ascensores cambiaron y no se pueden emparejar por su nombre
+        st.warning(t(":material/warning: The lifts changed and their BSR could not be matched by name: they are kept "
+                     "in the same rows. Check that each BSR is on its lift, then confirm."))
+        if st.button(t(":material/check: The BSR are on the right lifts"), key="plb_bsr_ok"):
+            st.session_state["_plb_bsr_confirmar"] = False
+            st.rerun()
     bsr_edit = st.data_editor(base, width="stretch", hide_index=True,
                               num_rows="fixed", disabled=["Elevador"],
                               # v540 · Clave con generación: al cambiar de obra, tabla nueva.

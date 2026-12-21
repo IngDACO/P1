@@ -26,6 +26,7 @@ from core import toolruns
 from core import tool_save_ui
 from core import credentials
 from core import plan_data
+from core import plan_store          # v761 · A2: la identidad de un plano subido (su contenido)
 from core.num import pct as _pct        # v730 · B2: el avance nunca redondea a 0 ni a 100
 from core.num import pct_tabla as _pct_tabla   # v731 · lo mismo en una columna de tabla («1» y «99»)
 from core import timeclock
@@ -598,7 +599,7 @@ def _cargar_plano(pid: str):
         st.caption(t("Upload the PDF and its data is extracted so the tools can use it without asking for the drawing again. It takes about 1 min."))
         _pdf = st.file_uploader(t("Drawing PDF"), type=["pdf"], key=f"planoup_{pid}")
         _idk = f"planoup_id_{pid}"
-        if _pdf is not None and st.session_state.get(_idk) != f"{_pdf.name}:{_pdf.size}":
+        if _pdf is not None and st.session_state.get(_idk) != plan_store.huella(_pdf):     # v761 · A2
             _barra = st.progress(0.0, text=t("Reading the drawing…"))
             try:
                 res = plan_data.extraer_todo(
@@ -630,7 +631,7 @@ def _cargar_plano(pid: str):
                         logger.warning("projects_ui: el PDF del plano no se archivó: %s", e)
                         _sin_drive = True
                 _barra.empty()
-                st.session_state[_idk] = f"{_pdf.name}:{_pdf.size}"   # guarda v112
+                st.session_state[_idk] = plan_store.huella(_pdf)   # guarda v112; v761 · por el contenido
                 # ⚠️ v710 · todo por `flash`: lo pintado con `st.info` justo antes del `st.rerun()` no se veía nunca
                 if _cal == "nada":
                     flash.error(t(":material/error: Nothing could be read from this drawing (0 of {t} dimensions): "
@@ -1477,7 +1478,16 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
             flash.info(t(":material/info: Drawing removed: the project will not use what was read from it. What you "
                          "typed stays."))
             st.rerun()
-        if _pdf is not None and st.session_state.get(f"{_kd}_id") != f"{_pdf.name}:{_pdf.size}":
+        _hnp = plan_store.huella(_pdf)          # v761 · A2: por el CONTENIDO (era nombre:tamaño; Codex X12/X13/XL02/XL05)
+        if _pdf is not None and st.session_state.get(f"{_kd}_id") != _hnp:
+            # ⚠️ v761 · A3 (Codex X07/X08/XL04): al cargar el plano B, `_puso` se sobrescribía solo con lo de B, así que
+            # el modelo y las paradas que puso A dejaban de reconocerse «del plano» y se quedaban. Antes de aplicar B,
+            # lo que puso A y nadie tocó vuelve a su valor (lo mismo que al quitar el PDF, v754).
+            _puso_a = st.session_state.get(f"{_kd}_puso") or {}
+            if "ns" in _puso_a and st.session_state.get(f"np_ns_{key}") == _puso_a["ns"]:
+                st.session_state[f"np_ns_{key}"] = 2       # v761 · lo que puso el plano A
+            if "mod" in _puso_a and st.session_state.get(f"np_mod_{key}") == _puso_a["mod"]:
+                st.session_state[f"np_mod_{key}"] = ""     # v761 · lo que puso el plano A
             _barra = st.progress(0.0, text=t("Reading the drawing…"))
             def _prog(fr, txt):
                 _barra.progress(min(1.0, fr), text=f"Reading the drawing… {txt}")
@@ -1504,8 +1514,8 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
             if _mdl:
                 st.session_state[f"np_mod_{key}"] = _puso["mod"] = _mdl
             st.session_state[f"{_kd}_puso"] = _puso
-            # Guarda de identidad: sin esto se reextraería en CADA rerun (v112)
-            st.session_state[f"{_kd}_id"] = f"{_pdf.name}:{_pdf.size}"
+            # Guarda de identidad: sin esto se reextraería en CADA rerun (v112); v761 · por el contenido
+            st.session_state[f"{_kd}_id"] = _hnp
             _barra.empty()
             st.rerun()
 

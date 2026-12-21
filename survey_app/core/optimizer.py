@@ -52,8 +52,12 @@ def optimize(survey_adjusted: list, limits: dict, params: dict) -> dict:
         lim_map = {k: full_lim_map[k] for k in cols}
 
     # ── Rango del barrido ──────────────────────────────────────
-    max_rl   = limits["MAX_OFF_RL"]
-    max_fb   = limits["MAX_OFF_FB"]
+    # ⚠️ v761 · A8 (Codex AVL04, reproducido): sin nada fuera (BSR 1.808, sin muro) los DIF son NEGATIVOS (holgura) y el
+    # radio salía −2: `arange(2, −1.5)` está VACÍO, ni un paso evaluado y «sin solución», aunque (−1, 3) valía. El radio
+    # es una distancia: su valor absoluto (con holgura de 2 mm, moverse hasta 2 no rompe WR/WL). Con un radio ≥ 0 nada
+    # cambia.
+    max_rl   = abs(float(limits["MAX_OFF_RL"]))
+    max_fb   = abs(float(limits["MAX_OFF_FB"]))
     rl_steps = np.arange(-max_rl, max_rl + 0.5, 0.5)
     fb_steps = np.arange(-max_fb, max_fb + 0.5, 0.5)
 

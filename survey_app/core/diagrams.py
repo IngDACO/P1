@@ -399,16 +399,23 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
     return "".join(p)
 
 
-def floors_with_issues(solution: dict | None, lim_map: dict) -> list:
-    """Índices de los pisos con algún valor fuera de límite (para no dibujarlos todos)."""
+def floors_with_issues(solution: dict | None, lim_map: dict, ctrl_in_frame=False, ctrl_side=None) -> list:
+    """Índices de los pisos con algún valor fuera de límite (para no dibujarlos todos).
+
+    ⚠️ v761 · A8 (Codex AVL03): con el controlador en el marco, el ÚLTIMO piso tiene el límite de su lado 70 mm más
+    bajo (el del optimizador y el del dibujo, `floor_plan_svg`); el filtro usaba el general (OL 240 en vez de 170) y la
+    planta 3 desaparecía del HTML y del PDF con un valor fuera."""
     if not solution or not solution.get("matrix"):
         return []
     out = []
+    _ult = len(solution["matrix"]) - 1
     for i, row in enumerate(solution["matrix"]):
         for col, lim in (lim_map or {}).items():
             v = row.get(col)
             if v is None:
                 continue
+            if ctrl_in_frame and i == _ult and ((col == "OR" and ctrl_side == "R") or (col == "OL" and ctrl_side == "L")):
+                lim = lim - 70
             fuera = (v > lim) if col in ("OR", "OL") else (v < lim)
             if fuera:
                 out.append(i)
@@ -454,7 +461,7 @@ def floor_plans_pdf(params: dict, limits: dict, solution: dict | None, lim_map: 
         from reportlab.lib.pagesizes import A4
         from reportlab.lib.units import mm
         from reportlab.lib.styles import getSampleStyleSheet
-        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, KeepTogether
         from core.report import _svg_flowable
     except Exception:
         return None
@@ -479,7 +486,8 @@ def floor_plans_pdf(params: dict, limits: dict, solution: dict | None, lim_map: 
             continue
         if puestos and puestos % 2 == 0:
             story.append(PageBreak())
-        story += [Paragraph(_d("Floor {n}", n=i + 1), ss["Heading3"]), dib, Spacer(1, 10)]
+        # v761 · A8 (Codex AVL05): el título y su dibujo JUNTOS (el de la planta 2 quedaba al pie de la página 1)
+        story += [KeepTogether([Paragraph(_d("Floor {n}", n=i + 1), ss["Heading3"]), dib]), Spacer(1, 10)]
         puestos += 1
     if not puestos:
         return None
@@ -547,7 +555,8 @@ def shaft_iso_svg(params: dict, limits: dict, solution: dict, ns: int,
     ox   = VW / 2 + (D - W) * _ISO_CX * k / 2
     oy   = 96 + H * kz
 
-    malos = set(floors_with_issues(solution, lim_map) or [])
+    malos = set(floors_with_issues(solution, lim_map, params.get("CTRL_IN_FRAME", False),
+                                   params.get("CTRL_SIDE")) or [])
     p = [f'<svg viewBox="0 0 {VW} {VH}" xmlns="http://www.w3.org/2000/svg" '
          f'style="width:100%;max-width:{VW}px;font-family:Arial,Helvetica,sans-serif;'
          f'display:block;margin:0 auto">',

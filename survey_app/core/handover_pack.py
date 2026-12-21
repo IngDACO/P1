@@ -310,6 +310,40 @@ def _meter_obra(z, pid, grupo, prj, preparado, fecha, bajar, prefijo="", acumula
             "parciales": [f["letra"] for f in _orden if f["estado"] == H.PARCIAL]}
 
 
+def huella_obra(pid, grupo, prj=None) -> str:
+    """v761 · A1 · Lo que decide el contenido del paquete de UNA obra, sin bajar nada de Drive (todo de lecturas ya
+    cacheadas): los requisitos con su estado, lo que no cuadra, QUÉ archivo va en cada carpeta (con su DriveID: una
+    revisión o un borrado lo cambian), las fechas reales, la cabecera, la empresa y el día (el índice lo lleva).
+    Un error de lectura se propaga: sin comprobarlo, `preparado.vigente` no ofrece el archivo."""
+    from core import clock
+    from core import handover_ui as HU
+    from core import preparado
+    from core import projects as P
+    prj = prj or P.get_project(pid) or {}
+    ctx = HU.contexto(pid, grupo, prj)
+    filas = H.estado(ctx)
+    docs = P.documentos_vigentes(pid) or []
+    creds = []
+    from core import credentials as CR
+    if CR.is_configured():
+        creds = CR.list_group(grupo) or []
+    plan = ficheros_de(filas, docs, creds, ctx.get("trabajaron") or {}, ctx.get("nombres") or {})
+    acts = [[a.get(k) for k in ("Order", "Name", "Progress", "ActualStartDate", "ActualEndDate")]
+            for a in (ctx.get("acts") or [])]
+    cab = [prj.get(k) for k in ("ID", "Name", "Client", "Location", "NS", "Status", "StartDate", "EndDateEst")]
+    return preparado.huella(cab, [[f["clave"], f["estado"], f["detalle"]] for f in filas],
+                            [str(m.get("texto", m) if isinstance(m, dict) else m) for m in H.incoherencias(ctx)],
+                            plan, acts, clock.today(grupo).isoformat(), _empresa(grupo))
+
+
+def huella_agrupacion(ag, grupo, proys) -> str:
+    """v761 · A1 · La del EDIFICIO: su nombre y, en orden, la de cada ascensor (quitar uno del grupo la cambia)."""
+    from core import preparado
+    return preparado.huella(str(ag.get("ID", "")), str(ag.get("Name", "")),
+                            [[str(p.get("ID", "")), str(p.get("Name", "")), huella_obra(str(p.get("ID", "")), grupo, p)]
+                             for p in (proys or [])])
+
+
 def paquete_obra(pid, grupo, prj=None, preparado="", bajar=None) -> dict:
     """`{zip, nombre, n, fuera, res}` del paquete de UNA obra."""
     from core import clock

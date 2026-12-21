@@ -32,6 +32,9 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   del mismo glosario) y el Survey dibuja dónde se miden BSR, FS y la plantilla con los valores de la obra.
   Desde v754, si el riel del plano no está en el catálogo, la oficina escribe su altura para esa obra (el plano
   queda entero) y al propietario le llega el aviso para añadirlo; y quitar el PDF al crear la obra suelta lo leído.
+  Desde v761 una revisión del plano con el MISMO nombre se lee de nuevo (se reconoce por su contenido), lo que
+  puso el plano anterior y el nuevo no trae se vacía para que se escriba, y lo preparado (el expediente de entrega,
+  el lote de etiquetas, el PDF de diagramas) avisa si cambió desde que se preparó en vez de descargarse viejo.
 - **Informes con IA**: uno para el cliente (descargable) y uno técnico interno (auto por correo).
 
 **Gestión de la obra**
@@ -455,4 +458,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 21/12/2026 (v532-v760).*
+*Última puesta al día del estado de hecho: 21/12/2026 (v532-v761).*

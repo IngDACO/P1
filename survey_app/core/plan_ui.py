@@ -271,7 +271,8 @@ def ascensores_pdf(pdf, clave_n: str, nombres_obra=(), reabierto=False) -> list:
     if nombres_obra or pdf is None:
         return list(nombres_obra or [])
     try:
-        ident = f"{getattr(pdf, 'name', '')}:{len(pdf.getvalue())}"
+        from core import plan_store
+        ident = plan_store.huella(pdf)          # v761 · A2: por el CONTENIDO (era nombre:tamaño)
     except Exception:
         return []
     leidos = st.session_state.get("_lifts_pdf_leidos") or {}

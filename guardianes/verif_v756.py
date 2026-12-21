@@ -393,7 +393,9 @@ chk("(3) RAIL «a mano» cuando hay que teclearlo: fuera del catálogo, puesto a
     _r == [False, False, True, True, True, True, False, False], _r)
 _pl = fuente("core/plumb_ui.py")
 chk("…y la etiqueta lo dice con el icono del lápiz", 't(":material/edit: RAIL (mm)") if _rail_a_mano(_plano, _pid_plb)'
-    in _pl and 'st.session_state["_plb_rail_mano_pdf"] = (pdf.name, _pid_plb, not _ra)' in _pl)
+    in _pl and 'st.session_state["_plb_rail_mano_pdf"] = (_hf, _pid_plb, not _ra)' in _pl)
+# ⚠️ v761 · al día, a propósito: el PDF subido se reconoce por su CONTENIDO (`plan_store.huella`, A2 de Codex: una
+# revisión con el mismo nombre se quedaba con las cotas del viejo), no por `pdf.name`; la marca es la misma
 
 # (4) la trampa del atrás, en node contra ventanas falsas
 _tr_src = HU._TRAMPA_ARRIBA

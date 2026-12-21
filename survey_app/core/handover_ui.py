@@ -215,9 +215,18 @@ def _quien() -> str:
     return str(a.get("nombre") or a.get("usuario") or "")
 
 
-def _descarga(clave, key):
-    """El botón de bajar lo ya preparado (sin relanzar la página: `on_click="ignore"`) y lo que quedó fuera."""
-    p = st.session_state.get(clave)
+def _descarga(clave, key, calcular):
+    """El botón de bajar lo ya preparado (sin relanzar la página: `on_click="ignore"`) y lo que quedó fuera.
+
+    ⚠️ v761 · A1 (Codex, T/V/AG/AW/BG: más de 20 casos): se ofrecía SIEMPRE lo preparado, aunque luego se añadiera un
+    anexo, se subiera una revisión o se borrara un documento. Ahora va con la huella de lo que entró
+    (`preparado.vigente`, `calcular` = la de AHORA): si cambió, el botón desaparece y se dice."""
+    from core import preparado
+    p, caducado, hora = preparado.vigente(clave, calcular)
+    if caducado:
+        st.warning(t(":material/update: The package changed since you prepared it at {h}: prepare it again.",
+                     h=hora or "—"))
+        return
     if not p:
         return
     st.download_button(t(":material/download: Download {f}", f=p["nombre"]), p["zip"], file_name=p["nombre"],
@@ -231,6 +240,7 @@ def _descarga(clave, key):
 def boton_paquete(pid, grupo, prj, key_prefix="ho"):
     """«Prepare the handover package»: lo junta al pulsar (baja de Drive) y deja el botón de descarga."""
     from core import handover_pack as HP
+    from core import preparado
     _k = f"_{key_prefix}_paq_{pid}"
     st.markdown(t("**:material/folder_zip: Handover package**"))
     st.caption(t("A ZIP with the index PDF (what is on file, partial and missing) and a folder per item with its "
@@ -239,18 +249,22 @@ def boton_paquete(pid, grupo, prj, key_prefix="ho"):
                  width="stretch"):
         with st.spinner(t("Gathering the documents from Drive…")):
             try:
-                st.session_state[_k] = HP.paquete_obra(pid, grupo, prj, preparado=_quien())
+                _h = HP.huella_obra(pid, grupo, prj)          # v761 · ANTES de juntarlo: lo que entra
+                preparado.guardar(_k, HP.paquete_obra(pid, grupo, prj, preparado=_quien()), _h, grupo)
             except Exception as e:
                 logger.warning("handover_ui.boton_paquete %s: %s", pid, e)
                 st.error(t("The package could not be prepared: {e}", e=e))
-    _descarga(_k, f"{key_prefix}_paqdl_{pid}")
+    _descarga(_k, f"{key_prefix}_paqdl_{pid}", lambda: HP.huella_obra(pid, grupo, prj))
 
 
 def boton_paquete_agrupacion(ag, grupo, proys=None):
     """El paquete del EDIFICIO (una agrupación): una carpeta por ascensor y un índice conjunto (v712)."""
     from core import handover_pack as HP
+    from core import preparado
     aid = str(ag.get("ID", ""))
     _k = f"_ag_paq_{aid}"
+    if proys is None:
+        proys = P.list_projects(grupo=grupo, agrupacion_id=aid, incluir_archivados=True)
     st.markdown(t("**:material/folder_zip: Handover package for the building**"))
     st.caption(t("One ZIP with a folder per lift (each with its index and documents) and an index for the "
                  "whole building."))
@@ -258,11 +272,12 @@ def boton_paquete_agrupacion(ag, grupo, proys=None):
                  width="stretch"):
         with st.spinner(t("Gathering the documents of every lift from Drive…")):
             try:
-                st.session_state[_k] = HP.paquete_agrupacion(ag, grupo, preparado=_quien(), proys=proys)
+                _h = HP.huella_agrupacion(ag, grupo, proys)
+                preparado.guardar(_k, HP.paquete_agrupacion(ag, grupo, preparado=_quien(), proys=proys), _h, grupo)
             except Exception as e:
                 logger.warning("handover_ui.boton_paquete_agrupacion %s: %s", aid, e)
                 st.error(t("The package could not be prepared: {e}", e=e))
-    _descarga(_k, f"ag_paqdl_{aid}")
+    _descarga(_k, f"ag_paqdl_{aid}", lambda: HP.huella_agrupacion(ag, grupo, proys))
 
 
 def _subir(pid, fh, item) -> tuple:
