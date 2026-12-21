@@ -163,7 +163,7 @@ def horas_sin_pagar(grupo: str) -> list:
     for n in list_nominas(grupo):
         k = (str(n.get("User", "")), str(n.get("PeriodFrom", "")), str(n.get("PeriodTo", "")))
         grupos.setdefault(k, []).append(n)
-    out, _por_periodo = [], {}
+    out, _por_periodo, _aus_periodo = [], {}, {}
     for (u, d, h), ns in grupos.items():
         if (d, h) not in _por_periodo:
             try:
@@ -171,61 +171,203 @@ def horas_sin_pagar(grupo: str) -> list:
             except Exception as e:
                 logger.warning("payroll.horas_sin_pagar %s-%s: %s", d, h, e)
                 _por_periodo[(d, h)] = {}
-        ahora = _num((_por_periodo[(d, h)].get(u) or {}).get("horas"))
-        en = round(sum(_num(n.get("Hours")) for n in ns), 2)
+            # ⚠️ v766 · Codex ATL03: la ausencia pagada de AHORA (con el recorte de v432: un día vale una jornada).
+            # Sin poder leerla, `None`: no se recorta nada a ciegas (las horas trabajadas se proponen igual).
+            try:
+                from core import ausencias as _AU
+                _aus_periodo[(d, h)] = _AU.horas_pagadas_grupo(grupo, d, h)
+            except Exception as e:
+                logger.warning("payroll.horas_sin_pagar: ausencias %s-%s: %s", d, h, e)
+                _aus_periodo[(d, h)] = None
+        _x = _por_periodo[(d, h)].get(u) or {}
+        ahora = _num(_x.get("exactas", _x.get("horas")))        # v766 · exactas, como `generar`
+        en = round(sum(_num(n.get("Hours")) for n in ns), 4)
         dif = round(ahora - en, 2)
         if dif < 0.01:
             continue
+        # ⚠️ v766 · ATL03: 8 h de vacaciones ya pagadas y, después, 3 h fichadas ese día: el ajuste sumaba 3 h y dejaba
+        # las 8 de ausencia (11 h, 550 en vez de 400). Lo que la ausencia paga AHORA menos lo que pagó la colilla; solo
+        # el RECORTE (≤ 0): una ausencia que la colilla no marca como tal (editada antes de v766) no se vuelve a pagar.
+        _aus_now = _aus_periodo.get((d, h))
+        aus_en = round(sum(horas_ausencia(n) for n in ns), 4)
+        aus_dif = 0.0
+        if _aus_now is not None and aus_en > 0:
+            aus_dif = min(0.0, round(_num((_aus_now.get(u) or {}).get("horas")) - aus_en, 2))
         _sin = [n for n in ns if str(n.get("Status", "")).lower() != "pagada"]
         _ref = (_sin or ns)[-1]
         out.append({"nid": str(_ref.get("ID", "")), "usuario": u, "nombre": str(_ref.get("Name", "") or u),
-                    "desde": d, "hasta": h, "en_colilla": en, "ahora": round(ahora, 2), "dif": dif,
+                    "desde": d, "hasta": h, "en_colilla": round(en, 2), "ahora": round(ahora, 2), "dif": dif,
+                    "dif_exactas": round(ahora - en, 4),          # v766 · lo que se paga (`dif` es para leer)
+                    "aus_dif": aus_dif, "aus_en": round(aus_en, 2),
                     "pagada": not _sin, "tarifa": _num(_ref.get("HourlyRate"))})
     return sorted(out, key=lambda x: (x["hasta"], x["nombre"]), reverse=True)
 
 
+def es_ausencia(c: dict) -> bool:
+    """¿El concepto es la ausencia pagada (v430)? Lo marca `origen`, nunca el texto."""
+    return str(c.get("tipo", "")).lower() == "devengo" and str(c.get("origen", "")) == "ausencia"
+
+
+def horas_ausencia(n: dict) -> float:
+    """Horas de ausencia pagada de una colilla: las guardadas en el concepto (v766) o, en una de antes, importe ÷ tarifa."""
+    tar = _num(n.get("HourlyRate"))
+    tot = 0.0
+    for c in conceptos_de(n):
+        if es_ausencia(c):
+            if "horas" in c:
+                tot += _num(c.get("horas"))
+            elif tar > 0:
+                tot += _num(c.get("monto")) / tar
+    return tot
+
+
+def es_retencion(c: dict) -> bool:
+    return str(c.get("tipo", "")).lower() == "deduccion" and "PAYG" in str(c.get("concepto", ""))
+
+
+def es_super(c: dict) -> bool:
+    return str(c.get("tipo", "")).lower() == "aporte" and str(c.get("concepto", "")) == "Superannuation"
+
+
+def _redondeo(x) -> float:
+    """A céntimos, mitad hacia arriba (como se escribe un importe), sin el error del binario."""
+    from decimal import Decimal, ROUND_HALF_UP
+    return float(Decimal(repr(float(x))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def _pct_de(monto, bruto, defecto=None, otros=()) -> float:
+    """El % de un importe sobre el bruto, para una colilla de ANTES de v766 (que no lo guardaba): el de la empresa si
+    da ese mismo importe; si no, el de su LOTE (`otros`, de `_pct_lote`) si lo da; si no, el % «redondo» (de 0,5 en
+    0,5, luego 0,25, 0,1, 0,05, 0,01) más cercano que lo da. Con un bruto pequeño varios lo dan (0,07 de 0,90 es 7,5 y
+    también 8): por eso el lote va antes, y el mensaje dice el % usado."""
+    m, b = _num(monto), _num(bruto)
+    if b <= 0 or m <= 0:
+        return 0.0
+    for cand in ([defecto] if defecto else []) + [x for x in otros if x]:
+        if _redondeo(b * _num(cand) / 100.0) == round(m, 2):
+            return float(_num(cand))
+    raw = 100.0 * m / b
+    for paso in (0.5, 0.25, 0.1, 0.05, 0.01):
+        cand = round(round(raw / paso) * paso, 4)
+        if cand > 0 and _redondeo(b * cand / 100.0) == round(m, 2):
+            return cand
+    return round(raw, 4)
+
+
+def _bruto(n: dict, con=None) -> float:
+    con = conceptos_de(n) if con is None else con
+    return _num(n.get("Base")) + sum(_num(c.get("monto")) for c in con if str(c.get("tipo", "")).lower() == "devengo")
+
+
+def _pct_lote(n: dict, es) -> list:
+    """El % que `generar` dio a las colillas del MISMO lote que `n` (empresa, periodo y minuto de creación; sin las de
+    ajuste): el guardado si lo hay, o el deducido de la de mayor bruto, donde el redondeo ya no engaña (v766, ATL04)."""
+    try:
+        todas = list_nominas(str(n.get("Group", "")))
+    except Exception:
+        return []
+    _cl = lambda x: (str(x.get("PeriodFrom", "")), str(x.get("PeriodTo", "")), str(x.get("Created", ""))[:16])  # noqa: E731
+    guardados, mejor = [], (0.0, 0.0)
+    for x in todas:
+        if str(x.get("ID", "")) == str(n.get("ID", "")) or _cl(x) != _cl(n) \
+                or str(x.get("Note", "")).startswith("Adjustment"):
+            continue
+        cx = conceptos_de(x)
+        bx = _bruto(x, cx)
+        for c in cx:
+            if es(c):
+                if "pct" in c:
+                    guardados.append(_num(c["pct"]))
+                elif bx > mejor[0]:
+                    mejor = (bx, _pct_de(c.get("monto"), bx))
+    return guardados + ([mejor[1]] if mejor[1] else [])
+
+
 def _pcts(n: dict) -> tuple:
-    """(super %, retención %) de una colilla, deducidos de sus importes sobre el bruto (base + devengos)."""
+    """(super %, retención %) de una colilla.
+
+    ⚠️ v766 · Codex ATL04/ATL05: se deducían de los importes REDONDEADOS (con 0,90 $ de bruto, 0,07 de retención daban
+    7,78 % en vez de 7,5: el ajuste de 360 retenía 28 y no 27) y el super sumaba TODOS los aportes (un aporte fijo de
+    25 sobre 400 lo hacía 18,25 %, y al añadir horas se cobraba dos veces). Ahora: el % que la colilla GUARDA en su
+    concepto (`pct`, desde v766) y, en una de antes, `_pct_de` sobre el PAYG y el Superannuation solamente; los demás
+    aportes y deducciones son importes fijos y no se tocan."""
     con = conceptos_de(n)
     bruto = _num(n.get("Base")) + sum(_num(c.get("monto")) for c in con if str(c.get("tipo", "")).lower() == "devengo")
-    if bruto <= 0:
-        return 0.0, 0.0
-    sup = sum(_num(c.get("monto")) for c in con if str(c.get("tipo", "")).lower() == "aporte")
-    ret = sum(_num(c.get("monto")) for c in con if str(c.get("tipo", "")).lower() == "deduccion"
-              and "PAYG" in str(c.get("concepto", "")))
-    return round(100.0 * sup / bruto, 4), round(100.0 * ret / bruto, 4)
+    grupo = str(n.get("Group", ""))
+
+    def _def(clave, por_defecto):
+        try:
+            return auth.group_num_setting(grupo, clave, por_defecto) if grupo else None
+        except Exception:
+            return None
+
+    sup = ret = 0.0
+    for c in con:
+        if es_super(c):
+            sup = _num(c["pct"]) if "pct" in c else _pct_de(c.get("monto"), bruto, _def("DefaultSuper", 11.5),
+                                                              _pct_lote(n, es_super))
+        elif es_retencion(c):
+            ret = _num(c["pct"]) if "pct" in c else _pct_de(c.get("monto"), bruto, _def("DefaultWithholding", 0.0),
+                                                              _pct_lote(n, es_retencion))
+    return sup, ret
 
 
-def saldar_horas(nid: str, horas, creado_por: str = "") -> tuple:
+def _recortar_ausencia(con: list, aus_h: float, tarifa: float) -> float:
+    """Quita `aus_h` (> 0) horas a la ausencia pagada de los conceptos, de la última hacia atrás. Devuelve las quitadas."""
+    import re as _re
+    quedan = aus_h
+    for c in reversed(con):
+        if quedan <= 0.0001 or not es_ausencia(c):
+            continue
+        _h = _num(c["horas"]) if "horas" in c else (_num(c.get("monto")) / tarifa if tarifa > 0 else 0.0)
+        quita = min(_h, quedan)
+        if quita <= 0:
+            continue
+        nuevas = round(_h - quita, 4)
+        c["horas"] = nuevas
+        c["monto"] = round(nuevas * tarifa, 2)
+        c["concepto"] = _re.sub(r" — [0-9.]+ h$", "", str(c.get("concepto", ""))) + f" — {nuevas:g} h"
+        quedan = round(quedan - quita, 4)
+    return round(aus_h - quedan, 4)
+
+
+def saldar_horas(nid: str, horas, creado_por: str = "", aus_horas=0.0) -> tuple:
     """Paga las horas que faltan de un periodo (v671, H15): a una colilla SIN pagar se le suman (horas, base, super y
-    retención a su mismo %); si está pagada, va una colilla de AJUSTE del mismo periodo, solo con esas horas. `(ok, msg)`."""
+    retención a su mismo %); si está pagada, va una colilla de AJUSTE del mismo periodo, solo con esas horas. `(ok, msg)`.
+
+    ⚠️ v766 · Codex ATL03: `aus_horas` (≤ 0, de `horas_sin_pagar`) es la ausencia pagada que esas horas reemplazan (el
+    mismo día ya no se paga dos veces): se le quita a la colilla, o va en el ajuste como un devengo negativo. Y el super
+    y la retención, a SU % (`_pcts`, ATL04/ATL05) y guardado en el concepto."""
     n = get_nomina(nid)
     if not n:
         return False, t("Payslip not found.")
-    h = round(_num(horas), 2)
+    h = round(_num(horas), 4)                 # v766 · exactas (4 decimales, como `generar`)
     if h <= 0:
         return False, t("There are no hours to add.")
+    aus_h = max(0.0, -round(_num(aus_horas), 2))          # horas de ausencia que se QUITAN
     tarifa = _num(n.get("HourlyRate"))
     sup_pct, ret_pct = _pcts(n)
     w, err = _ws()
     if err:
         return False, err
+    _pcts_txt = t("super {s}% · withholding {r}%", s=f"{sup_pct:g}", r=f"{ret_pct:g}")
     if str(n.get("Status", "")).lower() != "pagada":
         con = conceptos_de(n)
-        base = round((_num(n.get("Hours")) + h) * tarifa, 2)
+        quitadas = _recortar_ausencia(con, aus_h, tarifa) if aus_h > 0 else 0.0
+        _horas_nuevas = round(_num(n.get("Hours")) + h, 4)
+        base = round(_horas_nuevas * tarifa, 2)
         bruto = base + sum(_num(c.get("monto")) for c in con if str(c.get("tipo", "")).lower() == "devengo")
         for c in con:
-            _tp = str(c.get("tipo", "")).lower()
-            if _tp == "aporte" and str(c.get("concepto", "")) == "Superannuation":
-                c["monto"] = round(bruto * sup_pct / 100.0, 2)
-            elif _tp == "deduccion" and "PAYG" in str(c.get("concepto", "")):
-                c["monto"] = round(bruto * ret_pct / 100.0, 2)
+            if es_super(c):
+                c["monto"], c["pct"] = _redondeo(bruto * sup_pct / 100.0), sup_pct
+            elif es_retencion(c):
+                c["monto"], c["pct"] = _redondeo(bruto * ret_pct / 100.0), ret_pct
         row = _find_row(w, nid)
         if row is None:
             return False, t("Payslip not found.")
         try:
             w.batch_update([
-                {"range": f"{_col_letter(_NCOL['Hours'])}{row}", "values": [[str(round(_num(n.get('Hours')) + h, 2))]]},
+                {"range": f"{_col_letter(_NCOL['Hours'])}{row}", "values": [[str(_horas_nuevas)]]},
                 {"range": f"{_col_letter(_NCOL['Base'])}{row}", "values": [[str(base)]]},
                 {"range": f"{_col_letter(_NCOL['ConceptsJSON'])}{row}",
                  "values": [[json.dumps(con, ensure_ascii=False)]]},
@@ -234,14 +376,24 @@ def saldar_horas(nid: str, horas, creado_por: str = "") -> tuple:
         except Exception as e:
             return False, str(e)
         _invalidate()
-        return True, t("{h} h added to payslip {n}.", h=f"{h:.2f}", n=nid)
+        if quitadas > 0:
+            return True, t("{h} h added to payslip {n}, and {a} h less of paid absence on the same days (one working "
+                           "day is paid per day) · {p}.", h=f"{h:.2f}", n=nid, a=f"{quitadas:.2f}", p=_pcts_txt)
+        return True, t("{h} h added to payslip {n} · {p}.", h=f"{h:.2f}", n=nid, p=_pcts_txt)
     # pagada: colilla de ajuste
     base = round(h * tarifa, 2)
     con = []
-    if ret_pct > 0:
-        con.append({"concepto": "Income tax withheld (PAYG)", "tipo": "deduccion", "monto": round(base * ret_pct / 100.0, 2)})
-    if sup_pct > 0:
-        con.append({"concepto": "Superannuation", "tipo": "aporte", "monto": round(base * sup_pct / 100.0, 2)})
+    if aus_h > 0:
+        # en el ajuste, la ausencia ya pagada que esas horas reemplazan va RESTANDO (un devengo negativo)
+        con.append({"concepto": f"Paid absence replaced by clocked hours — -{aus_h:g} h", "tipo": "devengo",
+                    "monto": -round(aus_h * tarifa, 2), "origen": "ausencia", "horas": -aus_h})
+    bruto = round(base + sum(_num(c.get("monto")) for c in con), 2)
+    if ret_pct > 0 and _redondeo(bruto * ret_pct / 100.0) != 0:
+        con.append({"concepto": "Income tax withheld (PAYG)", "tipo": "deduccion",
+                    "monto": _redondeo(bruto * ret_pct / 100.0), "pct": ret_pct})
+    if sup_pct > 0 and _redondeo(bruto * sup_pct / 100.0) != 0:
+        con.append({"concepto": "Superannuation", "tipo": "aporte",
+                    "monto": _redondeo(bruto * sup_pct / 100.0), "pct": sup_pct})
     nuevo = _ids_nuevos(_max_num(), 1)[0]
     try:
         w.append_rows([[nuevo, str(n.get("Group", "")), str(n.get("User", "")), str(n.get("Name", "")),
@@ -252,7 +404,12 @@ def saldar_horas(nid: str, horas, creado_por: str = "") -> tuple:
     except Exception as e:
         return False, str(e)
     _invalidate()
-    return True, t("Adjustment payslip {n} created for {h} h ({x} was already paid).", n=nuevo, h=f"{h:.2f}", x=nid)
+    if aus_h > 0:
+        return True, t("Adjustment payslip {n} created: +{h} h worked and −{a} h of paid absence on the same days ({x} "
+                       "was already paid) — net {m} · {p}.", n=nuevo, h=f"{h:.2f}", a=f"{aus_h:.2f}", x=nid,
+                       m=f"${neto(base, con):,.2f}", p=_pcts_txt)
+    return True, t("Adjustment payslip {n} created for {h} h ({x} was already paid) · {p}.", n=nuevo, h=f"{h:.2f}",
+                   x=nid, p=_pcts_txt)
 
 
 # ── Escrituras ───────────────────────────────────────────────────
@@ -408,7 +565,10 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
             # ⚠️ v346: se SALTA, no se crea con $0 (ver el docstring).
             sin_tarifa.append((str(info.get("nombre") or clave), clave))
             continue
-        base = round(_num(info["horas"]) * tarifa, 2)
+        # ⚠️ v766 · Codex AYL05: el dinero de las horas EXACTAS (sin redondear), redondeado una vez: 451 min a 48 $/h
+        # son 360.80 (con 7.52 h, 360.96). `Hours` guarda 4 decimales para que horas × tarifa = base.
+        _exactas = _num(info.get("exactas", info["horas"]))
+        base = round(_exactas * tarifa, 2)
         conceptos = []
 
         # ⚠️ v430: la ausencia pagada va como DEVENGO, **no sumada a `Base`**. `Base` y
@@ -425,7 +585,7 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
                 # imprime y se guarda en la hoja — un documento, no una pantalla (v436).
                 "concepto": (_AU.etiqueta_ausencias(_a.get("por_tipo"))
                              or "Paid absence") + f" — {_ah:g} h",
-                "tipo": "devengo", "monto": monto_aus, "origen": "ausencia"})
+                "tipo": "devengo", "monto": monto_aus, "origen": "ausencia", "horas": _ah})   # v766 · sus horas
 
         # ⚠️ La retención y el aporte se calculan sobre base + ausencia pagada: un día
         # de vacaciones es salario ordinario, y dejarlo fuera lo pagaría sin impuesto
@@ -436,15 +596,16 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
             # las nóminas NUEVAS; las ya emitidas conservan el suyo en español (son
             # datos históricos). Nadie compara este texto — se comparan `tipo` y
             # `origen`, que siguen igual.
+            # v766 · Codex ATL04: el % VA en el concepto (`pct`): un ajuste lo usa en vez de deducirlo del importe
             conceptos.append({"concepto": "Income tax withheld (PAYG)",
-                              "tipo": "deduccion", "monto": round(bruto * ret_pct / 100.0, 2)})
+                              "tipo": "deduccion", "monto": _redondeo(bruto * ret_pct / 100.0), "pct": float(ret_pct)})
         if super_pct > 0:
             conceptos.append({"concepto": "Superannuation",
-                              "tipo": "aporte", "monto": round(bruto * super_pct / 100.0, 2)})
+                              "tipo": "aporte", "monto": _redondeo(bruto * super_pct / 100.0), "pct": float(super_pct)})
         nt = neto(base, conceptos)
         rows.append([
             "", grupo, clave, str(info["nombre"]), d_iso, h_iso,   # el ID, abajo (v581)
-            str(info["horas"]), str(tarifa), str(base),
+            str(round(_exactas, 4)), str(tarifa), str(base),
             json.dumps(conceptos, ensure_ascii=False), str(nt),
             "", "emitida", "", str(creado_por or ""),
             clock.now().strftime("%Y-%m-%d %H:%M:%S"),

@@ -1552,7 +1552,7 @@ def project_hours(proyecto_nombre: str, grupo: str = None, pid: str = "") -> flo
             continue
         if grupo is not None and str(r.get("Group", "")) != str(grupo):
             continue
-        total += _num(r.get("Hours"))
+        total += timeclock.horas_fila(r, abiertas=False)     # v766 · exactas, como la nómina (Codex AYL05)
     return round(total, 2)
 
 
@@ -1588,7 +1588,7 @@ def project_hours_bulk(grupo: str = None) -> dict:
             str(r.get("Project", "")).strip().casefold(), "")
         if not pid:
             continue                           # fichaje de algo que ya no existe
-        out[pid] = out.get(pid, 0.0) + _num(r.get("Hours"))
+        out[pid] = out.get(pid, 0.0) + timeclock.horas_fila(r, abiertas=False)   # v766 · exactas (AYL05)
     return {k: round(v, 2) for k, v in out.items()}
 
 

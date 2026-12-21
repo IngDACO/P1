@@ -611,7 +611,9 @@ def conciliacion_mo(grupo: str, desde=None, hasta=None) -> dict:
     """
     from core import payroll as PR
 
-    hp = timeclock.jornada_y_proyecto(grupo, desde, hasta)
+    # ⚠️ v766 · Codex AYL05: horas EXACTAS × tarifa, como la nómina (`payroll.generar`); con las redondeadas a 2
+    # decimales, la cadena se descuadraba en céntimos que no son de nadie
+    hp = timeclock.jornada_y_proyecto(grupo, desde, hasta, exactas=True)
     rates = auth.rate_map(grupo)
 
     # v325: quien ya NO está dado de alta no es un «falta ponerle tarifa» — no hay
@@ -642,7 +644,7 @@ def conciliacion_mo(grupo: str, desde=None, hasta=None) -> dict:
                 sin_tarifa_claves[h["nombre"]] = clave
 
     # Lo REALMENTE liquidado en nóminas del periodo (por `PeriodoHasta`, como el P&L)
-    base_nom = aportes = ausencias = 0.0
+    base_nom = aportes = ausencias = otros = 0.0
     for n in PR.list_nominas(grupo):
         if not _en_rango(n.get("PeriodTo"), desde, hasta):
             continue
@@ -657,6 +659,10 @@ def conciliacion_mo(grupo: str, desde=None, hasta=None) -> dict:
             # y es dinero que sale de caja igual que el resto.
             elif _t == "devengo" and str(c.get("origen", "")) == "ausencia":
                 ausencias += _num(c.get("monto"))
+            # ⚠️ v766 · Codex ADL04: los DEMÁS devengos (un bono, una dieta) salen de caja igual y el P&L los cuenta
+            # (`costo_nomina` = base + devengos + aportes): sin ellos, «real cost of labour» decía 400 con el P&L en 450
+            elif _t == "devengo":
+                otros += _num(c.get("monto"))
 
     base_teorica = cargado - cobrado_no_pagado + pagado_no_cargado
     return {
@@ -668,8 +674,10 @@ def conciliacion_mo(grupo: str, desde=None, hasta=None) -> dict:
         "base_teorica":       round(base_teorica, 2),
         "base_nomina":        round(base_nom, 2),
         "ausencias":          round(ausencias, 2),
+        "otros_devengos":     round(otros, 2),
         "aportes":            round(aportes, 2),
-        "costo_real":         round(base_nom + ausencias + aportes, 2),
+        # = el `costo_nomina` del P&L del mismo periodo (v766, ADL04)
+        "costo_real":         round(base_nom + ausencias + otros + aportes, 2),
         # lo que la cadena no explica: nóminas editadas a mano, o trabajo aún sin nómina
         "sin_explicar":       round(base_teorica - base_nom, 2),
         "sin_tarifa":         sorted(set(sin_tarifa)),

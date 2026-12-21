@@ -6050,12 +6050,22 @@ def _costos_section(pid, grupo, gastos, can_delete, key_prefix):
               t("No spend has been recorded at this location yet."))
         _c, _fn = "#6b7280", st.info
     # ⚠️ salvo que lo GASTADO ya pase del presupuesto: eso no es una proyección, es un hecho, y se dice abajo
-    elif proy and _av_obra < AVANCE_MIN_PROYECCION and not (pres > 0 and cp["total"] > pres):
+    # v766 · D5: la regla es UNA (`expenses.publica_prevision`) y `cost_projection` ya la aplica: la ficha lee su marca
+    elif cp.get("prematuro"):
         _t = t("Too early to project the cost: **{g}** spent so far with {a}% progress. The cost at completion "
                "appears from {m}% progress.", g=_T.dinero(cp["total"], 0), a=_pct(_av_obra),   # v731 · no «with 0%»
                m=AVANCE_MIN_PROYECCION)
         _c, _fn = "#6b7280", st.info
         proy = 0                                  # la tarjeta, «—»
+    # v766 · Codex ASL05: lo GASTADO por encima del presupuesto es un exceso, sin tolerancia (el 2 % es solo de la
+    # proyección): con 1,010 gastados de 1,000 el titular decía «within the budget» y el pie y Expenses, «over»
+    elif pres > 0 and cp["total"] > pres:
+        _t = (t("**{o} over budget** already: **{g}** spent of the {b} budget.")
+              .replace("{o}", _T.dinero(cp["total"] - pres, 2)).replace("{g}", _T.dinero(cp["total"], 2))
+              .replace("{b}", _T.dinero(pres, 0)))
+        if proy and proy > cp["total"] + 0.005:
+            _t += " " + t("At this rate it will cost **{p}**.").replace("{p}", _T.dinero(proy, 0))
+        _c, _fn = "#c0392b", st.error
     elif proy and pres > 0 and proy > pres * 1.02:
         # v564 · los titulares con `t()` (iban por una variable: la trampa 30)
         _t = (t("At this rate the project will cost **{p}**, **{o} over** budget")
@@ -6872,6 +6882,11 @@ def _pnl_conciliacion(cc: dict, T, periodo_completo: bool = True):
     if cc.get("ausencias", 0.0) > 0:
         _fil.append((t("+ paid absences (holiday, sick leave)"),
                      cc["ausencias"], "#c77700"))
+    # ⚠️ v766 · Codex ADL04: un bono o una dieta en la colilla también es coste (como en el P&L); sin ellos el «real
+    # cost» de aquí no era el de la tarjeta del P&L. Con signo: un ajuste puede restar.
+    if abs(cc.get("otros_devengos", 0.0)) >= 0.005:
+        _fil.append((t("+ other earnings in payslips (bonuses, allowances)"),
+                     cc["otros_devengos"], "#c77700"))
     _fil += [(t("+ statutory contributions (super)"), cc["aportes"], "#c77700"),
              (t("= real cost of labour"), cc["costo_real"], "bold")]
     _h = ['<table style="width:100%;border-collapse:collapse;font-size:13px">']
@@ -7450,7 +7465,11 @@ def render_group_expenses(grupo: str):
     _hay_trab = any(f.get("trabajos") for f in filas)
     n_over   = sum(1 for f in filas if f["over"])
     n_over_p = sum(1 for f in filas if f["over_proj"] and not f["over"])
-    pct_grupo = (100.0 * tot / tot_pres) if tot_pres > 0 else None
+    # v766 · Codex ASL02: «% used» es lo gastado por las obras CON presupuesto sobre su presupuesto. Con `tot` (que
+    # lleva las compras sin obra y las obras sin presupuesto) 300 $ sin destino pasaban una obra de 800/1,000 del 80 al
+    # 110 %, con el aviso de debajo diciendo que esas compras «no cuentan en ningún presupuesto»
+    tot_con_pres = round(sum(f["total"] for f in con_pres), 2)
+    pct_grupo = (100.0 * tot_con_pres / tot_pres) if tot_pres > 0 else None
     # ⚠️ v568 · la PREVISIÓN solo de las obras que la tienen (necesita avance). Antes se
     # sumaba el coste de HOY de las que no la tienen: con las dos obras al 0 %, «Projected
     # at completion $270» para $87,000 de presupuesto (visto en el recorrido de Expenses).
@@ -7669,6 +7688,11 @@ def render_group_expenses(grupo: str):
                     "Avance %":     st.column_config.NumberColumn(t("Progress %"), format="%.0f%%"),
                 }))
             _tabla_abre_obra(_gev, con_pres, "_ge_tbl_gen", "💰 Costos")
+        # v766 · D5: una obra por debajo del 10 % (y sin pasarse) no tiene cifra de cierre, como en su ficha
+        if any(f.get("prematuro") for f in con_pres):
+            st.caption(t(":material/schedule: «—» in Forecast with some progress: under {m}% progress the cost at "
+                         "completion is not projected yet, as on the project's Costs (unless it is already over "
+                         "budget).", m=E.AVANCE_MIN_PROYECCION))
         st.caption(t(":material/touch_app: Tap a project to open it in its Costs. **Forecast** = cost "
                      "at completion at the current rate (it needs some progress). 🔴 over = "
                      "already over budget · 🟠 ordered = will go over with the material already "
@@ -8014,11 +8038,22 @@ def render_group_hours(grupo: str):
     # jornada (anterior a v150). Eso hace que «sin asignar» no sea fiable y es el hueco que
     # el resumen financiero llama «horas sin nómina»: se cobran y no se pagan.
     if _dudoso:
-        st.error(t(":material/error: **{d} h**: some people charged MORE hours to projects and jobs than their "
-                   "workday ({n}). They clocked in without opening their workday, so those hours "
+        # ⚠️ v766 · Codex AYL04: DÍA A DÍA. Con «Last 7 days», 4 h de jornada sin obra ayer tapaban 3 h de obra sin
+        # jornada hoy (el periodo cuadraba) y salía «1 h unallocated». Ahora se marca por cada día con más obra que
+        # jornada, y la cifra es ese exceso (no la diferencia del periodo, que podía ser negativa), con los días.
+        from core.num import dmy as _dmy_gh, num as _num_gh
+        _exc = sum(_num_gh(d["exceso_obra"]) if "exceso_obra" in d
+                   else max(0.0, _num_gh(d.get("proyecto")) + _num_gh(d.get("interno")) - _num_gh(d.get("general")))
+                   for d in _dudoso)
+
+        def _dias_de(d):
+            _ds = [_dmy_gh(x)[:5] for x in (d.get("dias_indet") or [])]
+            return (" — " + ", ".join(_ds[:6]) + (" …" if len(_ds) > 6 else "")) if _ds else ""
+        st.error(t(":material/error: **{d} h**: on some days people charged MORE hours to projects and jobs than "
+                   "their workday ({n}). They clocked in without opening their workday, so those hours "
                    "**are charged to the client and appear in no payslip**. That is why "
                    "«unallocated» shows «—»: it cannot be worked out.",
-                   d=f"{tot_proy - tot_jorn:+.1f}", n=", ".join(_etiqueta(d) for d in _dudoso)))
+                   d=f"+{_exc:.2f}", n="; ".join(_etiqueta(d) + _dias_de(d) for d in _dudoso)))
     elif tot_jorn > 0:
         # v425: con estructura, «sin asignar» ya no la incluye: el % dice lo que no se sabe.
         st.caption(t("**{p}%** of the company workday was travel and waiting (unallocated).",
@@ -8082,7 +8117,7 @@ def render_group_hours(grupo: str):
         _ir_a("planificacion", "👷 Usuarios")
 
     if _dudoso:
-        st.caption(t("«—» under *unallocated*: that person charged more hours to projects than their workday, so the figure is not reliable (they clocked in to the project without opening their workday). Fixed from v150 onwards; earlier history stays as it is."))
+        st.caption(t("«—» under *unallocated*: on some day that person charged more hours to projects than their workday, so the figure is not reliable (they clocked in to the project without opening their workday)."))
     # ⚠️ v325: dos causas MUY distintas daban el mismo aviso. «Falta ponerle la tarifa» se
     # arregla en Usuarios; «esta persona ya no está dada de alta» NO.
     # ⚠️ v577 · la tarifa de un ADMINISTRADOR no se pone en Planning → Users (ahí solo

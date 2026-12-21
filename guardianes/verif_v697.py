@@ -102,8 +102,12 @@ import streamlit as st
 from core import projects_ui as PU, projects as P, expenses as E
 P.get_project = lambda pid: {"ID": pid, "Progress": st.session_state["_AV"], "Type": "Installation"}
 P.es_interno = lambda prj: False
+# v766 · al día con su razón (D5): la regla del 10 % vive ahora en `expenses.cost_projection` (`prematuro`, la misma
+# para la ficha, la cartera y Expenses) y la ficha solo la lee; el sustituto la calcula con la regla de verdad
 E.cost_projection = lambda pid, g: {"presupuesto": 40000.0, "proyectado": 1980.0, "total": st.session_state["_TOT"],
-                                     "compras": 48.0, "mano_obra": 15.0}
+                                     "compras": 48.0, "mano_obra": 15.0,
+                                     "prematuro": not E.publica_prevision(float(st.session_state["_AV"]),
+                                                                          st.session_state["_TOT"], 40000.0)}
 E.labor_breakdown = lambda pid, g: {"items": [], "horas": 0}
 PU._margen_section = lambda *a, **k: None
 try:

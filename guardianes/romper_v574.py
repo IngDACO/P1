@@ -90,9 +90,10 @@ ROTURAS = [
     # v672 · re-anclada: la colilla ya no dice un estado sino «Paid on <fecha>» (H11). La misma rotura: vuelve «pagada (…)»
      [("        _pago_txt = dmy(nomina.get(\"PaymentDate\")) if str(nomina.get(\"PaymentDate\", \"\")).strip() else d(\"Paid\")\n",
        "        _pago_txt = f\"pagada ({nomina.get('PaymentDate')})\"\n")]),
+    # v766 · re-anclada: el nombre lleva el ID de la colilla (Codex ATL04); la misma rotura
     ("el archivo vuelve a «Colilla_…»", PU,
-     [("file_name=f\"Payslip_{f.get('Name', '')}_{f.get('PeriodTo', '')}.pdf\",",
-       "file_name=f\"Colilla_{f.get('Name', '')}_{f.get('PeriodTo', '')}.pdf\",")]),
+     [("file_name=f\"Payslip_{f.get('Name', '')}_{f.get('PeriodTo', '')}_{nid}.pdf\",",
+       "file_name=f\"Colilla_{f.get('Name', '')}_{f.get('PeriodTo', '')}_{nid}.pdf\",")]),
     # ── generar ──
     ("⚠️ la tarifa de la vista previa vuelve a TRUNCAR (`$%,d`)", PU,
      [('"Rate/h": st.column_config.NumberColumn(t("Rate/h"), format="$%,.2f"),',

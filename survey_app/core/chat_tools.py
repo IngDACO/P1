@@ -920,6 +920,8 @@ def _dinero(entrada, ctx) -> dict:
                                            "the quoted cost (too early to project)", "real": "the cost so far"}.get(
                                                r.get("ganancia_base", "real"), "the cost so far"),
                 "cost_at_completion": _cp.get("proyectado"),
+                # v766 · D5: por debajo del 10 % de avance (sin pasarse) la app no proyecta, como en la ficha
+                "cost_at_completion_too_early": bool(_cp.get("prematuro")),
                 "invoiced_ex_tax": round(_num(INV.facturado_por_proyecto(g).get(pid, 0.0)), 2),
                 "collected_for_this_job": round(sum(x["this_job_collected"] for x in _facs), 2),
                 "pending_to_invoice": round(_num(INV.pendiente_de_facturar(pid, g, prj)), 2),

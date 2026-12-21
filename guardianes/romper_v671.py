@@ -59,11 +59,13 @@ ROTURAS = [
      [('            largas.setdefault(_j["usuario"], _j)\n', "            pass\n")]),
     ("H15 · ultimo_hasta devuelve la más antigua", PR,
      [("    return max(_f) if _f else None\n", "    return min(_f) if _f else None\n")]),
+    # v766 · re-anclada: lo de la colilla se suma con 4 decimales (las horas exactas, Codex AYL05); la misma rotura
     ("H15 · horas_sin_pagar no suma las colillas de ajuste", PR,
-     [('        en = round(sum(_num(n.get("Hours")) for n in ns), 2)\n',
-       '        en = round(_num(ns[0].get("Hours")), 2)\n')]),
+     [('        en = round(sum(_num(n.get("Hours")) for n in ns), 4)\n',
+       '        en = round(_num(ns[0].get("Hours")), 4)\n')]),
+    # v766 · re-anclada: el super se recalcula con `_redondeo` y guarda su `pct` (Codex ATL04); la misma rotura
     ("H15 · al saldar no se recalcula el super", PR,
-     [("                c[\"monto\"] = round(bruto * sup_pct / 100.0, 2)\n", "                pass\n")]),
+     [("                c[\"monto\"], c[\"pct\"] = _redondeo(bruto * sup_pct / 100.0), sup_pct\n", "                pass\n")]),
     ("⚠️ H15 · se suman horas a una colilla YA pagada", PR,
      [('    if str(n.get("Status", "")).lower() != "pagada":\n        con = conceptos_de(n)\n',
        "    if True:\n        con = conceptos_de(n)\n")]),

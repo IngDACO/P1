@@ -38,12 +38,15 @@ ROTURAS = [
     ("H19 · una etapa empezada vuelve a ser el próximo hito", PU,
      [('        if proximo is None and a["inicio"] > hoy and pct <= 0:\n',
        '        if proximo is None and a["inicio"] > hoy and pct < 100:\n')]),
+    # v766 · re-anclada: la ficha lee la marca `prematuro` de `cost_projection` (D5, una regla); la misma rotura
     ("⚠️ H23 · se proyecta con un 3 % de avance", PU,
-     [('    elif proy and _av_obra < AVANCE_MIN_PROYECCION and not (pres > 0 and cp["total"] > pres):\n',
+     [('    elif cp.get("prematuro"):\n',
        "    elif False:\n")]),
-    ("⚠️ H23 · «demasiado pronto» esconde un gasto que ya pasa del presupuesto", PU,
-     [('    elif proy and _av_obra < AVANCE_MIN_PROYECCION and not (pres > 0 and cp["total"] > pres):\n',
-       "    elif proy and _av_obra < AVANCE_MIN_PROYECCION:\n")]),
+    # v766 · re-anclada: la excepción (lo gastado ya pasa del presupuesto) vive en `expenses.publica_prevision`, la
+    # regla única de D5; la misma rotura
+    ("⚠️ H23 · «demasiado pronto» esconde un gasto que ya pasa del presupuesto", "core/expenses.py",
+     [("    return _num(av) >= AVANCE_MIN_PROYECCION or (pres > 0 and _num(total) > pres)",
+       "    return _num(av) >= AVANCE_MIN_PROYECCION")]),
     ("H7 · Progress vuelve a los pesos de la plantilla (suman 94)", SPU,
      [('                    "%s  ·  %.1f%%" % (a["nombre"], 100.0 * _num(a["peso_en_etapa"]) / _tot_e)\n',
        '                    "%s  ·  %.1f%%" % (a["nombre"], _num(a["peso_en_etapa"]))\n')]),

@@ -34,12 +34,14 @@ ROTURAS = [
      "⚠️ se traduce la OPCION excluyente y deja de casar con su actividad"),
 
     # v671 · re-anclada a la de `generar`: la colilla de ajuste (saldar_horas) también la escribe, ANTES en el fichero
-    ("payroll.py", '"tipo": "deduccion", "monto": round(bruto * ret_pct / 100.0, 2)',
-     '"tipo": "deduction", "monto": round(bruto * ret_pct / 100.0, 2)',
+    # v766 · re-anclada: a céntimos con `_redondeo` y con su `pct` (Codex ATL04); la misma rotura
+    ("payroll.py", '"tipo": "deduccion", "monto": _redondeo(bruto * ret_pct / 100.0), "pct": float(ret_pct)',
+     '"tipo": "deduction", "monto": _redondeo(bruto * ret_pct / 100.0), "pct": float(ret_pct)',
      "⚠️ se traduce el TIPO del concepto (neto() dejaria de restar la deduccion)"),
     # v671 · la segunda fuente: la colilla de AJUSTE de saldar_horas
-    ("payroll.py", '"tipo": "deduccion", "monto": round(base * ret_pct / 100.0, 2)',
-     '"tipo": "deduction", "monto": round(base * ret_pct / 100.0, 2)',
+    # v766 · re-anclada: el ajuste calcula sobre su bruto (con la ausencia que resta, Codex ATL03); la misma rotura
+    ("payroll.py", 'con.append({"concepto": "Income tax withheld (PAYG)", "tipo": "deduccion",',
+     'con.append({"concepto": "Income tax withheld (PAYG)", "tipo": "deduction",',
      "⚠️ se traduce el TIPO en la colilla de ajuste (su neto no restaria la retencion)"),
 
     ("schedule.py", '("Puertas de rellano".replace("x","x"))', None, None),  # placeholder

@@ -1077,14 +1077,21 @@ def _row_segmentos(r) -> list:
             return []
         h = _num(r.get("Hours"))
         return [(d, h)] if h > 0 else []
-    segs = _segmentos_dia(ci, fin)
-    # Fila cerrada de UN solo día: respeta las Horas GUARDADAS (lo que ya veía el
-    # reporte del admin) en vez de recomputar del timestamp → el total con days=None
-    # queda IDÉNTICO. Solo las que cruzan medianoche se reparten por segmento.
-    if len(segs) == 1:
-        h = _num(r.get("Hours"))
-        return [(segs[0][0], h)] if h > 0 else []
-    return segs
+    # ⚠️ v766 · Codex AYL05: las horas EXACTAS de las marcas, también en una fila de UN solo día. Antes esa fila
+    # daba sus `Hours` guardadas (redondeadas a 2 decimales al cerrar) y la que cruza medianoche, los segundos: un
+    # turno de 22:42 a 06:13 (451 min a 48 $/h) eran 360.80 $ en Hours y 360.96 en la obra y la nómina (7.52 h). El
+    # dinero sale de las horas exactas y se redondea UNA vez, al final (`horas_fila` para una fila suelta).
+    return _segmentos_dia(ci, fin)
+
+
+def horas_fila(r, abiertas: bool = True) -> float:
+    """Las horas EXACTAS de UNA fila de fichaje (v766, Codex AYL05): las de sus marcas, sin redondear, como
+    `_row_segmentos`; una abierta, lo transcurrido (o 0 con `abiertas=False`, como contaban las `Hours` vacías).
+    Es la que usan el coste de la obra (`expenses`) y sus horas (`projects.project_hours`): la misma definición que
+    la nómina y la pantalla de Horas."""
+    if not abiertas and str(r.get("Status", "")).strip().upper() == "ABIERTO":
+        return 0.0
+    return sum(h for _d, h in _row_segmentos(r))
 
 
 def open_sessions(nombre: str, grupo: str = "", usuario: str = "") -> dict:
@@ -1366,7 +1373,8 @@ def horas_por_usuario_rango(grupo: str, desde, hasta, solo_cerradas: bool = Fals
             continue
         a = out.setdefault(clave, {"nombre": nombre, "horas": 0.0})
         a["horas"] += h
-    return {k: {"nombre": v["nombre"], "horas": round(v["horas"], 2)} for k, v in out.items()}
+    # v766 · `exactas` (sin redondear) para el DINERO: la nómina multiplica esas, y `horas` es para leer
+    return {k: {"nombre": v["nombre"], "horas": round(v["horas"], 2), "exactas": v["horas"]} for k, v in out.items()}
 
 
 # v671 · una JORNADA cerrada de más de esto (o que cruza dos medianoches) no es una jornada de trabajo: es un olvido
@@ -1584,7 +1592,7 @@ def horas_por_usuario_dia(grupo: str, desde, hasta) -> dict:
     return out
 
 
-def jornada_y_proyecto(grupo: str, desde=None, hasta=None) -> dict:
+def jornada_y_proyecto(grupo: str, desde=None, hasta=None, exactas: bool = False) -> dict:
     """`{clave: {nombre, jornada, proyecto}}` — horas de JORNADA y horas IMPUTADAS a
     proyectos de cada persona en [desde, hasta] (fechas `date`; None = todo).
 
@@ -1625,9 +1633,11 @@ def jornada_y_proyecto(grupo: str, desde=None, hasta=None) -> dict:
             a["interno"] += h
         else:
             a["proyecto"] += h
-    for a in out.values():
-        for k in ("jornada", "proyecto", "interno"):
-            a[k] = round(a[k], 2)
+    # v766 · `exactas=True` (la conciliación): sin redondear, porque multiplica por la tarifa como la nómina
+    if not exactas:
+        for a in out.values():
+            for k in ("jornada", "proyecto", "interno"):
+                a[k] = round(a[k], 2)
     return out
 
 
@@ -1681,11 +1691,17 @@ def group_hours(grupo: str, days=None) -> list:
         # medianoche ya no se excluye entera (por el día del Clock In) ni se cuenta
         # toda en un solo día. Con days=None (Todo) el total es IDÉNTICO al anterior,
         # porque Σsegmentos = duración de la fila.
-        h = sum(hh for d, hh in _row_segmentos(r) if desde is None or d >= desde)
+        _segs = [(d, hh) for d, hh in _row_segmentos(r) if desde is None or d >= desde]
+        h = sum(hh for _d, hh in _segs)
         if h <= 0:
             continue
         a = agg.setdefault(clave, {"general": 0.0, "proyecto": 0.0, "interno": 0.0,
                                    "por": {}, "nombre": nombre})
+        # v766 · Codex AYL04: lo de cada DÍA, para ver un día con obra y sin jornada aunque el periodo cuadre
+        _pd = a.setdefault("por_dia", {})
+        for _d, _hh in _segs:
+            _x = _pd.setdefault(_d, [0.0, 0.0])
+            _x[0 if _tipo_of(r) == TIPO_GENERAL else 1] += _hh
         if _tipo_of(r) == TIPO_GENERAL:
             a["general"] += h
         else:
@@ -1722,6 +1738,13 @@ def group_hours(grupo: str, days=None) -> list:
         # Umbral de 3 min: por debajo es ruido de redondeo (dos tramos que cierran
         # con segundos de diferencia), no un dato realmente incompleto.
         indet = (pro + itn) > gen + 0.05
+        # ⚠️ v766 · Codex AYL04: y DÍA A DÍA. Ayer 4 h de jornada sin obra y hoy 3 h de obra sin jornada: «Today» lo
+        # marcaba, y «Last 7 days» lo tapaba (4 ≥ 3) y dejaba 1 h «sin asignar». Un día con más obra que jornada es
+        # el mismo hueco (horas que se cobran y no se pagan) sea cual sea el periodo; se dice qué días y cuánto.
+        _dias_indet = sorted(d for d, (g_d, p_d) in a.get("por_dia", {}).items() if p_d > g_d + 0.05)
+        _exceso = round(sum(max(0.0, p_d - g_d) for g_d, p_d in a.get("por_dia", {}).values()
+                            if p_d > g_d + 0.05), 2)
+        indet = indet or bool(_dias_indet)
         tarifa = float(rates.get(clave, 0.0) or 0.0)
         out.append({
             "usuario": clave,
@@ -1735,6 +1758,8 @@ def group_hours(grupo: str, days=None) -> list:
             "interno": round(itn, 2),
             "sin_asignar": round(max(0.0, gen - pro - itn), 2),
             "sin_asignar_indet": indet,
+            "dias_indet": [d.isoformat() for d in _dias_indet],      # v766 · los días con obra y sin jornada
+            "exceso_obra": _exceso if _dias_indet else round(max(0.0, pro + itn - gen), 2),
             "tarifa": tarifa,
             # v325: ¿sigue dada de alta? Si no, su tarifa 0 no es "falta ponerla"
             # sino "no hay fila donde ponerla". Sin `conocidas` (fallo al leer) se

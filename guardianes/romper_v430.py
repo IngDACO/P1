@@ -34,13 +34,15 @@ CASOS = [
 
     ("la ausencia se suma a `Base` (rompería la conciliación de v313)",
      "core/payroll.py",
-     'base = round(_num(info["horas"]) * tarifa, 2)',
-     'base = round((_num(info["horas"]) + _num((aus.get(clave) or {}).get("horas"))) * tarifa, 2)'),
+     # v766 · re-anclada: la base sale de las horas EXACTAS (`_exactas`, Codex AYL05); la misma rotura
+     'base = round(_exactas * tarifa, 2)',
+     'base = round((_exactas + _num((aus.get(clave) or {}).get("horas"))) * tarifa, 2)'),
 
     ("el concepto de ausencia pierde su `origen`",
      "core/payroll.py",
-     '"tipo": "devengo", "monto": monto_aus, "origen": "ausencia"})',
-     '"tipo": "devengo", "monto": monto_aus})'),
+     # v766 · re-anclada: el concepto lleva también sus `horas` (Codex ATL03/ADL03); la misma rotura
+     '"tipo": "devengo", "monto": monto_aus, "origen": "ausencia", "horas": _ah})',
+     '"tipo": "devengo", "monto": monto_aus, "horas": _ah})'),
 
     ("la nómina vuelve a recorrer SOLO lo fichado (quien estuvo fuera todo el "
      "periodo se queda sin colilla)",
@@ -50,13 +52,15 @@ CASOS = [
 
     ("la retención y el super dejan de aplicarse a la ausencia pagada",
      "core/payroll.py",
-     '"tipo": "deduccion", "monto": round(bruto * ret_pct / 100.0, 2)})',
-     '"tipo": "deduccion", "monto": round(base * ret_pct / 100.0, 2)})'),
+     # v766 · re-anclada: a céntimos con `_redondeo` y con su `pct` guardado (Codex ATL04); la misma rotura
+     '"tipo": "deduccion", "monto": _redondeo(bruto * ret_pct / 100.0), "pct": float(ret_pct)})',
+     '"tipo": "deduccion", "monto": _redondeo(base * ret_pct / 100.0), "pct": float(ret_pct)})'),
 
     ("`costo_real` pierde las ausencias (dinero que sale de caja y no se ve)",
      "core/finance.py",
-     '"costo_real":         round(base_nom + ausencias + aportes, 2),',
-     '"costo_real":         round(base_nom + aportes, 2),'),
+     # v766 · re-anclada: `costo_real` suma también los demás devengos (Codex ADL04); la misma rotura
+     '"costo_real":         round(base_nom + ausencias + otros + aportes, 2),',
+     '"costo_real":         round(base_nom + otros + aportes, 2),'),
 
     ("la vista de la conciliación deja de pintar la fila",
      "core/projects_ui.py",

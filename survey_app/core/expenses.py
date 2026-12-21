@@ -151,10 +151,13 @@ def _mismo_proyecto(fila, pid: str, nombre: str) -> bool:
 
 
 def _horas_de(r) -> float:
-    """Horas de una fila de fichaje; las sesiones ABIERTAS cuentan lo transcurrido."""
+    """Horas de una fila de fichaje; las sesiones ABIERTAS cuentan lo transcurrido.
+
+    ⚠️ v766 · Codex AYL05: EXACTAS (`timeclock.horas_fila`, la definición de la nómina y de Horas). Con las `Hours`
+    guardadas a 2 decimales, 451 min a 48 $/h costaban 360.96 en la obra y 360.80 en Horas."""
     if str(r.get("Status", "")).strip().upper() == "ABIERTO":
-        return round(timeclock.elapsed_seconds(r.get("Clock In")) / 3600.0, 2)
-    return _num(r.get("Hours"))
+        return timeclock.elapsed_seconds(r.get("Clock In")) / 3600.0
+    return timeclock.horas_fila(r)
 
 
 def labor_breakdown(pid, grupo) -> dict:
@@ -244,9 +247,11 @@ def cost_projection(pid, grupo) -> dict:
     out["avance"] = av
     # ⚠️ v701 · H19 del ciclo 7: ya no es `total × 100 / avance` (ver `costo_al_terminar`)
     _ct = costo_al_terminar(c, av, desglose_cotizado(pid))
-    if _ct["proyectado"] is None:
+    # v766 · D5: antes del 10 % (y sin pasarse del presupuesto) no hay cifra de cierre; `prematuro` lo dice
+    out["prematuro"] = bool(_ct["proyectado"] is not None and not publica_prevision(av, c["total"], c["presupuesto"]))
+    if _ct["proyectado"] is None or out["prematuro"]:
         out.update({"proyectado": None, "desvio": None, "pct_proj": None,
-                    "por_punto": None, "metodo": None})
+                    "por_punto": round(c["total"] / av, 2) if out["prematuro"] else None, "metodo": None})
         return out
     proy = _ct["proyectado"]
     pres = c["presupuesto"]
@@ -262,6 +267,17 @@ def cost_projection(pid, grupo) -> dict:
 
 # ⚠️ v701 · el mismo umbral que `projects_ui.AVANCE_MIN_PROYECCION` (v697): por debajo, proyectar es ruido
 AVANCE_MIN_PROYECCION = 10
+
+
+def publica_prevision(av, total, pres) -> bool:
+    """¿Se ENSEÑA la cifra de cierre? (v766, D5 del usuario: «la regla de la ficha en todas partes»).
+
+    Desde `AVANCE_MIN_PROYECCION` % de avance, sí; antes, solo si lo GASTADO ya pasa del presupuesto (eso no es una
+    proyección, es un hecho). Codex AS12/AS18/ASL04: la cartera y Expenses publicaban «$1,700, at risk» al 5 % y «$807»
+    al 1 % mientras la ficha decía «too early» hasta el 10 %. UNA definición para la ficha, la cartera, Expenses y el
+    asistente: `cost_projection` y `group_expenses` la aplican."""
+    pres = _num(pres)
+    return _num(av) >= AVANCE_MIN_PROYECCION or (pres > 0 and _num(total) > pres)
 
 
 def desglose_cotizado(pid) -> dict:
@@ -501,13 +517,17 @@ def group_expenses(grupo) -> dict:
         av = _num(p.get("Progress"))
         # ⚠️ v701 · H19 del ciclo 7: la misma definición que la obra (`costo_al_terminar`), no `total × 100 / avance`
         proyectado = costo_al_terminar(c, av, desglose_cotizado(p.get("ID")))["proyectado"]
+        # v766 · D5: la misma regla que la ficha (`publica_prevision`); `prematuro` = la habría, pero es pronto
+        _prem = bool(proyectado is not None and not publica_prevision(av, c["total"], c["presupuesto"]))
+        if _prem:
+            proyectado = None
         filas.append({"id": p.get("ID"), "nombre": p.get("Name"),
                       "compras": c["compras"], "mano_obra": c["mano_obra"],
                       "total": c["total"], "presupuesto": c["presupuesto"],
                       "pct": c["pct"], "over": c["over"],
                       "comprometido": c["comprometido"], "total_comp": c["total_comp"],
                       "over_comp": c["over_comp"],
-                      "avance": av, "proyectado": proyectado,
+                      "avance": av, "proyectado": proyectado, "prematuro": _prem,
                       # v422: costo de ESTRUCTURA, no de obra. La marca viaja en la
                       # fila para que cada consumidor decida, en vez de que cada uno
                       # se invente su forma de reconocerlas.

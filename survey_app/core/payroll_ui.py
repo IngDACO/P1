@@ -75,7 +75,8 @@ def _accion_pendiente():
     if _acc.get("accion") == "anular":
         _ok, _msg = payroll.anular(_acc.get("nid", ""))
     elif _acc.get("accion") == "saldar":          # v671 · H15: las horas fichadas tras la colilla
-        _ok, _msg = payroll.saldar_horas(_acc.get("nid", ""), _acc.get("horas", 0), _creado_por())
+        _ok, _msg = payroll.saldar_horas(_acc.get("nid", ""), _acc.get("horas", 0), _creado_por(),
+                                         aus_horas=_acc.get("aus", 0))      # v766 · ATL03: la ausencia que reemplazan
     else:
         _ok, _msg = payroll.deshacer_pago(_acc.get("nid", ""))
     (flash.exito if _ok else flash.error)(_msg)
@@ -103,10 +104,16 @@ def horas_sin_pagar_section(grupo, pref, desde=None, hasta=None):
                       n=literal_md(x["nombre"]), d=_dmy(x["desde"]), h=_dmy(x["hasta"]), x=f"{x['dif']:.2f}",
                       p=x["nid"], a=f"{x['en_colilla']:.2f}", b=f"{x['ahora']:.2f}",
                       s=(" · " + t("already paid")) if x["pagada"] else ""))
+        _aus = _num(x.get("aus_dif"))
+        if _aus < 0:
+            # v766 · Codex ATL03: un día vale UNA jornada; lo fichado ese día reemplaza la ausencia pagada
+            c1.caption(t(":material/event_busy: Their paid absence on those days goes down by **{a} h** (it was "
+                         "{b} h): one working day is paid per day.", a=f"{-_aus:.2f}", b=f"{_num(x.get('aus_en')):.2f}"))
         _lbl = (t(":material/add: Adjustment payslip (+{h} h)", h=f"{x['dif']:.2f}") if x["pagada"]
                 else t(":material/add: Add +{h} h to {p}", h=f"{x['dif']:.2f}", p=x["nid"]))
         if c2.button(_lbl, key=f"{pref}_saldar_{i}", width="stretch"):
-            st.session_state["_nom_accion"] = {"accion": "saldar", "nid": x["nid"], "horas": x["dif"]}
+            st.session_state["_nom_accion"] = {"accion": "saldar", "nid": x["nid"],
+                                               "horas": x.get("dif_exactas", x["dif"]), "aus": _aus}
             st.session_state.pop("_nom_gen", None)
             st.rerun()
 
@@ -216,7 +223,10 @@ def render_nominas(grupo):
             from datetime import datetime as _dt
             _f = lambda s: _dt.strptime(str(s)[:10], "%Y-%m-%d").date()
             _hp = timeclock.jornada_y_proyecto(grupo, _f(_d), _f(_h))
-            _con = {str(x.get("User", "")) for x in _rows if _estado(x) != "anulada"}
+            # ⚠️ v766 · Codex AT12: de TODAS las colillas del periodo, no de las del filtro de estado. Con «Paid»,
+            # quien tenía la suya sin pagar salía «No payslip in this period despite having hours».
+            _con = {str(x.get("User", "")) for x in noms if _estado(x) != "anulada"
+                    and (str(x.get("PeriodFrom", "")), str(x.get("PeriodTo", ""))) == (_d, _h)}
             # ⚠️ NO `_etq`: ese nombre es la función `i18n.etiqueta` a nivel de módulo,
             # y asignarlo aquí la tapa en TODA la función (v437/v439/v440, cuarta vez).
             _etu = auth.etiqueta_usuarios(auth.list_users(grupo))
@@ -520,7 +530,8 @@ def _detalle(grupo, nid):
             _pdf = payslip_pdf.generate_payslip_pdf(f, grupo)
             # v574 · «Payslip_», no «Colilla_» (el archivo lo recibe la persona)
             st.download_button(t(":material/download: Download payslip (PDF)"), data=_pdf,
-                               file_name=f"Payslip_{f.get('Name', '')}_{f.get('PeriodTo', '')}.pdf",
+                               # v766 · Codex ATL04: con el ID, la colilla y su ajuste del mismo periodo se llamaban igual
+                               file_name=f"Payslip_{f.get('Name', '')}_{f.get('PeriodTo', '')}_{nid}.pdf",
                                mime="application/pdf", key=f"nom_pdf_{nid}")
             # ⚠️ v671 · lo que a la colilla le FALTA, al lado del PDF (H25 del ciclo 2: salía «cliente1» sin ABN y
             # sin el fondo de super). El PDF ya los imprime cuando están puestos.
@@ -627,14 +638,31 @@ def _detalle(grupo, nid):
         st.caption(t(":material/lock: Paid or voided: the items can no longer be edited."))
     elif st.button(t(":material/save: Save items"), key=f"nom_save_{nid}"):
         conceptos = []
-        for _, rr in _ed.iterrows():
+        for _ix, rr in _ed.iterrows():
             con = str(rr.get("Concepto", "")).strip()
             mon = _num(rr.get("Monto"))
             if not con and mon == 0:
                 continue
             _tp = str(rr.get("Type", "") or "")
-            conceptos.append({"concepto": con, "tipo": _inv.get(_tp, _tp or "deduccion"),
-                              "monto": mon})
+            _c = {"concepto": con, "tipo": _inv.get(_tp, _tp or "deduccion"), "monto": mon}
+            # ⚠️ v766 · Codex ADL03: lo que la tabla no enseña (`origen` = la ausencia pagada, `pct` = el % del super o
+            # de la retención, `horas`) se perdía al guardar, y el pago tardío volvía a sumar las horas de ausencia. Se
+            # conserva por FILA (el editor mantiene el índice de las que ya estaban) si el tipo no cambió; con otro
+            # importe, el `pct` ya no es el suyo y se quita, y las `horas` de una ausencia se escalan.
+            try:
+                _i = int(_ix)                    # el índice de pandas es numpy.int64, no `int`
+            except (TypeError, ValueError):
+                _i = -1
+            if 0 <= _i < len(_cs) and str(_cs[_i].get("tipo", "")) == _c["tipo"]:
+                _o = _cs[_i]
+                for _k in ("origen", "pct", "horas"):
+                    if _k in _o:
+                        _c[_k] = _o[_k]
+                if round(mon, 2) != round(_num(_o.get("monto")), 2):
+                    _c.pop("pct", None)
+                    if "horas" in _c and _num(_o.get("monto")):
+                        _c["horas"] = round(_num(_o["horas"]) * mon / _num(_o.get("monto")), 4)
+            conceptos.append(_c)
         ok, msg = payroll.update_conceptos(nid, conceptos)
         (flash.exito if ok else st.error)(msg)
         if ok:
@@ -672,7 +700,7 @@ def render_mis_colillas(usuario, grupo):
             # cada pasada. 411 ms cada una (medido): un año de nómina semanal, 21 s por cada toque.
             st.download_button(t(":material/download: Download payslip"),
                                data=lambda f=f: _pdf_colilla(f, grupo),
-                               file_name=f"Payslip_{f.get('PeriodTo', '')}.pdf",
+                               file_name=f"Payslip_{f.get('PeriodTo', '')}_{f.get('ID', '')}.pdf",   # v766 · con el ID
                                mime="application/pdf", key=f"myp_{f.get('ID', '')}",
                                on_click="ignore")
     if len(_vis) < len(_orden) and st.button(t("Show all ({n})", n=len(_orden)), key="myp_todas"):

@@ -303,7 +303,8 @@ _aj = _ws2.filas[0] if _ws2.filas else []
 chk("H15 · a la PAGADA, una colilla de ajuste del mismo periodo: 0.13 h × $45 = $5.85, con su super",
     _s1[0] and _aj[0] == "NOM-0004" and _aj[4:6] == ["2026-11-03", "2026-11-09"] and _aj[6] == "0.13"
     and _aj[8] == "5.85" and "Adjustment to NOM-0001" in _aj[13]
-    and json.loads(_aj[9]) == [{"concepto": "Superannuation", "tipo": "aporte", "monto": 0.67}], (_s1, _aj))
+    # v766 · al día con su razón: el concepto guarda su % (`pct`, Codex ATL04), el que usará un ajuste posterior
+    and json.loads(_aj[9]) == [{"concepto": "Superannuation", "tipo": "aporte", "monto": 0.67, "pct": 11.5}], (_s1, _aj))
 
 GEN = r'''
 import datetime as dt
@@ -325,7 +326,8 @@ auth.rate_map = lambda g: {"admin2": 45.0}
 auth.group_num_setting = lambda g, k, d: d
 # ⚠️ sustituida: el clic de «Settle» llega a `_accion_pendiente`, y la real ESCRIBIRÍA en la hoja
 st.session_state.setdefault("_LL", [])
-PR.saldar_horas = lambda nid, h, quien="": (st.session_state["_LL"].append(("saldar", nid, h)), (True, "ok"))[1]
+# v766 · al día con su razón: «Settle» pasa también la ausencia que esas horas reemplazan (`aus_horas`, Codex ATL03)
+PR.saldar_horas = lambda nid, h, quien="", aus_horas=0.0: (st.session_state["_LL"].append(("saldar", nid, h)), (True, "ok"))[1]
 AU.excesos_por_decidir = lambda *a, **k: []
 st.session_state.setdefault("_nom_gen", True)
 flash.mostrar()
@@ -355,7 +357,9 @@ chk("…y al pulsarlo salda ESA colilla con esas horas (por la acción diferida)
     ("saldar", "NOM-0001", 0.13) in list(at.session_state["_LL"]), list(at.session_state["_LL"]))
 _n, _ap = funcion("core/payroll_ui.py", "_accion_pendiente")
 chk("la acción diferida llama a saldar_horas", 'elif _acc.get("accion") == "saldar":' in _ap
-    and 'payroll.saldar_horas(_acc.get("nid", ""), _acc.get("horas", 0), _creado_por())' in _ap)
+    # v766 · al día con su razón: y la ausencia que esas horas reemplazan (`aus_horas`, Codex ATL03)
+    and 'payroll.saldar_horas(_acc.get("nid", ""), _acc.get("horas", 0), _creado_por(),' in _ap
+    and 'aus_horas=_acc.get("aus", 0))' in _ap)
 _n, _rn = funcion("core/payroll_ui.py", "render_nominas")
 chk("la lista de nóminas también avisa de las horas sin pagar", 'horas_sin_pagar_section(grupo, "nom_lst")' in _rn)
 _n, _gn = funcion("core/payroll_ui.py", "_generar")

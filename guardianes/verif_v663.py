@@ -125,7 +125,9 @@ finally:
     TC._cached_records, TC.mapa_nombres, TC.clock.now = _o2
 chk("la sonda: sin filtro, la jornada abierta SÍ cuenta (lo que se arregla existe)",
     "bob" in _todas and _todas["ana"]["horas"] > 8, _todas)
-chk("solo_cerradas: Ana = 8 h (su jornada abierta fuera) y Bob, sin horas", _cerr == {"ana": {"nombre": "Ana", "horas": 8.0}}, _cerr)
+# v766 · al día con su razón: el rango devuelve también `exactas` (sin redondear, para el dinero: Codex AYL05)
+chk("solo_cerradas: Ana = 8 h (su jornada abierta fuera) y Bob, sin horas",
+    _cerr == {"ana": {"nombre": "Ana", "horas": 8.0, "exactas": 8.0}}, _cerr)
 chk("jornadas_abiertas nombra a Ana y a Bob", set(_abie) == {"ana", "bob"}, _abie)
 chk("…y no las de un periodo que acaba ANTES de que empezaran", _abie_antes == {}, _abie_antes)
 _gen = funcion("core/payroll.py", "generar")
