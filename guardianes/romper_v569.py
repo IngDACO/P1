@@ -91,8 +91,9 @@ ROTURAS = [
     ("⚠️ abrir una factura vuelve a pedir la casilla", IU,
      [('on_select="rerun", selection_mode="single-cell", key=f"{clave}_{_gen}",',
        'on_select="rerun", selection_mode="single-row", key=f"{clave}_{_gen}",')]),
+    # v765 · re-anclada: la factura lleva a su cliente por el ID, el nombre de respaldo (A9, BBL05); la misma rotura
     ("el cliente deja de llevar a su ficha", IU,
-     [('        st.session_state["_cli_open"] = C._norm(_cn)\n', "")]),
+     [('        st.session_state["_cli_open"] = str(f.get("ClientID", "") or "").strip() or C._norm(_cn)\n', "")]),
     ("el Nº deja de ir fijado", IU,
      [('"Nº":        st.column_config.TextColumn(t("No."), pinned=True),',
        '"Nº":        st.column_config.TextColumn(t("No.")),')]),

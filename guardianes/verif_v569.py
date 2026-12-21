@@ -165,7 +165,9 @@ _cb = [b for b in at.button if b.key == "fac_cli_FAC-2"]
 chk("el cliente es un botón", len(_cb) == 1)
 _cb[0].click()
 at.run()
-chk("⚠️ …que abre su ficha en Contacts", at.session_state["_cli_open"] == "cliente uno"
+# ⚠️ v765 · A9, BBL05 (aprobado): por su ID (CLI-1), el nombre solo de respaldo; por el nombre guardado, un cliente
+# renombrado abría la ficha de otro. `_detalle_cliente` acepta las dos claves (v690).
+chk("⚠️ …que abre su ficha en Contacts", at.session_state["_cli_open"] == "CLI-1"
     and at.session_state["_admin_nav_pending"] == ("contactos", None), at.session_state["_cli_open"])
 at = _app(_fac_open="FAC-4")
 chk("⚠️ ANULADA: «nothing to collect» y sin «Outstanding»",

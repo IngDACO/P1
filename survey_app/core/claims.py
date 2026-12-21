@@ -180,7 +180,7 @@ def es_liberacion(r) -> bool:
     return str((r or {}).get("Type", "")) == LIBERACION
 
 
-def retenido(pid) -> dict:
+def retenido(pid, hasta=None) -> dict:
     """Cuánto se ha retenido, cuánto se ha devuelto y cuánto sigue en manos del cliente.
 
     ⚠️ Es el ÚNICO sitio donde se decide qué queda retenido. La pantalla, el PDF y la
@@ -192,6 +192,11 @@ def retenido(pid) -> dict:
     de documento, sin un solo `if` en la pantalla.
     """
     _rs = reclamaciones(pid)
+    # ⚠️ v765 · A10, AFL07: `hasta` = el número de un documento → lo retenido y liberado HASTA él (los números van
+    # seguidos dentro de la obra). El PDF de una liberación vieja usaba lo de HOY: con otra liberación después, su
+    # «previously released» y su «still held» decían otra cosa que el día que se emitió.
+    if hasta not in (None, ""):
+        _rs = [r for r in _rs if _num(r.get("Number")) <= _num(hasta)]
     _ret = round(sum(_num(r.get("Retention")) for r in _rs if not es_liberacion(r)), 2)
     _lib = round(sum(_num(r.get("ThisClaim")) for r in _rs if es_liberacion(r)), 2)
     # ⚠️ Nunca negativo: si por lo que sea se liberó de más, el pendiente es CERO y no
@@ -250,12 +255,16 @@ def es_linea_deposito(ln) -> bool:
     return str((ln or {}).get("concepto", "")).strip().startswith("Deposit ")
 
 
-def _facturas_vivas(grupo) -> list:
+def _facturas_vivas(grupo, estricta=False) -> list:
+    """Las facturas no anuladas del grupo. ⚠️ v765 · A10, AFL04: con `estricta`, un fallo de lectura LANZA en vez de
+    devolver [] — el depósito de la obra contaba como 0 y la certificación se emitía sin restarlo."""
     try:
         from core import invoices as _I
         return [f for f in _I.list_facturas(grupo) if str(f.get("Status", "")).lower() != "anulada"]
     except Exception as e:
         logger.warning("claims: no se pudieron leer las facturas: %s", e)
+        if estricta:
+            raise
         return []
 
 
@@ -266,7 +275,7 @@ def deposito_de(pid, grupo) -> dict:
     from core import invoices as _I
     dep = rec = otras = 0.0
     nums = []
-    for f in _facturas_vivas(grupo):
+    for f in _facturas_vivas(grupo, estricta=True):
         for ln in _I.lineas_de(f):
             if str(ln.get("proyecto_id", "")).strip() != str(pid):
                 continue
@@ -338,12 +347,16 @@ def calcular(pid, grupo, pct=None, prj=None) -> dict:
     _r = retenido(pid)
     # ⚠️ v702 · D3 del ciclo 7: el DEPÓSITO facturado se recupera en proporción al avance (al 100 %, entero), como se
     # hace en obra. Ciclo 7: C7 con $20,811.60 de depósito y una certificación al 10,6 % lo cobraba dos veces.
+    _fallo = ""
     try:
         _dp = deposito_de(pid, grupo) if _bruto > 0 else {"deposito": 0.0, "recuperado": 0.0, "pendiente": 0.0,
                                                            "numeros": [], "otras": 0.0}
     except Exception as e:
+        # ⚠️ v765 · A10, AFL04: sin la lectura no se sabe el depósito: se calcula a 0 para enseñar algo, pero
+        # `lectura_fallida` hace que no se emita (antes se emitía sin restarlo)
         logger.warning("claims.calcular(%s): sin depósito: %s", pid, e)
         _dp = {"deposito": 0.0, "recuperado": 0.0, "pendiente": 0.0, "numeros": [], "otras": 0.0}
+        _fallo = str(e) or "?"
     _menos_dep = round(max(0.0, min(_dp["pendiente"], _dp["deposito"] * pct / 100.0 - _dp["recuperado"])), 2)
     return {
         "contrato": _c, "cotizacion": _cid, "variaciones": _var, "valor": _valor,
@@ -351,6 +364,7 @@ def calcular(pid, grupo, pct=None, prj=None) -> dict:
         "retencion_pct": _ret_pct, "retencion": _ret, "neto": round(_bruto - _ret - _menos_dep, 2),
         "menos_deposito": _menos_dep, "deposito": _dp,
         "hay_contrato": bool(_cid),
+        "lectura_fallida": _fallo,
         # v510: «retenido» es lo que se retuvo en total y NO cambia de significado —
         # el resto del módulo lo venía usando así. Lo que hacía falta era distinguirlo
         # de lo que SIGUE retenido, que es lo que se puede pedir de vuelta.
@@ -438,6 +452,9 @@ def crear_reclamacion(pid, grupo, pct=None, periodo_hasta="", nota="",
     if d["bruto"] <= 0:
         return False, t("There is nothing new to claim: the work done has already been "
                         "claimed in full.")
+    _no = no_se_emite(d)
+    if _no:
+        return False, _no
     n = _siguiente(RECLAMACIONES, C_HEADERS, pid)
     _cid_n = f"CLM-{pid}-{n:03d}"
     try:
@@ -477,6 +494,27 @@ def crear_reclamacion(pid, grupo, pct=None, periodo_hasta="", nota="",
         return False, t("The claim could not be issued: its invoice failed ({e}).", e=num_f)
     return True, "%s %d: %s %s · %s" % (t("Claim"), n, t("net payable"), _dinero(d["neto"]),   # v672 · H14: $ y miles
                                         t("invoice No. {n} issued.", n=num_f))
+
+
+def no_se_emite(d) -> str:
+    """Por qué una certificación con algo que reclamar NO se emite («» si se puede). La usan `crear_reclamacion` y la
+    pantalla, que lo dice ANTES del botón.
+
+    ⚠️ v765 · A10 (AF12/AF13, AFL03/AFL08/AFL09): solo se miraba el BRUTO, y con la retención y el depósito restados se
+    emitía una factura con neto ≤ 0 (−1.44); y (AFL04) con las facturas sin leer, sin restar el depósito."""
+    if d.get("lectura_fallida"):
+        return t("The invoices could not be read, so the deposit to take off is not known: nothing was issued. Try "
+                 "again in a minute.")
+    if d.get("bruto", 0) > 0 and _num(d.get("neto")) <= 0:
+        _partes = []
+        if _num(d.get("retencion")) > 0:
+            _partes.append(t("retention {r}", r=_dinero(d["retencion"])))
+        if _num(d.get("menos_deposito")) > 0:
+            _partes.append(t("deposit recovered {x}", x=_dinero(d["menos_deposito"])))
+        return t("This claim would be {b}, and after {q} the net would be {n}: an invoice has to be for more than 0, "
+                 "so it is not issued. Claim more progress, or wait until there is more to claim.",
+                 b=_dinero(d["bruto"]), q=" + ".join(_partes) or "—", n=_dinero(d["neto"]))
+    return ""
 
 
 def _nombre_obra(pid, prj=None) -> str:

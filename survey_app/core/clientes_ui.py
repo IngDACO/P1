@@ -526,8 +526,13 @@ def _detalle_cliente(grupo, key):
                     st.rerun()
         else:
             st.caption(t("No invoices yet."))
-        if st.button(t(":material/add_circle: New invoice for this client"), key=f"cli_newfac_{cid}"):
+        # ⚠️ v765 · A9, AK20/AK22: un archivado no está entre los clientes del alta (solo las fichas activas) y el
+        # selector caía al primero: la factura salía con OTRO cliente. Como «New quote for this client» (v690).
+        if str(f.get("Active", "SI")).upper() in ("NO", "FALSE", "0"):
+            st.caption(t(":material/archive: Archived: restore this client to invoice them."))
+        elif st.button(t(":material/add_circle: New invoice for this client"), key=f"cli_newfac_{cid}"):
             st.session_state["_fac_nueva"] = True
+            st.session_state.pop("_fac_cli_falta", None)
             st.session_state["fac_cli"] = disp   # preselecciona el cliente en el form de factura
             st.session_state["_admin_nav_pending"] = ("finanzas", "🧾 Facturas")
             st.rerun()

@@ -6730,7 +6730,8 @@ def render_pnl(grupo: str):
                     st.caption(t("No invoices in this period."))
             elif _cur == "comp":
                 _comp = [(x, y) for x, y in ((t("Payroll"), d["costo_nomina"]),
-                                             (t("Purchases / materials"), d["compras"]))
+                                             (t("Purchases / materials, ex tax") if d.get("compras_sin_gst")
+                                              else t("Purchases / materials"), d["compras"]))
                          if y > 0]
                 if len(_comp) > 1:
                     st.markdown(t("**Cost breakdown**"))
@@ -6786,7 +6787,9 @@ def _pnl_kpis(grupo, d, desde, hasta, modo, F, T):
           # (v313: «costo» eran tres cosas). «Costs (what you pay)» no cabe en la línea
           # única de la tarjeta-botón (se recorta con «…»).
           ("cos", t("What you pay"), T.dinero(d["costo_total"], 0),
-           _sub(_vc or None, t("payroll + purchases")), T.AZUL, None),
+           # v765 · D4: las compras van sin el GST, como en el exporte contable
+           _sub(_vc or None, t("payroll + purchases ex tax") if d.get("compras_sin_gst")
+                else t("payroll + purchases")), T.AZUL, None),
           ("gan", t("Profit"), T.dinero(d["ganancia"], 0),
            _sub(_v.get("ganancia"), t("income − costs")), _gcol, _gcol)]
     _css = ["<style>"]
@@ -6820,6 +6823,10 @@ def _pnl_kpis(grupo, d, desde, hasta, modo, F, T):
         # v663 · el GST cobrado, aparte: entra en caja pero no es ingreso del negocio
         _pie.append(t("tax collected {x} (owed to the tax office, not income)")
                     .replace("{x}", T.dinero(d["impuesto"], 0)))
+    if d.get("compras_sin_gst") and d.get("compras_gst", 0) > 0.005:
+        # v765 · D4: y el de las compras, igual que en el exporte (se recupera; no es un coste)
+        _pie.append(t("purchases ex tax: {x} of tax in the receipts is left out, as in the accounting export",
+                      x=T.dinero(d["compras_gst"], 0)))
     if _cmp.get("rango_previo"):
         _d0, _h0 = _cmp["rango_previo"]
         # v566 · con el AÑO: «21/03–31/12» era de 2025 y no se sabía

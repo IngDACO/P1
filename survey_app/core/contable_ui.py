@@ -159,11 +159,17 @@ def _parte_csv(grupo, desde, hasta):
 
     for a in r["avisos"]:
         st.warning(a)
+    # ⚠️ v765 · A9, AML04: con una lectura fallida el parte va a medias, y no se descarga (se descargaba)
+    if r.get("incompleto"):
+        st.error(t(":material/error: Something could not be read, so this timesheet is incomplete and is not "
+                   "exported. Try again in a minute."))
 
+    # ⚠️ v765 · A9, AM15/AML05: el nombre lleva el ÚLTIMO día que entra (con más de 62 días llevaba el pedido)
+    _hasta_f = r["dias"][-1] if r["dias"] else hasta
     st.download_button(
         t(":material/download: Timesheet (CSV)"), data=r["csv"].encode("utf-8"),
-        file_name=f"timesheet_{desde}_{hasta}.csv", mime="text/csv",
-        disabled=not r["filas"], width="stretch", key="cont_dl_partes")
+        file_name=f"timesheet_{desde}_{_hasta_f}.csv", mime="text/csv",
+        disabled=not r["filas"] or bool(r.get("incompleto")), width="stretch", key="cont_dl_partes")
 
     # ⚠️ Se dice en la pantalla, no solo en el código: Xero Payroll NO importa partes
     # por CSV (su propia petición de esa función sigue abierta), así que este fichero

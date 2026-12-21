@@ -871,8 +871,16 @@ def enviar_facturas(grupo: str, fids: list) -> dict:
             doc = contable.documento_venta(f, etq, fichas)
             problemas = []
             if doc is None:
-                problemas.append(t("It is voided or has no lines."))
+                # v765 · A9, AML03: y cuál de las dos (unas líneas ilegibles no son «no tiene líneas»)
+                _m = contable.motivo_fuera(f)
+                problemas.append(t("It cannot be sent: {m}.", m=_m) if _m else t("It is voided or has no lines."))
             else:
+                if doc.get("vence_malo"):
+                    problemas.append(t("Its due date «{v}» is not a real date.", v=doc["vence_malo"]))
+                if abs(doc.get("descuadre") or 0) > 0.005:
+                    # v765 · A9, BFL02: en Xero saldría con otro total y su cobro ya no casaría
+                    problemas.append(t("Its lines and tax do not add up to its total ({b}).",
+                                       b=contable._numero(f.get("Total"))))
                 if not doc["contacto"].strip():
                     problemas.append(t("It has no client name."))
                 if not doc["fecha"]:

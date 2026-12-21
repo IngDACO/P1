@@ -46,10 +46,10 @@ ROTURAS = [
          '    if "ID" not in cab:'),
         ('    ci, cx, cs = cab.index("ID"), cab.index("XeroInvoiceID"), cab.index("XeroSentAt")',
          '    ci, cx, cs = cab.index("ID"), _FCOL["XeroInvoiceID"] - 1, _FCOL["XeroSentAt"] - 1')]),
+    # v765 · re-anclada: el impuesto se reparte sobre las líneas en céntimos (`netos`, BFL02); la misma rotura
     ("core/contable.py", "documento_venta redondea el impuesto linea a linea", [
-        ("    impuestos = reparte_impuesto([_num(ln.get(\"importe\")) for ln in lineas],"
-         + NL + "                                 _num(f.get(\"Tax\")))",
-         "    impuestos = [round(_num(ln.get(\"importe\")) * pct / 100.0, 2) for ln in lineas]")]),
+        ("    impuestos = reparte_impuesto(netos, _num(f.get(\"Tax\")))",
+         "    impuestos = [round(n * pct / 100.0, 2) for n in netos]")]),
     ("app.py", "la vuelta desde Xero no se procesa", [
         ("    _xui.procesar_retorno(_ROL, _GRUPO)", "    pass")]),
     ("core/timeclock.py", "la pestana de Xero deja de ser global", [

@@ -246,11 +246,14 @@ ETQ = {"PRJ-1": "Torre Norte", "PRJ-2": "Torre Norte (PRJ-2)", "PRJ-LARGO": "X" 
 # ⚠️ v703 · al día: con seguimiento, 2 avisos (eran 3). El de las opciones de seguimiento ya no lo dice cada CSV: lo dice
 # UNO Accounting, con las opciones de los dos ficheros (`contable.aviso_opciones`, H15 del ciclo 7: salían dos casi
 # iguales, «…these 2 options» y «…these 5 options»). El CSV, la huella, no cambia.
+# ⚠️ v765 · A9, AML03 (aprobado): 2 avisos más, el CSV IDÉNTICO. FAC-0004 (sin líneas) quedaba fuera del archivo sin decirlo
+# («Invoice 0004 is NOT in the file: it has no lines…») y FAC-0005 lleva «fecha rara» de vencimiento («…is not a real
+# date; the date of issue is used.»). Los dos se comprueban abajo por su texto.
 ORACULO = {
-    ("xero", True): ("568b3696907e9d957d91a7f013acc59cd757584d27060c861bedb4b5f667c514", 6, 3, 2),
-    ("xero", False): ("e917ebc5e6840a68b947b408fa4d5ad1303681e58c72283ba43591a1a257ec2b", 6, 3, 2),
-    ("myob", True): ("893232336d52b45a0e863df59b6664405ea164b9615af80c75a1afe964cd8a5e", 6, 3, 2),
-    ("myob", False): ("449820d49c60f6aa410c2c4d8628ea0fbc54c949925281ae187fb6be58b1f646", 6, 3, 2),
+    ("xero", True): ("568b3696907e9d957d91a7f013acc59cd757584d27060c861bedb4b5f667c514", 6, 3, 4),
+    ("xero", False): ("e917ebc5e6840a68b947b408fa4d5ad1303681e58c72283ba43591a1a257ec2b", 6, 3, 4),
+    ("myob", True): ("893232336d52b45a0e863df59b6664405ea164b9615af80c75a1afe964cd8a5e", 6, 3, 4),
+    ("myob", False): ("449820d49c60f6aa410c2c4d8628ea0fbc54c949925281ae187fb6be58b1f646", 6, 3, 4),
 }
 _orig = (contable.invoices.list_facturas, contable.clientes.list_clientes,
          contable.auth.group_text_setting, contable._etiquetas)
@@ -268,6 +271,10 @@ try:
         ck(f"CSV {perfil} seguimiento={seg} idéntico al de la versión anterior",
            (hashlib.sha256(r["csv"].encode()).hexdigest(), r["filas"], r["documentos"],
             len(r["avisos"])), (huella, filas, docs, navisos))
+        _avs = " | ".join(r["avisos"])
+        ck(f"…y los dos avisos de v765 son los que deben ({perfil}, {seg})",
+           ("Invoice 0004 is NOT in the file: it has no lines" in _avs,
+            "Invoice 0005: its due date «fecha rara» is not a real date" in _avs), (True, True))
 finally:
     (contable.invoices.list_facturas, contable.clientes.list_clientes,
      contable.auth.group_text_setting, contable._etiquetas) = _orig

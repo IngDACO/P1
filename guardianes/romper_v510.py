@@ -59,9 +59,10 @@ ROTURAS = [
      '                      ],'),
 
     # ── el documento ──
+    # v765 · re-anclada: tras «approved» va la fecha de la reclamación (A10, AF07), sin el «]» en la línea; la misma rotura
     ('⚠️ el PDF detalla variaciones PROPUESTAS (no son dinero)', "core/claim_pdf.py",
-     '                  if str(v.get("Status", "")) == "approved"]',
-     '                  if True]'),
+     '                  if str(v.get("Status", "")) == "approved"\n',
+     '                  if True\n'),
     ('la liberacion se titula igual que una reclamacion de avance',
      "core/claim_pdf.py",
      '    _titulo = d("RETENTION RELEASE") if _lib else d("PROGRESS CLAIM")',

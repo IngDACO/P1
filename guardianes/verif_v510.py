@@ -280,8 +280,12 @@ REC = {"Group": "cliente1", "Number": "2", "Date": "2026-09-21", "PctComplete": 
        "ContractValue": "100000", "VariationsValue": "8500", "WorkDone": "65100",
        "PreviouslyClaimed": "32550", "RetentionPct": "5", "Retention": "1627.5",
        "ThisClaim": "32550", "Status": "issued", "Note": "Under the SOP Act.", "Type": ""}
+# ⚠️ v765 · A10 (aprobado): el PDF desglosa las aprobadas solo si suman lo CONGELADO en la reclamación (VariationsValue);
+# si no, una línea con lo congelado. Esta prueba tenía 6000 aprobados contra 8500 congelados (datos imposibles: el total
+# de la reclamación sale de las aprobadas) → la otra aprobada de 2500 que faltaba; lo que prueba no cambia.
 VARS = [{"Number": "1", "Description": "Extra landing door", "Amount": "6000",
          "Status": "approved"},
+        {"Number": "2", "Description": "Pit ladder", "Amount": "2500", "Status": "approved"},
         {"Number": "9", "Description": "Nobody agreed to this", "Amount": "9999",
          "Status": "proposed"}]
 

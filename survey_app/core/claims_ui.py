@@ -66,10 +66,10 @@ def _descarga(pid, grupo, r, vars_, prj, d, key_prefix, factura=None):
         from core import invoices as _I
         _md = round(-sum(_num(ln.get("importe")) for ln in _I.lineas_de(factura or {})
                          if str(ln.get("tipo", "")) == CL.L_DEPOSITO), 2)
+        # ⚠️ v765 · A10, AFL07: la retención de ESTE documento (hasta su número), no la de hoy
         _bytes = claim_pdf.generate_claim_pdf(
             dict(r, _menos_deposito=_md, _factura=str((factura or {}).get("Number", ""))), vars_, _cli, grupo, prj,
-            {"retenido": d["retenido_acumulado"], "liberado": d["retenido_liberado"],
-             "pendiente": d["retenido_pendiente"]})
+            CL.retenido(pid, hasta=r.get("Number")))
         _es_lib = CL.es_liberacion(r)
         st.download_button(
             t(":material/download: Download PDF"), data=_bytes,
@@ -218,12 +218,16 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
                              "deposits. Claims do not subtract it: if those invoices already bill this work, this "
                              "claim would charge it twice.", f=_dinero(_otras)))
 
+            # ⚠️ v765 · A10: lo que impide emitirla (neto ≤ 0, facturas sin leer) se dice ANTES del botón, que se apaga
+            _no = CL.no_se_emite(dv)
+            if _no:
+                st.error(_no, icon=":material/block:")
             if editable:
                 with st.form(f"{key_prefix}_new_{pid}", enter_to_submit=False):
                     k1, k2 = st.columns(2)
                     _hasta = k1.date_input(t("Period to"), value=None, format="DD/MM/YYYY")
                     _nota = k2.text_input(t("Note"), placeholder=t("Optional"))
-                    if st.form_submit_button(t(":material/send: Issue claim"), width="stretch"):
+                    if st.form_submit_button(t(":material/send: Issue claim"), width="stretch", disabled=bool(_no)):
                         ok, msg = CL.crear_reclamacion(
                             pid, grupo, _pct, _hasta.strftime("%Y-%m-%d") if _hasta else "",
                             _nota, st.session_state.get("auth", {}).get("usuario", ""), prj)

@@ -371,6 +371,22 @@ def etiqueta_proyectos(proys) -> dict:
         _pid = str(p.get("ID") or "")
         _nom = str(p.get("Name") or "") or t("(no name)")
         out[_pid] = f"{_nom} ({_pid})" if _vistos.get(str(p.get("Name") or ""), 0) > 1 else _nom
+    # ⚠️ v765 · A9, BFL04: con el ID detrás la etiqueta podía CHOCAR con el nombre de otra obra: «Muelle» (PRJ-8001)
+    # repetido pasa a «Muelle (PRJ-8001)», y si otra se llama justo así, las dos compartían etiqueta (y opción de
+    # seguimiento en el exporte: 110 + 220 a una sola). Mientras dos etiquetas coincidan (sin mayúsculas ni espacios
+    # de más, como las compara la contabilidad), la que no acaba en su PROPIO ID lo lleva detrás; el ID es único, así
+    # que termina.
+    def _clave(x):
+        return " ".join(str(x).casefold().split())
+    for _ in range(len(out) + 1):
+        _cuenta = {}
+        for _e in out.values():
+            _cuenta[_clave(_e)] = _cuenta.get(_clave(_e), 0) + 1
+        _cambia = [k for k, e in out.items() if _cuenta[_clave(e)] > 1 and not str(e).endswith(f"({k})")]
+        if not _cambia:
+            break
+        for k in _cambia:
+            out[k] = f"{out[k]} ({k})"
     return out
 
 

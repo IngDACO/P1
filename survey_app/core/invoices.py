@@ -499,24 +499,52 @@ def _find_row(w, fid):
     return None
 
 
+def _fila_fresca(w, fid):
+    """(nº de fila, registro) de la factura en una lectura FRESCA de la hoja; (None, {}) si no está.
+
+    v765 · ABL04: lo cobrado de antes salía de la caché de 120 s, así que dos cobros seguidos (dos pestañas, o la
+    bandeja y la ficha) partían del mismo saldo y el segundo pisaba al primero. Lanza si la lectura falla: quien
+    escribe no sigue con datos viejos."""
+    vals = w.get_all_values() or []
+    if not vals:
+        return None, {}
+    cab = [columnas.canon(h) for h in vals[0]]
+    if "ID" not in cab:
+        return None, {}
+    ci = cab.index("ID")
+    for n, fila in enumerate(vals[1:], start=2):
+        if (fila[ci] if ci < len(fila) else "") == str(fid):
+            return n, {h: (fila[k] if k < len(fila) else "") for k, h in enumerate(cab)}
+    return None, {}
+
+
 def registrar_cobro(fid: str, monto, fecha="") -> tuple:
-    """Suma un cobro a la factura (running total, tope = Total)."""
+    """Suma un cobro a la factura (running total, tope = Total).
+
+    v765 · A9: un cobro de 0 o menos no se apunta (AB09: decía «Payment recorded»), una factura ANULADA no se cobra
+    (ABL05), una ya cobrada entera tampoco, y el saldo de antes sale de la lectura FRESCA de su fila (ABL04)."""
+    _m = round(_num(monto), 2)
+    if _m <= 0:
+        return False, t("A payment has to be more than 0: nothing was recorded.")
     w, err = _ws()
     if err:
         return False, err
-    f = get_factura(fid)
-    if not f:
+    try:
+        row, f = _fila_fresca(w, fid)
+    except Exception as e:
+        return False, str(e)
+    if row is None or not f:
         return False, t("Invoice not found.")
-    row = _find_row(w, fid)
-    if row is None:
-        return False, t("Invoice not found.")
+    if estado_cobro(f) == "anulada":
+        return False, t("This invoice is voided: it cannot take payments.")
     prev = _num(f.get("Collected"))
-    nuevo = min(_num(f.get("Total")), round(prev + _num(monto), 2))
+    nuevo = min(_num(f.get("Total")), round(prev + _m, 2))
     real = round(nuevo - prev, 2)                 # lo efectivamente sumado (respeta el tope)
+    if real <= 0:
+        return False, t("This invoice is already fully collected: nothing was recorded.")
     _fch = str(fecha or clock.today().isoformat())
     cobros = cobros_de(f)
-    if real > 0:
-        cobros.append({"fecha": _fch, "monto": real})
+    cobros.append({"fecha": _fch, "monto": real})
     try:
         w.batch_update([
             {"range": f"{_col_letter(_FCOL['Collected'])}{row}", "values": [[str(nuevo)]]},

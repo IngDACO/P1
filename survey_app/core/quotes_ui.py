@@ -882,16 +882,18 @@ def _detalle(grupo, cid):
                                mime="application/pdf", key=f"cot_pdf_{cid}")
         except Exception as e:
             st.warning(t(":material/warning: The PDF could not be generated: {e}", e=e))
-    # v689 · H5: sin razón social el PDF sale con el identificador interno de la empresa (como avisa la factura, v672)
-    try:
-        from core import contable as _CB
-        # ⚠️ v691 · `tiene_razon_social`: `identidad()["legal"]` cae al nombre del grupo y el aviso no salía nunca
-        if not _CB.tiene_razon_social(grupo):
-            st.caption(t(":material/warning: This PDF shows «{g}» as the issuer: the company has no legal name yet. "
-                         "The account owner sets it in Administration → Groups → «Tax identity and payment terms».",
-                         g=str(grupo)))
-    except Exception as e:
-        logger.warning("quotes_ui: no se pudo leer la identidad de %s: %s", grupo, e)
+        # v689 · H5: sin razón social el PDF sale con el identificador interno de la empresa (como avisa la factura, v672)
+        # ⚠️ v765 · y solo junto al PDF: con cambios sin guardar el PDF no se ofrece, y el aviso hablaba de un PDF que
+        # no estaba en la pantalla (visto al medir v764)
+        try:
+            from core import contable as _CB
+            # ⚠️ v691 · `tiene_razon_social`: `identidad()["legal"]` cae al nombre del grupo y el aviso no salía nunca
+            if not _CB.tiene_razon_social(grupo):
+                st.caption(t(":material/warning: This PDF shows «{g}» as the issuer: the company has no legal name yet. "
+                             "The account owner sets it in Administration → Groups → «Tax identity and payment terms».",
+                             g=str(grupo)))
+        except Exception as e:
+            logger.warning("quotes_ui: no se pudo leer la identidad de %s: %s", grupo, e)
 
     # ── Fase 3: de cotización ganada a obra ──────────────────────
     if est == Q.ACEPTADA and not _con_obra and not _perdida:

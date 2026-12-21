@@ -559,14 +559,32 @@ def pnl(grupo: str, desde=None, hasta=None) -> dict:
     # la misma pregunta tenía tres respuestas distintas en la app. Se cuenta por la
     # columna `Grupo`, así que una compra sin proyecto tampoco se pierde (la pantalla
     # la muestra aparte como huérfana).
-    compras = round(sum(_num(r.get("Amount")) for r in E._records()
-                        if str(r.get("Group", "")).strip() == str(grupo).strip()
-                        and _en_rango(r.get("Date"), desde, hasta)), 2)
+    _filas_c = [r for r in E._records()
+                if str(r.get("Group", "")).strip() == str(grupo).strip()
+                and _en_rango(r.get("Date"), desde, hasta)]
+    compras_bruto = round(sum(_num(r.get("Amount")) for r in _filas_c), 2)
+    # ⚠️ v765 · D4 (Codex AP13): los ingresos iban SIN GST y las compras CON él (7.360 de diferencia en el trimestre de
+    # cliente1, y el beneficio salía menor de lo que es). Ahora las compras van como en el exporte contable
+    # (`contable.compra_sin_impuesto`: los recibos llevan el GST dentro salvo que la empresa diga lo contrario), y la
+    # pantalla lo dice. Si no se puede leer el criterio, van como están y `compras_sin_gst` es False.
+    _sin_gst = False
+    compras = compras_bruto
+    try:
+        from core import contable as _CT
+        _pct, _dentro = _CT.criterio_compras(grupo)
+        if _dentro and _num(_pct):
+            compras = round(sum(_CT.compra_sin_impuesto(r.get("Amount"), _num(_pct), True)[0] for r in _filas_c), 2)
+            _sin_gst = True
+    except Exception as e:
+        logger.warning("finance.pnl(%s): el impuesto de las compras no se pudo leer: %s", grupo, e)
     costo_total = round(costo_nomina + compras, 2)
     ganancia = round(ingresos - costo_total, 2)                       # v663: sin el GST
     return {"facturado": facturado, "ingresos": ingresos, "impuesto": impuesto, "cobrado": cobrado,
             "por_cobrar": round(facturado - cobrado, 2), "vencido": vencido,
             "costo_nomina": costo_nomina, "compras": compras, "costo_total": costo_total,
+            # v765 · D4: lo gastado con su impuesto y si `compras` va sin él
+            "compras_bruto": compras_bruto, "compras_gst": round(compras_bruto - compras, 2),
+            "compras_sin_gst": _sin_gst,
             "ganancia": ganancia, "por_pagar": round(por_pagar, 2), "pagado": round(pagado, 2),
             # v309: de dónde sale, para el desglose de la pantalla
             "por_cliente": _por_cliente(facs)}

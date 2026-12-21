@@ -394,6 +394,11 @@ def enviar(grupo: str, calendario_id: str, inicio, fin) -> dict:
     # ⚠️ Los avisos de `partes` (homónimos, recortes…) ya salen en la pantalla del parte:
     # repetirlos aquí duplicaría cada aviso tras el envío.
     p = contable.partes(grupo, inicio, fin)
+    # ⚠️ v765 · A9, AML04: con una lectura fallida el parte va a medias: no se manda (se mandaba lo que se leyó)
+    if p.get("incompleto"):
+        res["errores"].append(("—", [t("Something could not be read, so the timesheet is incomplete: nothing was "
+                                       "sent. Try again in a minute.")]))
+        return res
 
     por_usuario = {}
     for f in p.get("filas") or []:

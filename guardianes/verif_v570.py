@@ -349,8 +349,11 @@ chk("…con el mismo selector que Invoices (All · Outstanding · Overdue · Col
     _rd[0].options if _rd else None)
 [b for b in at.button if b.key == "cpxkpi_clf_cob"][0].click()
 at.run()
-chk("«Collected» sin ninguna: «No invoices in this filter.»",
-    any("No invoices in this filter." in c.value for c in at.caption) and not at.dataframe)
+# ⚠️ v765 · A9, BB02/BBL03 (aprobado): «Collected» lista lo que suma su tarjeta, también los abonos PARCIALES: aquí
+# la 0001 ($50 de $110.40; antes la lista salía vacía con la tarjeta diciendo $50). La anulada sin cobro, no.
+chk("«Collected» enseña la 0001 (cobrada en parte), la de su tarjeta",
+    at.dataframe and list(at.dataframe[0].value["Nº"]) == ["0001"],
+    list(at.dataframe[0].value["Nº"]) if at.dataframe else "sin tabla")
 at = AppTest.from_string(G_CLI, default_timeout=90)
 at.session_state["_PRE"] = {"cli_facs_CLI-1_0": {"selection": {"rows": [], "columns": [],
                                                                  "cells": [(1, "Fecha")]}}}

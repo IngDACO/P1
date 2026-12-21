@@ -54,7 +54,7 @@ _EST_PUNTO = {"pendiente": "⚪", "parcial": "🟠", "cobrada": "🟢", "vencida
 _FILTROS = {"Todas": (None, "All"),
             "Pendientes": (("pendiente", "parcial", "vencida"), "Outstanding"),
             "Vencidas": (("vencida",), "Overdue"),
-            "Cobradas": (("cobrada",), "Collected"),
+            "Cobradas": (("cobrada",), "Collected"),      # v765 · `filtrar` usa `con_cobro` (lo de la tarjeta)
             "Anuladas": (("anulada",), "Voided")}
 
 
@@ -115,6 +115,7 @@ def render_facturas(grupo):
     if st.session_state.get("_fac_nueva"):
         _nueva_factura(grupo)
         return
+    st.session_state.pop("_fac_cli_falta", None)              # v765 · solo vale mientras el alta está abierta
     if st.session_state.get("_fac_open"):
         _detalle_factura(grupo, st.session_state["_fac_open"])
         return
@@ -158,7 +159,7 @@ def cifras_cobro(facturas, pref):
     lista de abajo (`filtrar` con el mismo `pref`). Las anuladas no cuentan."""
     from core import theme as _T
     _fac = sum(_num(f.get("Total")) for f in facturas if str(f.get("Status", "")).lower() != "anulada")
-    _cob = sum(_num(f.get("Collected")) for f in facturas if str(f.get("Status", "")).lower() != "anulada")
+    _cob = sum(_num(f.get("Collected")) for f in facturas if con_cobro(f))
     _venc = sum(_num(f.get("Total")) - _num(f.get("Collected"))
                 for f in facturas if I.estado_cobro(f) == "vencida")
     _K = [("fac", t("Invoiced"), _T.dinero(_fac, 0), t("all invoices"), "Todas"),
@@ -194,8 +195,18 @@ def filtrar(facturas, pref, clave):
     _filt = st.radio(t("Filter"), list(_FILTROS), format_func=lambda o: t(_FILTROS[o][1]),
                      horizontal=True, key=clave, label_visibility="collapsed",
                      persist_state="session")
+    if _filt == "Cobradas":
+        return [f for f in facturas if con_cobro(f)]
     _entran = _FILTROS.get(_filt or "Todas", (None, ""))[0]
     return [f for f in facturas if _entran is None or I.estado_cobro(f) in _entran]
+
+
+def con_cobro(f) -> bool:
+    """La factura entra en «Collected»: no anulada y con algo cobrado. ⚠️ v765 · A9 (BB02/BB11/BB16/BBL03): la
+    tarjeta «Collected» suma los abonos PARCIALES y la lista solo enseñaba las cobradas ENTERAS: faltaban $10,126
+    en la lista y la del cliente 4 salía vacía con $10,050 cobrados. Ahora la lista es la de la tarjeta, y la columna
+    «Collected» dice lo cobrado de cada una."""
+    return I.estado_cobro(f) != "anulada" and _num(f.get("Collected")) > 0.005
 
 
 def tabla_facturas(facturas, clave, con_cliente=True):
@@ -266,7 +277,9 @@ def _detalle_factura(grupo, fid):
     _cn = str(f.get("ClientName", "") or "")
     _c1, _c2 = st.columns([3, 2])
     if _cn and _c1.button(f":material/contacts: **{_cn}**", key=f"fac_cli_{fid}", type="tertiary"):
-        st.session_state["_cli_open"] = C._norm(_cn)
+        # ⚠️ v765 · A9, BBL05: por su ID (el nombre, solo de respaldo). Por el NOMBRE guardado en la factura, un
+        # cliente renombrado abría la ficha de otro que se llamara como él antes (o ninguna).
+        st.session_state["_cli_open"] = str(f.get("ClientID", "") or "").strip() or C._norm(_cn)
         st.session_state.pop("_fac_open", None)
         st.session_state["_admin_nav_pending"] = ("contactos", None)
         st.rerun()
@@ -524,6 +537,7 @@ def _nueva_factura(grupo):
     if st.button(t(":material/arrow_back: Cancel"), key="fac_new_back"):
         st.session_state.pop("_fac_nueva", None)
         st.session_state.pop("_fac_cli_sin_ficha", None)      # v558
+        st.session_state.pop("_fac_cli_falta", None)          # v765
         st.rerun()
     st.markdown(t("## :material/add_circle: New invoice"))
 
@@ -564,7 +578,23 @@ def _nueva_factura(grupo):
     # (Por NOMBRE es seguro aquí: `create_cliente` no deja dos clientes con el mismo
     # nombre en un grupo.)
     _by_name = {c.get("Name", ""): c for c in fichas}
-    cli_sel = st.selectbox(t(":material/contacts: Client"), list(_by_name.keys()), key="fac_cli")
+    # ⚠️ v765 · A9, AK20/AK22: «New invoice for this client» desde un cliente ARCHIVADO dejaba su nombre en `fac_cli`,
+    # que no está entre las opciones (solo las fichas activas), y Streamlit elegía la PRIMERA: la factura salía con
+    # OTRO cliente sin decir nada. Ahora, si lo preseleccionado no está, se dice y no se elige ninguno (la clave es la
+    # identidad del control: cambiar `index` no lo rehace).
+    _pre = st.session_state.get("fac_cli")
+    if _pre is not None and _pre not in _by_name:
+        st.session_state.pop("fac_cli", None)
+        st.session_state["_fac_cli_falta"] = str(_pre)
+    _falta = st.session_state.get("_fac_cli_falta")
+    cli_sel = st.selectbox(t(":material/contacts: Client"), list(_by_name.keys()), key="fac_cli",
+                           index=None if _falta else 0, placeholder=t("Choose the client"))
+    if cli_sel is None:
+        if _falta:
+            st.warning(t(":material/warning: **{c}** is not one of this company's active clients (it may be "
+                         "archived), so no client was chosen for you. Choose the client, or restore that record in "
+                         "Contacts to invoice it.", c=_falta))
+        return
     cli = _by_name.get(cli_sel, {})
     cid = str(cli.get("ID", ""))
     cnorm = C._norm(cli.get("Name"))
@@ -851,6 +881,7 @@ def _nueva_factura(grupo):
             vencimiento=_venc.isoformat(), nota=_nota, creado_por=_creado_por())
         if ok:
             st.session_state.pop("_fac_nueva", None)
+            st.session_state.pop("_fac_cli_falta", None)      # v765
             st.session_state["_fac_open"] = res
             # v603 · emitir AVISA (abría la factura sin decir nada, como archivar en v602)
             flash.exito(t("Invoice No. {n} issued.",

@@ -434,17 +434,31 @@ def documento_venta(f: dict, etq: dict, fichas: dict):
     if not lineas:
         return None
     pct = _num(f.get("TaxPct"))
-    impuestos = reparte_impuesto([_num(ln.get("importe")) for ln in lineas],
-                                 _num(f.get("Tax")))
+    # ⚠️ v765 · A9, BFL02: cada línea iba con su importe tal cual (33.333) y el exporte lo escribe en céntimos, así que
+    # 3 × 33.333 llegaban como 99.99 + 10.00 = 109.99 con la factura emitida a 110.00, sin aviso. Ahora cada línea va
+    # en céntimos y la diferencia de redondeo con el subtotal de la factura se le da a la línea MÁS GRANDE (como el
+    # impuesto); lo que aun así no cuadre con el total, se dice.
+    netos = [round(_num(ln.get("importe")), 2) for ln in lineas]
+    _sub_txt = str(f.get("Subtotal", "") or "").strip()
+    _sub = round(_num(_sub_txt), 2) if _sub_txt else round(sum(netos), 2)
+    _dif = round(_sub - sum(netos), 2)
+    ajuste = 0.0
+    if _dif and abs(_dif) <= 0.01 * len(netos) + 1e-9:        # solo céntimos de redondeo
+        _i = max(range(len(netos)), key=lambda k: abs(netos[k]))
+        netos[_i] = round(netos[_i] + _dif, 2)
+        ajuste = _dif
+    impuestos = reparte_impuesto(netos, _num(f.get("Tax")))
+    _tot_txt = str(f.get("Total", "") or "").strip()
+    descuadre = (round(sum(netos) + sum(impuestos) - _num(_tot_txt), 2) if _tot_txt else 0.0)
     cli = fichas.get(str(f.get("ClientID", ""))) or {}
     vence = str(f.get("ExpiryDate", "") or "").strip()
     fecha_d = _parse_date(f.get("Date"))
     salida = []
-    for ln, imp in zip(lineas, impuestos):
+    for ln, neto, imp in zip(lineas, netos, impuestos):
         pid = str(ln.get("proyecto_id", "") or "")
         salida.append({
             "descripcion": str(ln.get("concepto", "") or t("Services"))[:255],
-            "neto": _num(ln.get("importe")),
+            "neto": neto,
             "impuesto": imp,
             "proyecto_id": pid,
             "opcion": _opcion_seguimiento(pid, etq.get(pid, "")) if pid else "",
@@ -458,10 +472,27 @@ def documento_venta(f: dict, etq: dict, fichas: dict):
         "fecha": fecha_d,
         "vence": _parse_date(vence) or fecha_d,
         "sin_vence": not vence,
+        # v765 · A9, AML03: un vencimiento escrito que no es una fecha («31/02/2026») se cambiaba por la emisión en
+        # silencio. Se sigue usando la emisión, pero se dice cuál y por qué
+        "vence_malo": vence if (vence and not _parse_date(vence)) else "",
+        "ajuste": ajuste,              # v765 · céntimos dados a la línea más grande para cuadrar el subtotal
+        "descuadre": descuadre,        # v765 · lo exportado − el total de la factura (0 = cuadra)
         "pct": pct,
         "clave_impuesto": "venta_con" if pct else "venta_sin",
         "lineas": salida,
     }
+
+
+def motivo_fuera(f: dict) -> str:
+    """Por qué una factura NO anulada no entra en el exporte («» si entra). ⚠️ v765 · A9, AML03: una factura con las
+    líneas ilegibles se quedaba fuera del CSV sin un aviso (`documento_venta` devuelve None, como a una anulada)."""
+    if str(f.get("Status", "")).strip().lower() in _ANULADAS:
+        return ""
+    if invoices.lineas_de(f):
+        return ""
+    if str(f.get("LinesJSON", "") or "").strip() not in ("", "[]"):
+        return t("its lines could not be read")
+    return t("it has no lines")
 
 
 def csv_ventas(grupo: str, perfil: str, desde=None, hasta=None) -> dict:
@@ -493,10 +524,24 @@ def csv_ventas(grupo: str, perfil: str, desde=None, hasta=None) -> dict:
     for f in sorted(facturas, key=lambda x: str(x.get("Number", ""))):
         doc = documento_venta(f, etq, fichas)
         if not doc:
+            _m = motivo_fuera(f)
+            if _m:
+                avisos.append(t("Invoice {n} is NOT in the file: {m}. Open it in Invoices and check it.",
+                                n=str(f.get("Number", "")), m=_m))
             continue
         if doc["sin_vence"]:
             avisos.append(t("Invoice {n} has no due date; the date of issue is used.",
                             n=doc["numero"]))
+        elif doc["vence_malo"]:
+            avisos.append(t("Invoice {n}: its due date «{v}» is not a real date; the date of issue is used.",
+                            n=doc["numero"], v=doc["vence_malo"]))
+        if doc["ajuste"]:
+            avisos.append(t("Invoice {n}: its lines have fractions of a cent, so its largest line goes {d} to add up "
+                            "to the invoice.", n=doc["numero"], d=f"{doc['ajuste']:+.2f}"))
+        if abs(doc["descuadre"]) > 0.005:
+            avisos.append(t("Invoice {n} does NOT add up: its lines and tax come to {a} and the invoice says {b}. "
+                            "Check it in Invoices before importing.", n=doc["numero"],
+                            a=_numero(_num(f.get("Total")) + doc["descuadre"]), b=_numero(f.get("Total"))))
         docs += 1
         for ln in doc["lineas"]:
             opcion = ln["opcion"]
@@ -527,6 +572,24 @@ def csv_ventas(grupo: str, perfil: str, desde=None, hasta=None) -> dict:
 # ─────────────────────────────────────────────────────────────────────────────
 # Compras (gastos con recibo)
 # ─────────────────────────────────────────────────────────────────────────────
+def criterio_compras(grupo: str) -> tuple:
+    """(pct, dentro): el impuesto de las compras del grupo y si los recibos lo llevan DENTRO. La usan el exporte y el
+    P&L (v765, D4), para que los dos digan lo mismo de una compra."""
+    return auth.group_tax_default(grupo), bool(mapa(grupo).get("gastos_incluyen_impuesto", True))
+
+
+def compra_sin_impuesto(bruto, pct, dentro) -> tuple:
+    """(neto, impuesto) de una compra. **La definición ÚNICA** del exporte (v483) y del P&L (v765, D4).
+
+    Con el impuesto DENTRO del recibo se saca (110 al 10 % → 100 + 10); si no, el importe ya es el neto y el
+    impuesto va encima (no está en lo gastado)."""
+    bruto = _num(bruto)
+    if dentro and pct:
+        neto = round(bruto / (1.0 + pct / 100.0), 2)
+        return neto, round(bruto - neto, 2)
+    return round(bruto, 2), round(bruto * pct / 100.0, 2)
+
+
 def csv_compras(grupo: str, perfil: str, desde=None, hasta=None) -> dict:
     """CSV de gastos del periodo, como facturas de proveedor."""
     p = PERFILES.get(perfil)
@@ -551,11 +614,8 @@ def csv_compras(grupo: str, perfil: str, desde=None, hasta=None) -> dict:
             continue
         # ⚠️ Siempre se exporta el importe SIN impuesto, venga el recibo como venga:
         # un solo criterio para no depender de qué casilla marque quien importa.
-        if dentro and pct:
-            neto = round(bruto / (1.0 + pct / 100.0), 2)
-            imp = round(bruto - neto, 2)
-        else:
-            neto, imp = round(bruto, 2), round(bruto * pct / 100.0, 2)
+        # v765 · D4: con `compra_sin_impuesto`, la misma que usa el P&L
+        neto, imp = compra_sin_impuesto(bruto, pct, dentro)
         cat = str(g.get("Category", "") or "Other")
         usadas.add(cat)
         pid = str(g.get("ProjectID", "") or "")
@@ -676,8 +736,12 @@ def partes(grupo: str, desde, hasta) -> dict:
         d += _dt.timedelta(days=1)
     if d <= d1:
         avisos.append(t("The period is longer than {n} days: only the first {n} are "
-                        "exported. A timesheet goes per pay period.", n=_MAX_DIAS))
+                        "exported (up to {f}). A timesheet goes per pay period.", n=_MAX_DIAS,
+                        f=dias[-1].strftime("%d/%m/%Y")))
         d1 = dias[-1]
+    # ⚠️ v765 · A9, AML04: una lectura que fallaba dejaba el parte a medias (3 + 8 = 11 h) con solo un aviso, y se
+    # descargaba y se mandaba a Xero igual. Lo que falle se apunta aquí y, con algo apuntado, no se exporta.
+    fallidas = []
 
     cfg = mapa(grupo)
     nombres_concepto = cfg.get("conceptos", {})
@@ -689,6 +753,7 @@ def partes(grupo: str, desde, hasta) -> dict:
     except Exception as e:
         logger.warning("contable: no se pudo leer la jornada de %s: %s", grupo, e)
         jornada = {}
+        fallidas.append("jornada")
         avisos.append(
             t("The clocked hours could not be read: the timesheet is incomplete."))
     try:
@@ -697,6 +762,7 @@ def partes(grupo: str, desde, hasta) -> dict:
     except Exception as e:
         logger.warning("contable: no se pudieron leer las ausencias de %s: %s", grupo, e)
         aus = {}
+        fallidas.append("ausencias")
         avisos.append(
             t("The paid absences could not be read: the timesheet is incomplete."))
 
@@ -706,11 +772,18 @@ def partes(grupo: str, desde, hasta) -> dict:
     except Exception as e:
         logger.warning("contable: no se pudieron leer los usuarios de %s: %s", grupo, e)
         usuarios = []
+        fallidas.append("usuarios")
+        avisos.append(t("The people could not be read: names and payroll IDs are missing, so the timesheet is "
+                        "incomplete."))
     por_login = {str(u.get("User", "")): u for u in usuarios}
     _cuenta_nombre = {}
+    _por_codigo = {}
     for u in usuarios:
         _n = str(u.get("Name", "") or u.get("User", "")).strip().lower()
         _cuenta_nombre[_n] = _cuenta_nombre.get(_n, 0) + 1
+        _c = str(u.get("PayrollID", "") or "").strip()
+        if _c:
+            _por_codigo.setdefault(_c, []).append(u)
 
     filas, sin_id, de_baja = [], [], []
     claves = sorted(set(jornada) | set(aus))
@@ -757,6 +830,17 @@ def partes(grupo: str, desde, hasta) -> dict:
         avisos.append(t("Same name, no payroll ID — the provider matches by name and "
                         "cannot tell them apart: {q}",
                         q=", ".join(sorted(set(sin_id)))))
+    # ⚠️ v765 · A9, BFL05: dos personas con el MISMO código de nómina (con el mismo nombre, o no) son una sola para el
+    # proveedor, que les suma las horas: 4 + 4 = 8 h a una de ellas, sin un aviso.
+    _con_horas = {f["usuario"] for f in filas}
+    _repes = {c: us for c, us in _por_codigo.items()
+              if len(us) > 1 and any(str(u.get("User", "")) in _con_horas for u in us)}
+    if _repes:
+        avisos.append(t("The same payroll ID on more than one person — the provider adds their hours together as "
+                        "if they were one: {q}",
+                        q=" · ".join(f"{c}: " + ", ".join(sorted(str(u.get("Name", "") or u.get("User", ""))
+                                                                  for u in us))
+                                     for c, us in sorted(_repes.items()))))
     recortes = [(aus[k].get("nombre") or k, r) for k in aus
                 for r in (aus[k].get("recortados") or [])]
     if recortes:
@@ -791,7 +875,8 @@ def partes(grupo: str, desde, hasta) -> dict:
 
     return {"dias": dias, "filas": filas, "avisos": avisos,
             "total": round(sum(f["total"] for f in filas), 2),
-            "personas": len({f["usuario"] for f in filas})}
+            "personas": len({f["usuario"] for f in filas}),
+            "incompleto": bool(fallidas), "fallidas": fallidas}
 
 
 def csv_partes(grupo: str, desde, hasta) -> dict:
@@ -813,4 +898,4 @@ def csv_partes(grupo: str, desde, hasta) -> dict:
              for f in r["filas"]]
     return {"csv": _escribe(cab, filas), "filas": len(filas),
             "personas": r["personas"], "total": r["total"],
-            "avisos": r["avisos"], "dias": r["dias"]}
+            "avisos": r["avisos"], "dias": r["dias"], "incompleto": r.get("incompleto", False)}

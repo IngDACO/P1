@@ -20,8 +20,9 @@ ROTURAS = [
     ("core/home_ui.py", '("💰 Gastos", ":material/receipt_long: Expenses")',
      '("💰 Expenses", ":material/receipt_long: Expenses")',
      "se traduce el ID de una sub-pestana"),
-    ("core/projects_ui.py", '(t("Purchases / materials"), d["compras"])',
-     '("Compras / materiales", d["compras"])',
+    # v765 · re-anclada: la etiqueta pasó a «… ex tax» o la de siempre según `compras_sin_gst` (D4); la misma rotura
+    ("core/projects_ui.py", 'else t("Purchases / materials"), d["compras"]))',
+     'else "Compras / materiales", d["compras"]))',
      "una etiqueta del P&L vuelve al espanol"),
     # ⚠️ v515: el ancla decia '"Montaje de rieles (guías)"' y apuntaba a
     # `schedule.py`. Llevaba muerta desde v453, que es cuando esos nombres se migraron

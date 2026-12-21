@@ -126,9 +126,13 @@ try:
 finally:
     (INV.list_facturas, INV.estado_cobro, PR.list_nominas, PR.conceptos_de,
      E._records, P.list_projects) = _o2
-check("P&L compras == compras del grupo", d["compras"], ge2["compras_grupo"])
-check("...incluye la huerfana (no se pierde dinero)", d["compras"], 1700.0)
-check("con periodo sigue filtrando", d_jul["compras"], 1500.0)
+# ⚠️ v765 · D4 (decidido por el usuario): el P&L cuenta las compras SIN el GST de sus recibos, como el exporte; lo que
+# este guardián protege —la MISMA definición de qué filas son las compras del grupo— está ahora en `compras_bruto`
+# (lo gastado), y `compras` es eso sin el impuesto (`contable.compra_sin_impuesto`, lo vigila verif_v765).
+check("P&L compras == compras del grupo", d["compras_bruto"], ge2["compras_grupo"])
+check("...incluye la huerfana (no se pierde dinero)", d["compras_bruto"], 1700.0)
+check("con periodo sigue filtrando", d_jul["compras_bruto"], 1500.0)
+check("...y sin el GST, lo mismo que se resta (v765)", round(d["compras"] + d["compras_gst"], 2), d["compras_bruto"])
 
 print("\n== 4) el grafico duplicado se fue ==")
 _src = (BASE / "core" / "projects_ui.py").read_text(encoding="utf-8")

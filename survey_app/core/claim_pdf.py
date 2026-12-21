@@ -164,8 +164,16 @@ def generate_claim_pdf(rec: dict, variaciones: list = None, cliente: dict = None
         _vv = _num(rec.get("VariationsValue"))
         filas = [[d("Contract"), d("Amount")],
                  [d("Original contract sum"), _money(_cv)]]
+        # ⚠️ v765 · A10 (AF07/AF08/AFL06): las aprobadas HASTA la fecha de esta reclamación (`DecidedDate`), no las de
+        # hoy: el PDF de una vieja listaba variaciones aprobadas después, que su total congelado no incluye. Si aun así
+        # no suman lo congelado (una aprobada el mismo día, después), va UNA línea con lo congelado, sin desglose.
+        _fecha_doc = str(rec.get("Date", "") or "")[:10]
         _aprob = [v for v in (variaciones or [])
-                  if str(v.get("Status", "")) == "approved"]
+                  if str(v.get("Status", "")) == "approved"
+                  and (not _fecha_doc or not str(v.get("DecidedDate", "") or "").strip()
+                       or str(v.get("DecidedDate", ""))[:10] <= _fecha_doc)]
+        if _aprob and abs(round(sum(_num(v.get("Amount")) for v in _aprob), 2) - round(_vv, 2)) > 0.005:
+            _aprob = []
         for v in _aprob:
             filas.append(["%s %s — %s" % (d("Variation"), v.get("Number", ""),
                                           str(v.get("Description", ""))[:70]),

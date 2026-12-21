@@ -952,6 +952,9 @@ def _dinero(entrada, ctx) -> dict:
                                 "tax_collected_owed_to_tax_office": p.get("impuesto", 0.0),
                                 "collected": p["cobrado"], "to_collect": p["por_cobrar"], "overdue": p["vencido"],
                                 "payroll_cost": p["costo_nomina"], "purchases": p["compras"], "total_cost": p["costo_total"],
+                                # v765 · D4: las compras sin el GST de sus recibos (como el exporte contable)
+                                "purchases_ex_tax": bool(p.get("compras_sin_gst")),
+                                "purchases_incl_tax": p.get("compras_bruto", p["compras"]),
                                 "profit_ex_tax": p["ganancia"], "payroll_to_pay": p["por_pagar"]},
             "all_time_estimate": rent["totales"],
             # v727 · los trabajos aislados, aparte (precio contra coste); el total del grupo, obras + ellos
