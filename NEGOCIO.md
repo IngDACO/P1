@@ -84,13 +84,21 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   Desde v765 un cobro de 0, a una factura anulada o a una ya cobrada no se apunta, dos cobros seguidos no se
   pisan, una factura no sale nunca con otro cliente, y el parte de horas y el exporte contable dicen lo que no
   cuadra o no se pudo leer (un parte a medias no se descarga ni va a Xero). Una certificación con el neto en 0
-  o menos no se emite, y el PDF de una vieja cuenta lo de su día.
+  o menos no se emite, y el PDF de una vieja cuenta lo de su día. Desde v766 la colilla paga las horas
+  EXACTAS del fichaje (la misma cifra en la obra, en Horas y en la nómina), una hora fichada tarde en un día
+  de vacaciones ya pagado no paga ese día dos veces, y el super y la retención van al % de la colilla
+  (un aporte fijo no se recalcula).
 - **Costos por obra**: compras con recibo, mano de obra, presupuesto, órdenes de compra (dinero
   comprometido) y curva de gasto. Desde v764 una orden recibida por otro importe carga lo RECIBIDO, su gasto
-  es siempre el suyo, y antes de crear un pedido igual a uno de hace minutos se pregunta.
+  es siempre el suyo, y antes de crear un pedido igual a uno de hace minutos se pregunta. Desde v766 la
+  cifra de cierre sale desde el 10 % de avance en la ficha, la cartera, Expenses y el asistente (antes, solo
+  si lo gastado ya pasa del presupuesto, y entonces se dice como exceso), y «% used» es el de las obras con
+  presupuesto.
 - **P&L del grupo** con comparación contra el periodo anterior, rentabilidad por obra y
   **conciliación de mano de obra** (lo que pagas vs lo que cargas a las obras). Desde v765 las compras van
-  sin el GST de sus recibos, como en el exporte contable, y la pantalla lo dice.
+  sin el GST de sus recibos, como en el exporte contable, y la pantalla lo dice. Desde v766 la conciliación
+  cuenta también los bonos y dietas de las colillas (cuadra con el P&L) y Horas avisa del DÍA con horas de
+  obra sin jornada, aunque la semana cuadre.
 - **Rastro de cambios** de todo lo que mueve dinero: quién tocó el margen, la tarifa o las fechas.
 
 **Otros**
@@ -473,4 +481,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 21/12/2026 (v532-v765).*
+*Última puesta al día del estado de hecho: 22/12/2026 (v532-v766).*
