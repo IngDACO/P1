@@ -139,7 +139,9 @@ _btn(at, "save_rc1").click()
 at.run()
 _reg = _ss(at, "_REG", [])
 chk("⚠️ el resumen guardado con el decimal de la tabla («650.5/480.5», antes «650/480»)",
-    bool(_reg) and _reg[-1].get("resumen") == "Case 1 · A 20000 · Lift 1: 650.5/480.5, Lift 2: -650.0/-820.0",
+    # ⚠️ v762 · Al día con su razón: con la composición de A (A11/AZL05); el decimal de la tabla, igual
+    bool(_reg) and _reg[-1].get("resumen")
+    == "Case 1 · A 20000 (2×2500 + 3×5000) · Lift 1: 650.5/480.5, Lift 2: -650.0/-820.0",
     _reg[-1].get("resumen") if _reg else "")
 
 print("\n2. Rails, Caso 2")

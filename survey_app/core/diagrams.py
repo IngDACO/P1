@@ -24,6 +24,7 @@ ReportLab (svglib.svg2rlg).
 
 from core.i18n import d as _d
 from core import texto_svg
+from core.num import cota                  # v762 · A4
 from core import svg_geom as G
 
 
@@ -41,12 +42,9 @@ def _mm(v) -> str:
     El optimizador barre RL/FB en pasos de 0.5 mm y esos medios milimetros se
     propagan a la matriz (WL += rl, FR += fb...). Con .0f, una holgura real de
     71.5 se rotulaba "72": la cota afirmaba un valor que no es el medido.
+    v762 · A4: `num.cota` (los decimales que tiene, hasta 2), la misma forma en las cinco herramientas.
     """
-    try:
-        v = float(v)
-    except Exception:
-        return str(v)
-    return f"{v:.0f}" if abs(v - round(v)) < 0.05 else f"{v:.1f}"
+    return cota(v)
 
 
 def _n(v, d=0.0) -> float:
@@ -236,7 +234,7 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
     p.append(f'<text x="{cx0+cw/2:.1f}" y="{cy0+ch/2-2:.1f}" text-anchor="middle" '
              f'font-size="10" fill="#1a3a5c" letter-spacing="0.08em">{_d("CAR")}</text>')
     p.append(f'<text x="{cx0+cw/2:.1f}" y="{cy0+ch/2+11:.1f}" text-anchor="middle" '
-             f'font-size="7.5" fill="#5b6472">BKS+2·RAIL = {cab_w:.0f} mm</text>')
+             f'font-size="7.5" fill="#5b6472">BKS+2·RAIL = {cota(cab_w)} mm</text>')
 
     # Rieles: en su LÍNEA (la de la plomada, v681), a la profundidad medida en obra (FL / FR)
     for rx, ry in ((x_rl, y_rl), (x_rr, y_rr)):
@@ -262,7 +260,7 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
             p.append(f'<rect x="{_mx:.1f}" y="{y1-2.5:.1f}" width="{marco:.1f}" height="5" '
                      f'fill="#8a94a6"/>')
     p.append(f'<text x="{eje_ap:.1f}" y="{y1+mur+22:.1f}" text-anchor="middle" font-size="8" '
-             f'fill="#5f6b7a">{_d("BT OPENING")} {bt:.0f}</text>')
+             f'fill="#5f6b7a">{_d("BT OPENING")} {cota(bt)}</text>')
 
     # ── Ejes: cabina vs apertura ─────────────────────
     # v752 · #47: el eje de la cabina atravesaba «CAR» y «BKS+2·RAIL»; se interrumpe donde van, como en un plano
@@ -622,9 +620,9 @@ def shaft_iso_svg(params: dict, limits: dict, solution: dict, ns: int,
     fy = VH - 74
     p.append(f'<rect x="18" y="{fy}" width="{VW-36}" height="42" fill="#f7fafd" '
              f'stroke="#c3ccd8" stroke-width="0.8"/>')
-    for j, (et, va) in enumerate([(_d("Shaft width"), f"{W:.0f} mm"),
-                                  (_d("Depth"), f"{D:.0f} mm"),
-                                  (_d("Car block"), f"{cab_w:.0f} mm")]):
+    for j, (et, va) in enumerate([(_d("Shaft width"), f"{cota(W)} mm"),
+                                  (_d("Depth"), f"{cota(D)} mm"),
+                                  (_d("Car block"), f"{cota(cab_w)} mm")]):
         cx_ = 18 + (VW - 36) * (j + 0.5) / 3
         p.append(f'<text x="{cx_:.0f}" y="{fy+17}" text-anchor="middle" font-size="7.5" '
                  f'fill="#5b6472">{et}</text>')

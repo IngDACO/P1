@@ -15,7 +15,7 @@ from core import plan_store
 from core import plan_ui
 from core import estado_vivo
 from core import tabla
-from core.num import medida               # v753 · una celda vacía (NaN) cuenta como 0
+from core.num import cota, finito, medida   # v762 · cota: A4, finito: A5 · v753 · una celda vacía (NaN) cuenta como 0
 from core import glosario                # v753 · el (?) de cada sigla, de UN sitio (tracker #34/#37/#39/#44)
 from core import incrustar
 from core import clock
@@ -58,7 +58,28 @@ def _lect(v):
         f = float(v)
     except (TypeError, ValueError):
         return None
-    return None if f != f else f                # NaN ≠ NaN
+    # ⚠️ v762 · A5 (Codex AQ22/AQ23/AQL04): «1e309» o «inf» se leían como infinito y el corte salía «−inf» en la
+    # tabla y en el PDF. Un número que no es finito no es una lectura (`_no_es_numero` lo dice al calcular).
+    return f if finito(f) else None
+
+
+def _corte_de_mas(res, e, tr=t) -> str:
+    """v762 · A11 (Codex AZ17) · Un corte (o lo que falta) más largo que el tramo más largo de la pila no se hace en
+    el 1er riel: o L o el número de rieles está mal. El aviso (`tr` = `t` en pantalla, `d` en el PDF), o «»."""
+    _largo = 5000 if int(e.get("n5000") or 0) > 0 else 2500
+    _mal = [(i, x) for i, x in enumerate(res.get("elevadores") or [])
+            if max(abs(float(x.get("CutRC") or 0)), abs(float(x.get("CutRCW") or 0))) > _largo]
+    if not _mal:
+        return ""
+    _noms = e.get("nombres")
+    return tr("The cut on {x} is longer than a whole {r} mm rail: check L and the number of rails.",
+              x=", ".join(plan_ui.nombre_ascensor(_noms, i, tr) for i, _ in _mal), r=_largo)
+
+
+def _no_es_numero(v) -> bool:
+    """v762 · A5 · La celda tiene ALGO escrito y no es un número finito («abc», «inf», «1e309»): se dice como tal,
+    no como «Fill in» (está llena)."""
+    return _lect(v) is None and not (v is None or (isinstance(v, float) and v != v) or str(v).strip() == "")
 
 
 def _celda(v) -> str:
@@ -168,7 +189,7 @@ def render_rail_cut_tab():
                               _habia)
             # ⚠️ v597 · «no encontrado» es un AVISO, no un éxito: salía en verde «Found in the PDF:
             # none.» (visto en producción); y si falta una de las dos, se dice cuál.
-            found = [f"{k}={lf[k]:.0f}" for k in ("LFKK", "LFGK") if lf.get(k) is not None]
+            found = [f"{k}={cota(lf[k])}" for k in ("LFKK", "LFGK") if lf.get(k) is not None]
             _falta = [k for k in ("LFKK", "LFGK") if lf.get(k) is None]
             if not found:
                 st.warning(t("LFKK and LFGK were not found in the drawing. Enter them by hand."))
@@ -216,7 +237,7 @@ def render_rail_cut_tab():
         n5000 = int(d2.number_input(t("No. of 5000 mm rails"), min_value=0, step=1, help=glosario.ayuda("A"),
                                     value=int(st.session_state.get("rc_n5000", 0)), key="rc_n5000"))
         A = n2500 * 2500 + n5000 * 5000
-        st.caption(f"A = {n2500}×2500 + {n5000}×5000 = **{A:.0f} mm**")
+        st.caption(f"A = {n2500}×2500 + {n5000}×5000 = **{cota(A)} mm**")
 
         st.markdown(t("**L for each lift** (FFL of the top floor → bottom of the shaft):"))
         base = st.session_state.get("rc_L_df")
@@ -257,6 +278,13 @@ def render_rail_cut_tab():
                 _faltan.append(t("L for {x}", x=", ".join(_filas_n[i] for i in _sin_l)))
             elif _sin_l:
                 _faltan.append(t("L for lift {x}", x=", ".join(str(i + 1) for i in _sin_l)))
+            # ⚠️ v762 · A11 (Codex AZ17): una L de 9.2 (metros) daba cortes de −7 000 mm con el PDF ofrecido. L va del
+            # FFL de arriba al fondo del foso: por debajo de 1000 mm es una L en metros.
+            _en_m = [i for i, x in enumerate(L_list) if 0 < x < 1000]
+            if _en_m:
+                _faltan.append(t("L in mm, not in metres, for {x} ({v} mm is {m} m)",
+                                 x=", ".join(_filas_n[i] for i in _en_m), v=cota(L_list[_en_m[0]]),
+                                 m=f"{L_list[_en_m[0]] / 1000:.3f}"))
             if _faltan:
                 st.session_state.pop("rc_res", None)
                 st.warning(t(":material/edit: Fill in before calculating: {x}.", x="; ".join(_faltan)))
@@ -277,8 +305,8 @@ def render_rail_cut_tab():
             if not _vig:
                 _aviso_viejo()
             _lk, _lg = _e.get("lfkk", lfkk), _e.get("lfgk", lfgk)
-            _cifras([("a", t("A (stack installed)"), f"{res['A']:.0f} mm"),
-                     ("lfkk", t("LFKK"), f"{_lk:.0f}"), ("lfgk", t("LFGK"), f"{_lg:.0f}"),
+            _cifras([("a", t("A (stack installed)"), f"{cota(res['A'])} mm"),
+                     ("lfkk", t("LFKK"), cota(_lk)), ("lfgk", t("LFGK"), cota(_lg)),
                      ("n", t("Lifts"), str(_e["n"]))], "rc")
             mat = _result_matrix(["CutRC", "CutRCW"], res["elevadores"], _e["n"])
             st.subheader(t("Result — cuts (mm)"))
@@ -287,6 +315,9 @@ def render_rail_cut_tab():
             st.caption(t("The cut goes on the 1st rail (the bottom one, first installed). "
                          "**Negative = trim** that much off it · **positive = it falls short**: "
                          "add that much. Same signed value as the diagram."))
+            _aviso_largo = _corte_de_mas(res, _e, d)          # el del PDF; en pantalla, con `t`
+            if _aviso_largo:
+                st.warning(":material/warning: " + _corte_de_mas(res, _e))
             with st.expander(t("Detail (RC, RCW)")):
                 det = _result_matrix(["RC", "RCW"], res["elevadores"], _e["n"])
                 st.dataframe(det, width="stretch", column_config=_cfg_mm(_e["n"], _e.get("nombres")))
@@ -304,11 +335,12 @@ def render_rail_cut_tab():
             _pdf = tool_pdf(
                 d("Rail cutting — Case 1"),
                 meta={d("Project"): _pr or "—",
-                      d("A (installed stack)"): f"{res['A']:.0f} mm",
+                      d("A (installed stack)"): f"{cota(res['A'])} mm",
                       d("Make-up"): f"{_e['n2500']}×2500 + {_e['n5000']}×5000",
-                      "LFKK / LFGK": f"{_lk:.0f} / {_lg:.0f} mm"},
+                      "LFKK / LFGK": f"{cota(_lk)} / {cota(_lg)} mm"},
                 svgs=[svg], tablas=[(d("Cuts per lift"), _filas)],
-                notas=[d("Case 1: the rail to cut is the first one installed (at the bottom). "
+                notas=([d("WARNING: {x}", x=_aviso_largo)] if _aviso_largo else []) + [
+                       d("Case 1: the rail to cut is the first one installed (at the bottom). "
                          "CutRC = RC − A, CutRCW = RCW − A."),
                        d("Negative = trim that much off the 1st rail; positive = it falls short: "
                          "add that much.")],
@@ -318,11 +350,13 @@ def render_rail_cut_tab():
                            # v593 · en inglés (decía «Caso 1 · … E1: …»). ⚠️ v597 · con el
                            # decimal de la tabla: redondeaba a entero y un corte de 650.5 se
                            # guardaba como «650» (redondeo al par) con «650.5» en pantalla
-                           resumen=d("Case 1 · A {a} · {x}", a=f"{res['A']:.0f}", x=", ".join(
+                           # ⚠️ v762 · A11 (Codex AZL05): con la composición de A (decía solo «A 12500»)
+                           resumen=d("Case 1 · A {a} ({m}) · {x}", a=cota(res['A']),
+                                     m=f"{_e['n2500']}×2500 + {_e['n5000']}×5000", x=", ".join(
                                d("{l}: {c}/{w}", l=plan_ui.nombre_ascensor(_e.get("nombres"), i, d),
-                                 c=f"{x['CutRC']:.1f}", w=f"{x['CutRCW']:.1f}")
+                                 c=cota(x['CutRC'], 1), w=cota(x['CutRCW'], 1))
                                for i, x in enumerate(res["elevadores"]))),
-                           datos=res,
+                           datos=dict(res, n2500=_e["n2500"], n5000=_e["n5000"]),   # v762 · AZL05
                            nombre_archivo=f"Rail_cutting_case1_{_archivo(_pr, 'shaft')}_{_hoy}.pdf",
                            key="rc1", obra_id=str((_prj or {}).get("ID", "")),   # v592
                            vigente=_vig)                                         # v593
@@ -399,7 +433,14 @@ def render_rail_cut_tab():
                     _faltan.append(t("{r} for {x}", r=", ".join(s), x=_filas_n[i]))
                 elif 0 < len(s) < 4:
                     _faltan.append(t("{r} for lift {x}", r=", ".join(s), x=str(i + 1)))
-            if _faltan:
+            # ⚠️ v762 · A5 (Codex AQ22/AQ23): lo ESCRITO que no es un número finito («inf», «1e309», «abc») se dice como
+            # tal, celda por celda, y no se calcula (salía «−inf» en la tabla y en el PDF)
+            _malas = [(i, k) for i, r in enumerate(rows) for k in _R4 if _no_es_numero(r[k])]
+            if _malas:
+                st.session_state.pop("rc_res", None)
+                st.error(t(":material/error: Not a number: {x}. Type the reading in mm.", x="; ".join(
+                    t("{r} of {x}", r=k, x=_filas_n[i] if _lifts else t("lift {n}", n=i + 1)) for i, k in _malas)))
+            elif _faltan:
                 st.session_state.pop("rc_res", None)
                 st.warning(t(":material/edit: Fill in before calculating: {x}.", x="; ".join(_faltan)))
             else:
@@ -417,8 +458,8 @@ def render_rail_cut_tab():
                 _aviso_viejo()
             _lk, _lg = _e.get("lfkk", lfkk), _e.get("lfgk", lfgk)
             signo = "LFKK/LFGK − R" if _e["subcaso"] == "encima" else "LFKK/LFGK + R"
-            _cifras([("f", t("Formula"), signo), ("lfkk", t("LFKK"), f"{_lk:.0f}"),
-                     ("lfgk", t("LFGK"), f"{_lg:.0f}"), ("n", t("Lifts"), str(_e["n"]))], "rc2")
+            _cifras([("f", t("Formula"), signo), ("lfkk", t("LFKK"), cota(_lk)),
+                     ("lfgk", t("LFGK"), cota(_lg)), ("n", t("Lifts"), str(_e["n"]))], "rc2")
             _sub_txt = t(_S1) if _e["subcaso"] == "encima" else t(_S2)
             st.caption(t("Sub-case: {x}", x=_sub_txt))
             mat = _result_matrix(["CutRZ", "CutRO", "CutRF", "CutRB"], res, _e["n"])
@@ -433,7 +474,7 @@ def render_rail_cut_tab():
             if _neg:
                 st.warning(t(":material/warning: A negative value means that top rail falls SHORT by that much: there "
                              "is nothing to cut off it. Check the measurement on site, and the sub-case (above or "
-                             "below the FFL): {x}.", x=", ".join(t("{i} {r} {v} mm", r=r, v=f"{v:.1f}",
+                             "below the FFL): {x}.", x=", ".join(t("{i} {r} {v} mm", r=r, v=cota(v, 1),
                                                                    i=plan_ui.nombre_ascensor(_e.get("nombres"), i))
                                                                   for i, r, v in _neg)))
 
@@ -450,7 +491,7 @@ def render_rail_cut_tab():
             _pdf = tool_pdf(
                 d("Rail cutting — Case 2"),
                 meta={d("Project"): _pr or "—", d("Sub-case"): _sub_doc, d("Formula"): signo,
-                      "LFKK / LFGK": f"{_lk:.0f} / {_lg:.0f} mm"},
+                      "LFKK / LFGK": f"{cota(_lk)} / {cota(_lg)} mm"},
                 svgs=[svg], tablas=[(d("Cuts per lift"), _filas)],
                 notas=[d("Case 2: the rail to cut is the last one installed (at the top).")]
                 + ([d("A negative value means that top rail falls short by that much: there is nothing to cut off "

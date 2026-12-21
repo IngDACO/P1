@@ -16,7 +16,7 @@ from core.tool_pdf import tool_pdf
 from core.tool_save_ui import render_guardar
 from core import tool_save_ui
 from core import tabla
-from core.num import medida               # v753 · una celda vacía (NaN) cuenta como 0
+from core.num import cota, medida         # v762 · cota: A4 · v753 · una celda vacía (NaN) cuenta como 0
 from core import glosario                # v753 · el (?) de cada sigla, de UN sitio (tracker #34/#37/#39/#44)
 from core import incrustar
 from core import flash
@@ -41,12 +41,28 @@ def _encaje_txt(disp) -> str:
     if not disp:
         return d("no shift (BSR = BS)")
     if disp.get("centrado"):
-        return d("centred · clearance {x} mm/side", x=f"{disp.get('holgura_lado', 0):.1f}")
+        return d("centred · clearance {x} mm/side", x=cota(disp.get('holgura_lado', 0), 1))
     if disp.get("fuera_rango"):
-        return d("DOES NOT FIT · Omega {a} > limit {b}", a=f"{disp.get('omega_sacrificio', 0):.1f}",
-                 b=f"{disp.get('limit_ob', 0):.1f}")
-    return d("move {x} mm towards the {s}", x=f"{abs(disp.get('desp_conjunto', 0)):.1f}",
-             s=_lado(disp.get("z_side", "")))
+        return d("DOES NOT FIT · Omega {a} > limit {b}", a=cota(disp.get('omega_sacrificio', 0), 1),
+                 b=cota(disp.get('limit_ob', 0), 1))
+    return _mover_txt(disp)
+
+
+def _sentido(disp) -> str:
+    """⚠️ v762 · A11 (Codex AJ31/AJ32/AJL08): hacia dónde se mueve el conjunto sale del SIGNO de `desp_conjunto`
+    (X+ = derecha), no del lado Z. Cuando el lado Z no absorbe la mitad de la diferencia, el conjunto va hacia el
+    OMEGA: con BSR 1930 y el Omega a la derecha, X pasó de 90 a 95 y el texto decía «left» — en obra, mover las
+    plomadas al revés. «» si no se mueve (redondeado a la centésima, como se escribe)."""
+    _x = round(float((disp or {}).get("desp_conjunto", 0) or 0), 2)
+    return "R" if _x > 0 else "L" if _x < 0 else ""
+
+
+def _mover_txt(disp) -> str:
+    """v762 · «move X mm towards the left/right» por el signo; con 0, «no shift» (AJ27: «move 0.0 mm left»)."""
+    _s = _sentido(disp)
+    if not _s:
+        return d("no shift (the assembly stays where it is)")
+    return d("move {x} mm towards the {s}", x=cota(abs(disp.get('desp_conjunto', 0)), 1), s=_lado(_s))
 
 
 def _firma(*vals) -> tuple:
@@ -362,11 +378,11 @@ def render_plumb_tab():
         _PU._bajar_a("cpx_plb_res", "_bajar_cpx_plb_res", bloque="start")
         st.markdown(t("#### :material/architecture: The template (the same for every lift)"))
     # ⚠️ v592 · ACTIVAS (eran HTML): cada cifra lleva al dibujo donde se ve y se mide.
-    _K = [("dbp", t("DBP"), f"{r0['dbp']:.1f}", t("between the plumb lines")),
-          ("dbpw", t("DBPW"), f"{r0['dbpw']:.1f}", t("front wall → plumb")),
-          ("rw", "RW", f"{r0['rw']:.1f}", t("front wall → template")),
-          ("d1", "d1", f"{r0['d1']:.1f}", t("template → plumb C1")),
-          ("d2", "d2", f"{r0['d2']:.1f}", t("template → plumb C2"))]
+    _K = [("dbp", t("DBP"), cota(r0['dbp'], 1), t("between the plumb lines")),
+          ("dbpw", t("DBPW"), cota(r0['dbpw'], 1), t("front wall → plumb")),
+          ("rw", "RW", cota(r0['rw'], 1), t("front wall → template")),
+          ("d1", "d1", cota(r0['d1'], 1), t("template → plumb C1")),
+          ("d2", "d2", cota(r0['d2'], 1), t("template → plumb C2"))]
     st.markdown(T.por_fila("cpx_plb_kpis", 5), unsafe_allow_html=True)
     with st.container(key="cpx_plb_kpis"):
         for _col, (_s, _l, _v, _pie) in zip(st.columns(len(_K)), _K):
@@ -381,8 +397,8 @@ def render_plumb_tab():
         st.error(t(":material/warning: **BS does not add up:** the drawing says **{a}** but "
                    "SF1+BKS+2·RAIL+SF2 = **{b}** (diff {c} mm). With this mismatch the plumb points "
                    "end up in the wrong place. Check BS, SF1, SF2, BKS or RAIL.",
-                   a=f"{_bs['bs_plano']:.0f}", b=f"{_bs['bs_componentes']:.0f}",
-                   c=f"{_bs['dif']:+.0f}"))
+                   a=cota(_bs['bs_plano']), b=cota(_bs['bs_componentes']),
+                   c=cota(_bs['dif'], signo=True)))
 
     # ── Tabla por elevador ──
     st.markdown(t("#### :material/elevator: Per lift — fit and check"))
@@ -394,10 +410,12 @@ def render_plumb_tab():
         cierre = (r.get("cierre") or {}).get("suma", 0.0)
         _rows.append({
             d("Lift"): plan_ui.fila_ascensor(_nom_calc, i, d),                # v753 · el del plano, o 1, 2…
-            "BSR (mm)": round(r.get("bsr", 0), 1),
-            d("di (left wall→plumb)"): round(v.get("plomo_izq_pared_izq", 0), 1),
-            d("dd (plumb→right wall)"): round(v.get("plomo_der_pared_der", 0), 1),
-            "di+DBP+dd": round(cierre, 1),
+            # ⚠️ v762 · A4 (Codex AU17/BH19): al décimo, di y dd redondeados no sumaban el «di+DBP+dd» impreso (le faltaba
+            # 0,1). Con la centésima que tengan, y escritos con `num.cota` (abajo): la suma que se lee cuadra.
+            "BSR (mm)": round(r.get("bsr", 0), 2),
+            d("di (left wall→plumb)"): round(v.get("plomo_izq_pared_izq", 0), 2),
+            d("dd (plumb→right wall)"): round(v.get("plomo_der_pared_der", 0), 2),
+            "di+DBP+dd": round(cierre, 2),
             d("Fit"): _encaje_txt(r.get("displacement")),
         })
     # la fila del ascensor que NO cabe, en rojo (por su índice: el texto es dato); v730 · y la que NO cierra
@@ -405,10 +423,11 @@ def render_plumb_tab():
     _mal = {i for i, r in enumerate(results) if (r.get("displacement") or {}).get("fuera_rango")
             or not cierre_cuadra(r.get("cierre"))}
     _df = pd.DataFrame(_rows)
+    _MM_PLB = ["BSR (mm)", d("di (left wall→plumb)"), d("dd (plumb→right wall)"), "di+DBP+dd"]
     st.dataframe(
         _df.style.apply(lambda fila: (["color:#c0392b;font-weight:600"] * len(fila)
                                       if fila.name in _mal else [""] * len(fila)),
-                        axis=1).format(precision=1),
+                        axis=1).format(lambda x: cota(x, 1), subset=_MM_PLB),
         width="stretch", hide_index=True,
         column_config=tabla.cfg(None, {d("Lift"): (st.column_config.TextColumn(t("Lift"), pinned=True) if _nom_calc
                                                    else st.column_config.NumberColumn(t("Lift"), format="%d",
@@ -430,7 +449,7 @@ def render_plumb_tab():
     disp = r.get("displacement")
     if disp and disp.get("centrado"):
         st.success(t("{l}: BSR > BS → the assembly is **centred** (clearance {x} mm/side).",
-                     l=_et(sel), x=f"{disp['holgura_lado']:.1f}"))
+                     l=_et(sel), x=cota(disp['holgura_lado'], 1)))
     elif disp:
         if disp.get("fuera_rango"):
             # ⚠️ v592 · SOLO el aviso: debajo salía también «move the assembly 33.7 mm towards
@@ -439,18 +458,23 @@ def render_plumb_tab():
                        "than the drawing (BS − BSR): after {z} mm on the Z side, the Omega side would "
                        "have to give {o} mm and its limit is {lim} mm — **{f} mm short**. Re-measure "
                        "the BSR or review the fit with the office.",
-                       l=_et(sel), dif=f"{disp['dif_bs']:.1f}", z=f"{disp['z_sacrificio']:.1f}",
-                       o=f"{disp['omega_sacrificio']:.1f}", lim=f"{disp['limit_ob']:.1f}",
-                       f=f"{disp['omega_sacrificio'] - disp['limit_ob']:.1f}"))
+                       l=_et(sel), dif=cota(disp['dif_bs'], 1), z=cota(disp['z_sacrificio'], 1),
+                       o=cota(disp['omega_sacrificio'], 1), lim=cota(disp['limit_ob'], 1),
+                       f=cota(disp['omega_sacrificio'] - disp['limit_ob'], 1)))
+        elif not _sentido(disp):
+            # v762 · A11 (AJ27): decía «move 0.0 mm left»
+            st.info(t("{l}: BSR < BS → the assembly **stays where it is**: the Z side gives exactly half the "
+                      "difference (the Omega is on the {o}).", l=_et(sel), o=_lado(disp['omega_side'])))
+        # ⚠️ v762 · A11 (AJ31/AJ32): el sentido, por el SIGNO del desplazamiento (iba siempre hacia el lado Z)
         else:
             st.info(t("{l}: BSR < BS → **move the assembly {x} mm towards the {s}** (the Omega "
-                      "is on the {o}).", l=_et(sel), x=f"{abs(disp['desp_conjunto']):.1f}",
-                      s=_lado(disp['z_side']), o=_lado(disp['omega_side'])))
+                      "is on the {o}).", l=_et(sel), x=cota(abs(disp['desp_conjunto']), 1),
+                      s=_lado(_sentido(disp)), o=_lado(disp['omega_side'])))
         with st.expander(t("Fit detail (internal thresholds)")):
             st.caption(t("DIF = {a} · LIMIT_ZB = {b} · LIMIT_OB = {c} · Z give-up = {e} · "
-                         "Omega give-up = {f}", a=f"{disp['dif_bs']:.1f}", b=f"{disp['limit_zb']:.1f}",
-                         c=f"{disp['limit_ob']:.1f}", e=f"{disp['z_sacrificio']:.1f}",
-                         f=f"{disp['omega_sacrificio']:.1f}"))
+                         "Omega give-up = {f}", a=cota(disp['dif_bs'], 1), b=cota(disp['limit_zb'], 1),
+                         c=cota(disp['limit_ob'], 1), e=cota(disp['z_sacrificio'], 1),
+                         f=cota(disp['omega_sacrificio'], 1)))
     else:
         st.success(t("{l}: BSR = BS → no shift.", l=_et(sel)))
 
@@ -476,8 +500,8 @@ def render_plumb_tab():
     pdf_bytes = tool_pdf(
         d("Plumb setting-out"),
         meta={d("Project"): _pr_base or "—", d("Lifts"): str(n),
-              "DBP": f"{r0['dbp']:.1f} mm", "DBPW": f"{r0['dbpw']:.1f} mm",
-              "RW": f"{r0['rw']:.1f} mm", "d1 / d2": f"{r0['d1']:.1f} / {r0['d2']:.1f} mm"},
+              "DBP": f"{cota(r0['dbp'], 1)} mm", "DBPW": f"{cota(r0['dbpw'], 1)} mm",
+              "RW": f"{cota(r0['rw'], 1)} mm", "d1 / d2": f"{cota(r0['d1'], 1)} / {cota(r0['d2'], 1)} mm"},
         svgs=_svgs,
         tablas=[(d("Per lift — fit and check"), _rows),
                 # ⚠️ v597 · con cabeceras del DOCUMENTO (salía «Línea · X inicial (mm) ·
@@ -489,10 +513,10 @@ def render_plumb_tab():
         siglas=SIGLAS_PDF)                       # v753 · la tabla «Abbreviations», del glosario
     render_guardar(herramienta="plomada", titulo_pdf=d("plumb setting-out"),
                    pdf_bytes=pdf_bytes,
-                   resumen=(d("Template DBP {a} · d1 {b}/d2 {c} · {n} lift", a=f"{r0['dbp']:.1f}",
-                              b=f"{r0['d1']:.1f}", c=f"{r0['d2']:.1f}", n=n) if n == 1 else
-                            d("Template DBP {a} · d1 {b}/d2 {c} · {n} lifts", a=f"{r0['dbp']:.1f}",
-                              b=f"{r0['d1']:.1f}", c=f"{r0['d2']:.1f}", n=n)),
+                   resumen=(d("Template DBP {a} · d1 {b}/d2 {c} · {n} lift", a=cota(r0['dbp'], 1),
+                              b=cota(r0['d1'], 1), c=cota(r0['d2'], 1), n=n) if n == 1 else
+                            d("Template DBP {a} · d1 {b}/d2 {c} · {n} lifts", a=cota(r0['dbp'], 1),
+                              b=cota(r0['d1'], 1), c=cota(r0['d2'], 1), n=n)),
                    datos={"n": n,
                           "plantilla": {k: r0.get(k) for k in ("dbp", "dbpw", "rw", "d1", "d2")},
                           "elevadores": _rows},

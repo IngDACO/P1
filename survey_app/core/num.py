@@ -39,7 +39,11 @@ def num(v, default=0.0) -> float:
     if isinstance(v, bool):                      # bool ES int en Python
         return default
     if isinstance(v, (int, float)):
-        return float(v)
+        # ⚠️ v762 · A5 (Codex W14/WL05/AOL05/AF21/AFL10): un NaN de pandas (una cantidad vaciada en una tabla) o un
+        # ±inf pasaban TAL CUAL, y `NaN <= 0` es falso: las comprobaciones de «mayor que cero» no los paraban y los
+        # totales salían «$nan» (hasta guardarse así). Lo que no es un número finito cuenta como vacío.
+        f = float(v)
+        return f if f == f and f not in (float("inf"), float("-inf")) else default
 
     s = _LIMPIA.sub("", str(v).strip())
     if not s or s in ("-", "+", ".", ","):
@@ -57,6 +61,56 @@ def num(v, default=0.0) -> float:
         return float(s)
     except ValueError:
         return default
+
+
+def finito(v) -> bool:
+    """v762 · A5 · ¿`v` es un número finito? (ni NaN, ni ±inf, ni texto)."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return False
+    return f == f and f not in (float("inf"), float("-inf"))
+
+
+def no_finitos(obj, _ruta="") -> list:
+    """v762 · A5 (Codex AQ22/AQ23/AQL04: «−inf» en el resultado y en el PDF de Rails): las rutas de los números NO
+    finitos dentro de un resultado (dict, lista o tupla anidados). Vacía = se puede ofrecer el PDF y guardarlo."""
+    out = []
+    if isinstance(obj, bool) or obj is None or isinstance(obj, str):
+        return out
+    if isinstance(obj, (int, float)):
+        return [] if finito(obj) else [_ruta or "?"]
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            out += no_finitos(v, f"{_ruta}.{k}" if _ruta else str(k))
+    elif isinstance(obj, (list, tuple)):
+        for i, v in enumerate(obj):
+            out += no_finitos(v, f"{_ruta}[{i}]")
+    return out
+
+
+def cota(v, minimo: int = 0, signo: bool = False, miles: bool = False) -> str:
+    """v762 · A4 · UNA forma de escribir una cota en mm en las cinco herramientas (pantalla, avisos, fórmulas y PDF).
+
+    ⚠️ EL FALLO QUE ARREGLA (Codex V03–V05, AE14, AN06, AJ24, BH15…): las cotas del plano iban con `:.0f` y el
+    cálculo usaba el decimal: HKP 435,5 salía «436 mm (drawing)», LFKK 1200,5 «1200» con la tabla en 1089,5, una
+    fórmula restaba 280,5 con sumandos que sumaban 280, y «36,0 > 36,0» o «faltan 0,0 mm» con 0,01 de exceso.
+
+    Regla: los decimales que el valor TIENE, hasta 2 (redondeado a la centésima), y al menos `minimo`:
+      cota(435)  → «435» · cota(435.5) → «435.5» · cota(36.01) → «36.01» · cota(1512.4999999) → «1512.5»
+      cota(20, 1) → «20.0» (lo medido y calculado va con un decimal, regla de v597) · cota(36.01, 1) → «36.01».
+    Así un decimal que decide un límite se ve, y una cota entera no gana un «.0». Lo que no es un número finito
+    sale tal cual (o «—»). `signo` = «+8» / «-0.5» (una diferencia); `miles` = «14,045» (un recorrido)."""
+    if not finito(v):
+        return str(v) if v not in (None, "") and not isinstance(v, (int, float)) else "—"
+    r = round(float(v), 2) + 0.0                  # + 0.0: sin «-0»
+    _s = "+" if signo else ""
+    _m = "," if miles else ""
+    if minimo <= 0 and r == int(r):
+        return f"{r:{_s}{_m}.0f}"
+    if minimo <= 1 and round(r, 1) == r:
+        return f"{r:{_s}{_m}.1f}"
+    return f"{r:{_s}{_m}.2f}"
 
 
 def medida(v) -> float:

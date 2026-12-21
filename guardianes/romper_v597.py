@@ -29,8 +29,8 @@ TOPE_S = 600
 ROTURAS = [
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ Rails: el resumen guardado vuelve a redondear a entero (650.5 → «650»)", RU,
-     [("                                 c=f\"{x['CutRC']:.1f}\", w=f\"{x['CutRCW']:.1f}\")\n",
-       "                                 c=f\"{x['CutRC']:.0f}\", w=f\"{x['CutRCW']:.1f}\")\n")]),
+     [("                                 c=cota(x['CutRC'], 1), w=cota(x['CutRCW'], 1))\n",
+       "                                 c=f\"{x['CutRC']:.0f}\", w=cota(x['CutRCW'], 1))\n")]),   # v762 · re-anclada (A4, `num.cota`); la misma rotura
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("Rails: la tabla de cortes vuelve sin formato", RU,
      [('            st.dataframe(mat, width="stretch", column_config=_cfg_mm(_e["n"], _e.get("nombres")))\n'
@@ -69,12 +69,12 @@ ROTURAS = [
     ("Belting: el HGPR vuelve sin formato («120» y «70.5»)", BE,
      [('"HGPR (mm)": tabla.mm1(t("HGPR (mm)")),', '"HGPR (mm)": st.column_config.Column(t("HGPR (mm)")),')]),
     ("…o el diagrama a «HGPR 120»", BL,
-     [("HGPR {hgpr:.1f}</text>", "HGPR {hgpr:.0f}</text>")]),
+     [("HGPR {cota(hgpr, 1)}</text>", "HGPR {hgpr:.0f}</text>")]),   # v762 · re-anclada (A4, `num.cota`); la misma rotura
     ("…o el PDF con el valor sin redondear («120.25» junto a «120.2»)", BE,
      [('        "HGPR (mm)": round(float(r["hgpr"]), 1),', '        "HGPR (mm)": float(r["hgpr"]),')]),
     ("Plumb: los dibujos vuelven a quitar el «.0» («DBP 1662»)", PL,
-     [('        return f"{float(v):.1f}"\n',
-       '        return f"{float(v):.0f}" if abs(float(v) - round(float(v))) < 0.05 else f"{float(v):.1f}"\n')]),
+     [('    return cota(v, 1)\n',
+       '    return f"{float(v):.0f}" if abs(float(v) - round(float(v))) < 0.05 else f"{float(v):.1f}"\n')]),   # v762 · re-anclada (A4); la misma rotura
     ("…o el chequeo de BS (cota del plano) con decimal", PL,
      [('x=_n0(bsc.get("dif"))', 'x=_n(bsc.get("dif"))')]),
     # (la 1ª tanda la dejó escapar con razón: la sonda no daba «X final» con dos decimales — ver

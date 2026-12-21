@@ -175,6 +175,14 @@ def render_guardar(herramienta: str, titulo_pdf: str, pdf_bytes: bytes,
         st.caption(t(":material/lock: Recalculate to download or save it: the data changed "
                      "after the last calculation."))
         return
+    # ⚠️ v762 · A5 (Codex AQ22/AQ23/AQL04): un resultado con «nan» o «−inf» se descargaba y se guardaba en la obra.
+    # Red común a las cuatro herramientas: con un número que no es finito, ni PDF ni guardado.
+    from core.num import no_finitos
+    _mal = no_finitos(datos)
+    if _mal:
+        st.error(t(":material/error: The result has a value that is not a number ({x}): check the measurements and "
+                   "calculate again. It is not offered for download or saving.", x=", ".join(_mal[:4])))
+        return
     c1, c2 = st.columns([1, 1])
     c1.download_button(t(":material/download: Download {x} (PDF)", x=titulo_pdf), data=pdf_bytes,
                        file_name=nombre_archivo, mime="application/pdf",

@@ -53,7 +53,7 @@ ROTURAS = [
      [("                if 0 < len(s) < 4 and _lifts:", "                if 4 < len(s) and _lifts:"),
       ("                elif 0 < len(s) < 4:", "                elif 4 < len(s):")]),
     ("`_lect` lee el vacío (NaN) como 0", RC,
-     [("    return None if f != f else f", "    return 0.0 if f != f else f")]),
+     [("    return f if finito(f) else None", "    return 0.0 if f != f else (f if finito(f) else None)")]),   # v762 · re-anclada (A5: lo no finito tampoco); la misma rotura
     ("la firma vuelve a leer el vacío como 0 (vaciar un 0 no deja el resultado viejo)", RC,
      [('tuple("—" if _lect(x) is None else round(_lect(x), 3) for x in v)', 'tuple(round(_lect(x) or 0, 3) for x in v)')]),
     ("conservar al cambiar de ascensores vuelve el vacío 0", RC,

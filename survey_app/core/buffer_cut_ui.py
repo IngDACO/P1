@@ -22,7 +22,7 @@ from core.tool_pdf import tool_pdf
 from core.tool_save_ui import render_guardar
 from core import tool_save_ui
 from core import tabla
-from core.num import medida               # v753 · una celda vacía (NaN) cuenta como 0
+from core.num import cota, finito, medida   # v762 · cota: A4, finito · v753 · una celda vacía (NaN) cuenta como 0
 from core import glosario                # v753 · el (?) de cada sigla, de UN sitio (tracker #34/#37/#39/#44)
 from core import incrustar
 from core import clock
@@ -41,6 +41,18 @@ def _firma(hkp, n, hkpr_list, tipo="car", clase="std") -> tuple:
 # hidráulico: NUNCA se corta, se suplementa por debajo)
 _TIPOS = {"car": "Car buffer", "cw": "Counterweight buffer"}
 _CLASES = {"std": "Standard", "hyd": "Hydraulic"}
+
+
+def _es_del_plano(valor, plano, clave, cw) -> bool:
+    """v762 · A11 · ¿El HKP/HGP con que se calcula es el del plano (el de la obra, o el leído del PDF suelto)?
+    Tecleado a mano —o cambiado tras leerlo— no lo es, y el resultado no debe decir «(drawing)»."""
+    try:
+        v = float(valor)
+    except (TypeError, ValueError):
+        return False
+    _de_obra = (plano or {}).get("hgp" if cw else "hkp")
+    _leidos = [x for x in (_de_obra, st.session_state.get("bc_leido_" + clave)) if x not in (None, "")]
+    return any(abs(v - float(x)) < 1e-6 for x in _leidos if finito(x))
 
 
 def render_buffer_cut_tab():
@@ -113,7 +125,8 @@ def render_buffer_cut_tab():
             plan_store.soltar([_kd], [_kd] if ex.get(_S) is not None else [], _habia)
             if ex.get(_S) is not None:
                 st.session_state[_kd] = float(ex[_S])
-                st.success(t("{s} found in the PDF: {x} mm. Check below.", s=_S, x=f"{ex[_S]:.0f}"))
+                st.session_state["bc_leido_" + _kd] = float(ex[_S])   # v762 · A11: el «(drawing)» del resultado
+                st.success(t("{s} found in the PDF: {x} mm. Check below.", s=_S, x=cota(ex[_S])))
             else:
                 st.warning(t("{s} was not found in the PDF. Enter it by hand.", s=_S))
 
@@ -174,7 +187,7 @@ def render_buffer_cut_tab():
             st.warning(t(":material/edit: Fill in before calculating: {x}.", x="; ".join(_faltan)))
         else:
             st.session_state[_K] = dict(compute_buffer_cut(hkp, hkpr_list, contrapeso=_cw, hidraulico=_hyd),
-                                        firma=_ahora)
+                                        firma=_ahora, del_plano=_es_del_plano(hkp, _plano, _kd, _cw))
             st.session_state["_bajar_cpx_bc_kpis"] = True     # v625 · al resultado, solo si lo hay
 
     res = st.session_state.get(_K)
@@ -194,7 +207,10 @@ def render_buffer_cut_tab():
                      b=t("Calculate the shims") if _hyd else t("Calculate cuts")))
     _n_warn = sum(1 for b in res["buffers"] if b["warn"])
     # v594 · ACTIVAS (eran HTML): HKP lleva al diagrama; los buffers y «To check», a la tabla.
-    _K3 = [("hkp", t("{s} (drawing)", s=_rS), f"{res['HKP']:.0f} mm", "cpx_bc_dibujo"),
+    # ⚠️ v762 · A11 (Codex AR12/AR13): «(drawing)» solo si el valor SALIÓ del plano; tecleado, «(by hand)»
+    _origen = res.get("del_plano", True)          # uno guardado antes de v762 decía «(drawing)»
+    _K3 = [("hkp", t("{s} (drawing)", s=_rS) if _origen else t("{s} (by hand)", s=_rS),
+            f"{cota(res['HKP'])} mm", "cpx_bc_dibujo"),
            ("n", t("Buffers"), str(len(res["buffers"])), "cpx_bc_tabla"),
            ("rev", t("To check"), str(_n_warn), "cpx_bc_tabla")]
     st.markdown(T.por_fila("cpx_bc_kpis", 3)
@@ -242,7 +258,8 @@ def render_buffer_cut_tab():
     svg = buffer_cut_svg(res, proyecto=_pr)
     with st.container(key="cpx_bc_dibujo"):
         _PU._bajar_a("cpx_bc_dibujo", "_bajar_cpx_bc_dibujo", bloque="start")
-        st.subheader(t(":material/architecture: Cutting diagram"))
+        # v762 · A11 (Codex AR14/AR15): un hidráulico no se corta: «Shims diagram» (decía «Cutting diagram»)
+        st.subheader(t(":material/architecture: Shims diagram") if _rhyd else t(":material/architecture: Cutting diagram"))
     incrustar.dibujo('<!DOCTYPE html><html><body style="margin:0;background:transparent">'
         + svg + '</body></html>', 330)
 
@@ -255,7 +272,7 @@ def render_buffer_cut_tab():
     _meta = {d("Project"): _pr or "—",
              d("Buffer"): d(_TIPOS["cw" if BC.es_contrapeso(res) else "car"]),
              d("Type"): d(_CLASES["hyd" if _rhyd else "std"]),
-             d("{s} from the drawing", s=_rS): f"{res['HKP']:.0f} mm",
+             (d("{s} from the drawing", s=_rS) if _origen else d("{s} entered by hand", s=_rS)): f"{cota(res['HKP'])} mm",
              "Buffers": str(len(res["buffers"]))}
     if _rhyd:
         _notas = [d("Shims = {s} − {m}. A hydraulic buffer is never cut: a positive value is the mm of shims to remove "
@@ -264,7 +281,7 @@ def render_buffer_cut_tab():
         _notas = [d("Cut = {s} − {m}. A buffer below {s} (the measured value is greater than the drawing's) has "
                     "nothing to cut: check it on site.", s=_rS, m=_rM)]
     pdf_bytes = tool_pdf(
-        d("Buffer cutting"),
+        d("Buffer shims") if _rhyd else d("Buffer cutting"),       # v762 · A11
         meta=_meta,
         svgs=[svg],
         tablas=[(d("Shims per buffer") if _rhyd else d("Cuts per buffer"), filas)],
@@ -272,15 +289,15 @@ def render_buffer_cut_tab():
         siglas=(["HGP", "HGPR"] if BC.es_contrapeso(res) else ["HKP", "HKPR"]))   # v753 · «Abbreviations»
     # v594 · «Buffer 1: 20.0» (decía «B1: 20.0»); v752 · lo que no es un corte, en palabras, y el tipo si no es el
     # de siempre («HGP 150 · hydraulic · Buffer 1: remove 10.0 shims»)
-    _pref = [f"{_rS} {res['HKP']:.0f}"] + ([d("hydraulic")] if _rhyd else [])
-    render_guardar(herramienta="buffers", titulo_pdf=d("buffer cutting"),
+    _pref = [f"{_rS} {cota(res['HKP'])}"] + ([d("hydraulic")] if _rhyd else [])
+    render_guardar(herramienta="buffers", titulo_pdf=d("buffer shims") if _rhyd else d("buffer cutting"),
                    pdf_bytes=pdf_bytes,
                    resumen=" · ".join(_pref + [", ".join(
                        d("Buffer {i}: {c}", i=b["n"], c=BC.resumen_buffer(b, res))
                        for b in res["buffers"])]),
                    datos={k: v for k, v in res.items() if k != "firma"},
                    # v594 · con la obra y la fecha (era «corte_buffers.pdf»)
-                   nombre_archivo=f"Buffer_cutting_{_archivo(_pr, 'shaft')}_"
+                   nombre_archivo=f"{'Buffer_shims' if _rhyd else 'Buffer_cutting'}_{_archivo(_pr, 'shaft')}_"
                                   f"{clock.today().strftime('%Y-%m-%d')}.pdf",
                    key="bc", obra_id=str((_prj or {}).get("ID", "")),   # v592
                    vigente=_vig)                                         # v594

@@ -31,8 +31,9 @@ ROTURAS = [
        '    return st.column_config.NumberColumn(label, format="%.0f", width=width, help=help)\n')]),
     ("…o pierde su etiqueta (la regla de v579)", TB,
      [('    return st.column_config.NumberColumn(label, format=', '    return st.column_config.NumberColumn(format=')]),
+    # v762 · re-anclada: las cotas pasan por `num.cota` (A4 de Codex, 21/12) y cambiaron la forma; la misma rotura
     ("⚠️ el diagrama vuelve a «DSTS 21 mm»", BL,
-     [("DSTS {dsts:.1f} mm</text>", "DSTS {dsts:.0f} mm</text>")]),
+     [("DSTS {cota(dsts, 1)} mm</text>", "DSTS {dsts:.0f} mm</text>")]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", BE,
            [("def _posicion(dsts) -> str:\n", "def _posicion(dsts) -> str:   # (control)\n")])

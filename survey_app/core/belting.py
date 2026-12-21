@@ -14,6 +14,7 @@ Cálculo (todo en mm; HGP/HGPR/HQ/DSTS en mm):
 
 from core.i18n import d as _d
 from core import texto_svg
+from core.num import cota                  # v762 · A4
 
 
 def compute_dsts(hgp, hq, hgpr) -> float:
@@ -135,9 +136,9 @@ def belting_svg(results: list, proyecto: str = "", nombres=None) -> str:
         p.append(f'<text x="{cx:.1f}" y="266" text-anchor="middle" font-size="{_fs:g}" '
                  f'fill="{INK}" font-weight="bold">{_nom}</text>')   # v595 · era «Elevator»
         p.append(f'<text x="{cx:.1f}" y="279" text-anchor="middle" font-size="9" '
-                 f'fill="{_dc}" font-weight="bold">DSTS {dsts:.1f} mm</text>')   # v596 · un decimal, como la tabla
+                 f'fill="{_dc}" font-weight="bold">DSTS {cota(dsts, 1)} mm</text>')   # v596 · un decimal, como la tabla
         p.append(f'<text x="{cx:.1f}" y="290" text-anchor="middle" font-size="7.5" '
-                 f'fill="{MUT}">{_dir} · HGPR {hgpr:.1f}</text>')   # v597 · un decimal, como la tabla
+                 f'fill="{MUT}">{_dir} · HGPR {cota(hgpr, 1)}</text>')   # v597 · un decimal, como la tabla
 
     p.append("</svg>")
     return "".join(p)
@@ -201,9 +202,8 @@ def compute_caso2(hsg, hss2, hp, hgp, hgp_tol, e, lifts) -> dict:
 
 def mm_txt(x) -> str:
     """Una medida tal cual: «410» si es entera, «410.5» si no (en el dibujo y las cifras: un «410» de un 410,5
-    escondería medio milímetro que la tabla sí enseña)."""
-    v = round(float(x or 0), 1)
-    return f"{v:.0f}" if v.is_integer() else f"{v:.1f}"
+    escondería medio milímetro que la tabla sí enseña). v762 · A4: `num.cota` (hasta 2 decimales, como todas)."""
+    return cota(x if x not in (None, "") else 0)
 
 
 # Del cuadro «Set the CW striker at» del dibujo caben estas líneas sin pisar el corte del recorrido; con más
@@ -315,7 +315,7 @@ def caso2_svg(r: dict, hsg, hss2, hp, hgp, hq_mm, proyecto: str = "", e_tope=Non
         # v753 · #36/#40: con el nombre del plano («Lift 1B.2 (West)»). La línea entera cabe en el cuadro (176 px):
         # la letra baja hasta 7 y, si ni así, el NOMBRE se corta con «…» (la cifra y el sill no se cortan nunca)
         _nom = _nombre_lift(nombres, f["elevador"])
-        _cifra, _resto = f"{float(f['dtf']):.1f} mm", f" · {_pos}"
+        _cifra, _resto = f"{cota(float(f['dtf']), 1)} mm", f" · {_pos}"
         _fs = 9.0
         while _fs > 7 and (texto_svg.ancho(_nom + ": ", _fs) + texto_svg.ancho(_cifra, _fs, True)
                            + texto_svg.ancho(_resto, _fs)) > 176:
@@ -333,7 +333,7 @@ def caso2_svg(r: dict, hsg, hss2, hp, hgp, hq_mm, proyecto: str = "", e_tope=Non
         p.append(f'<polyline points="{XL-14},{y} {XL+40},{y} {XL+48},{y-6} {XL+56},{y+6} {XL+64},{y} {XR+14},{y}" '
                  f'fill="none" stroke="{MUT}" stroke-width="1"/>')
     p.append(f'<text x="{(XL+XR)/2+30}" y="200" text-anchor="middle" font-size="8.5" fill="{MUT}">'
-             f'HQ = {hq_mm:,.0f} mm ({hq_mm/1000:.3f} m) · {_d("travel")}</text>')
+             f'HQ = {cota(hq_mm, miles=True)} mm ({hq_mm/1000:.3f} m) · {_d("travel")}</text>')
     # ── abajo, A ESCALA: el FFL del foso, la cabina, el foso y el buffer del contrapeso
     yP = 300
     k = 120.0 / hsg if hsg > 0 else 0.0               # px por mm: el foso, 120 px

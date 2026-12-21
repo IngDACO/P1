@@ -129,8 +129,11 @@ at.run()
 _reg = at.session_state["_REG"] if "_REG" in at.session_state else []
 # ⚠️ v597 · Al día con su razón (v385): los cortes del resumen llevan el decimal de la tabla (a
 # entero, un 650.5 se guardaba «650» con «650.5» en pantalla). El principio —inglés— no cambia.
-chk("⚠️ el resumen en inglés («Case 1 · A 20000 · Lift 1: 650.0/480.0, Lift 2: -650.0/-820.0»; decía «Caso 1 · E1:»)",
-    bool(_reg) and _reg[-1].get("resumen") == "Case 1 · A 20000 · Lift 1: 650.0/480.0, Lift 2: -650.0/-820.0",
+# ⚠️ v762 · Al día con su razón (v385): el resumen lleva la composición de A («(2×2500 + 3×5000)», A11/AZL05 de Codex:
+# dos pilas con la misma A se guardaban igual). El principio —inglés— no cambia.
+chk("⚠️ el resumen en inglés («Case 1 · A 20000 (2×2500 + 3×5000) · Lift 1: 650.0/480.0, …»; decía «Caso 1 · E1:»)",
+    bool(_reg) and _reg[-1].get("resumen")
+    == "Case 1 · A 20000 (2×2500 + 3×5000) · Lift 1: 650.0/480.0, Lift 2: -650.0/-820.0",
     _reg[-1].get("resumen") if _reg else "")
 chk("…y el PDF «Rail_cutting_case1_Lift_A_<fecha>.pdf» (era «corte_rieles_caso1.pdf»)",
     bool(_reg) and str(_reg[-1].get("filename", "")).startswith("Rail_cutting_case1_Lift_A_"),

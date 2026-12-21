@@ -39,9 +39,10 @@ ROTURAS = [
 # v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
      [('                       d("Buffer {i}: {c}", i=b["n"], c=BC.resumen_buffer(b, res))\n',
        '                       f"B{b[\'n\']}: {b[\'CutBuffer\']}"\n')]),
+    # v762 · re-anclada: el nombre del archivo depende del tipo (A11 de Codex: «Buffer_shims_…» el hidráulico); la misma rotura
     ("vuelve «corte_buffers.pdf»", BU,
-     [('                   nombre_archivo=f"Buffer_cutting_{_archivo(_pr, \'shaft\')}_"\n',
-       '                   nombre_archivo="corte_buffers.pdf" if True else f"Buffer_cutting_{_archivo(_pr, \'shaft\')}_"\n')]),
+     [('                   nombre_archivo=f"{\'Buffer_shims\' if _rhyd else \'Buffer_cutting\'}_{_archivo(_pr, \'shaft\')}_"\n',
+       '                   nombre_archivo="corte_buffers.pdf" if True else f"{\'Buffer_shims\' if _rhyd else \'Buffer_cutting\'}_{_archivo(_pr, \'shaft\')}_"\n')]),
     ("la huella interna se cuela en lo guardado", BU,
      [('                   datos={k: v for k, v in res.items() if k != "firma"},\n',
        "                   datos=res,\n")]),

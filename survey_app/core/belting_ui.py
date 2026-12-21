@@ -20,7 +20,7 @@ from core.tool_pdf import tool_pdf
 from core.tool_save_ui import render_guardar
 from core import tool_save_ui
 from core import tabla
-from core.num import medida               # v753 · una celda vacía (NaN) cuenta como 0
+from core.num import cota, medida         # v762 · cota: A4 · v753 · una celda vacía (NaN) cuenta como 0
 from core import glosario                # v753 · el (?) de cada sigla, de UN sitio (tracker #34/#37/#39/#44)
 from core import incrustar
 from core import flash
@@ -54,8 +54,8 @@ def _posicion(dsts) -> str:
     v = float(dsts)
     if abs(v) < 0.05:
         return d("at the top FFL")
-    return (d("{x} mm below the top FFL", x=f"{abs(v):.1f}") if v > 0
-            else d("{x} mm above the top FFL", x=f"{abs(v):.1f}"))
+    return (d("{x} mm below the top FFL", x=cota(abs(v), 1)) if v > 0
+            else d("{x} mm above the top FFL", x=cota(abs(v), 1)))
 
 
 def render_belting_tab():
@@ -139,15 +139,15 @@ def render_belting_tab():
                               _habia)
             _found = []
             if ex.get("HQ") is not None:
-                st.session_state["belt_hq"] = float(ex["HQ"]);  _found.append(f"HQ={ex['HQ']:.0f}")
+                st.session_state["belt_hq"] = float(ex["HQ"]);  _found.append(f"HQ={cota(ex['HQ'])}")
             if ex.get("HGP") is not None:
-                st.session_state["belt_hgp"] = float(ex["HGP"]); _found.append(f"HGP={ex['HGP']:.0f}")
+                st.session_state["belt_hgp"] = float(ex["HGP"]); _found.append(f"HGP={cota(ex['HGP'])}")
             # v738 · lo del caso II, del mismo plano (en el caso I no se enseñan: solo se dejan puestos)
             for _cl, _kw in (("HSG", "belt_hsg"), ("HSS2", "belt_hss2"), ("HP", "belt_hp"), ("HGP_TOL", "belt_hgptol")):
                 if ex.get(_cl) is not None:
                     st.session_state[_kw] = float(ex[_cl])
                     if _c2:
-                        _found.append(f"{_cl.replace('HGP_TOL', 'HGP −tol')}={ex[_cl]:.0f}")
+                        _found.append(f"{_cl.replace('HGP_TOL', 'HGP −tol')}={cota(ex[_cl])}")
             # ⚠️ v595 · Por `flash`: iban con `st.success`/`st.warning` justo antes del
             # `st.rerun()` y no los veía nadie (como la plomada hasta v592).
             if _found and _c2:
@@ -194,6 +194,10 @@ def render_belting_tab():
         # ⚠️ v595 · Sin medir no se calcula: un ascensor con HGPR 0 salía «DSTS −99 mm · above
         # FFL» —la orden de dejar la cabina 99 mm sobre el último piso sin haber medido—.
         _faltan = [x for x, val in (("HQ", hq), ("HGP", hgp)) if medida(val) <= 0]
+        # ⚠️ v762 · A11 (Codex AN09): el caso II ya lo pedía; aquí «14.045» (metros) daba DSTS con HQ/1000 = 0.014
+        if 0 < medida(hq) < 1000:
+            _faltan.append(t("HQ in mm, not in metres ({x} mm is a travel of {m} m)", x=BL.mm_txt(hq),
+                             m=f"{float(hq) / 1000:.3f}"))
         _sin = [i for i, x in enumerate(hgpr_list) if medida(x) <= 0]
         if _sin and _lifts:                    # v753 · con los nombres del plano
             _faltan.append(t("the HGPR measured on {x}", x=", ".join(plan_ui.nombre_ascensor(_lifts, i) for i in _sin)))
@@ -221,7 +225,7 @@ def render_belting_tab():
 
     # ── Resultado (persistente entre reruns) ────────────────
     # v595 · ACTIVAS (eran HTML): cada cifra lleva al diagrama.
-    _K3 = [("hq", t("HQ (travel)"), f"{_hq:.0f} mm"), ("hgp", t("HGP (design)"), f"{_hgp:.0f} mm"),
+    _K3 = [("hq", t("HQ (travel)"), f"{cota(_hq)} mm"), ("hgp", t("HGP (design)"), f"{cota(_hgp)} mm"),
            ("n", t("Lifts"), str(len(results)))]
     st.markdown(T.por_fila("cpx_belt_kpis", 3), unsafe_allow_html=True)
     from core import projects_ui as _PU
@@ -245,8 +249,8 @@ def render_belting_tab():
     st.dataframe(pd.DataFrame(filas), width="stretch", hide_index=True,
                  column_config=tabla.cfg(extra={"HGPR (mm)": tabla.mm1(t("HGPR (mm)")),
                                                 "DSTS (mm)": tabla.mm1(t("DSTS (mm)"))}))
-    _formula = d("DSTS = HGPR − HGP({a}) − HQ({b})/1000 = HGPR − {c} mm", a=f"{_hgp:.0f}",
-                 b=f"{_hq:.0f}", c=f"{_hgp + _hq / 1000.0:.1f}")
+    _formula = d("DSTS = HGPR − HGP({a}) − HQ({b})/1000 = HGPR − {c} mm", a=cota(_hgp),
+                 b=cota(_hq), c=cota(_hgp + _hq / 1000.0, 1))
     st.caption(_formula)
 
     svg = belting_svg(results, proyecto=_pr, nombres=_nom)
@@ -259,11 +263,11 @@ def render_belting_tab():
     # ── PDF + guardar contra el proyecto ────────────────────
     # v595 · «Lift 1: DSTS 21.0» (decía «E1: DSTS 21.0»)
     _resumen = ", ".join(d("{l}: DSTS {x}", l=plan_ui.nombre_ascensor(_nom, int(r["elevador"]) - 1, d),
-                           x=f"{float(r['dsts']):.1f}") for r in results)
+                           x=cota(float(r['dsts']), 1)) for r in results)
     pdf_bytes = tool_pdf(
         d("Belting — car position"),
-        meta={d("Project"): _pr or "—", d("HQ (travel)"): f"{_hq:.0f} mm",
-              d("HGP (design)"): f"{_hgp:.0f} mm", d("Lifts"): str(len(results))},
+        meta={d("Project"): _pr or "—", d("HQ (travel)"): f"{cota(_hq)} mm",
+              d("HGP (design)"): f"{cota(_hgp)} mm", d("Lifts"): str(len(results))},
         svgs=[svg],
         tablas=[(d("DSTS per lift"), filas)],
         notas=[_formula,
@@ -417,6 +421,11 @@ def _render_caso2(_prj, _pr, _lifts=()):
             _falta2.append(t("the DCSFFLP measured on lift {x}", x=", ".join(str(i + 1) for i in _sindcs)))
         if medida(hq2) >= 1000 and medida(e_val) <= 0:
             _falta2.append("E")
+        # ⚠️ v762 · A11 (Codex BD14): «HGP 85 −90/0» daba un HGP mínimo de −5 mm y la columna «With HGP −90» salía en
+        # el PDF como si fuera una cota. La tolerancia de menos es menor que el HGP: se corrige antes de calcular.
+        if medida(tol) > 0 and medida(hgp2) > 0 and medida(tol) >= medida(hgp2):
+            _falta2.append(t("an HGP tolerance smaller than the HGP (−{x} on {h} leaves a minimum HGP of {m} mm)",
+                             x=BL.mm_txt(tol), h=BL.mm_txt(hgp2), m=BL.mm_txt(medida(hgp2) - medida(tol))))
         if _falta2:
             st.session_state.pop(_K2, None)
             st.warning(t(":material/edit: Fill in before calculating: {x}.", x=" · ".join(_falta2)))
@@ -482,13 +491,17 @@ def _render_caso2(_prj, _pr, _lifts=()):
     _de_e = _origen_e(r["e"], est2.get("tope"), est2["hq"])
     st.caption(_formula2 + "  \n" + _de_e)
     _neg = [int(f["elevador"]) - 1 for f in r["filas"] if float(f["dtf"]) <= 0]
+    # ⚠️ v762 · A11 (Codex AN23): el aviso salía en pantalla y el PDF, sin él, daba esas cifras por buenas. Se escribe
+    # UNA vez (en el idioma del documento, `d`) y va a los dos sitios.
+    _aviso_neg = ""
     if _neg and _nom2:                          # v753 · con los nombres del plano
-        st.warning(t(":material/warning: DTFFLCWS is 0 or less on {x}: the striker would be at or above the top "
-                     "FFL. Check HSG, HSS2, HP and HGP against the drawing.",
-                     x=", ".join(plan_ui.nombre_ascensor(_nom2, i) for i in _neg)))
+        _aviso_neg = d("DTFFLCWS is 0 or less on {x}: the striker would be at or above the top FFL. Check HSG, HSS2, "
+                       "HP and HGP against the drawing.", x=", ".join(plan_ui.nombre_ascensor(_nom2, i, d) for i in _neg))
     elif _neg:
-        st.warning(t(":material/warning: DTFFLCWS is 0 or less on lift {x}: the striker would be at or above the top "
-                     "FFL. Check HSG, HSS2, HP and HGP against the drawing.", x=", ".join(str(i + 1) for i in _neg)))
+        _aviso_neg = d("DTFFLCWS is 0 or less on lift {x}: the striker would be at or above the top FFL. Check HSG, "
+                       "HSS2, HP and HGP against the drawing.", x=", ".join(str(i + 1) for i in _neg))
+    if _aviso_neg:
+        st.warning(":material/warning: " + _aviso_neg)
 
     svg2 = BL.caso2_svg(r, est2["hsg"], est2["hss2"], est2["hp"], est2["hgp"], est2["hq"], proyecto=_pr,
                         e_tope=est2.get("tope"), nombres=_nom2)
@@ -500,19 +513,19 @@ def _render_caso2(_prj, _pr, _lifts=()):
 
     # ── PDF + guardar contra el proyecto (los del caso I) ──
     _resumen2 = ", ".join(d("{l}: DTFFLCWS {x}", l=plan_ui.nombre_ascensor(_nom2, int(f["elevador"]) - 1, d),
-                            x=f"{float(f['dtf']):.1f}") for f in r["filas"])
+                            x=cota(float(f['dtf']), 1)) for f in r["filas"])
     _hgp_txt = f"{BL.mm_txt(est2['hgp'])} mm" + (f" (−{BL.mm_txt(_tol)}/0)" if _tol > 0 else "")
     pdf2 = tool_pdf(
         d("Belting case II — counterweight position"),
         meta={d("Project"): _pr or "—", d("HSG (pit depth)"): f"{BL.mm_txt(est2['hsg'])} mm",
               d("HSS2 (CW buffer pedestal)"): f"{BL.mm_txt(est2['hss2'])} mm",
               d("HP (CW buffer extended)"): f"{BL.mm_txt(est2['hp'])} mm", d("HGP (design)"): _hgp_txt,
-              d("HQ (travel)"): f"{float(est2['hq']):.0f} mm", d("E (STM elongation)"): f"{BL.mm_txt(r['e'])} mm",
+              d("HQ (travel)"): f"{cota(float(est2['hq']))} mm", d("E (STM elongation)"): f"{BL.mm_txt(r['e'])} mm",
               d("B (pit FFL → CW buffer)"): f"{BL.mm_txt(r['b'])} mm",
               d("A (before DCSFFLP)"): f"{BL.mm_txt(r['a'])} mm", d("Lifts"): str(len(filas2))},
         svgs=[svg2],
         tablas=[(d("DTFFLCWS per lift"), filas2)],
-        notas=[_formula2, _de_e,
+        notas=([d("WARNING: {x}", x=_aviso_neg)] if _aviso_neg else []) + [_formula2, _de_e,
                d("DTFFLCWS = how far below the FFL of the top floor to set the counterweight striker before "
                  "installing the STMs, with the car at the bottom.")],
         # v753 · la tabla «Abbreviations», del glosario (sin A ni B: su ficha ya dice qué son, y la A del glosario

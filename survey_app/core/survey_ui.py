@@ -50,7 +50,7 @@ from core import incrustar
 from core import estado_vivo
 from core import ui_common as _ui      # v751 · Right/Left, No/Yes en los selectores (#31)
 from core import theme as T
-from core.num import nombre_archivo
+from core.num import cota, nombre_archivo   # v762 · cota: A4
 from core.maps import literal_md
 
 logger = logging.getLogger(__name__)
@@ -896,8 +896,8 @@ def render_survey_tab(_ROL, _GRUPO):
                     ":orange[:material/warning:] **BS does not add up:** the drawing says **{a}** but "
                     "SF1+BKS+2·RAIL+SF2 = **{b}** (diff {c} mm). The fit uses (BSR−BS)/2, so with "
                     "this mismatch the plumb points end up in the wrong place. Check BS, SF1, SF2, "
-                    "BKS or RAIL.", a=f"{_bs['bs_plano']:.0f}", b=f"{_bs['bs_componentes']:.0f}",
-                    c=f"{_bs['dif']:+.0f}"))
+                    "BKS or RAIL.", a=cota(_bs['bs_plano']), b=cota(_bs['bs_componentes']),
+                    c=cota(_bs['dif'], signo=True)))   # v762 · A4
             incrustar.dibujo('<!DOCTYPE html><html><body style="margin:0;background:transparent">'
                 + plumb_svg(plumb_res, proyecto=_pr_) + '</body></html>', 500)
             _v3d, _vfi = st.columns(2)

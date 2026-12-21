@@ -29,6 +29,7 @@ from core.i18n import d as _d
 
 from core.diagrams import _hatch, _dim_h, _dim_v
 from core import texto_svg
+from core.num import cota                  # v762 · A4
 from core import svg_geom as G
 
 EPS = 1e-9
@@ -201,19 +202,15 @@ def _n(v) -> str:
     (ver v122): con .0f un 886.5 se rotulaba "886". ⚠️ v597 · Y «entero si lo es» rotulaba
     «DBP 1834» con «1834.0» en las cifras, la tabla, el resumen y el PDF de la plomada: la
     misma cifra, dos formas. Un decimal en todas partes.
+    ⚠️ v762 · A4: y el segundo decimal cuando lo hay (`num.cota(v, 1)`): «36.0 > 36.0» con 0,01 de exceso, o una suma
+    di + DBP + dd que no daba la cifra impresa (Codex BH15, AU17, BH19).
     """
-    try:
-        return f"{float(v):.1f}"
-    except Exception:
-        return str(v)
+    return cota(v, 1)
 
 
 def _mas(v) -> str:
-    """v730 · una diferencia en mm con su signo y un decimal («+124.0»), como `_n`."""
-    try:
-        return f"{float(v):+.1f}"
-    except Exception:
-        return str(v)
+    """v730 · una diferencia en mm con su signo y un decimal («+124.0»), como `_n` (v762 · `num.cota`)."""
+    return cota(v, 1, signo=True)
 
 
 def cierre_cuadra(cierre) -> bool:
@@ -225,11 +222,9 @@ def cierre_cuadra(cierre) -> bool:
 
 def _n0(v) -> str:
     """v597 · Cotas del PLANO (el chequeo de BS: plano, componentes, diferencia), ENTERAS — como
-    las escribe el aviso de la pantalla («the drawing says 1998 but … = 1990 (diff +8)»)."""
-    try:
-        return f"{float(v):.0f}"
-    except Exception:
-        return str(v)
+    las escribe el aviso de la pantalla («the drawing says 1998 but … = 1990 (diff +8)»).
+    ⚠️ v762 · A4 (Codex AJ24): con su decimal si lo tienen (`num.cota`): BS 2000,5 decía «2000 vs 2000, +0 mm»."""
+    return cota(v)
 
 
 def plumb_svg(res: dict, proyecto: str = "") -> str:
@@ -672,7 +667,11 @@ def plumb_card_svg(res: dict, proyecto: str = "") -> str:
     ]
     VW, fila = 470, 52
     _cok = cierre_cuadra(cierre)           # v730 · A19: «= BSR» solo si cuadra
-    VH = 96 + fila * len(items) + 58 + (0 if _cok else 14)
+    # ⚠️ v762 · A11 (Codex AJ18/AJ20/AJL07): con el conjunto que NO cabe (BSR < BS y el Omega no lo absorbe) la ficha
+    # decía «CHECK» en verde, aunque el resumen y el dibujo decían que no encaja. Lleva el mismo estado que el resumen.
+    _disp = res.get("displacement") or {}
+    _nofit = bool(_disp.get("fuera_rango"))
+    VH = 96 + fila * len(items) + 58 + (0 if _cok and not _nofit else 14)
     p = [f'<svg viewBox="0 0 {VW} {VH}" xmlns="http://www.w3.org/2000/svg" '
          f'style="width:100%;max-width:{VW}px;font-family:Arial,Helvetica,sans-serif;'
          f'display:block;margin:0 auto">',
@@ -695,7 +694,17 @@ def plumb_card_svg(res: dict, proyecto: str = "") -> str:
         p.append(f'<text x="66" y="{y+8:.0f}" font-size="9" fill="#5b6472">{desc}</text>')
         y += fila
 
-    if _cok:
+    if _nofit:
+        _falta = float(_disp.get("omega_sacrificio", 0) or 0) - float(_disp.get("limit_ob", 0) or 0)
+        p.append(f'<rect x="0" y="{y-14:.0f}" width="{VW}" height="60" fill="#fcebeb"/>')
+        p.append(f'<text x="20" y="{y+4:.0f}" font-size="9.5" fill="#c0392b" '
+                 f'font-weight="bold">{_d("DOES NOT FIT — DO NOT SET OUT")}</text>')
+        _fs, _tx = texto_svg.ajustado(_d("The shaft is {d} mm narrower than the drawing: {f} mm short on the Omega "
+                                         "side.", d=_n(_disp.get("dif_bs", 0)), f=_n(_falta)), VW - 40, 10, True)
+        p.append(f'<text x="20" y="{y+20:.0f}" font-size="{_fs}" fill="#c0392b" font-weight="bold">{_tx}</text>')
+        _fs, _tx = texto_svg.ajustado(_d("Re-measure the BSR or review the fit with the office."), VW - 40, 8.5)
+        p.append(f'<text x="20" y="{y+35:.0f}" font-size="{_fs}" fill="#1f2937">{_tx}</text>')
+    elif _cok:
         p.append(f'<rect x="0" y="{y-14:.0f}" width="{VW}" height="46" fill="#eaf3de"/>')
         p.append(f'<text x="20" y="{y+4:.0f}" font-size="9.5" fill="#3b6d11" '
                  f'font-weight="bold">{_d("CHECK")}</text>')

@@ -270,9 +270,13 @@ rail_cut_ui.render_rail_cut_tab()
     _btn(at, "rc_calc2").click()
     at.run()
     _w = _avisos(at)
-    chk("un texto que no es un número no cuenta: «abc» en RZ → «RZ for lift 1», sin calcular",
-        "RZ for lift 1" in _w and (at.session_state["rc_res"] if "rc_res" in at.session_state else None) is None,
-        _w[:300])
+    # ⚠️ v762 · Al día con su razón (v385): lo ESCRITO que no es un número se dice como tal («Not a number: RZ of
+    # lift 1», un error; A5 de Codex: «inf» y «1e309» pasaban), no como una celda por llenar. El principio —no cuenta y
+    # no calcula— no cambia.
+    _e = " ".join(str(x.value) for x in at.error)
+    chk("un texto que no es un número no cuenta: «abc» en RZ → «Not a number: RZ of lift 1», sin calcular",
+        "Not a number: RZ of lift 1" in _e and (at.session_state["rc_res"] if "rc_res" in at.session_state else None) is None,
+        (_e[:300], _w[:200]))
     at.session_state["rc_in_df"] = pd.DataFrame({"Riel": ["RZ", "RO", "RF", "RB"],
                                                  "Elevador 1": ["0", "200", "0", "400"]})
     at.run()

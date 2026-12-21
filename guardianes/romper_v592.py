@@ -28,16 +28,19 @@ ROTURAS = [
     ("⚠️ el que no cabe vuelve a decir también «move the assembly»", PL,
      [('        else:\n            st.info(t("{l}: BSR < BS → **move the assembly {x} mm towards the {s}** (the Omega "\n',
        '        if True:\n            st.info(t("{l}: BSR < BS → **move the assembly {x} mm towards the {s}** (the Omega "\n')]),
+    # v762 · re-anclada: las cotas pasan por `num.cota` (A4 de Codex, 21/12) y cambiaron la forma; la misma rotura
     ("⚠️ vuelve `:orange[…]` a la tabla", PL,
-     [('        return d("DOES NOT FIT · Omega {a} > limit {b}", a=f"{disp.get(\'omega_sacrificio\', 0):.1f}",\n',
-       '        return ":orange[:material/warning:] " + d("DOES NOT FIT · Omega {a} > limit {b}", a=f"{disp.get(\'omega_sacrificio\', 0):.1f}",\n')]),
+     [('        return d("DOES NOT FIT · Omega {a} > limit {b}", a=cota(disp.get(\'omega_sacrificio\', 0), 1),\n',
+       '        return ":orange[:material/warning:] " + d("DOES NOT FIT · Omega {a} > limit {b}", a=cota(disp.get(\'omega_sacrificio\', 0), 1),\n')]),
+    # v762 · re-anclada: las cotas pasan por `num.cota` (A4 de Codex, 21/12) y cambiaron la forma; la misma rotura
     ("la tabla vuelve a redondear a entero («6» frente a «6.5»)", PL,
-     [('    return d("move {x} mm towards the {s}", x=f"{abs(disp.get(\'desp_conjunto\', 0)):.1f}",\n',
-       '    return d("move {x} mm towards the {s}", x=f"{abs(disp.get(\'desp_conjunto\', 0)):.0f}",\n')]),
+     [('    return d("move {x} mm towards the {s}", x=cota(abs(disp.get(\'desp_conjunto\', 0)), 1), s=_lado(_s))\n',
+       '    return d("move {x} mm towards the {s}", x=f"{abs(disp.get(\'desp_conjunto\', 0)):.0f}", s=_lado(_s))\n')]),
+    # v762 · re-anclada: las cotas pasan por `num.cota` (A4 de Codex, 21/12) y cambiaron la forma; la misma rotura
     ("⚠️ el encaje vuelve delante (la comprobación fuera de la vista)", PL,
      [('            d("Fit"): _encaje_txt(r.get("displacement")),\n', ""),
-      ('            "BSR (mm)": round(r.get("bsr", 0), 1),\n',
-       '            "BSR (mm)": round(r.get("bsr", 0), 1),\n            d("Fit"): _encaje_txt(r.get("displacement")),\n')]),
+      ('            "BSR (mm)": round(r.get("bsr", 0), 2),\n',
+       '            "BSR (mm)": round(r.get("bsr", 0), 2),\n            d("Fit"): _encaje_txt(r.get("displacement")),\n')]),
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ vuelve «… · Lift 3» al cajetín", PL,
      [('               else (d("lift {i} of {n}", i=i, n=n) if n > 1 else ""))\n',
@@ -54,9 +57,10 @@ ROTURAS = [
        '                st.success(t(":material/check_circle: From the drawing: **{x}**. Fill in "\n')]),
     ("vuelve «✏️ = by hand»", PL,
      [('                  ":material/edit: = by hand"))\n', '                  "✏️ = by hand"))\n')]),
+    # v762 · re-anclada: las cotas pasan por `num.cota` (A4 de Codex, 21/12) y cambiaron la forma; la misma rotura
     ("vuelve «lift(s)»", PL,
-     [('                            d("Template DBP {a} · d1 {b}/d2 {c} · {n} lifts", a=f"{r0[\'dbp\']:.1f}",\n',
-       '                            d("Template DBP {a} · d1 {b}/d2 {c} · {n} lift(s)", a=f"{r0[\'dbp\']:.1f}",\n')]),
+     [('                            d("Template DBP {a} · d1 {b}/d2 {c} · {n} lifts", a=cota(r0[\'dbp\'], 1),\n',
+       '                            d("Template DBP {a} · d1 {b}/d2 {c} · {n} lift(s)", a=cota(r0[\'dbp\'], 1),\n')]),
     ("todos los PDF vuelven a llamarse «plumb_setout.pdf»", PL,
      [('                   nombre_archivo=f"Plumb_setout_{_archivo(_pr_base, \'shaft\')}_"\n',
        '                   nombre_archivo="plumb_setout.pdf" if True else f"Plumb_setout_{_archivo(_pr_base, \'shaft\')}_"\n')]),

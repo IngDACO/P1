@@ -22,6 +22,7 @@ guardado antes de v752 no las trae: `accion()` la deduce (estándar y de cabina,
 
 from core.i18n import d as _d
 from core import texto_svg
+from core.num import cota                  # v762 · A4
 
 _TOL = 0.05
 
@@ -130,21 +131,14 @@ def _bajo_el_buffer(b: dict, res: dict) -> list:
 # ══════════════════════════════════════════════════════════
 def _mm(v) -> str:
     """mm: entero si lo es, 1 decimal si no (mismo criterio que diagrams._mm)."""
-    try:
-        v = float(v)
-    except Exception:
-        return str(v)
-    return f"{v:.0f}" if abs(v - round(v)) < 0.05 else f"{v:.1f}"
+    return cota(v)                         # v762 · A4: los decimales que tiene, hasta 2 (`num.cota`)
 
 
 def _m1(v) -> str:
     """v597 · Lo MEDIDO y lo calculado (HKPR, corte), con UN decimal: como la tabla, el resumen
     guardado y el PDF («cut 20» frente a «Buffer 1: 20.0», visto en producción). `_mm` queda
     para la cota del plano (HKP), que va entera."""
-    try:
-        return f"{float(v):.1f}"
-    except Exception:
-        return str(v)
+    return cota(v, 1)                      # v762 · A4: y el 2º decimal si lo hay
 
 
 def _al_lado(b: dict, res: dict) -> str:

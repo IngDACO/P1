@@ -23,6 +23,7 @@ from core.schedule import schedule_svg, schedule_table
 from core.plumb    import (plumb_svg, plumb_table, plumb_checks,
                            plumb_iso_svg, plumb_card_svg)
 from core import clock
+from core.num import cota                  # v762 · A4: las cotas con sus decimales
 
 # ── Color para bloques de interpretación IA ──────────────
 C_IA_BG     = colors.HexColor("#f0f7ff")
@@ -195,7 +196,7 @@ def _survey_table(df, lim_map, min_vals, styles, cut_cols=None,
         for c in cols:
             val = row[c]
             cells.append(Paragraph(
-                f"{val:.1f}" if isinstance(val, (int, float)) else str(val),
+                cota(val, 1) if isinstance(val, (int, float)) else str(val),
                 styles["Normal2"],
             ))
         rows.append(cells)
@@ -270,11 +271,11 @@ def _dg_bc_calc(ts, tksw, tk, bc_calc):
         "    |        CAR BLOCK = TL                           |  |",
         "    +-------------------------------------------------+--+",
         "",
-        f"    TKSW    = {tksw:.0f} mm   (front wall -> rail centre)",
-        f"    TK/2    = {tk2:.0f} mm   (rail centre -> car rear)",
-        f"    BC_CALC = {bc_calc:.0f} mm   (free space behind the car)",
+        f"    TKSW    = {cota(tksw)} mm   (front wall -> rail centre)",
+        f"    TK/2    = {cota(tk2)} mm   (rail centre -> car rear)",
+        f"    BC_CALC = {cota(bc_calc)} mm   (free space behind the car)",
         "    25 mm    (minimum safety clearance at the rear)",
-        f"    TS      = {ts:.0f} mm  =  TKSW + TK/2 + BC_CALC + 25",
+        f"    TS      = {cota(ts)} mm  =  TKSW + TK/2 + BC_CALC + 25",
     ]
 
 
@@ -284,7 +285,7 @@ def _dg_lateral_limits(lwl, lol, lwr, lor, bks, rail, offset_cabin, offset_side)
         # v681 corrigió los dibujos SVG y el glosario, y este seguía midiéndolos a la cara del bloque.
         "  Cross-section (top view, not to scale):",
         "",
-        f"  {_d('Car offset towards')}: {offset_side}   OFFSET_CABIN = {offset_cabin:.0f} mm",
+        f"  {_d('Car offset towards')}: {offset_side}   OFFSET_CABIN = {cota(offset_cabin)} mm",
         "",
         "  LEFT WALL" + " " * 49 + "RIGHT WALL",
         "    |<----- WL ----->@<-------- BKS + RAIL -------->@<----- WR ----->|",
@@ -297,9 +298,9 @@ def _dg_lateral_limits(lwl, lol, lwr, lor, bks, rail, offset_cabin, offset_side)
         "    @ = rail line (where the plumb line hangs): WL and WR are measured to it,",
         "        and BKS + RAIL is the distance between the two rail lines.",
         "",
-        f"    LIMIT WL = {lwl:.1f} mm   |   LIMIT WR = {lwr:.1f} mm",
-        f"    LIMIT OL = {lol:.1f} mm   |   LIMIT OR = {lor:.1f} mm",
-        f"    BKS = {bks:.0f} mm   |   RAIL = {rail:.0f} mm",
+        f"    LIMIT WL = {cota(lwl, 1)} mm   |   LIMIT WR = {cota(lwr, 1)} mm",
+        f"    LIMIT OL = {cota(lol, 1)} mm   |   LIMIT OR = {cota(lor, 1)} mm",
+        f"    BKS = {cota(bks)} mm   |   RAIL = {cota(rail)} mm",
         "",
         "  OR/OL: if v > LIMIT -> a CUT is required at the door opening",
     ]
@@ -312,9 +313,9 @@ def _dg_rl(lr, ll, max_rl):
         "         SKIP                VALIDO                 SKIP",
         "  <-----------[------------------------------------]----------->  RL (mm)",
         "          -LIMIT_R                            +LIMIT_L",
-        f"          = {-lr:.1f} mm                        = +{ll:.1f} mm",
+        f"          = {cota(-lr, 1)} mm                        = +{cota(ll, 1)} mm",
         "",
-        f"  {_d('Total range evaluated')}: -{max_rl:.1f} mm  to  +{max_rl:.1f} mm  ({_d('step')} 0.5 mm)",
+        f"  {_d('Total range evaluated')}: -{cota(max_rl, 1)} mm  to  +{cota(max_rl, 1)} mm  ({_d('step')} 0.5 mm)",
     ]
 
 
@@ -324,24 +325,24 @@ def _dg_fb(max_fb, fb_max_back, bc_calc, dif_tsw_fs):
         lines += [
             "           VALIDO              |              SKIP",
             "  <----------------------------|]-------------------------------->  FB (mm)",
-            f"  -MAX_OFF_FB={-max_fb:.1f}              0                      +MAX_OFF_FB=+{max_fb:.1f}",
+            f"  -MAX_OFF_FB={cota(-max_fb, 1)}              0                      +MAX_OFF_FB=+{cota(max_fb, 1)}",
             "                         FB_MAX_BACK = 0.0  (no rearward displacement)",
         ]
     elif fb_max_back >= max_fb:
         lines += [
             "                     VALID  (BC_CALC does not restrict the FB range)",
             "  <----------------------------------------------------------->  FB (mm)",
-            f"  -MAX_OFF_FB={-max_fb:.1f}                         +MAX_OFF_FB=+{max_fb:.1f}",
+            f"  -MAX_OFF_FB={cota(-max_fb, 1)}                         +MAX_OFF_FB=+{cota(max_fb, 1)}",
         ]
     else:
         lines += [
             "             VALIDO                              |   SKIP",
             "  <-------------------------------------[--------]------------>  FB (mm)",
-            f"  -MAX_OFF_FB={-max_fb:.1f}             FB_MAX_BACK=+{fb_max_back:.1f}   +MAX_OFF_FB=+{max_fb:.1f}",
+            f"  -MAX_OFF_FB={cota(-max_fb, 1)}             FB_MAX_BACK=+{cota(fb_max_back, 1)}   +MAX_OFF_FB=+{cota(max_fb, 1)}",
         ]
     lines += [
         "",
-        f"  BC_CALC = {bc_calc:.1f} mm  |  DIF_TSW_FS = {dif_tsw_fs:.1f} mm  |  FB_MAX_BACK = {fb_max_back:.1f} mm",
+        f"  BC_CALC = {cota(bc_calc, 1)} mm  |  DIF_TSW_FS = {cota(dif_tsw_fs, 1)} mm  |  FB_MAX_BACK = {cota(fb_max_back, 1)} mm",
     ]
     return lines
 
@@ -395,7 +396,7 @@ def _violations_block(surv_list, lim_map, survey_cols, styles,
         dif   = max(vals) - lim if col in OR_OL_COLS else lim - min(vals)
         rows_s.append([
             Paragraph(f"<b>{col}</b>",                                       styles["Normal2"]),
-            Paragraph(f"{lim:.1f}",                                          styles["Normal2"]),
+            Paragraph(cota(lim, 1),                                          styles["Normal2"]),
             Paragraph(crit,                                                   styles["Normal2"]),
             Paragraph(esc_pdf(n),                                                 styles["Normal2"]),
             Paragraph(", ".join(str(l) for l in viols) if viols else "—",   styles["Normal2"]),
@@ -442,7 +443,7 @@ def _violations_block(surv_list, lim_map, survey_cols, styles,
         cells  = [Paragraph(esc_pdf(i + 1), styles["Normal2"])]
         for ci, col in enumerate(survey_cols, start=1):
             viol, val, el, excess = cell_data.get((i, col), (False, 0, 0, 0))
-            cells.append(Paragraph(f"{val:.1f}", styles["Normal2"]))
+            cells.append(Paragraph(cota(val, 1), styles["Normal2"]))
             cmds_l.append(("BACKGROUND", (ci, i+1), (ci, i+1),
                             C_RED_BG if viol else C_GREEN_BG))
             if viol:
@@ -552,7 +553,7 @@ def generate_report(project_params, calculated, survey_original,
         [Paragraph(_d("Car offset side"),           styles["Normal2"]),
          Paragraph(_side(p.get("OFFSET_SIDE")),     styles["Normal2"]),
          Paragraph(_d("Car offset (mm)"),           styles["Normal2"]),
-         Paragraph(f"{p.get('OFFSET_CABIN', 0):.1f}", styles["Normal2"])],
+         Paragraph(cota(p.get('OFFSET_CABIN', 0), 1), styles["Normal2"])],
         [Paragraph(_d("Limiting wall?"),            styles["Normal2"]),
          Paragraph(_yn(wall_lim),                   styles["Normal2"]),
          Paragraph(_d("Limiting stop / Wall side"), styles["Normal2"]),
@@ -799,7 +800,7 @@ def generate_report(project_params, calculated, survey_original,
                                "the car is pushed towards the rear to clear it (whichever way RL goes), or the step is "
                                "discarded.", s=p.get('WALL_STOP', '?'), l=p.get('WALL_SIDE', '?'))
                             if wall_limiting else _d("Limiting wall: not applicable")), styles["Normal2"]),
-        Paragraph(f"  - TSW={fstr('TSW')} vs FS={fstr('FS')} - FS-TSW={fv('FS')-fv('TSW'):.1f} mm - FB extra active: {'Yes' if fv('FS') > fv('TSW') and wall_limiting else 'No'}", styles["Normal2"]),
+        Paragraph(f"  - TSW={fstr('TSW')} vs FS={fstr('FS')} - FS-TSW={cota(fv('FS')-fv('TSW'), 1)} mm - FB extra active: {'Yes' if fv('FS') > fv('TSW') and wall_limiting else 'No'}", styles["Normal2"]),
         Paragraph(
             f"  - Controller in frame: {'Yes - side ' + str(p.get('CTRL_SIDE','?')) + ' -> top level: LIMIT_O' + str(p.get('CTRL_SIDE','?')) + ' - 70 mm' if rpt_ctrl else 'No'}",
             styles["Normal2"]),
@@ -846,12 +847,12 @@ def generate_report(project_params, calculated, survey_original,
         estado     = Paragraph("OPTIMO" if is_opt else "", styles["Normal2"])
         fb_extra   = abs(fb_aplic - s["fb"]) > 0.01
         fb_aplic_p = Paragraph(
-            f'<font color="#e67e22"><b>{fb_aplic:.1f}*</b></font>' if fb_extra
-            else f"{fb_aplic:.1f}",
+            f'<font color="#e67e22"><b>{cota(fb_aplic, 1)}*</b></font>' if fb_extra
+            else cota(fb_aplic, 1),
             styles["Mono"])
         row = [
-            Paragraph(f"{s['rl']:.1f}",     styles["Mono"]),
-            Paragraph(f"{s['fb']:.1f}",     styles["Mono"]),
+            Paragraph(cota(s['rl'], 1),     styles["Mono"]),
+            Paragraph(cota(s['fb'], 1),     styles["Mono"]),
             fb_aplic_p,
             Paragraph(f"{s['total_off']}",  styles["Mono"]),
             Paragraph(f"{obc.get('WR',0)}", styles["Mono"]),
@@ -905,7 +906,7 @@ def generate_report(project_params, calculated, survey_original,
             _calc_block(_d("Optimisation summary"),
                 _d("Criterion 1: fewest values out of limit\nCriterion 2 (tie-break): lowest total displacement |RL| + |FB applied|"),
                 f"Candidates with minimum OFF: {n_sol}  |  Values out of limit: {best['total_off']}",
-                f"{_d('Selected')}: RL={best['rl']:.1f} mm, FB iterated={best['fb']:.1f} mm, FB applied={best.get('fb_applied', best['fb']):.1f} mm",
+                f"{_d('Selected')}: RL={cota(best['rl'], 1)} mm, FB iterated={cota(best['fb'], 1)} mm, FB applied={cota(best.get('fb_applied', best['fb']), 1)} mm",
                 styles, ok=(best["total_off"] == 0)),
             sp(6),
         ]
@@ -913,7 +914,7 @@ def generate_report(project_params, calculated, survey_original,
             is_best   = (sol["rl"], sol["fb"]) == best_pair_r
             prefix    = _d("SELECTED") + " - " if is_best else ""
             fb_ap     = sol.get("fb_applied", sol["fb"])
-            fb_suffix = f"  |  FB applied = {fb_ap:.1f} mm" if abs(fb_ap - sol["fb"]) > 0.01 else ""
+            fb_suffix = f"  |  FB applied = {cota(fb_ap, 1)} mm" if abs(fb_ap - sol["fb"]) > 0.01 else ""
             story += [
                 _subheader(f"{prefix}Solution {idx_sol+1} of {n_sol} — RL = {sol['rl']} mm  |  FB = {sol['fb']} mm{fb_suffix}", styles),
                 sp(3),
@@ -926,9 +927,9 @@ def generate_report(project_params, calculated, survey_original,
             # MISMA definición que el informe del cliente y la pantalla (`interpretation.cortes_por_piso`).
             from core.interpretation import cortes_por_piso as _cpp, muro_de as _mdf, texto_muro as _txm
             _cps = {c["piso"]: c for c in _cpp({"LIMIT_OR": lim_map["OR"], "LIMIT_OL": lim_map["OL"]}, sol, p)}
-            sol_df.insert(3, "CUT OR", [f"{_cps[i + 1]['cortar_OR_mm']:.1f}" if _cps.get(i + 1, {}).get("cortar_OR_mm")
+            sol_df.insert(3, "CUT OR", [cota(_cps[i + 1]['cortar_OR_mm'], 1) if _cps.get(i + 1, {}).get("cortar_OR_mm")
                                         else "" for i in range(len(sol_df))])
-            sol_df.insert(7, "CUT OL", [f"{_cps[i + 1]['cortar_OL_mm']:.1f}" if _cps.get(i + 1, {}).get("cortar_OL_mm")
+            sol_df.insert(7, "CUT OL", [cota(_cps[i + 1]['cortar_OL_mm'], 1) if _cps.get(i + 1, {}).get("cortar_OL_mm")
                                         else "" for i in range(len(sol_df))])
             story  += [_survey_table(sol_df, lim_map, sol_min, styles,
                                      cut_cols=rpt_cut_cols, max_vals=sol_max,
@@ -1085,9 +1086,9 @@ def generate_report(project_params, calculated, survey_original,
                                "real wall."), styles["Note"]), sp(2)]
         if _pd.get("origen") == "survey":
             story += [Paragraph(
-                f"{_d('Applied shift')}: lateral (rl) = {_pd.get('rl', 0):.1f} mm · "
-                f"frontal (fb) = {_pd.get('fb', 0):.1f} mm.   "
-                f"DBP = {plumb['dbp']:.1f} mm · DBPW = {plumb['dbpw']:.1f} mm · RW = {plumb['rw']:.1f} mm.",
+                f"{_d('Applied shift')}: lateral (rl) = {cota(_pd.get('rl', 0), 1)} mm · "
+                f"frontal (fb) = {cota(_pd.get('fb', 0), 1)} mm.   "
+                f"DBP = {cota(plumb['dbp'], 1)} mm · DBPW = {cota(plumb['dbpw'], 1)} mm · RW = {cota(plumb['rw'], 1)} mm.",
                 styles["Normal2"]), sp(4)]
         pdraw = _svg_flowable(plumb_svg(plumb, proyecto=str(p.get("PROYECTO", ""))), W)
         if pdraw is not None:

@@ -47,8 +47,11 @@ def corre(g=G):
 
 ROTURAS = [
     # ── lo visto al medir v752 ──
+    # v762 · re-anclada: `num()` ya filtra el NaN y el infinito (A5 de Codex), así que la guarda de `medida` era DOBLE
+    # y quitar solo la suya no cambiaba nada (trampa 55). La rotura la deja pasar por su propio camino; la misma rotura
     ("⚠️ `medida` deja pasar el NaN (una celda vacía calcula con «nan»)", NUM,
-     [('    return f if f == f and f not in (float("inf"), float("-inf")) else 0.0', "    return f")]),
+     [('    f = num(v, 0.0)\n    return f if f == f and f not in (float("inf"), float("-inf")) else 0.0',
+       "    f = v if isinstance(v, float) else num(v, 0.0)\n    return f")]),
     ("⚠️ Plumb vuelve a leer el BSR con `float(x or 0)`", PLU,
      [('    bsr_list = [medida(x) for x in bsr_edit["BSR (mm)"].tolist()]',
        '    bsr_list = [float(x or 0) for x in bsr_edit["BSR (mm)"].tolist()]')]),

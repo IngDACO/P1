@@ -19,6 +19,7 @@ CASO 2 — el riel a cortar es el ÚLTIMO instalado (el de más arriba):
 
 from core.i18n import d as _d
 from core import texto_svg
+from core.num import cota                  # v762 · A4
 import logging
 import re
 
@@ -94,20 +95,13 @@ def compute_case2(lfkk: float, lfgk: float, rows: list, subcaso: str) -> list:
 #  Diagrama de cortes (v130)
 # ══════════════════════════════════════════════════════════
 def _mm(v) -> str:
-    try:
-        v = float(v)
-    except Exception:
-        return str(v)
-    return f"{v:.0f}" if abs(v - round(v)) < 0.05 else f"{v:.1f}"
+    return cota(v)                         # v762 · A4: los decimales que tiene, hasta 2 (`num.cota`)
 
 
 def _m1(v) -> str:
     """v597 · Lo MEDIDO y lo calculado (L, cortes), con UN decimal: como la tabla, el resumen
     guardado y el PDF. `_mm` queda para A (la pila instalada, múltiplo de 2500)."""
-    try:
-        return f"{float(v):.1f}"
-    except Exception:
-        return str(v)
+    return cota(v, 1)                      # v762 · A4: y el 2º decimal si lo hay
 
 
 def _rotulo_ascensor(nombres, i: int, ancho: float) -> str:

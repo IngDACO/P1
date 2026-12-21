@@ -44,8 +44,9 @@ ROTURAS = [
     ("…y el de sin datos", BE,
      [('                flash.aviso(t("HQ/HGP were not found in the drawing. Enter them by hand."))\n',
        '                st.warning(t("HQ/HGP were not found in the drawing. Enter them by hand."))\n')]),
+    # v762 · re-anclada: las cotas pasan por `num.cota` (A4 de Codex, 21/12) y cambiaron la forma; la misma rotura
     ("vuelve «21 mm below from the top FFL»", BE,
-     [('    return (d("{x} mm below the top FFL", x=f"{abs(v):.1f}") if v > 0\n',
+     [('    return (d("{x} mm below the top FFL", x=cota(abs(v), 1)) if v > 0\n',
        '    return (d("{x} mm below from the top FFL", x=f"{abs(v):.0f}") if v > 0\n')]),
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("vuelve «HGPR lift 1» sin `t()`", BE,
@@ -55,9 +56,10 @@ ROTURAS = [
      [('    st.markdown(t("**Data**  ·  :material/description: = from the drawing · :material/edit: = by hand"))\n',
        '    st.markdown(t("**Data**  ·  :material/description: = from the drawing · ✏️ = by hand"))\n')]),
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
+    # v762 · re-anclada: las cotas pasan por `num.cota` (A4 de Codex, 21/12) y cambiaron la forma; la misma rotura
     ("vuelve «E1: DSTS 21.0» al resumen guardado", BE,
      [('    _resumen = ", ".join(d("{l}: DSTS {x}", l=plan_ui.nombre_ascensor(_nom, int(r["elevador"]) - 1, d),\n'
-       '                           x=f"{float(r[\'dsts\']):.1f}") for r in results)',
+       '                           x=cota(float(r[\'dsts\']), 1)) for r in results)',
        '    _resumen = ", ".join(f"E{r[\'elevador\']}: DSTS {r[\'dsts\']}" for r in results)')]),
     ("vuelve «belting.pdf»", BE,
      [("                   nombre_archivo=f\"Belting_{_archivo(_pr, 'shaft')}_\"\n",

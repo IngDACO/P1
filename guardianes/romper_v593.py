@@ -42,9 +42,10 @@ ROTURAS = [
      [("            for _c, _v in _prev.items():\n", "            for _c, _v in {}.items():\n")]),
     ("cambiar el sub-caso deja de dejar viejo el resultado", RU,
      [("        _ahora = _firma(2, lfkk, lfgk, n, subcaso,\n", "        _ahora = _firma(2, lfkk, lfgk, n,\n")]),
+    # v762 · re-anclada: las cotas pasan por `num.cota` (A4 de Codex, 21/12) y cambiaron la forma; y lleva la composición de A (AZL05); la misma rotura
     ("⚠️ vuelve «Caso 1 · …» al resumen guardado", RU,
-     [('                           resumen=d("Case 1 · A {a} · {x}", a=f"{res[\'A\']:.0f}", x=", ".join(\n',
-       '                           resumen=d("Caso 1 · A {a} · {x}", a=f"{res[\'A\']:.0f}", x=", ".join(\n')]),
+     [('                           resumen=d("Case 1 · A {a} ({m}) · {x}", a=cota(res[\'A\']),\n',
+       '                           resumen=d("Caso 1 · A {a} ({m}) · {x}", a=cota(res[\'A\']),\n')]),
     ("vuelve «corte_rieles_caso1.pdf»", RU,
      [("                           nombre_archivo=f\"Rail_cutting_case1_{_archivo(_pr, 'shaft')}_{_hoy}.pdf\",\n",
        '                           nombre_archivo="corte_rieles_caso1.pdf",\n')]),

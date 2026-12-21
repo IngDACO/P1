@@ -421,7 +421,10 @@ def extract_car_guide_rail(pdf_file) -> str:
 
 _HQ_RE  = re.compile(r"\bHQ\s*=\s*(\d+(?:\.\d+)?)")
 # valor con tolerancia tipo "85 -20/0" → nominal 85
-_VAL_TOL = re.compile(r"(\d+)\s*[-+]?\d+\s*/\s*[-+]?\d*")
+# ⚠️ v762 · A11 (Codex AR05/AR06/ARL02): el nominal con decimales y el menos tipográfico. «435.5 -5/0» daba HKP 5 (el
+# 5 de detrás del punto) y «70 −5/0» daba 2 (del «−20/0» del HGP): el corte salía de una cota que el plano no dice.
+# El nominal no empieza a mitad de un número, y lo separa de la tolerancia un signo o un espacio («72 / 72» no casa).
+_VAL_TOL = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)(?:\s*[-+\u2212\u2013]\s*|\s+)\d+(?:\.\d+)?\s*/\s*[-+\u2212\u2013]?\s*\d*(?:\.\d+)?")
 
 
 # ── v738 · Belting caso II: HSG, HSS2, HP, la tolerancia del HGP y el HQ en metros ──────────────────────────────────
