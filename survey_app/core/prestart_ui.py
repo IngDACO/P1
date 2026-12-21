@@ -258,11 +258,12 @@ def _projects_for(rol, usuario, grupo):
     # del SITIO, y un almacén es un sitio con sus riesgos (montacargas, estanterías,
     # manipulación) — de hecho es una de las tres cosas que se pidieron para ellas.
     # v726 · y los TRABAJOS: unas jaulas o un andamio son trabajo en un sitio, con su Pre-Start (lo pide su tipo).
-    if rol == "owner":
-        return P.list_projects(incluir_internos=True, incluir_trabajos=True)
-    if rol == "administrator":
-        return P.list_projects(grupo=grupo, incluir_internos=True, incluir_trabajos=True)
-    return P.list_projects_for_field(usuario, grupo=grupo, incluir_internos=True, incluir_trabajos=True)
+    # ⚠️ v767 · Codex AI18/AIL02/AIL03: la MISMA lista que Fichaje, de UN sitio (`timeclock_ui._proyectos_para`). Aquí
+    # seguía un taller CERRADO (Fichaje lo quita) y faltaba el que el tablero asigna HOY (Fichaje lo ofrece). Y sin
+    # nada asignado, el campo ve las obras del grupo, como al fichar: si puede fichar en una, puede hacer su charla
+    # (la salida la pide, v717).
+    from core import timeclock_ui
+    return timeclock_ui._proyectos_para(rol, usuario, grupo)[0]
 
 
 def _resumen_para_firmar(info: dict):
@@ -395,10 +396,11 @@ def _resultado(r):
                        mime="application/pdf", width="stretch", key=f"ps_dl_{r['id']}", on_click="ignore")
 
 
-def _tarjeta_hecho(pid, grupo, consta):
+def _tarjeta_hecho(pid, grupo, consta, nombre="", usuario=""):
     """v623 · La charla de hoy ya está: se dice ARRIBA y con su PDF. Antes salía el formulario entero
-    y el aviso 2000 px más abajo, justo encima del botón."""
-    d = PS.hoy_de_obra(pid, grupo)
+    y el aviso 2000 px más abajo, justo encima del botón.
+    v767 · Codex BCL04: la charla donde CONSTA quien mira (con dos del día enseñaba la otra)."""
+    d = PS.hoy_de_obra(pid, grupo, persona=nombre, usuario=usuario)
     with st.container(border=True):
         st.markdown(t(":material/check_circle: **This site already has today's Pre-Start and you are already on it.**")
                     if consta else t(":material/check_circle: **This site already has today's Pre-Start.**"))
@@ -520,11 +522,30 @@ def render_prestart_tab():
         if _ps_doc:
             st.session_state[_kdoc] = _ps_doc
         _etq_doc = {"prestart": t("Pre-Start"), "falsecar": t("False car")}
-        if st.radio(t("Document"), list(_etq_doc), horizontal=True, format_func=_etq_doc.get,
-                    key=_kdoc, label_visibility="collapsed") == "falsecar":
+        _doc = st.radio(t("Document"), list(_etq_doc), horizontal=True, format_func=_etq_doc.get,
+                        key=_kdoc, label_visibility="collapsed")
+        # ⚠️ v767 · Codex BC16: al cambiar de documento se conserva el DÍA que la oficina eligió (uno pasado): del
+        # Pre-Start del 23/11 se pasaba al false car de HOY. Solo en el CAMBIO (pedirlo en cada pasada rehace el
+        # formulario, trampa 31) y solo un día que no sea hoy (hoy es lo de siempre).
+        _kult = f"_ps_doc_ult_{pid}"
+        _ult = st.session_state.get(_kult)
+        st.session_state[_kult] = _doc
+        _hoy_doc = clock.today(pgrupo)
+        if _doc == "falsecar":
+            _dia_fc = _ps_dia
+            if not _dia_fc and _ult == "prestart" and rol != "field":
+                _g0 = int(st.session_state.get(f"_ps_gen_{pid}", 0))
+                _d0 = st.session_state.get(f"ps_fecha_{pid}_{_g0}")
+                if _d0 and _d0 != _hoy_doc:
+                    _dia_fc = _d0
             from core import falsecar_ui
-            falsecar_ui.render(prj, pgrupo, rol, usuario, nombre or usuario, _ps_dia)
+            falsecar_ui.render(prj, pgrupo, rol, usuario, nombre or usuario, _dia_fc)
             return
+        if not _ps_dia and _ult == "falsecar" and rol != "field":
+            _fg0 = int(st.session_state.get(f"_fc_fgen_{pid}", 0))
+            _d0 = st.session_state.get(f"fc_fecha_{pid}_{_fg0}")
+            if _d0 and _d0 != _hoy_doc:
+                _ps_dia = _d0
 
     # ── ¿La charla ya está hecha y me falta firmar? (v403) ──
     # ⚠️ Al CAMPO se le corta aquí: lo que necesita es constar en la charla que hubo,
@@ -580,7 +601,7 @@ def render_prestart_tab():
     # v636 · Con un día pasado pedido, la de hoy no tapa el formulario de aquel día.
     if _ya_hoy and not _pf and not st.session_state.get(f"_ps_dia_{kp}"):
         if not _r:
-            _tarjeta_hecho(pid, pgrupo, _pf_ok)
+            _tarjeta_hecho(pid, pgrupo, _pf_ok, nombre=nombre or usuario, usuario=usuario)
         _forzar = st.checkbox(
             t("There was a SECOND talk today (another shift or crew): record it anyway"),
             key=f"ps_forzar_{kp}")

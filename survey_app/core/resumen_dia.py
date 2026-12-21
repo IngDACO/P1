@@ -219,10 +219,11 @@ def _de_la_hoja(grupo, idioma):
     `hojas.HOJAS_LECTURA`. Lo que no tenga la forma de siempre no se usa."""
     from core import clock, hojas
     try:
-        _hoy = clock.today(grupo).isoformat()
+        from core.num import parse_date as _pdt
+        _hoy = clock.today(grupo)
         filas = [r for r in (hojas.registros(SHEET) or [])
                  if str(r.get("Group", "")).strip().lower() == str(grupo).strip().lower()
-                 and str(r.get("Date", "")).strip() == _hoy and str(r.get("Language", "")).strip() == str(idioma)]
+                 and _pdt(r.get("Date")) == _hoy and str(r.get("Language", "")).strip() == str(idioma)]   # v767
         if not filas:
             return None
         d = json.loads(filas[-1].get("Brief") or "")

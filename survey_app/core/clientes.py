@@ -258,6 +258,20 @@ def set_activo(cid: str, activo: bool) -> tuple:
     return True, t("Client restored.") if activo else t("Client archived.")
 
 
+def problema_nombre(cid, nuevo, grupo) -> str:
+    """v767 · Codex AK08/AKL03 · Lo que impide poner ese NOMBRE a la ficha `cid` (vacío, o el de otro cliente de la
+    empresa), o "". Lo mira la ficha ANTES de guardar nada: guardaba el contacto y las notas y solo después decía que
+    el nombre no valía. `renombrar` usa la misma regla."""
+    nuevo = " ".join(str(nuevo or "").split())
+    if not nuevo:
+        return t("The client name is required.")
+    for r in _records():
+        if (str(r.get("Group", "")) == str(grupo) and str(r.get("ID", "")) != str(cid)
+                and _norm(r.get("Name")) == _norm(nuevo)):
+            return t("A client with that name already exists in this group.")
+    return ""
+
+
 def renombrar(cid, nuevo, grupo) -> tuple:
     """Cambia el NOMBRE de un cliente (v690, ciclo 5 H2: la ficha no dejaba corregirlo).
 
@@ -275,10 +289,9 @@ def renombrar(cid, nuevo, grupo) -> tuple:
     viejo = str(f.get("Name", "") or "")
     if viejo == nuevo:
         return True, t("Nothing changed.")
-    for r in _records():
-        if (str(r.get("Group", "")) == str(grupo) and str(r.get("ID", "")) != str(cid)
-                and _norm(r.get("Name")) == _norm(nuevo)):
-            return False, t("A client with that name already exists in this group.")
+    _p = problema_nombre(cid, nuevo, grupo)                # v767 · la misma regla que mira la ficha antes de guardar
+    if _p:
+        return False, _p
     ok, msg = update_cliente(cid, {"Name": nuevo})
     if not ok:
         return ok, msg

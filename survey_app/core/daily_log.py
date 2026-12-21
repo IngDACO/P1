@@ -47,7 +47,7 @@ import logging
 import streamlit as st
 
 from core import clock, columnas, timeclock
-from core.num import num as _num
+from core.num import num as _num, parse_date as _parse_date
 
 from core.i18n import t
 
@@ -140,8 +140,9 @@ def partes(pid, autor=None, dia=None) -> list:
     if autor is not None:
         out = [r for r in out if str(r.get("Author", "")) == str(autor)]
     if dia is not None:
-        _d = dia if isinstance(dia, str) else dia.strftime("%Y-%m-%d")
-        out = [r for r in out if str(r.get("Date", "")) == _d]
+        # ⚠️ v767 · A15 (Codex): por FECHA, no por texto: un «03/12/2026» escrito en la hoja no casaba con el ISO
+        _d = _parse_date(dia)
+        out = [r for r in out if _d is not None and _parse_date(r.get("Date")) == _d]
     # ⚠️ Por `Created`, no por `Date`: dos partes del mismo día tienen la misma fecha de
     # trabajo y lo que los ordena es cuándo se escribieron. Y descendente, porque lo que
     # se quiere ver al abrir es lo último.
@@ -153,6 +154,21 @@ def partes(pid, autor=None, dia=None) -> list:
     # `Created` lleva segundos, y el ID cubre el empate que quede.
     return sorted(out, key=lambda r: (str(r.get("Created", "")), str(r.get("ID", ""))),
                   reverse=True)
+
+
+def igual(pid, autor, dia, texto) -> dict:
+    """v767 · Codex AC10/ACL03 · El parte IDÉNTICO (el mismo texto, sin contar espacios ni mayúsculas) de esa persona,
+    en esa obra y ese día, o `{}`. Reenviar el mismo parte creaba dos iguales sin decir nada: la pantalla pregunta antes
+    y el asistente no lo repite."""
+    _n = " ".join(str(texto or "").split()).casefold()
+    _d = _parse_date(dia)
+    if not _n or not str(autor or "").strip() or _d is None:
+        return {}
+    for r in partes(pid):
+        if (str(r.get("Author", "")) == str(autor) and _parse_date(r.get("Date")) == _d
+                and " ".join(str(r.get("Text", "") or "").split()).casefold() == _n):
+            return r
+    return {}
 
 
 def ultimo(pid, autor=None) -> dict:

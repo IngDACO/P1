@@ -43,8 +43,9 @@ ROTURAS = [
      [("    if not pids:\n        pids = [pid for (f, pid), info in _tc.obras_por_dia(",
        "    if False:\n        pids = [pid for (f, pid), info in _tc.obras_por_dia(")]),
     ("⚠️ la conversación de la obra no trae lo de un chat de persona", WU,
-     [('        login, dia = de_persona.get(str(r.get("Chat", ""))), str(r.get("Date", ""))[:10]\n',
-       '        login, dia = None, str(r.get("Date", ""))[:10]\n')]),
+     # v767 · re-anclada: el día se lee con `num.parse_date` (A15); la misma rotura (sin la persona del chat)
+     [('        login, dia = de_persona.get(str(r.get("Chat", ""))), (_dd.isoformat() if _dd else "")\n',
+       '        login, dia = None, (_dd.isoformat() if _dd else "")\n')]),
     ("la conversación pone un mensaje en TODAS las obras de ese día (el puente, en la primera)", WU,
      [("        return str(pid) in dias[(login, dia)][:1]      # la PRIMERA, como el puente (un mensaje, una obra)\n",
        "        return str(pid) in dias[(login, dia)]\n")]),

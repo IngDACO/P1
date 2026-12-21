@@ -348,7 +348,7 @@ def marcar(tid, pid, hecho, quien) -> tuple:
         # ⚠️ v744 · B1 (R07 de Codex): reabrir borraba quién la hizo y cuándo, y nadie sabía quién la había reabierto.
         # Un comentario en su hilo, con su autor (quien la reabre) y su hora: la hoja de comentarios que ya existe, sin
         # columna nueva. Si no se escribe, la tarea ya está reabierta (lo pedido es verdad) y se dice lo que falta.
-        okc, _c = comentar(tid, pid, r.get("Group"), texto_reabierta(r), quien)
+        okc, _c = comentar(tid, pid, r.get("Group"), texto_reabierta(r), quien, unico=False)   # v767 · AA08
         if not okc:
             return True, t("Reopened, but the note saying who reopened it was not saved: {e}", e=_c)
     return True, ""
@@ -423,12 +423,14 @@ def _next_id_com(recs) -> str:
         return "TKC-%04d" % (n + 1)
 
 
-def comentar(tid, pid, grupo, texto, autor) -> tuple:
+def comentar(tid, pid, grupo, texto, autor, unico=True) -> tuple:
     """v635 · Añade un comentario a una tarea. `(ok, id_o_mensaje)`.
 
     ⚠️ La tarea se mira FRESCA: otro pudo borrarla mientras se escribía, y el comentario quedaría
     colgando de nada. Y un doble toque en el móvil no duplica: el mismo texto del mismo autor en esa
-    tarea ya está, así que lo que se quería ya es verdad (como `marcar`)."""
+    tarea ya está, así que lo que se quería ya es verdad (como `marcar`).
+    ⚠️ v767 · Codex AA08/AAL03: `unico=False` para la nota que escribe la APP al reabrir. Reabrir dos veces la misma
+    tarea da el mismo texto y el freno se comía la segunda: quedaba una reapertura sin su nota."""
     _txt = re.sub(r"\n{3,}", "\n\n", str(texto or "").replace("\r\n", "\n")).strip()
     if not _txt:
         return False, t("Write the comment first.")
@@ -448,7 +450,7 @@ def comentar(tid, pid, grupo, texto, autor) -> tuple:
         recs = _frescos(wc)
         _ya = next((c for c in recs if str(c.get("TaskID", "")) == str(tid) and _activa(c)
                     and str(c.get("CreatedBy", "")) == str(autor)
-                    and normaliza(c.get("Text")) == normaliza(_txt)), None)
+                    and normaliza(c.get("Text")) == normaliza(_txt)), None) if unico else None
         if _ya is not None:
             return True, str(_ya.get("ID", ""))
         cid = _next_id_com(recs)

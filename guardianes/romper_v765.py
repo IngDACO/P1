@@ -158,7 +158,8 @@ ROTURAS = [
     ("⚠️ la pantalla deja pulsar «Issue claim» cuando no se emite", CLU,
      [('width="stretch", disabled=bool(_no)):', 'width="stretch", disabled=False):')]),
     ("⚠️ el PDF de una reclamación vieja lista variaciones aprobadas DESPUÉS", CP,
-     [('                       or str(v.get("DecidedDate", ""))[:10] <= _fecha_doc)]',
+     # v767 · re-anclada: `DecidedDate` se lee con `num.parse_date` (A15); la misma rotura
+     [('                       or _pdt(v.get("DecidedDate")) <= _fecha_doc)]',
        '                       or True)]')]),
     ("el PDF desglosa variaciones que no suman lo congelado", CP,
      [("            _aprob = []\n", "            pass\n")]),

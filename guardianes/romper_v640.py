@@ -130,12 +130,13 @@ def _una_directa(ctx) -> None:\n""")]),
         lista = []
 """)]),
     # ── Confirmar ──
+    # v767 · re-anclada: tras la obra va el freno del parte repetido (AC10); la misma rotura
     ("⚠️ confirmar el parte no comprueba la obra", T,
      [("""            from core import daily_log as DL
             prj = _obra(d, ctx)
-            ok, r = DL.crear(""", """            from core import daily_log as DL
+            # ⚠️ v767""", """            from core import daily_log as DL
             prj = {"ID": d.get("project_id")}
-            ok, r = DL.crear(""")]),
+            # ⚠️ v767""")]),
     ("⚠️ confirmar el aviso no comprueba la obra", T,
      [("""            from core import alerts
             prj = _obra(d, ctx)

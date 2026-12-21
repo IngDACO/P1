@@ -87,9 +87,10 @@ ROTURAS = [
        '                   d=f"+{_exc:.2f}", n="; ".join(_etiqueta(d) for d in _dudoso)))')]),
     # ── A12 · AYL05 ──
     ("⚠️ una fila de UN día vuelve a sus `Hours` guardadas (7.52 en vez de 451 min)", TC,
-     [("    return _segmentos_dia(ci, fin)\n\n\ndef horas_fila",
+     # v767 · re-anclada: detrás va `_segmentos_como_antes`; la misma rotura
+     [("    return _segmentos_dia(ci, fin)\n\n\ndef _segmentos_como_antes",
        "    segs = _segmentos_dia(ci, fin)\n    if len(segs) == 1:\n        h = _num(r.get(\"Hours\"))\n"
-       "        return [(segs[0][0], h)] if h > 0 else []\n    return segs\n\n\ndef horas_fila")]),
+       "        return [(segs[0][0], h)] if h > 0 else []\n    return segs\n\n\ndef _segmentos_como_antes")]),
     ("⚠️ el coste de la obra con las `Hours` guardadas", EX,
      [("    return timeclock.horas_fila(r)\n", "    return _num(r.get(\"Hours\"))\n")]),
     ("las horas de la obra con las `Hours` guardadas", PJ,
@@ -100,7 +101,8 @@ ROTURAS = [
      [('    if not abiertas and str(r.get("Status", "")).strip().upper() == "ABIERTO":\n        return 0.0\n',
        '    if False:\n        return 0.0\n')]),
     ("`exactas` redondeadas a 2 decimales", TC,
-     [('"horas": round(v["horas"], 2), "exactas": v["horas"]}', '"horas": round(v["horas"], 2), "exactas": round(v["horas"], 2)}')]),
+     # v767 · re-anclada: detrás va `guardadas`; la misma rotura
+     [('"horas": round(v["horas"], 2), "exactas": v["horas"],', '"horas": round(v["horas"], 2), "exactas": round(v["horas"], 2),')]),
     ("`jornada_y_proyecto(exactas=True)` redondea igual", TC,
      [("    if not exactas:\n        for a in out.values():", "    if True:\n        for a in out.values():")]),
     ("⚠️ la nómina paga las horas redondeadas", PR,

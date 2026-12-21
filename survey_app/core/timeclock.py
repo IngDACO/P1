@@ -9,7 +9,7 @@ Esquema de la hoja (una fila por sesión de trabajo):
   Nombre | PIN | Proyecto | Ubicacion | Clock In | Clock Out | Horas | Estado
 """
 import logging
-from datetime import datetime, timedelta, date, time
+from datetime import datetime, timedelta, time
 from time import sleep as _dormir   # ⚠️ `time` de arriba es datetime.time, NO el módulo
 
 import streamlit as st
@@ -1084,6 +1084,17 @@ def _row_segmentos(r) -> list:
     return _segmentos_dia(ci, fin)
 
 
+def _segmentos_como_antes(r) -> list:
+    """v767 · Los segmentos como los contaba la nómina ANTES de v766: una fila cerrada de UN día, sus `Hours`
+    guardadas (redondeadas a 2 decimales al cerrar); la que cruza medianoche, las marcas. Solo sirve para reconocer
+    lo que pagó una colilla de entonces (`payroll.horas_sin_pagar`): el dinero de hoy sale de las exactas."""
+    segs = _row_segmentos(r)
+    if (len(segs) == 1 and str(r.get("Status", "")).strip().upper() != "ABIERTO"
+            and str(r.get("Hours", "") or "").strip()):
+        return [(segs[0][0], _num(r.get("Hours")))]
+    return segs
+
+
 def horas_fila(r, abiertas: bool = True) -> float:
     """Las horas EXACTAS de UNA fila de fichaje (v766, Codex AYL05): las de sus marcas, sin redondear, como
     `_row_segmentos`; una abierta, lo transcurrido (o 0 con `abiertas=False`, como contaban las `Hours` vacías).
@@ -1276,13 +1287,10 @@ def proyectos_por_usuario_dia(grupo: str, fecha) -> dict:
     """{clave_usuario: [{'pid','nombre'}]} de los proyectos que cada persona FICHÓ
     ese día (segmentos de tipo proyecto). Para el 'plan vs real' del roster (v161):
     comparar donde se le ASIGNÓ contra donde ficho de verdad."""
-    if isinstance(fecha, date) and not isinstance(fecha, datetime):
-        fecha_d = fecha
-    else:
-        try:
-            fecha_d = datetime.strptime(str(fecha)[:10], "%Y-%m-%d").date()
-        except Exception:
-            return {}
+    from core.num import parse_date as _pdt          # v767 · A15: también DD/MM
+    fecha_d = _pdt(fecha)
+    if fecha_d is None:
+        return {}
     out = {}
     _pn = mapa_nombres(grupo)               # v363: resolver identidad una sola vez
     for r in _cached_records():
@@ -1341,17 +1349,7 @@ def horas_por_usuario_rango(grupo: str, desde, hasta, solo_cerradas: bool = Fals
     # `desde`/`hasta` pueden llegar como date (date_input) o como ISO string
     # (payroll.generar pasa `.isoformat()`). Los segmentos son `date`, así que hay
     # que comparar date con date (str <= date → TypeError).
-    from datetime import date as _date, datetime as _datetime
-
-    def _to_date(v):
-        if isinstance(v, _datetime):
-            return v.date()
-        if isinstance(v, _date):
-            return v
-        try:
-            return _datetime.strptime(str(v)[:10], "%Y-%m-%d").date()
-        except Exception:
-            return None
+    from core.num import parse_date as _to_date     # v767 · A15: también DD/MM (era solo ISO)
     desde, hasta = _to_date(desde), _to_date(hasta)
     if desde is None or hasta is None:
         return {}
@@ -1371,10 +1369,13 @@ def horas_por_usuario_rango(grupo: str, desde, hasta, solo_cerradas: bool = Fals
         h = sum(hh for d, hh in _row_segmentos(r) if desde <= d <= hasta)
         if h <= 0:
             continue
-        a = out.setdefault(clave, {"nombre": nombre, "horas": 0.0})
+        a = out.setdefault(clave, {"nombre": nombre, "horas": 0.0, "guardadas": 0.0})
         a["horas"] += h
+        a["guardadas"] += sum(hh for d, hh in _segmentos_como_antes(r) if desde <= d <= hasta)   # v767
     # v766 · `exactas` (sin redondear) para el DINERO: la nómina multiplica esas, y `horas` es para leer
-    return {k: {"nombre": v["nombre"], "horas": round(v["horas"], 2), "exactas": v["horas"]} for k, v in out.items()}
+    # v767 · `guardadas`: las mismas filas como las contaba una colilla de antes de v766 (las `Hours` de cada fila)
+    return {k: {"nombre": v["nombre"], "horas": round(v["horas"], 2), "exactas": v["horas"],
+                "guardadas": v["guardadas"]} for k, v in out.items()}
 
 
 # v671 · una JORNADA cerrada de más de esto (o que cruza dos medianoches) no es una jornada de trabajo: es un olvido
@@ -1528,13 +1529,10 @@ def anadir_jornada(grupo, usuario, nombre, entrada, salida, proyecto="", proyect
 def jornadas_abiertas(grupo: str, desde, hasta) -> dict:
     """`{clave: nombre}` de quien tiene una JORNADA (general) aún abierta que empezó dentro de
     [desde, hasta] o antes (v663). La nómina las deja fuera y lo dice."""
-    from datetime import datetime as _datetime
-    try:
-        h = hasta if hasattr(hasta, "year") else _datetime.strptime(str(hasta)[:10], "%Y-%m-%d").date()
-    except Exception:
+    from core.num import parse_date as _pdt          # v767 · A15: también DD/MM (y un datetime → su día)
+    h = _pdt(hasta)
+    if h is None:
         return {}
-    if isinstance(h, _datetime):
-        h = h.date()
     grupo = (grupo or "").strip()
     _pn = mapa_nombres(grupo)
     out = {}
@@ -1543,7 +1541,7 @@ def jornadas_abiertas(grupo: str, desde, hasta) -> dict:
                 or str(r.get("Status", "")).strip().upper() != "ABIERTO"):
             continue
         try:
-            ini = _datetime.strptime(str(r.get("Clock In", "")), FMT).date()
+            ini = datetime.strptime(str(r.get("Clock In", "")), FMT).date()
         except Exception:
             continue
         if ini <= h:
@@ -1560,17 +1558,7 @@ def horas_por_usuario_dia(grupo: str, desde, hasta) -> dict:
     sin agregar: lo necesita `ausencias.horas_pagadas_grupo` para no pagar dos veces
     el mismo día. Un total por periodo no sirve ahí — hay que saber QUÉ días.
     """
-    from datetime import date as _date, datetime as _datetime
-
-    def _to_date(v):
-        if isinstance(v, _datetime):
-            return v.date()
-        if isinstance(v, _date):
-            return v
-        try:
-            return _datetime.strptime(str(v)[:10], "%Y-%m-%d").date()
-        except Exception:
-            return None
+    from core.num import parse_date as _to_date     # v767 · A15: también DD/MM (era solo ISO)
     desde, hasta = _to_date(desde), _to_date(hasta)
     if desde is None or hasta is None:
         return {}

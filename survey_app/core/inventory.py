@@ -281,17 +281,22 @@ def create_activo(grupo, nombre, categoria="", marca="", modelo="", serie="",
                   foto_id="", fecha_compra="", valor_compra="", vida_util="",
                   condicion="good", ubicacion_tipo="warehouse", ubicacion_ref="",
                   proximo_mant="", nota="", creado_por="") -> tuple:
-    """Registra un activo (estado inicial 'disponible'). Devuelve (ok, id|error)."""
+    """Registra un activo (estado inicial 'disponible'; en reparación, 'maintenance'). Devuelve (ok, id|error)."""
+    if not str(nombre or "").strip():
+        return False, t("The asset name is required.")
+    _p = problema_compra(fecha_compra)                 # v767 · Codex BA10/BAL03 (antes de abrir la hoja)
+    if _p:
+        return False, _p
     w, err = _ws(ACTIVOS_SHEET)
     if err:
         return False, err
-    if not str(nombre or "").strip():
-        return False, t("The asset name is required.")
     aid = _next_id()
     row = [aid, grupo, str(nombre).strip(), str(categoria or ""), str(marca or ""),
            str(modelo or ""), str(serie or ""), str(foto_id or ""),
            str(fecha_compra or ""), str(_num(valor_compra)), str(_num(vida_util)),
-           DISPONIBLE, str(condicion or CONDICIONES[0]), str(ubicacion_tipo or UBIC_TIPOS[0]),
+           # ⚠️ v767 · Codex AHL03: un alta «en reparación» nacía DISPONIBLE y se podía prestar. Manda donde nace.
+           MANTENIMIENTO if str(ubicacion_tipo or "") == REPARACION else DISPONIBLE,
+           str(condicion or CONDICIONES[0]), str(ubicacion_tipo or UBIC_TIPOS[0]),
            str(ubicacion_ref or ""), "", "", str(proximo_mant or ""),
            str(nota or ""), "SI", str(creado_por or ""),
            clock.now().strftime("%Y-%m-%d %H:%M:%S")]
@@ -300,11 +305,22 @@ def create_activo(grupo, nombre, categoria="", marca="", modelo="", serie="",
     return True, aid
 
 
+def problema_compra(fecha_compra) -> str:
+    """v767 · Codex BA10/BAL03 · Una fecha de compra en el FUTURO no se acepta: con ella la depreciación daba años
+    negativos y el activo valía más de lo que costó (1,491 de uno de 1,461). "" si vale (o si está vacía)."""
+    _d = _parse_date(fecha_compra)
+    if str(fecha_compra or "").strip() and _d and _d > clock.today():
+        return t("The purchase date cannot be in the future.")
+    return ""
+
+
 def update_activo(aid: str, fields: dict) -> tuple:
     # ⚠️ v599 · el nombre es obligatorio también al EDITAR: se guardaba un activo sin nombre
     # («Asset updated.» y la ficha sin título, visto en producción)
     if "Name" in fields and not str(fields.get("Name") or "").strip():
         return False, t("The asset name is required.")
+    if "PurchaseDate" in fields and problema_compra(fields.get("PurchaseDate")):      # v767 · BA10/BAL03
+        return False, problema_compra(fields.get("PurchaseDate"))
     w, err = _ws(ACTIVOS_SHEET)
     if err:
         return False, err
@@ -397,8 +413,9 @@ def valor_actual(a: dict) -> float:
     fc = _parse_date(a.get("PurchaseDate"))
     if vc <= 0 or vida <= 0 or not fc:
         return round(vc, 2)
-    anios = (clock.today() - fc).days / 365.25
-    return round(max(0.0, vc * (1 - anios / vida)), 2)
+    # ⚠️ v767 · Codex BA10/BAL03: nunca más que su compra (una fecha futura daba años negativos: 1,491 de 1,461)
+    anios = max(0.0, (clock.today() - fc).days / 365.25)
+    return round(min(vc, max(0.0, vc * (1 - anios / vida))), 2)
 
 
 def resumen(grupo: str) -> dict:

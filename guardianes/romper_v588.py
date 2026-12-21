@@ -35,8 +35,9 @@ ROTURAS = [
     ("el último uso coge el MÁS VIEJO", "core/toolruns.py",
      [('    for r in sorted(_records(), key=lambda r: str(r.get("Date", ""))):\n',
        '    for r in sorted(_records(), key=lambda r: str(r.get("Date", "")), reverse=True):\n')]),
+    # v767 · re-anclada: `de_hoy` compara por FECHA (A15) y esa línea ya se repite en otra función; la misma rotura
     ("los Pre-Start de hoy cuentan los de cualquier día", "core/prestart.py",
-     [('            and str(r.get("Date", ""))[:10] == hoy]\n', "]\n")]),
+     [('.strip().lower() == g\n            and _parse_date(r.get("Date")) == hoy]\n', ".strip().lower() == g]\n")]),
     ("⚠️ un fallo del registro tumba la portada", HU,
      [('        logger.warning("home_ui: último uso de las herramientas: %s", e)\n',
        '        raise\n')]),

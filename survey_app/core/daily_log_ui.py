@@ -1163,8 +1163,37 @@ def render_campo(pid, grupo, usuario, key_prefix="fld", ir_avance=None) -> None:
     with st.expander(t("It is not for today"), icon=":material/event:", key=f"{key_prefix}_exp_otrodia_{pid}"):
         dia = st.date_input(t("Day being reported"), value=_hoy, max_value=_hoy,
                             key=_kf, format="DD/MM/YYYY")
+    # ⚠️ v767 · Codex AC10/ACL03: el MISMO parte de la misma persona, obra y día se pregunta antes de guardarlo otra vez
+    # (reenviarlo creaba dos iguales sin decir nada). La pregunta es de ESE texto y ese día: si cambian, se va.
+    _kdup = f"_dl_dup_{key_prefix}_{pid}"
+    _firma = (" ".join(str(txt or "").split()).casefold(), str(dia))
+    _dup = st.session_state.get(_kdup)
+    if _dup and _dup.get("firma") != _firma:
+        st.session_state.pop(_kdup, None)
+        _dup = None
+    _guardar = False
     if st.button(t(":material/save: Save the daily log"), key=f"{key_prefix}_dl_save_{pid}",
                  type="primary", width="stretch"):
+        _igual = DL.igual(pid, usuario, dia, txt) if str(txt or "").strip() else {}
+        if _igual:
+            st.session_state[_kdup] = {"firma": _firma, "id": str(_igual.get("ID", ""))}
+            st.rerun()
+        _guardar = True
+    if _dup:
+        with st.container(border=True, key=f"cpx_dl_dup_{key_prefix}_{pid}"):
+            st.warning(t(":material/content_copy: You already saved this same daily log for that day ({x}). "
+                         "Save it again?", x=_dup.get("id", "")))
+            _d1, _d2 = st.columns(2)
+            if _d1.button(t(":material/save: Yes, save it again"), key=f"{key_prefix}_dl_dup_si_{pid}",
+                          type="primary", width="stretch"):
+                _guardar = True
+            if _d2.button(t(":material/close: No, do not save it"), key=f"{key_prefix}_dl_dup_no_{pid}",
+                          width="stretch"):
+                st.session_state.pop(_kdup, None)
+                st.session_state[_kv] = True                     # la caja, vacía en la pasada siguiente (v529)
+                st.rerun()
+    if _guardar:
+        st.session_state.pop(_kdup, None)
         with st.spinner(t("Saving…")):
             ok, msg = DL.crear(pid, grupo, txt, usuario, dia=dia)
         if ok:
@@ -1206,12 +1235,12 @@ def render_campo(pid, grupo, usuario, key_prefix="fld", ir_avance=None) -> None:
     _avisar(pid, grupo, usuario, _vis)
     _apuntar_tarea(grupo, usuario, set(_asignables(usuario, grupo, pid)))      # v646 · «Add to To-do»
     _leer_pendientes(pid, usuario, _vis)
-    _hoy_txt = _hoy.strftime("%Y-%m-%d")
+    from core.num import parse_date as _pd_hoy
     for r in _vis:
         # Borrar solo lo PROPIO y solo lo de hoy — el módulo lo vuelve a comprobar;
         # aquí es para no ofrecer un botón que va a decir que no (v499).
         _puede = (str(r.get("Author", "")) == str(usuario)
-                  and str(r.get("Date", "")) == _hoy_txt)
+                  and _pd_hoy(r.get("Date")) == _hoy)                 # v767 · A15: por fecha, no por texto
         # v523 · Lo que la app leyó: tarjeta para confirmar en los partes PROPIOS sin
         # revisar; en el resto, solo el estado de la revisión.
         _mio = str(r.get("Author", "")) == str(usuario)

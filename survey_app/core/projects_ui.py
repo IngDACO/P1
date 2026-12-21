@@ -559,16 +559,8 @@ def _a_fecha(v):
     "16/07/2026" desplazaba el cronograma entero al dia 0 y falseaba curva S,
     retraso, proyeccion y radar del admin, en silencio.
     """
-    from datetime import datetime as _dt
-    s = str(v or "").strip()
-    if not s:
-        return None
-    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d"):
-        try:
-            return _dt.strptime(s[:10], fmt).date()
-        except Exception:
-            pass
-    return None
+    from core.num import parse_date               # v767 · A15: UNA manera de leer una fecha
+    return parse_date(v)
 
 
 def _iso(d) -> str:
@@ -2096,16 +2088,9 @@ def _cartera_clickeable(proys, alarmas, delays, aheads, costos,
         return _htmlmod.escape(str(s or ""))
 
     def _ddmm(s):
-        s = str(s or "").strip()[:10]
-        if not s:
-            return "—"
-        from datetime import datetime as _dt
-        for _f in ("%Y-%m-%d", "%d/%m/%Y"):
-            try:
-                return _dt.strptime(s, _f).strftime("%d/%m")
-            except Exception:
-                pass
-        return "—"
+        from core.num import parse_date as _pdt     # v767 · A15
+        _d = _pdt(s)
+        return _d.strftime("%d/%m") if _d else "—"
 
     _pill = {"In progress": ("#e8eef6", "#1e4e79"), "Planned": ("#f0efe8", "#5f5e5a"),
              "Completed": ("#e8f5ee", "#1e6e4e"), "On hold": ("#faeeda", "#8a5a0b"),
@@ -2257,16 +2242,9 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
                                          -alarmas.get(str(p.get("ID", "")), 0)))
 
     def _ddmm(s):
-        s = str(s or "").strip()[:10]
-        if not s:
-            return "—"
-        from datetime import datetime as _dt
-        for _f in ("%Y-%m-%d", "%d/%m/%Y"):
-            try:
-                return _dt.strptime(s, _f).strftime("%d/%m/%y")
-            except Exception:
-                pass
-        return "—"
+        from core.num import parse_date as _pdt     # v767 · A15
+        _d = _pdt(s)
+        return _d.strftime("%d/%m/%y") if _d else "—"
 
     _rows = []
     for p in proys:
@@ -4131,8 +4109,9 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                                    index=(ag_idx + 1) if ag_idx is not None else 0)
             # Peso por defecto 1: si queda en 0 el avance de la agrupación da 0
             # aunque los elevadores estén al 100% (Σpeso·avance / Σpeso).
-            peso    = st.number_input(t("Weight in the group"), min_value=0.0, step=0.5,
-                                      value=P._num(prj.get("WeightInGrouping")) or 1.0,
+            # v767 · D1: como mínimo `P.PESO_MIN` (con 0 el ascensor no cuenta en el avance del edificio)
+            peso    = st.number_input(t("Weight in the group"), min_value=P.PESO_MIN, step=0.5,
+                                      value=max(P.PESO_MIN, P._num(prj.get("WeightInGrouping")) or 1.0),
                                       help=t("How much this lift weighs in its group's consolidated progress."))
             # ⚠️ v487: un override que no este en la lista se CONSERVA. Antes caia en «»
             # y al guardar se borraba — que podia des-archivar un proyecto sin querer.
@@ -4711,9 +4690,11 @@ def _dashboard_agrupacion(ag, grupo):
 def _miembros_editor(ags_proys, todos, key, pesos_actuales=None):
     """Tabla para elegir QUÉ proyectos componen una agrupación y con qué peso.
 
-    Devuelve {pid: peso} de los marcados. Peso por defecto **1** (todos cuentan
-    igual): antes había que ponerlo a mano en cada proyecto y, si quedaba en 0,
+    Devuelve ({pid: peso} de los marcados, [los que tienen un peso que no vale]). Peso por defecto **1** (todos
+    cuentan igual): antes había que ponerlo a mano en cada proyecto y, si quedaba en 0,
     el avance de la agrupación daba 0 aunque los elevadores fueran al 100%.
+    ⚠️ v767 · D1: un peso menor que `P.PESO_MIN` en una fila que la persona CAMBIÓ (o en una alta) se dice; antes
+    `or 1.0` lo volvía 1 sin decirlo. Uno viejo que no se toca se deja (y se ve tal cual).
     """
     pesos_actuales = pesos_actuales or {}
     filas = []
@@ -4730,7 +4711,7 @@ def _miembros_editor(ags_proys, todos, key, pesos_actuales=None):
         })
     if not filas:
         st.caption(t("There are no projects in this company yet."))
-        return {}
+        return {}, []
     ed = st.data_editor(
         pd.DataFrame(filas), hide_index=True, width="stretch",
         num_rows="fixed", key=key,
@@ -4740,17 +4721,26 @@ def _miembros_editor(ags_proys, todos, key, pesos_actuales=None):
         column_config=tabla.cfg(None, {
             "In the grouping": st.column_config.CheckboxColumn(t("In group"), width="small"),
             "Weight": st.column_config.NumberColumn(
-                t("Weight"), min_value=0.0, step=0.5,
+                t("Weight"), min_value=P.PESO_MIN, step=0.5,
                 help=t("How much this lift weighs in the consolidated progress.")),
             "Already in another": st.column_config.TextColumn(
                 t("Already in another group"), help=t("Ticking it here MOVES it to this group.")),
         }))
-    out = {}
+    out, malos = {}, []
     for _, r in ed.iterrows():
         if bool(r["In the grouping"]):
             pid = str(r["Project"]).rsplit("(", 1)[-1].rstrip(")")
-            out[pid] = float(r["Weight"] or 1.0)
-    return out
+            out[pid] = P._num(r["Weight"], -1.0)
+            if P.problema_peso(out[pid]) and (pid not in pesos_actuales
+                                              or abs(out[pid] - P._num(pesos_actuales[pid])) > 1e-9):
+                malos.append(str(r["Project"]))
+    return out, malos
+
+
+def _aviso_pesos(malos) -> str:
+    """v767 · D1 · El mensaje cuando un peso no vale."""
+    return t(":material/warning: The weight of a lift has to be at least {m}: with 0 it would not count in the "
+             "building's progress. Fix it in: {l}.", m=P.PESO_MIN, l=", ".join(malos))
 
 
 def _cartera_agrupaciones(ags, grupo):
@@ -4851,7 +4841,8 @@ def _panel_agrupaciones(grupo: str):
         st.markdown("---")
         with st.expander(t(":material/build: Projects in this group"), key=f"exp_agmem_{_ag['ID']}"):
             st.caption(t("Tick the lifts that belong to it. Unticking one **ungroups** it, it is not deleted."))
-            _act = {str(p.get("ID")): P._num(p.get("WeightInGrouping")) or 1.0
+            # v767 · D1: el peso GUARDADO, también 0 (con `or 1.0` el editor enseñaba 1 y el avance contaba 0)
+            _act = {str(p.get("ID")): P._num(p.get("WeightInGrouping"))
                     for p in P.list_projects(grupo=grupo, agrupacion_id=_ag["ID"], incluir_archivados=True)}
             # ⚠️ Un miembro ARCHIVADO no está en `todos` (la lista oculta archivados
             # desde v149), así que no tendría casilla y `set_grouping_members` lo
@@ -4860,7 +4851,7 @@ def _panel_agrupaciones(grupo: str):
             _falta = [p for p in P.list_projects(grupo=grupo, incluir_archivados=True)
                       if str(p.get("ID")) in _act
                       and str(p.get("ID")) not in {str(q.get("ID")) for q in todos}]
-            _sel = _miembros_editor(nom_ags, todos + _falta, f"agmem_{_ag['ID']}", _act)
+            _sel, _malos = _miembros_editor(nom_ags, todos + _falta, f"agmem_{_ag['ID']}", _act)
             if len(_sel) > 12:
                 st.warning(t("{n} projects: each change is a write to the sheet; it may "
                              "take a few seconds.").replace("{n}", str(len(_sel))))
@@ -4868,15 +4859,19 @@ def _panel_agrupaciones(grupo: str):
                          key=f"agmemsave_{_ag['ID']}", width="stretch"):
                 # v563 · sin cambios no es un éxito (salía en verde): aviso neutro, y sin
                 # tocar la hoja.
-                if set(_sel) == set(_act) and all(abs(float(_sel[k]) - float(_act[k])) < 1e-9
-                                                  for k in _sel):
+                if _malos:
+                    st.error(_aviso_pesos(_malos))           # v767 · D1
+                elif set(_sel) == set(_act) and all(abs(float(_sel[k]) - float(_act[k])) < 1e-9
+                                                    for k in _sel):
                     flash.info(t("No changes to save."))
                     st.rerun()
-                with st.spinner(t("Saving…")):
-                    ok, msg = P.set_grouping_members(_ag["ID"], _sel, grupo)
-                (flash.exito if ok else st.error)(msg)
-                if ok:
-                    st.rerun()
+                else:
+                    # ⚠️ v767 · Codex AGL04: con lo que se VIO (`antes`): solo se escribe lo que se cambió aquí
+                    with st.spinner(t("Saving…")):
+                        ok, msg = P.set_grouping_members(_ag["ID"], _sel, grupo, antes=_act)
+                    (flash.exito if ok else st.error)(msg)
+                    if ok:
+                        st.rerun()
         with st.expander(t(":material/delete: Delete group"), key=f"exp_agr_del_{_ag['ID']}"):
             st.caption(t("The projects are not deleted; they are only ungrouped."))
             _ok_del = ui.confirmar_borrado("del_agr_ok", t("I confirm I want to delete this group"))
@@ -4911,10 +4906,12 @@ def _panel_agrupaciones(grupo: str):
         _sf = f"_{_ng}" if _ng else ""
         nom = st.text_input(t("Group name"), key=f"nueva_agr_nom{_sf}")
         des = st.text_input(t("Description (optional)"), key=f"nueva_agr_des{_sf}")
-        _nuevos = _miembros_editor(nom_ags, todos, f"agmem_nueva{_sf}")
+        _nuevos, _malos_n = _miembros_editor(nom_ags, todos, f"agmem_nueva{_sf}")
         if st.button(t("Create group"), key="nueva_agr_btn", width="stretch"):
             if not nom.strip():
                 st.error(t("The name is required."))
+            elif _malos_n:
+                st.error(_aviso_pesos(_malos_n))             # v767 · D1: ni se crea
             else:
                 ok, res = P.create_grouping(grupo, nom.strip(), des.strip())
                 if not ok:
@@ -4924,7 +4921,11 @@ def _panel_agrupaciones(grupo: str):
                     if _nuevos:
                         with st.spinner(t("Assigning projects…")):
                             ok2, msg2 = P.set_grouping_members(res, _nuevos, grupo)
-                        _n = len(_nuevos)
+                        # ⚠️ v767 · Codex AGL03: los que de verdad quedaron en ella (decía los marcados, con uno fallido)
+                        try:
+                            _n = len(P.list_projects(grupo=grupo, agrupacion_id=res, incluir_archivados=True))
+                        except Exception:
+                            _n = len(_nuevos) if ok2 else 0
                         if not ok2:
                             flash.aviso(t("Group created, but: {m}").replace("{m}", str(msg2)))
                     flash.exito(
@@ -8262,15 +8263,20 @@ def _loc_datos(grupo):
     from core import expenses as E          # ⚠️ import LOCAL: así lo hace este módulo
     locs = P.list_locations(grupo, incluir_cerradas=True)
     horas, costos, alarmas = {}, {}, {}
+    # ⚠️ v767 · Codex AIL05: una lectura fallida dejaba «0 h / $0» sin decir nada. Se apunta y la lista lo dice.
+    fallos = []
     try:
         horas = P.project_hours_bulk(grupo)          # v422: ya incluye las internas
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning("projects_ui._loc_datos: horas de %s: %s", grupo, e)
+        fallos.append("hours")
     try:
         costos = {str(f["id"]): f for f in E.group_expenses(grupo)["proyectos"]
                   if f.get("interno")}
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning("projects_ui._loc_datos: costes de %s: %s", grupo, e)
+        fallos.append("costs")
+    st.session_state["_loc_fallos"] = fallos
     try:
         if alerts.is_configured():
             alarmas = alerts.open_counts_all()
@@ -8760,6 +8766,12 @@ def render_localizaciones(grupo: str):
         _nueva_localizacion_form(grupo, abierto=True)
         return
 
+    if st.session_state.get("_loc_fallos"):
+        # v767 · AIL05: lo que no se pudo leer, a la vista (las cifras de abajo saldrían a 0)
+        st.warning(t(":material/sync_problem: The {x} could not be read right now, so the figures below may show 0. "
+                     "Try again in a minute.",
+                     x=t("hours and costs") if len(st.session_state["_loc_fallos"]) > 1
+                     else {"hours": t("hours"), "costs": t("costs")}.get(st.session_state["_loc_fallos"][0], "")))
     if _vis:
         _loc_kpis(_vis, horas, costos)
     st.caption(t("Offices, stores and workshops: this is where people clock in, do the pre-start and charge admin costs. **They have no schedule and no progress, and their cost is never charged to a project or job or invoiced to a client.**"))

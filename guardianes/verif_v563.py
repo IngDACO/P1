@@ -116,7 +116,9 @@ _f = [dt.date(2026, 9, 7) + dt.timedelta(days=i * 5) for i in range(12)]
 P.grouping_curve = lambda gid, g: {"fechas": _f, "plan": [min(100, i * 9) for i in range(12)],
                                    "real": [0.0 if d <= _hoy else None for d in _f], "hoy": _hoy}
 st.session_state.setdefault("_LLAMADAS", [])
-def _set(gid, sel, g):
+# ⚠️ CADUCADO por v767 (a propósito): guardar pasa `antes=` (lo que enseñaba el editor) para escribir solo lo que la
+# persona cambió (Codex AGL04). El sustituto lo acepta; lo que se comprueba aquí sigue igual.
+def _set(gid, sel, g, antes=None):
     st.session_state["_LLAMADAS"].append(("set", gid, dict(sel)))
     return True, "2 project(s) updated."
 P.set_grouping_members = _set

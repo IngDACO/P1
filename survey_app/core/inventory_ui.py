@@ -114,12 +114,10 @@ def _fecha_input(label, valor, key, desde_hoy=False):
     """date_input opcional (None permitido) → devuelve ISO o ''.
 
     v599 · `desde_hoy`: no deja elegir un día pasado (la devolución prevista)."""
-    d0 = None
-    try:
-        from datetime import date
-        d0 = date.fromisoformat(str(valor)[:10]) if str(valor).strip() else None
-    except Exception:
-        d0 = None
+    # ⚠️ v767 · A15 (Codex BAL04): `num.parse_date`, día primero. Con `fromisoformat` un «03/12/2026» salía vacío, y
+    # al guardar una nota se perdían la fecha de compra (con ella, la depreciación) y la de la revisión (su alerta).
+    from core.num import parse_date as _pdt
+    d0 = _pdt(valor)
     _kw = {"min_value": clock.today()} if desde_hoy else {}
     # ⚠️ v600 · que se pueda VACIAR: creado con la fecha, se borraba en pantalla y se enviaba la
     # de antes (la revisión de un activo no se podía quitar, visto en producción)
@@ -914,6 +912,11 @@ def _registro(grupo):
             return
         if not categoria:                            # v691 · H8
             st.error(t("Choose the category."))
+            return
+        # v767 · Codex BA10/BAL03: la compra en el futuro se dice ANTES de subir la foto (si no, quedaba en Drive suelta)
+        _pc = INV.problema_compra(f_compra)
+        if _pc:
+            st.error(_pc)
             return
         _dups = INV.homonimos(grupo, nombre, serie)
         if _dups and not st.session_state.get(_k_dup(nombre, serie)):

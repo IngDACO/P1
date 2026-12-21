@@ -58,9 +58,10 @@ ROTURAS = [
      SPR, '"fin": _ds[-1] if (_ds and _det[o]["pct"] >= 100) else ""',
      '"fin": _ds[0] if (_ds and _det[o]["pct"] >= 100) else ""'),
 
+    # v767 · re-anclada: la fecha se lee con `num.parse_date` (A15); la misma rotura (sin el tope de hoy)
     ("una fecha del FUTURO llega a la hoja (avance dibujado antes de pasar)",
-     SPR, "return min(_dt.date.fromisoformat(s), hoy).isoformat()",
-     "return _dt.date.fromisoformat(s).isoformat()"),
+     SPR, "return min(_d, hoy).isoformat()",
+     "return _d.isoformat()"),
 
     ("los creditos de antes de v525 (sin `WorkDate`) dejan de contar para las fechas",
      SPR, 'for k in ("WorkDate", "Updated"):', 'for k in ("WorkDate",):'),

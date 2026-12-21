@@ -170,16 +170,22 @@ def _ev_false_car(ctx):
     return PARCIAL, "The false car is not marked as installed yet"
 
 
+def quienes_trabajaron(ctx) -> dict:
+    """`{login: último día}` de quien FICHÓ en la obra o FIRMÓ una de sus charlas (v694, H25 del ciclo 6: helper 1
+    firmó el Pre-Start de C6 sin fichar, y sin Working at Heights: no salía en ningún sitio). v767 · Codex BGL04: es lo
+    que comprueba (l) y lo que adjunta el paquete, de UN sitio: se comprobaban dos y se adjuntaba la del que fichó."""
+    trabajaron = dict(ctx.get("trabajaron") or {})      # {login: ultima fecha trabajada}
+    for u, d in _asistieron(ctx).items():
+        if str(d) > str(trabajaron.get(u) or ""):
+            trabajaron[u] = d
+    return trabajaron
+
+
 def _ev_installer_certs(ctx):
     """⚠️ No basta con que la persona TENGA un certificado: tiene que estar vigente el
     día que trabajó. Un ticket que venció a mitad de obra es exactamente lo que una
     auditoría busca, y es un cruce que solo se puede hacer teniendo las dos cosas."""
-    trabajaron = dict(ctx.get("trabajaron") or {})      # {login: ultima fecha trabajada}
-    # v694 · H25 del ciclo 6: quien FIRMÓ la charla estuvo en la obra ese día, haya fichado o no (helper 1 firmó el
-    # Pre-Start de C6 sin fichar, y sin Working at Heights: no salía en ningún sitio)
-    for u, d in _asistieron(ctx).items():
-        if str(d) > str(trabajaron.get(u) or ""):
-            trabajaron[u] = d
+    trabajaron = quienes_trabajaron(ctx)                # v767 · la misma lista que adjunta el paquete
     if not trabajaron:
         return FALTA, "Nobody recorded as having worked on this project"
     creds = ctx.get("credenciales") or {}         # {login: [fecha de vencimiento|None]}

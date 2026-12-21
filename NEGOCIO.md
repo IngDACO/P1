@@ -45,13 +45,15 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 **Gestión de la obra**
 - Cronograma (Gantt) + curva S real vs planificada + proyección de adelanto/retraso (earned value).
 - **Cartera** de proyectos con salud, retraso, alarmas y presupuesto; agrupaciones (un edificio con
-  varios elevadores) con fecha de entrega del conjunto.
+  varios elevadores) con fecha de entrega del conjunto. Desde v767 cada elevador pesa al menos 0.1 en su
+  agrupación, y guardarla escribe solo lo que se cambió (no pisa lo que otra persona añadió a la vez).
 - **Planificación de cuadrilla**: tablero semanal editable en sitio, vista por día con horarios,
   disponibilidad, cobertura, choques de turno y **plan vs real** contra lo fichado.
 - **Ruta del día**: las obras en el mapa, ordenadas para ir a terreno, con navegación.
 - **Avance por actividades y parte diario** (v512-v525): el técnico marca qué hizo contra un
   catálogo ponderado, o lo cuenta en texto y la app le **propone** qué acreditar; solo cuenta lo que
-  él confirma.
+  él confirma. Desde v767, si guarda el mismo parte otra vez se le pregunta antes, y el asistente no
+  lo duplica.
 - **Localizaciones internas** (oficina, almacén, taller): se fichan y se les cargan gastos, pero
   **nunca** se facturan — su costo es estructura.
 - **Archivos de la obra con revisiones** (v748): un informe, un certificado o una matriz puede tener
@@ -131,7 +133,9 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   fecha): las de la oficina salen en el Home para marcarlas, las de cada uno en su obra, y lo vencido en rojo.
 - **Daily False Car Checklist** (v636-v638, v717-v718): el formato en papel, digitalizado dentro del
   Pre-Start; lo hace el encargado. Y una regla del usuario: **sin el Pre-Start (y el false car)
-  firmados no se ficha la salida** (v717).
+  firmados no se ficha la salida** (v717). Desde v767 el Pre-Start ofrece las mismas obras que el fichaje
+  (quien ficha en una obra puede hacer su Pre-Start), y toda fecha de la hoja se lee igual en toda la
+  app, también la escrita «03/12/2026».
 - **Trabajos que no son obra** (JOB-####, v726-v728): entregas, jaulas, andamios, reparaciones —
   con su precio, su coste, su factura y su ganancia, sin el plan de una instalación.
 - **El dinero de la obra, más cerrado** (ciclos 1-7, v663-v706): la certificación **es** la factura
@@ -481,4 +485,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 22/12/2026 (v532-v766).*
+*Última puesta al día del estado de hecho: 22/12/2026 (v532-v767).*

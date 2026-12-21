@@ -19,7 +19,7 @@ from core import auth, clock
 from core import clientes as C
 from core import invoices as I
 from core import projects as P
-from core.num import num as _num, pct as _pct
+from core.num import num as _num, pct as _pct, parse_date as _pdt
 from core import tabla
 from core import theme as _T0
 from core.maps import literal_md
@@ -290,7 +290,8 @@ def _detalle_factura(grupo, fid):
               t("due {v}").replace("{v}", _dmy(f.get("ExpiryDate")))]
     if est == "vencida":
         try:
-            _dias = (clock.today(grupo) - pd.Timestamp(str(f.get("ExpiryDate"))[:10]).date()).days
+            # ⚠️ v767 · A15 (Codex BBL04): `pd.Timestamp("03/12/2026")` es el 12 de marzo (281 días de retraso)
+            _dias = (clock.today(grupo) - _pdt(f.get("ExpiryDate"))).days
             _fecha.append(":red[" + t("{n} days overdue").replace("{n}", str(_dias)) + "]")
         except Exception:
             pass

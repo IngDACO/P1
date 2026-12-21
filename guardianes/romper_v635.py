@@ -46,10 +46,11 @@ ROTURAS = [
      [("""        if _ya is not None:
             return True, str(_ya.get("ID", ""))
 """, "")]),
+    # v767 · re-anclada: el freno solo vale con `unico` (la nota de reabrir pasa `unico=False`); la misma rotura
     ("otro autor no puede decir lo mismo", M,
      [("""                    and str(c.get("CreatedBy", "")) == str(autor)
-                    and normaliza(c.get("Text")) == normaliza(_txt)), None)
-""", """                    and normaliza(c.get("Text")) == normaliza(_txt)), None)
+                    and normaliza(c.get("Text")) == normaliza(_txt)), None) if unico else None
+""", """                    and normaliza(c.get("Text")) == normaliza(_txt)), None) if unico else None
 """)]),
     ("⚠️ el ID no pasa por el generador común", M,
      [('        return hojas.siguiente_id_libre("TKC-", n, propia=SHEET_COM)\n', '        return "TKC-%04d" % (n + 1)\n')]),

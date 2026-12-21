@@ -197,13 +197,17 @@ _au = ast.parse(_ui)
 _pops = [n for n in ast.walk(_au)
          if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "pop"
          and any(getattr(a, "id", "") == "_k" for a in n.args)]
-_marcas, _marcas_ok, _vacia, _vacia_por_marca = 0, 0, 0, 0
+# ⚠️ v767 · al día con su razón: «No, do not save it» de un parte REPETIDO (Codex AC10) también vacía la caja: ese
+# texto ya está en la hoja (`DL.igual` lo encontró), así que no se pierde nada. Es la ÚNICA otra marca permitida.
+_marcas, _marcas_ok, _vacia, _vacia_por_marca, _marcas_no = 0, 0, 0, 0, 0
 for _n in ast.walk(_au):
     if isinstance(_n, ast.If):
         _seg = ast.get_source_segment(_ui, _n) or ""
         _cuerpo = "\n".join(ast.unparse(b) for b in _n.body)
         if "session_state[_kv] = True" in _cuerpo and _seg.lstrip().startswith("if ok"):
             _marcas_ok += 1
+        if "session_state[_kv] = True" in _cuerpo and "_dl_dup_no_" in ast.unparse(_n.test):
+            _marcas_no += 1
         if "session_state[_k] = ''" in _cuerpo and "pop(_kv" in ast.unparse(_n.test):
             _vacia_por_marca += 1
 for _n in ast.walk(_au):
@@ -212,9 +216,10 @@ for _n in ast.walk(_au):
         _marcas += _s.startswith("st.session_state[_kv] = True")
         _vacia += _s.startswith("st.session_state[_k] = ")
 chk("la caja de texto SOLO se vacía si la hoja confirmó",
-    not _pops and _marcas == 1 and _marcas_ok == 1 and _vacia == 1 and _vacia_por_marca == 1,
-    "pop(_k)=%d marcas=%d en_if_ok=%d vaciados=%d por_marca=%d"
-    % (len(_pops), _marcas, _marcas_ok, _vacia, _vacia_por_marca))
+    not _pops and _marcas == 1 + _marcas_no and _marcas_no <= 1 and _marcas_ok == 1 and _vacia == 1
+    and _vacia_por_marca == 1,
+    "pop(_k)=%d marcas=%d en_if_ok=%d del_no=%d vaciados=%d por_marca=%d"
+    % (len(_pops), _marcas, _marcas_ok, _marcas_no, _vacia, _vacia_por_marca))
 
 # ═════════════════════════════════════════════════════════════════
 sec("4. Lo que NO es un parte se rechaza ANTES de tocar la hoja")
@@ -373,8 +378,9 @@ chk("...y su vista no llama ni a `crear` ni a `borrar`", not _escribe)
 _fc = next((n for n in ast.walk(_aui)
             if isinstance(n, ast.FunctionDef) and n.name == "render_campo"), None)
 _seg = ast.get_source_segment(_ui, _fc) or ""
+# v767 · al día con su razón: «de HOY» compara la FECHA (`num.parse_date`, Codex A15), no el texto (`_hoy_txt`)
 chk("la del campo solo ofrece borrar lo PROPIO y de HOY",
-    'Author"' in _seg and "_hoy_txt" in _seg)
+    'Author"' in _seg and '_pd_hoy(r.get("Date")) == _hoy' in _seg)
 
 print("")
 print("=" * 70)

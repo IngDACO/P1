@@ -52,7 +52,7 @@ def asistencia(pid, grupo, prj) -> dict:
     trabajaron, dias = {}, {}
     try:
         from core import timeclock as TC
-        _nom = str(prj.get("Name", "") or "")
+        _nom = P.nombre_de_respaldo(pid, prj.get("Name", "") or "", grupo)    # v767 · AIL04
         for r in (P._fichajes_visibles(grupo) or []):
             if not TC.es_del_proyecto(r, pid, _nom):
                 continue

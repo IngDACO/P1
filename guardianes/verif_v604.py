@@ -363,10 +363,9 @@ chk("…y si lo borra, Drive primero y después la fila",
     [w[0] for w in _ss(at, "_W") if w[0] != "minis"][-2:] == ["drive_delete", "delete_item"], _ss(at, "_W"))
 
 print("\n7. Ninguna fecha cortada como texto se PINTA en ISO (en toda la app)")
-_exentas = {("handover_ui.py", "str(r.get('Clock In', '') or '')[:10]"),      # calcula la más reciente
-            ("invoices_ui.py", "str(f.get('ExpiryDate'))[:10]"),               # cuenta los días de retraso
-            # v724 · el DÍA (ISO) de un mensaje, para buscar la obra de esa persona ese día: no se pinta
-            ("whatsapp_ui.py", "str(r.get('Date', ''))[:10]")}
+# ⚠️ v767 · al día con su razón: los cortes de Invoices (`ExpiryDate`) y de WhatsApp (`Date`) se fueron: toda fecha
+# de la hoja se lee con `num.parse_date` (Codex A15). Queda el de Handover, que es también el caso conocido de la sonda.
+_exentas = {("handover_ui.py", "str(r.get('Clock In', '') or '')[:10]")}      # calcula la más reciente
 _hall = []
 for f in sorted(os.listdir(os.path.join(RAIZ, "core"))):
     if not f.endswith("_ui.py"):
@@ -383,8 +382,8 @@ for f in sorted(os.listdir(os.path.join(RAIZ, "core"))):
             if p is None and (f, ast.unparse(n)) not in _exentas:
                 _hall.append("%s:%d %s" % (f, n.lineno, ast.unparse(n)[:60]))
 chk("⚠️ todo `…Date…[:10]` de pantalla va por `dmy` (Library salía «2026-09-28»)", not _hall, _hall)
-chk("…la sonda SABE verlo: el corte de Invoices (exento con su razón) existe de verdad",
-    'str(f.get("ExpiryDate"))[:10]' in fuente("core/invoices_ui.py"))
+chk("…la sonda SABE verlo: el corte de Handover (exento con su razón) existe de verdad",
+    'str(r.get("Clock In", "") or "")[:10]' in fuente("core/handover_ui.py"))
 
 print("\n=== %d ok · %d fallo(s) ===" % (n_ok, len(fallos)))
 for f in fallos:

@@ -36,7 +36,8 @@ ROTURAS = [
     ("⚠️ fuera de hora también manda", RE, [("""    if not ignorar_hora and not toca(ahora):\n""", """    if False:\n""")]),
     ("hasta las 12", RE, [("""HORA_DESDE, HORA_HASTA = 7, 11 """, """HORA_DESDE, HORA_HASTA = 7, 12 """)]),
     ("las 11 aún cuentan", RE, [("""    return HORA_DESDE <= ahora.hour < HORA_HASTA\n""", """    return HORA_DESDE <= ahora.hour <= HORA_HASTA\n""")]),
-    ("⚠️ dos veces el mismo día", RE, [("""        if str(r.get("LastSent", "")).strip()[:10] == hoy:\n""", """        if False:\n""")]),
+    # v767 · re-anclada: `LastSent` se lee con `num.parse_date` (A15); la misma rotura
+    ("⚠️ dos veces el mismo día", RE, [("""        if _pdt(r.get("LastSent")) == hoy:""", """        if False:""")]),
     # ── A quién ──
     ("⚠️ también a quien no es administrador", RE, [("""            if str(u.get("Role", "")).strip().lower() == "administrator"\n""", """            if True\n""")]),
     ("⚠️ también a un administrador dado de baja", RE, [("""\n            and str(u.get("Active", "SI")).strip().upper() in auth._ACTIVE_OK}""", """}""")]),

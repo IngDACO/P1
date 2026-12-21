@@ -132,7 +132,48 @@ def _tabla(filas_tabla, anchos, cabecera=True):
     return tb
 
 
-def indice_obra(prj, filas, res, malos, acts, incluidos, fuera, empresa, preparado, fecha) -> bytes:
+# v767 · Codex BGL05: con 97 actas o más en un requisito, sus nombres en UNA celda no cabían en una página y el ZIP
+# no salía (reportlab no parte una celda). En la celda, hasta estos; si hay más, los primeros y «and N more», y la
+# lista entera en párrafos debajo (un párrafo sí se parte entre páginas).
+_EN_CELDA = 4
+_LARGO_CELDA = 80
+
+
+def _corto(nombre, n=_LARGO_CELDA) -> str:
+    s = str(nombre or "")
+    return s if len(s) <= n else s[:n - 1] + "…"
+
+
+def en_celda(nombres) -> str:
+    """v767 · BGL05 · Lo que va en la celda «In this package» de un requisito."""
+    nombres = list(nombres or [])
+    if not nombres:
+        return "—"
+    if len(nombres) <= _EN_CELDA:
+        return ", ".join(_corto(x) for x in nombres)
+    return d("{n} files: {l}, and {m} more (listed below)", n=len(nombres),
+             l=", ".join(_corto(x) for x in nombres[:3]), m=len(nombres) - 3)
+
+
+def nota_credenciales(trabajaron, creds, nombres=None) -> str:
+    """v767 · Codex BGL04 · Lo que (l) comprueba y lo que adjunta, dicho en el índice: se comprobaban dos y se
+    adjuntaba una sin explicar por qué."""
+    nombres = nombres or {}
+    quien = {str(u).strip() for u in (trabajaron or {}) if str(u).strip()}
+    if not quien:
+        return ""
+    con = {str(c.get("User", "") or "").strip().lower() for c in (creds or [])
+           if str(c.get("DriveID", "") or "").strip()}
+    sin = sorted(nombres.get(u, u) for u in quien if u.lower() not in con)
+    txt = d("(l) checks the credentials of the {n} people who clocked in here or signed a Pre-Start, and attaches "
+            "the credential files that are in the app.", n=len(quien))
+    if sin:
+        txt += " " + d("No credential file in the app for: {l}.", l=", ".join(sin))
+    return txt
+
+
+def indice_obra(prj, filas, res, malos, acts, incluidos, fuera, empresa, preparado, fecha,
+                nota_l="") -> bytes:
     """El índice de UNA obra: cabecera, el resumen, los requisitos con lo que va en el paquete, lo que no cuadra, las
     fechas reales de las actividades (el requisito c) y el aviso de que no es un certificado."""
     from reportlab.lib.pagesizes import A4
@@ -166,14 +207,24 @@ def indice_obra(prj, filas, res, malos, acts, incluidos, fuera, empresa, prepara
     h.append(Spacer(1, 5))
     filas_t = [[P_("", "c"), P_(d("Item"), "c"), P_(d("Status"), "c"), P_(d("Detail"), "c"),
                 P_(d("In this package"), "c")]]
+    _largas = []
     for f in sorted(filas, key=lambda x: (x["letra"] == "FC", x["letra"])):
         _inc = incluidos.get(f["clave"]) or []
-        _en = ", ".join(_inc) if _inc else "—"            # la carpeta es la del requisito: solo los nombres
+        _en = en_celda(_inc)                              # la carpeta es la del requisito: solo los nombres (v767)
+        if len(_inc) > _EN_CELDA:
+            _largas.append((f, _inc))
         filas_t.append([P_(f["letra"], "c"), P_(f["nombre"], "c"),
                         Paragraph('<font color="%s">%s</font>' % (_COLOR.get(f["estado"], "#333333"),
                                                                   esc_pdf(_txt_estado(f["estado"]))), E["c"]),
                         P_(f["detalle"], "c"), P_(_en, "c")])
     h.append(_tabla(filas_t, [9 * mm, 42 * mm, 17 * mm, 58 * mm, 54 * mm]))
+    if nota_l and "installer_certs" in {f["clave"] for f in filas}:
+        h.append(Spacer(1, 3))
+        h.append(P_(nota_l, "c"))                         # v767 · BGL04
+    if _largas:                                           # v767 · BGL05: la lista entera, en párrafos
+        h.append(P_(d("Files in this package"), "h"))
+        for f, _inc in _largas:
+            h.append(P_("%s · %s (%d): %s" % (f["letra"], f["nombre"], len(_inc), ", ".join(_inc)), "c"))
     if malos:
         h.append(P_(d("What does not add up"), "h"))
         for m in malos:
@@ -280,7 +331,8 @@ def _meter_obra(z, pid, grupo, prj, preparado, fecha, bajar, prefijo="", acumula
             creds = CR.list_group(grupo) or []
     except Exception as e:
         logger.warning("handover_pack: credenciales de %s: %s", grupo, e)
-    plan = ficheros_de(filas, docs, creds, ctx.get("trabajaron") or {}, ctx.get("nombres") or {})
+    _quien = H.quienes_trabajaron(ctx)               # v767 · BGL04: los mismos que comprueba (l)
+    plan = ficheros_de(filas, docs, creds, _quien, ctx.get("nombres") or {})
     incluidos, fuera, n = {}, [], 0
     por_clave = {f["clave"]: f for f in filas}
     for f in filas:                                 # en el orden del índice
@@ -302,7 +354,8 @@ def _meter_obra(z, pid, grupo, prj, preparado, fecha, bajar, prefijo="", acumula
             acumulado += len(datos)
             n += 1
     pdf = indice_obra(prj, filas, res, malos, ctx.get("acts") or [], incluidos, fuera,
-                      _empresa(grupo), preparado, fecha)
+                      _empresa(grupo), preparado, fecha,
+                      nota_l=nota_credenciales(_quien, creds, ctx.get("nombres") or {}))
     z.writestr("%s00 Index %s.pdf" % (prefijo, seguro(pid)), pdf)
     _orden = sorted(filas, key=lambda x: (x["letra"] == "FC", x["letra"]))
     return {"res": res, "n": n, "fuera": fuera, "incluidos": incluidos, "bytes": acumulado,
@@ -327,7 +380,7 @@ def huella_obra(pid, grupo, prj=None) -> str:
     from core import credentials as CR
     if CR.is_configured():
         creds = CR.list_group(grupo) or []
-    plan = ficheros_de(filas, docs, creds, ctx.get("trabajaron") or {}, ctx.get("nombres") or {})
+    plan = ficheros_de(filas, docs, creds, H.quienes_trabajaron(ctx), ctx.get("nombres") or {})    # v767
     acts = [[a.get(k) for k in ("Order", "Name", "Progress", "ActualStartDate", "ActualEndDate")]
             for a in (ctx.get("acts") or [])]
     cab = [prj.get(k) for k in ("ID", "Name", "Client", "Location", "NS", "Status", "StartDate", "EndDateEst")]

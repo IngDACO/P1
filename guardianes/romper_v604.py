@@ -127,9 +127,10 @@ ROTURAS = [
      [('        st.session_state["_lib_up_gen"] = st.session_state.get("_lib_up_gen", 0) + 1\n', '')]),
     ("lo archivado deja de abrirse", LU,
      [('        _abrir(msg, [msg], "docs")             # v604 · y se ABRE lo archivado\n', '')]),
+    # v767 · re-anclada: la condición perdió el `dr is not None` (sin Drive sale antes); la misma rotura
     ("⚠️ se borra la ficha aunque Drive no borre el archivo", LU,
-     [('                if _did and dr is not None and not dr.delete(_did):\n',
-       '                if _did and dr is not None and not (dr.delete(_did) or True):\n')]),
+     [('                if _did and not dr.delete(_did):\n',
+       '                if _did and not (dr.delete(_did) or True):\n')]),
     ("el catálogo vuelve a quedarse con lo tecleado", LU,
      [('                    st.session_state["_lib_cat_gen"] = _g + 1\n', '')]),
 ]

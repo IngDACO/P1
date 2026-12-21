@@ -7,7 +7,6 @@ cada usuario ve las suyas en solo lectura. Las que están por vencer/vencidas en
 al radar del admin (admin_digest) y se avisan por email/Telegram (deduplicado).
 """
 import logging
-from datetime import datetime
 
 import streamlit as st
 
@@ -105,12 +104,8 @@ def _col(h):
 
 
 def _parse(d):
-    for f in ("%Y-%m-%d", "%d/%m/%Y"):
-        try:
-            return datetime.strptime(str(d).strip()[:10], f).date()
-        except Exception:
-            pass
-    return None
+    from core.num import parse_date               # v767 · A15: UNA manera de leer una fecha
+    return parse_date(d)
 
 
 def status(vencimiento) -> str:

@@ -900,7 +900,17 @@ def nueva_version(cid, creado_por="") -> tuple:
     c = get_cotizacion(cid)
     if not c:
         return False, t("Quote not found.")
-    ok, nuevo = crear(c.get("Group"), c.get("ClientID"), c.get("ClientName"),
+    # ⚠️ v767 · Codex AKL04: la v2 es un documento NUEVO: lleva el nombre del cliente de hoy (por su ID), no el que
+    # tenía cuando se mandó la v1. Si la ficha no se encuentra, el que traía.
+    _cli = str(c.get("ClientName", "") or "")
+    try:
+        from core import clientes as _CL
+        _f = _CL.get_cliente(str(c.get("ClientID", "") or "")) if str(c.get("ClientID", "") or "").strip() else {}
+        if _f and str(_f.get("Group", "")) == str(c.get("Group", "")) and str(_f.get("Name", "") or "").strip():
+            _cli = str(_f.get("Name"))
+    except Exception as e:
+        logger.warning("quotes.nueva_version: el nombre del cliente de %s: %s", cid, e)
+    ok, nuevo = crear(c.get("Group"), c.get("ClientID"), _cli,
                       lineas_de(c), _num(c.get("TaxPct")),
                       nota=str(c.get("Note", "")), creado_por=creado_por,
                       origen=str(c.get("ID", "")), numero=str(c.get("Number", "")) or None,

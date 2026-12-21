@@ -16,7 +16,7 @@ ejecuta arriba, antes de pintar nada, y deja su aviso con `flash` + `st.rerun()`
 """
 import html
 import logging
-from datetime import date, time, timedelta
+from datetime import time, timedelta
 
 import streamlit as st
 
@@ -25,7 +25,7 @@ from core import jobs as J
 from core import projects as P
 from core import theme as T
 from core.i18n import t
-from core.num import dmy
+from core.num import dmy, num as _num, parse_date as _pdt
 from core import ui_common as ui
 
 logger = logging.getLogger(__name__)
@@ -64,10 +64,7 @@ def _chip_tipo(job) -> str:
 
 
 def _a_date(x):
-    try:
-        return date.fromisoformat(J._iso(x)) if J._iso(x) else None
-    except Exception:
-        return None
+    return _pdt(x)                     # v767 · A15: día primero, como toda fecha de la hoja
 
 
 def _a_time(hhmm):
@@ -136,6 +133,42 @@ def _hm(h) -> str:
 def _diferir(accion, jid, **kw) -> None:
     st.session_state["_job_accion"] = {"a": accion, "jid": jid, **kw}
     st.rerun()
+
+
+def _drive_listo() -> bool:
+    try:
+        from core import drive_store
+        return bool(drive_store.is_configured())
+    except Exception:
+        return False
+
+
+def _enviar_hecho(jid, clave, nota, fotos, marcados=None) -> None:
+    """v767 · Codex ALL04: «Done» con foto y Drive SIN conectar perdía la foto sin decirlo (el trabajo quedaba hecho
+    y la foto en ninguna parte). Ahora se pregunta antes: seguir sin la foto o esperar."""
+    _fot = [(f.name, f.getvalue(), getattr(f, "type", "") or "image/jpeg") for f in (fotos or [])]
+    if _fot and not _drive_listo():
+        st.session_state[f"_job_sinfoto_{clave}"] = True
+        st.rerun()
+    st.session_state.pop(f"_job_sinfoto_{clave}", None)
+    _diferir("hecho", jid, nota=nota, marcados=marcados, fotos=_fot)
+
+
+def _sin_foto_pendiente(jid, clave, nota, marcados=None) -> None:
+    """v767 · ALL04 · La pregunta de `_enviar_hecho`, con la nota y lo marcado de AHORA."""
+    if not st.session_state.get(f"_job_sinfoto_{clave}"):
+        return
+    with st.container(border=True, key=f"cpx_jobsf_{clave}"):
+        st.warning(t(":material/cloud_off: Drive is not connected, so the photo cannot be saved with the job. "
+                     "Send it without the photo, or try again later."))
+        _a, _b = st.columns(2)
+        if _a.button(t(":material/send: Send without the photo"), key=f"{clave}_sinfoto_si", type="primary",
+                     width="stretch"):
+            st.session_state.pop(f"_job_sinfoto_{clave}", None)
+            _diferir("hecho", jid, nota=nota, marcados=marcados, fotos=[])
+        if _b.button(t(":material/close: Cancel"), key=f"{clave}_sinfoto_no", width="stretch"):
+            st.session_state.pop(f"_job_sinfoto_{clave}", None)
+            st.rerun()
 
 
 def _hacer_pendiente(grupo) -> None:
@@ -386,7 +419,10 @@ def _precio(grupo, tp, pref, actual=None) -> dict:
                      if k == _MANUAL else _nom_serv.get(k, str(sid.get(k, {}).get("Name", k))))
     if el != _MANUAL:
         it = sid[el]
-        cant = b.number_input(t("Qty"), min_value=0.0, value=float(actual.get("cantidad", 1) or 1), step=1.0,
+        # ⚠️ v767 · Codex AL12/AL13/ALL03: la cantidad GUARDADA, también 0. Con `or 1` un 0 volvía a 1 y guardar
+        # solo una nota ponía $510 por facturar. El 1 es solo para una línea que aún no tiene cantidad.
+        _cant0 = _num((actual or {}).get("cantidad")) if "cantidad" in (actual or {}) else 1.0
+        cant = b.number_input(t("Qty"), min_value=0.0, value=float(_cant0), step=1.0,
                               key=f"{pref}_cant_{el}")
         costo = CAT.costo_de(it, cant)
         try:
@@ -994,8 +1030,8 @@ def _marcar_hecho_oficina(job) -> None:
         fotos = st.file_uploader(t("Photos (optional)"), key=f"jobd_fotos_{jid}", accept_multiple_files=True,
                                  type=["jpg", "jpeg", "png", "webp"])
         if st.button(t(":material/task_alt: Mark done"), type="primary", key=f"jobd_hecho_{jid}", width="stretch"):
-            _diferir("hecho", jid, nota=nota,
-                     fotos=[(f.name, f.getvalue(), getattr(f, "type", "") or "image/jpeg") for f in (fotos or [])])
+            _enviar_hecho(jid, f"jobd_{jid}", nota, fotos)
+        _sin_foto_pendiente(jid, f"jobd_{jid}", nota)
 
 
 def _editar(job, grupo, obras) -> None:
@@ -1202,8 +1238,8 @@ def _tarjeta_campo(j, usuario, grupo, obras, hoy) -> None:
             nota = st.text_input(t("One line"), key=f"jobc_nota_{jid}",
                                  placeholder=t("Delivered, docket signed by Greg"))
             if st.button(t("Send"), type="primary", width="stretch", key=f"jobc_env_{jid}"):
-                _diferir("hecho", jid, nota=nota, marcados=marcados,
-                         fotos=[(f.name, f.getvalue(), getattr(f, "type", "") or "image/jpeg") for f in (foto or [])])
+                _enviar_hecho(jid, f"jobc_{jid}", nota, foto, marcados)
+            _sin_foto_pendiente(jid, f"jobc_{jid}", nota, marcados)
 
 
 # ── La obra: «Jobs in this project» (pestaña Costs) ──────────────────────────

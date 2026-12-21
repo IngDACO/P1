@@ -1050,7 +1050,7 @@ def datos_asociados(pid: str) -> dict:
                 out[etiqueta] = 0
         try:
             out["Activities"] = len(list_activities(pid))
-            nom = str(_prj.get("Name", ""))
+            nom = nombre_de_respaldo(pid, _prj.get("Name", ""), _g)        # v767 · AIL04
             out["Time entries"] = sum(1 for r in _fichaje_records()
                                       if timeclock.es_del_proyecto(r, pid, nom))
         except Exception:
@@ -1540,9 +1540,28 @@ def save_activities(pid, edits) -> tuple:
 
 
 # ── Horas trabajadas (desde el fichaje) ──────────────────────────
+def nombre_de_respaldo(pid, nombre, grupo: str = None) -> str:
+    """v767 · Codex AIL04 · El nombre con que un fichaje SIN ID (de antes de v145) se reconoce como de `pid`, o "" si
+    otra obra, sede o trabajo de la empresa se llama igual (sin mayúsculas ni espacios): sin el ID no se sabe de cuál
+    es, y contaba en las dos (una obra y un taller con el mismo nombre). Lo usan todos los que cruzan por nombre."""
+    _n = str(nombre or "").strip().casefold()
+    if not _n or not str(pid or "").strip():
+        return str(nombre or "")
+    try:
+        _todos = list_projects(grupo=grupo, incluir_archivados=True, incluir_internos=True, incluir_trabajos=True)
+    except Exception as e:                     # sin la lista, el respaldo de siempre (no se pierden horas)
+        logger.warning("projects.nombre_de_respaldo(%s): %s", pid, e)
+        return str(nombre or "")
+    for p in _todos:
+        if str(p.get("ID", "")) != str(pid) and str(p.get("Name", "")).strip().casefold() == _n:
+            return ""
+    return str(nombre or "")
+
+
 def project_hours(proyecto_nombre: str, grupo: str = None, pid: str = "") -> float:
     """Horas del fichaje de un proyecto. Con `pid` cruza por ID (v145); si no, por nombre."""
     total = 0.0
+    proyecto_nombre = nombre_de_respaldo(pid, proyecto_nombre, grupo)      # v767 · AIL04
     # ⚠️ v380: también por aquí. Arreglé `project_hours_bulk` dando por hecho que era
     # la que usaban las tarjetas, y la cartera del PROPIETARIO llama a ESTA una vez por
     # obra — así que en pantalla seguían saliendo `0h` en las 12. Medir qué función
@@ -1564,7 +1583,7 @@ def project_hours_bulk(grupo: str = None) -> dict:
     que su nombre se resuelve contra los proyectos del grupo y tambien acaban
     sumando bajo el ID correcto.
     """
-    idx = {}                                   # nombre normalizado -> ID
+    idx, _rep = {}, set()                      # nombre normalizado -> ID; v767 · los repetidos (AIL04)
     # Mapa de resolucion, no lista: incluye archivados para que sus fichajes
     # historicos sigan sumando bajo su ID.
     # ⚠️ v422: e incluye las localizaciones internas por el MISMO motivo — es un mapa
@@ -1574,7 +1593,11 @@ def project_hours_bulk(grupo: str = None) -> dict:
                            incluir_trabajos=True):      # v726 · las horas de un trabajo son suyas
         n = str(p.get("Name", "")).strip().casefold()
         if n:
+            if n in idx and idx[n] != str(p.get("ID", "")):
+                _rep.add(n)                    # v767 · AIL04: dos con ese nombre → sin ID no es de ninguno
             idx[n] = str(p.get("ID", ""))
+    for n in _rep:
+        idx.pop(n, None)
     out = {}
     # ⚠️ v379: el fichaje vive en el libro del cliente. La sesión del PROPIETARIO no
     # tiene grupo, así que sin el ámbito leía el maestro y su cartera mostraba **0 h
@@ -1593,7 +1616,17 @@ def project_hours_bulk(grupo: str = None) -> dict:
 
 
 # ── Avance de una agrupación ─────────────────────────────────────
-def set_grouping_members(gid: str, miembros: dict, grupo: str = None) -> tuple:
+# v767 · D1 del usuario (Codex AG11/AGL02/AW12/AW13/AWL02): el peso de un ascensor en su agrupación, como mínimo esto.
+# Un 0 se guardaba como 1 sin decirlo (el avance del edificio se movía 15 puntos); ahora no se admite y se dice.
+PESO_MIN = 0.1
+
+
+def problema_peso(peso) -> bool:
+    """v767 · D1 · ¿Ese peso NO vale (no es un número, o es menor que `PESO_MIN`)?"""
+    return _num(peso, -1.0) < PESO_MIN - 1e-9
+
+
+def set_grouping_members(gid: str, miembros: dict, grupo: str = None, antes: dict = None) -> tuple:
     """Define QUÉ proyectos componen una agrupación. `miembros` = {pid: peso}.
 
     Desde v141 la agrupación se arma desde la agrupación (elegir sus proyectos),
@@ -1602,13 +1635,30 @@ def set_grouping_members(gid: str, miembros: dict, grupo: str = None) -> tuple:
 
     Los proyectos que estaban y ya no figuran se DESAGRUPAN (no se borran).
     Devuelve (ok, mensaje). ⚠️ Es 1 escritura por proyecto que cambia.
+
+    ⚠️ v767 · Codex AGL04: con `antes` (lo que enseñaba el editor) solo se escriben las filas que la persona CAMBIÓ.
+    Guardaba la tabla entera que vio y deshacía lo que otra sesión movió mientras tanto (un ascensor llevado a otra
+    agrupación volvía aquí). Y lo de ahora se lee FRESCO: una baja solo quita a quien sigue en ESTA agrupación.
+    D1: un peso menor que `PESO_MIN` no se guarda (antes `v or 1` volvía el 0 un 1 sin decirlo).
     """
+    _invalidate()                                      # v767 · lo de AHORA, no lo de hace 30 s
     actuales = {str(p.get("ID")): _num(p.get("WeightInGrouping"))
                 for p in list_projects(grupo=grupo, agrupacion_id=gid, incluir_archivados=True)}
-    nuevos = {str(k): float(v or 1) for k, v in (miembros or {}).items()}
+    nuevos = {str(k): _num(v, -1.0) for k, v in (miembros or {}).items()}
+    cambiados = None
+    if antes is not None:
+        _an = {str(k): _num(v, -1.0) for k, v in antes.items()}
+        cambiados = {p for p in set(nuevos) | set(_an)
+                     if (p in nuevos) != (p in _an) or (p in nuevos and abs(nuevos[p] - _an[p]) > 1e-9)}
+    _malos = [p for p, w in nuevos.items() if problema_peso(w) and (cambiados is None or p in cambiados)]
+    if _malos:
+        return False, t("The weight of a lift in its group has to be at least {m} (with 0 it would not count in the "
+                        "building's progress): {l}.", m=PESO_MIN, l=", ".join(_malos))
 
     cambios, errores = 0, []
     for pid, peso in nuevos.items():                   # altas y cambios de peso
+        if cambiados is not None and pid not in cambiados:
+            continue
         if pid not in actuales or abs(actuales[pid] - peso) > 1e-9:
             ok, msg = update_project(pid, {"GroupingID": gid,
                                            "WeightInGrouping": peso})
@@ -1616,14 +1666,16 @@ def set_grouping_members(gid: str, miembros: dict, grupo: str = None) -> tuple:
             if not ok:
                 errores.append(f"{pid}: {msg}")
     for pid in actuales:                               # bajas
-        if pid not in nuevos:
+        if pid not in nuevos and (cambiados is None or pid in cambiados):
             ok, msg = update_project(pid, {"GroupingID": "", "WeightInGrouping": 0})
             cambios += 1 if ok else 0
             if not ok:
                 errores.append(f"{pid}: {msg}")
 
     if errores:
-        return False, "  ·  ".join(errores[:3])
+        # ⚠️ v767 · Codex AGL03: con una fallida, lo que SÍ se guardó también (se decía solo el error, o «3 added»)
+        return False, t("{n} project(s) updated, but these could not be saved: {e}",
+                        n=cambios, e="  ·  ".join(errores[:3]))
     return True, (f"{cambios} " + t("project(s) updated.") if cambios
                   else t("No changes to save."))
 

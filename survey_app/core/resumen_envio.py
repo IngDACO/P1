@@ -172,11 +172,12 @@ def enviar_empresa(grupo, ignorar_hora=False) -> dict:
     if not ignorar_hora and not toca(ahora):
         cuenta["fuera_de_hora"] += len(filas)
         return cuenta
-    hoy = ahora.strftime("%Y-%m-%d")
+    from core.num import parse_date as _pdt
+    hoy = ahora.date()
     adm = _admins_activos(grupo)
     por_idioma = {}
     for n, r in filas:
-        if str(r.get("LastSent", "")).strip()[:10] == hoy:
+        if _pdt(r.get("LastSent")) == hoy:            # v767 · A15: por fecha
             cuenta["ya_hoy"] += 1
         elif str(r.get("User", "")).strip().lower() not in adm:
             cuenta["sin_permiso"] += 1

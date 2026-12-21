@@ -84,12 +84,12 @@ def _dia(r) -> str:
     """El DÍA del fichaje corregido, «Thu 09/10/2026» (v556). La tarjeta decía «Was
     05:46 → now 05:45» sin decir de qué jornada; solo el «Asked on», que es otra cosa."""
     from core.projects_ui import _fmt_fecha
+    from core.num import parse_date as _pdt
     for v in (r.get("NewValue"), r.get("OldValue")):
-        try:
-            d = datetime.strptime(str(v)[:10], "%Y-%m-%d")
-        except (TypeError, ValueError):
+        d = _pdt(v)                                   # v767 · A15
+        if d is None:
             continue
-        return f"{t(_DIAS[d.weekday()])} {_fmt_fecha(str(v)[:10])}"
+        return f"{t(_DIAS[d.weekday()])} {_fmt_fecha(d.isoformat())}"
     return "—"
 
 

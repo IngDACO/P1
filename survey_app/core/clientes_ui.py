@@ -390,9 +390,16 @@ def _detalle_cliente(grupo, key):
                       "Address": _dir, "Notes": _notas}
             _ren = None
             if cid:
-                ok, msg = C.update_cliente(cid, campos)
+                _cambia_nom = " ".join(str(_nom_f or "").split()) != str(f.get("Name", "") or "")
+                # ⚠️ v767 · Codex AK08/AKL03: el nombre se mira ANTES de guardar nada. Con uno vacío o repetido se
+                # guardaban el contacto y las notas y solo se decía el error del nombre.
+                _pn = C.problema_nombre(cid, _nom_f, grupo) if _cambia_nom else ""
+                if _pn:
+                    ok, msg = False, _pn
+                else:
+                    ok, msg = C.update_cliente(cid, campos)
                 # v690 · H2: el nombre, DESPUÉS de lo demás (si el resto no se puede guardar, tampoco se renombra)
-                if ok and " ".join(str(_nom_f or "").split()) != str(f.get("Name", "") or ""):
+                if ok and _cambia_nom:
                     ok, msg = C.renombrar(cid, _nom_f, grupo)
                     _ren = msg if ok else None
             else:

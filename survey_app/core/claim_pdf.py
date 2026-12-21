@@ -36,7 +36,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from core.i18n import d
-from core.num import num as _num, dmy
+from core.num import num as _num, dmy, parse_date as _pdt
 
 C_BRAND = colors.HexColor("#1a3a5c")
 C_LIGHT = colors.HexColor("#e8f1fb")
@@ -167,11 +167,11 @@ def generate_claim_pdf(rec: dict, variaciones: list = None, cliente: dict = None
         # ⚠️ v765 · A10 (AF07/AF08/AFL06): las aprobadas HASTA la fecha de esta reclamación (`DecidedDate`), no las de
         # hoy: el PDF de una vieja listaba variaciones aprobadas después, que su total congelado no incluye. Si aun así
         # no suman lo congelado (una aprobada el mismo día, después), va UNA línea con lo congelado, sin desglose.
-        _fecha_doc = str(rec.get("Date", "") or "")[:10]
+        _fecha_doc = _pdt(rec.get("Date"))           # v767 · A15: por FECHA (el texto «03/12» no compara)
         _aprob = [v for v in (variaciones or [])
                   if str(v.get("Status", "")) == "approved"
-                  and (not _fecha_doc or not str(v.get("DecidedDate", "") or "").strip()
-                       or str(v.get("DecidedDate", ""))[:10] <= _fecha_doc)]
+                  and (not _fecha_doc or _pdt(v.get("DecidedDate")) is None
+                       or _pdt(v.get("DecidedDate")) <= _fecha_doc)]
         if _aprob and abs(round(sum(_num(v.get("Amount")) for v in _aprob), 2) - round(_vv, 2)) > 0.005:
             _aprob = []
         for v in _aprob:

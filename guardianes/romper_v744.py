@@ -40,8 +40,9 @@ ROTURAS = [
     ("⚠️ reabrir no deja nada en el hilo de la tarea (R07)",
      TA, [("    if not hecho:\n        # ⚠️ v744 · B1 (R07 de Codex)", "    if False:\n        # ⚠️ v744 · B1 (R07 de Codex)")]),
     ("el comentario, de quien la HIZO y no de quien la reabre",
-     TA, [('comentar(tid, pid, r.get("Group"), texto_reabierta(r), quien)',
-           'comentar(tid, pid, r.get("Group"), texto_reabierta(r), r.get("DoneBy"))')]),
+     # v767 · re-anclada: la nota de reabrir pasa `unico=False` (AA08); la misma rotura
+     TA, [('comentar(tid, pid, r.get("Group"), texto_reabierta(r), quien, unico=False)',
+           'comentar(tid, pid, r.get("Group"), texto_reabierta(r), r.get("DoneBy"), unico=False)')]),
     ("⚠️ si el comentario falla, se calla",
      TA, [("        if not okc:\n            return True, t(\"Reopened, but",
            "        if False:\n            return True, t(\"Reopened, but")]),

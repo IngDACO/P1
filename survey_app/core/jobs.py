@@ -574,16 +574,20 @@ def marcar_hecho(jid, usuario, nota, fotos=(), marcados=None) -> tuple:
     if fotos:
         try:
             from core import drive_store
-            if drive_store.is_configured():
-                for nom, data, mime in fotos:
-                    _n = P.nombre_libre(jid, f"{clock.now().strftime('%Y-%m-%d %H-%M')} {nom}")
-                    fid = drive_store.upload(jid, _n, data, mime or "image/jpeg")
-                    # v742 · subida y SIN su línea en Files: va con el trabajo igual (no se vuelve a subir) y se dice
-                    _okd, _md = P.add_document(jid, _n, "foto", fid, usuario)
-                    if not _okd:
-                        logger.warning("jobs.marcar_hecho: la foto %s de %s no entró en Files: %s", fid, jid, _md)
-                        sin_files += 1
-                    ids.append(fid)
+            # ⚠️ v767 · Codex ALL04: sin Drive las fotos se tiraban sin decirlo y el trabajo quedaba hecho. No se marca:
+            # la pantalla pregunta antes (`jobs_ui._enviar_hecho`) y ofrece mandarlo sin la foto.
+            if not drive_store.is_configured():
+                return False, t("Drive is not connected, so the photo could not be saved: nothing was marked. "
+                                "Send it without the photo, or try again later.")
+            for nom, data, mime in fotos:
+                _n = P.nombre_libre(jid, f"{clock.now().strftime('%Y-%m-%d %H-%M')} {nom}")
+                fid = drive_store.upload(jid, _n, data, mime or "image/jpeg")
+                # v742 · subida y SIN su línea en Files: va con el trabajo igual (no se vuelve a subir) y se dice
+                _okd, _md = P.add_document(jid, _n, "foto", fid, usuario)
+                if not _okd:
+                    logger.warning("jobs.marcar_hecho: la foto %s de %s no entró en Files: %s", fid, jid, _md)
+                    sin_files += 1
+                ids.append(fid)
         except Exception as e:
             logger.warning("jobs.marcar_hecho: fotos de %s: %s", jid, e)
             return False, t("The photo could not be uploaded. Try again, or send it without the photo.")

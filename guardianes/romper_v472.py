@@ -53,10 +53,12 @@ ROTURAS = [
      "    drive_id = filename = mime = \"\"\n    if up is not None:"),
 
     # (v604 · re-anclada: si Drive no borra, ya no se borra nada)
+    # v767 · re-anclada: sin Drive ya no se llega aquí (`dr is None` sale antes) y la condición perdió el
+    # `dr is not None`; la misma rotura (la fila se quita ANTES que el archivo)
     ("al BORRAR se quita la fila ANTES que el archivo (huerfano, v456)",
-     "core/library_ui.py", "                if _did and dr is not None and not dr.delete(_did):",
+     "core/library_ui.py", "                if _did and not dr.delete(_did):",
      "                ok, msg = LIB.delete_item(lid)\n"
-     "                if _did and dr is not None and not dr.delete(_did):"),
+     "                if _did and not dr.delete(_did):"),
 
     ("`_next_id` vuelve a contar FILAS (el fallo REAL de v428)",
      "core/library.py", 'return hojas.siguiente_id_libre("LIB-", mx, propia=SHEET)',

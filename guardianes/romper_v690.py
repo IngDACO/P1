@@ -49,7 +49,8 @@ ROTURAS = [
     ("⚠️ la ficha no deja corregir el nombre", CU,
      [("                      if cid else disp)", "                      if False else disp)")]),
     ("«Save record» no renombra", CU,
-     [('                if ok and " ".join(str(_nom_f or "").split()) != str(f.get("Name", "") or ""):',
+     # v767 · re-anclada: el cambio de nombre se calcula antes (`_cambia_nom`, AK08); la misma rotura
+     [('                if ok and _cambia_nom:',
        "                if False:")]),
     ("tras renombrar la ficha no queda abierta por su ID", CU,
      [('                    st.session_state["_cli_open"] = cid       # v690', "                    pass       # v690")]),

@@ -183,7 +183,11 @@ def horas_sin_pagar(grupo: str) -> list:
         ahora = _num(_x.get("exactas", _x.get("horas")))        # v766 · exactas, como `generar`
         en = round(sum(_num(n.get("Hours")) for n in ns), 4)
         dif = round(ahora - en, 2)
-        if dif < 0.01:
+        # ⚠️ v767 · Lo visto al medir v766: una colilla de ANTES de v766 pagó las `Hours` de cada fila (redondeadas a 2
+        # decimales), y contra las exactas salía «+0.01 h» sin una sola marca nueva (Bobo, NOM-0004: 0.0219 + 0.0044 h
+        # por las marcas, 0.02 + 0.00 guardadas). Solo es «fichado después» si aparece TAMBIÉN contra lo guardado.
+        _guard = _num(_x.get("guardadas", ahora))
+        if round(min(ahora, _guard) - en, 2) < 0.01:
             continue
         # ⚠️ v766 · ATL03: 8 h de vacaciones ya pagadas y, después, 3 h fichadas ese día: el ajuste sumaba 3 h y dejaba
         # las 8 de ausencia (11 h, 550 en vez de 400). Lo que la ausencia paga AHORA menos lo que pagó la colilla; solo

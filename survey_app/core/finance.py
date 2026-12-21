@@ -364,17 +364,9 @@ def group_profitability(grupo: str) -> dict:
 
 
 def _fecha(txt):
-    """'YYYY-MM-DD…' → date, o None si no se puede leer."""
-    from datetime import datetime
-    s = str(txt or "").strip()[:10]
-    if not s:
-        return None
-    for f in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
-        try:
-            return datetime.strptime(s, f).date()
-        except Exception:
-            pass
-    return None
+    """'YYYY-MM-DD…' (o DD/MM/YYYY) → date, o None si no se puede leer. v767 · A15: `num.parse_date`."""
+    from core.num import parse_date
+    return parse_date(txt)
 
 
 def _en_rango(txt, desde, hasta) -> bool:

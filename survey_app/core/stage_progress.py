@@ -40,9 +40,7 @@ Una obra anterior a v512 no tiene `StagePlanJSON`, así que no hay contra qué c
 acreditar. Se dice y no se hace, en vez de inventar un plan por su tipo: adivinarlo
 reescribiría el cronograma de una obra en curso sin que nadie lo pidiera.
 """
-import datetime as _dt
 import logging
-import re
 
 import streamlit as st
 
@@ -61,7 +59,6 @@ HEADERS = ["ID", "Group", "ProjectID", "StageOrder", "Activity", "Pct",
            "Note", "Source", "UpdatedBy", "Updated", "WorkDate",
            # ⚠️ v695 · D2 del ciclo 6: las PLANTAS hechas de una actividad por plantas a medias («3,4»). Al final.
            "Levels"]
-_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 # De dónde salió el crédito. Por ahora solo a mano; el parte diario en texto añadirá
 # el suyo, y entonces poder distinguirlos es lo que permite medir si acierta.
@@ -79,25 +76,24 @@ def _fecha_trabajo(fecha, grupo) -> str:
     ⚠️ «Hoy» sale del MISMO `clock.now(grupo).strftime` que el sello `Updated` de
     `acreditar`: dos relojes distintos podrían discrepar justo a medianoche.
     """
-    hoy = _dt.date.fromisoformat(clock.now(grupo).strftime("%Y-%m-%d")[:10])
-    try:
-        if fecha is None or str(fecha).strip() == "":
-            return hoy.isoformat()
-        s = (fecha.isoformat() if hasattr(fecha, "isoformat") else str(fecha)).strip()[:10]
-        if not _ISO.match(s):
-            return hoy.isoformat()
-        return min(_dt.date.fromisoformat(s), hoy).isoformat()
-    except (TypeError, ValueError):
+    # ⚠️ v767 · A15: la fecha por `num.parse_date` (día primero). Un «03/12/2026» no casaba con el patrón ISO y caía
+    # en HOY: el avance se apuntaba al día equivocado. (Hoy, del `strftime` de `clock.now`, como antes.)
+    from core.num import parse_date as _pdt
+    hoy = _pdt(clock.now(grupo).strftime("%Y-%m-%d"))
+    _d = _pdt(fecha)
+    if _d is None:
         return hoy.isoformat()
+    return min(_d, hoy).isoformat()
 
 
 def _fecha_de(r) -> str:
     """El día de trabajo de un crédito GUARDADO: su `WorkDate`; si es anterior a v525 y no
     lo tiene, el día en que se registró (`Updated`) — que es lo que valía entonces."""
+    from core.num import parse_date as _pdt       # v767 · A15: día primero, como toda fecha de la hoja
     for k in ("WorkDate", "Updated"):
-        s = str((r or {}).get(k, "") or "").strip()[:10]
-        if _ISO.match(s):
-            return s
+        _d = _pdt((r or {}).get(k))
+        if _d:
+            return _d.isoformat()
     return ""
 
 

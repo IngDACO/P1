@@ -53,9 +53,10 @@ ROTURAS = [
     ("⚠️ no mira la hoja (se paga dos veces)", RD, [("""    if not rehacer:\n        _h = _de_la_hoja(grupo, idioma)\n""", """    if False:\n        _h = _de_la_hoja(grupo, idioma)\n""")]),
     ("⚠️ no la deja en la hoja", RD, [("""            _a_la_hoja(grupo, idioma, res)\n""", "")]),
     ("⚠️ «Refresh» devuelve el de la hoja", RD, [("""    if not rehacer:\n        _h = _de_la_hoja""", """    if True:\n        _h = _de_la_hoja""")]),
-    ("⚠️ vale el de otra empresa", RD, [("""                 if str(r.get("Group", "")).strip().lower() == str(grupo).strip().lower()\n                 and str(r.get("Date", ""))""",
-                                         """                 if str(r.get("Date", ""))""")]),
-    ("⚠️ vale el de ayer", RD, [("""and str(r.get("Date", "")).strip() == _hoy and """, """and """)]),
+    # v767 · re-anclada (las dos): la fecha se lee con `num.parse_date` (A15); las mismas roturas
+    ("⚠️ vale el de otra empresa", RD, [("""                 if str(r.get("Group", "")).strip().lower() == str(grupo).strip().lower()\n                 and _pdt(r.get("Date"))""",
+                                         """                 if _pdt(r.get("Date"))""")]),
+    ("⚠️ vale el de ayer", RD, [("""and _pdt(r.get("Date")) == _hoy and """, """and """)]),
     ("vale el de otro idioma", RD, [(""" and str(r.get("Language", "")).strip() == str(idioma)]""", """]""")]),
     ("⚠️ manda el PRIMERO del día (no el de «Refresh»)", RD, [("""d = json.loads(filas[-1].get("Brief") or "")""", """d = json.loads(filas[0].get("Brief") or "")""")]),
     ("un destino inventado pasa", RD, [(""""ir": p.get("ir") if p.get("ir") in DESTINOS else "none",""", """"ir": p.get("ir"),""")]),

@@ -22,9 +22,10 @@ ROTURAS = [
      # v599 · re-anclada: la cifra es ahora un BOTÓN activo (`_cifras`), mismo valor por la constante
      "(\"disp\", t(\"Available\"), str(est.get(INV.DISPONIBLE, 0))),",
      "(\"disp\", t(\"Available\"), str(est.get(\"disponible\", 0))),"),
+    # v767 · re-anclada: el estado inicial va en su línea (en reparación, mantenimiento); la misma rotura
     ("inventory.py", "el alta vuelve a escribir «disponible»",
-     "           DISPONIBLE, str(condicion or CONDICIONES[0]), str(ubicacion_tipo or UBIC_TIPOS[0]),",
-     "           \"disponible\", str(condicion or CONDICIONES[0]), str(ubicacion_tipo or UBIC_TIPOS[0]),"),
+     "           MANTENIMIENTO if str(ubicacion_tipo or \"\") == REPARACION else DISPONIBLE,",
+     "           MANTENIMIENTO if str(ubicacion_tipo or \"\") == REPARACION else \"disponible\","),
     ("inventory.py", "mantenimiento vuelve a escribir «mantenimiento»",
      "        campos[\"Status\"] = MANTENIMIENTO",
      "        campos[\"Status\"] = \"mantenimiento\""),

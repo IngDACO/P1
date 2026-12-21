@@ -169,16 +169,26 @@ def de_hoy(grupo) -> list:
     """v588 · Los pre-start de HOY del grupo (el día local del grupo, `clock`): la portada
     de Tools los cuenta en su tarjeta."""
     from core import clock
-    hoy = clock.today(grupo).isoformat()
+    hoy = clock.today(grupo)
     g = str(grupo or "").strip().lower()
+    # ⚠️ v767 · A15 (Codex BCL03): por FECHA; comparar el texto con el ISO dejaba fuera un «03/12/2026»
     return [r for r in _records() if str(r.get("Group", "")).strip().lower() == g
-            and str(r.get("Date", ""))[:10] == hoy]
+            and _parse_date(r.get("Date")) == hoy]
+
+
+def _orden(r) -> tuple:
+    """v767 · Codex BCL02 · La clave para ordenar actas: su DÍA (leído con `parse_date`), su hora y cuándo se
+    registró. Una sin fecha legible, al final."""
+    _d = _parse_date(r.get("Date"))
+    return (_d.isoformat() if _d else "", str(r.get("Time", "") or ""), str(r.get("Created", "") or ""))
 
 
 def list_prestarts(pid) -> list:
-    """Pre-starts de un proyecto, más recientes primero."""
+    """Pre-starts de un proyecto, más recientes primero.
+    ⚠️ v767 · Codex BCL02: por su FECHA, no por el orden de carga al revés: una puesta al día de un día pasado,
+    cargada hoy, salía «Latest» por delante de la de hoy."""
     out = [r for r in _records() if str(r.get("ProjectID", "")) == str(pid)]
-    return list(reversed(out))
+    return sorted(out, key=_orden, reverse=True)
 
 
 def _llano(x) -> str:
@@ -240,13 +250,25 @@ def hecho_hoy(pid, grupo: str = "", dia=None) -> bool:
     return False
 
 
-def hoy_de_obra(pid, grupo: str = "") -> dict:
-    """El Pre-Start de HOY de esa obra (el último, si hay varios), leído; o {} si no hay."""
+def hoy_de_obra(pid, grupo: str = "", persona: str = "", usuario: str = "") -> dict:
+    """El Pre-Start de HOY de esa obra (el último, si hay varios), leído; o {} si no hay.
+    ⚠️ v767 · Codex BCL04: con `persona`/`usuario`, el último en el que CONSTA. Con dos del día, la tarjeta decía «you
+    are already on it» y enseñaba la otra, donde no estaba."""
     pid = str(pid or "").strip()
     hoy = clock.today(grupo)
-    filas = [r for r in _records() if str(r.get("ProjectID", "")).strip() == pid
-             and _parse_date(r.get("Date")) == hoy]
-    return leer(filas[-1]) if filas else {}
+    filas = sorted((r for r in _records() if str(r.get("ProjectID", "")).strip() == pid
+                    and _parse_date(r.get("Date")) == hoy), key=_orden)
+    if not filas:
+        return {}
+    if str(persona or "").strip() or str(usuario or "").strip():
+        for r in reversed(filas):
+            try:
+                _a = json.loads(r.get("Attendees", "") or "[]") or []
+            except Exception:
+                _a = []
+            if ya_firmo(_a, persona, usuario):
+                return leer(r)
+    return leer(filas[-1])
 
 
 def _norm_nombre(s) -> str:

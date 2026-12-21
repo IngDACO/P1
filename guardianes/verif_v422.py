@@ -124,7 +124,8 @@ OBLIGADO = {
     ("home_ui.py", "buscar"):               "el buscador no la encontraría",
     ("plan_data.py", "del_proyecto"):       "resolución por ID",
     ("timeclock_ui.py", "_proyectos_para"): "no se podría fichar en ella",
-    ("prestart_ui.py", "_projects_for"):    "no se podría hacer su pre-start",
+    # ⚠️ v767 · al día con su razón: el Pre-Start usa la lista de Fichaje (`timeclock_ui._proyectos_para`, Codex AI18);
+    # ya no pide nada él: se comprueba abajo que la devuelve tal cual.
     ("roster_ui.py", "_opciones"):          "no se podría asignar en el tablero",
     ("roster_ui.py", "_asignacion_inteligente"): "no se podría asignar",
     ("inventory_ui.py", "_proyectos"):      "un activo no podría estar en el almacén",
@@ -138,6 +139,11 @@ OBLIGADO = {
 _faltan = sorted(f"{k[0]}:{k[1]} ({por_que})"
                  for k, por_que in OBLIGADO.items() if k not in PIDEN)
 chk("todas piden incluir_internos=True", _faltan, [])
+_ps_f = next(n for n in ast.walk(ast.parse((RAIZ / "core" / "prestart_ui.py").read_text(encoding="utf-8")))
+             if isinstance(n, ast.FunctionDef) and n.name == "_projects_for")
+chk("el Pre-Start: la lista de Fichaje tal cual (con sus localizaciones; si no, no se podría hacer su pre-start)",
+    [ast.unparse(n.value) for n in ast.walk(_ps_f) if isinstance(n, ast.Return)],
+    ["timeclock_ui._proyectos_para(rol, usuario, grupo)[0]"])
 
 # ⚠️ El fallback del fichaje es el caso que NO se ve en la lista de arriba: la misma
 # función pide internos en la rama de asignados y NO debe pedirlos en la de «no tiene

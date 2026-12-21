@@ -675,6 +675,11 @@ def confirmar(accion, ctx) -> tuple:
         if tipo == "parte":
             from core import daily_log as DL
             prj = _obra(d, ctx)
+            # ⚠️ v767 · Codex AC10: el mismo parte de esa persona, obra y día ya está → no se guarda otro (un 2º Confirm,
+            # o el mismo texto otra vez). Lo que se quería ya es verdad.
+            _ya = DL.igual(str(prj.get("ID", "")), u, d.get("date") or clock.today(g), d.get("text"))
+            if _ya:
+                return True, t("That daily log is already saved ({x}): nothing new was saved.", x=_ya.get("ID", ""))
             ok, r = DL.crear(str(prj.get("ID", "")), g, d.get("text"), u, dia=d.get("date"))
             if not ok:
                 return False, str(r)

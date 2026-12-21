@@ -175,7 +175,7 @@ def labor_breakdown(pid, grupo) -> dict:
         return {"items": [], "total": 0.0, "horas": 0.0,
                 "sin_tarifa": [], "de_baja": []}
 
-    nombre = str(prj.get("Name", ""))
+    nombre = P.nombre_de_respaldo(pid, prj.get("Name", ""), grupo)      # v767 · AIL04: un nombre repetido no casa
     rates  = auth.rate_map(grupo)
 
     # ⚠️ v362: unificar a la MISMA persona. Los fichajes anteriores a v106 no tienen
@@ -338,7 +338,7 @@ def spend_curve(pid, grupo) -> dict:
     prj = P.get_project(pid)
     if not prj:
         return {}
-    nombre = str(prj.get("Name", ""))
+    nombre = P.nombre_de_respaldo(pid, prj.get("Name", ""), grupo)      # v767 · AIL04
     rates  = auth.rate_map(grupo)
 
     dia = {}                                   # fecha "YYYY-MM-DD" -> {compras, mo}

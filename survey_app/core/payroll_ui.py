@@ -20,7 +20,7 @@ from core import auth, clock, timeclock
 from core import payroll
 from core import flash          # v365: mensajes que sobreviven al st.rerun()
 from core.maps import literal_md
-from core.num import num as _num, dmy as _dmy
+from core.num import num as _num, dmy as _dmy, parse_date as _pdt
 from core import tabla
 import logging
 logger = logging.getLogger(__name__)
@@ -220,9 +220,7 @@ def render_nominas(grupo):
         _d, _h = _ids[_sel]
         try:
             from core import timeclock, auth
-            from datetime import datetime as _dt
-            _f = lambda s: _dt.strptime(str(s)[:10], "%Y-%m-%d").date()
-            _hp = timeclock.jornada_y_proyecto(grupo, _f(_d), _f(_h))
+            _hp = timeclock.jornada_y_proyecto(grupo, _pdt(_d), _pdt(_h))      # v767 · A15
             # ⚠️ v766 · Codex AT12: de TODAS las colillas del periodo, no de las del filtro de estado. Con «Paid»,
             # quien tenía la suya sin pagar salía «No payslip in this period despite having hours».
             _con = {str(x.get("User", "")) for x in noms if _estado(x) != "anulada"

@@ -84,7 +84,6 @@ def _autor(item, grupo) -> str:
 def _hacer(accion, item, grupo, pid="", autor="") -> None:
     """Las acciones de la oficina sobre una propuesta (E2, E3). Un error se dice y no marca nada. `autor`: el que la
     oficina eligió en la tarjeta cuando no se sabe quién es en COPEX (v723)."""
-    from datetime import date
     pid = pid or str(item.get("ProjectID", "") or "")
     try:
         if accion == "log":
@@ -94,10 +93,8 @@ def _hacer(accion, item, grupo, pid="", autor="") -> None:
             if not (pid and autor):
                 flash.aviso(t("Choose the project and say who the author is in COPEX first."))
                 return
-            try:
-                dia = date.fromisoformat(str(d.get("day", ""))[:10])
-            except Exception:
-                dia = None
+            from core.num import parse_date as _pdt
+            dia = _pdt(d.get("day"))                # v767 · A15: día primero, como toda fecha
             ok, res = DL.crear(pid, grupo, d.get("text") or item.get("Summary", ""), autor, dia=dia,
                                origen=DL.WHATSAPP)
             if not ok:
@@ -246,13 +243,14 @@ def _conversacion(pid, grupo) -> list:
             return False
         if r.get("Chat") in del_chat:
             return True
-        login, dia = de_persona.get(str(r.get("Chat", ""))), str(r.get("Date", ""))[:10]
-        if not login or len(dia) != 10:
+        from core.num import parse_date as _pdt
+        _dd = _pdt(r.get("Date"))                   # v767 · A15: por `num.parse_date`
+        login, dia = de_persona.get(str(r.get("Chat", ""))), (_dd.isoformat() if _dd else "")
+        if not login or not dia:
             return False
         if (login, dia) not in dias:
             try:
-                from datetime import date as _date
-                dias[(login, dia)] = W.obras_de_persona(login, grupo, _date.fromisoformat(dia))
+                dias[(login, dia)] = W.obras_de_persona(login, grupo, _dd)
             except Exception:
                 dias[(login, dia)] = []
         return str(pid) in dias[(login, dia)][:1]      # la PRIMERA, como el puente (un mensaje, una obra)

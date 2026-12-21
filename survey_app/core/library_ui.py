@@ -585,7 +585,13 @@ def _detalle(lid):
                 # exactamente el error de orden de v456.
                 # ⚠️ v604 · y si Drive NO lo borra, no se borra nada: `delete` se tragaba el
                 # error y la app decía «Removed» con el archivo aún en Drive.
-                if _did and dr is not None and not dr.delete(_did):
+                # ⚠️ v767 · Codex AJL04: SIN Drive conectado se borraba la ficha y el archivo quedaba huérfano en Drive
+                # (`dr is None` se saltaba el borrado). Con archivo y sin Drive, no se borra nada.
+                if _did and dr is None:
+                    st.error(t("Drive is not connected, so its file cannot be deleted: nothing was removed. "
+                               "Try again when Drive is connected."))
+                    return
+                if _did and not dr.delete(_did):
                     st.error(t("The file could not be deleted from Drive, so nothing was "
                                "removed. Try again in a moment."))
                     return
