@@ -81,11 +81,16 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   hora (el costo/hora sigue aparte). Lo usan la cotización (horas × precio de venta), el precio que se propone al
   cerrar un trabajo sin precio (horas de cada uno × su oficio + recibos a costo) y la ganancia por hora de una obra.
 - **Facturas** con impuesto, cobros parciales y PDF; **nóminas** con colilla en PDF.
+  Desde v765 un cobro de 0, a una factura anulada o a una ya cobrada no se apunta, dos cobros seguidos no se
+  pisan, una factura no sale nunca con otro cliente, y el parte de horas y el exporte contable dicen lo que no
+  cuadra o no se pudo leer (un parte a medias no se descarga ni va a Xero). Una certificación con el neto en 0
+  o menos no se emite, y el PDF de una vieja cuenta lo de su día.
 - **Costos por obra**: compras con recibo, mano de obra, presupuesto, órdenes de compra (dinero
   comprometido) y curva de gasto. Desde v764 una orden recibida por otro importe carga lo RECIBIDO, su gasto
   es siempre el suyo, y antes de crear un pedido igual a uno de hace minutos se pregunta.
 - **P&L del grupo** con comparación contra el periodo anterior, rentabilidad por obra y
-  **conciliación de mano de obra** (lo que pagas vs lo que cargas a las obras).
+  **conciliación de mano de obra** (lo que pagas vs lo que cargas a las obras). Desde v765 las compras van
+  sin el GST de sus recibos, como en el exporte contable, y la pantalla lo dice.
 - **Rastro de cambios** de todo lo que mueve dinero: quién tocó el margen, la tarifa o las fechas.
 
 **Otros**
@@ -468,4 +473,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 21/12/2026 (v532-v764).*
+*Última puesta al día del estado de hecho: 21/12/2026 (v532-v765).*
