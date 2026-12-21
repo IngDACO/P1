@@ -73,7 +73,9 @@ ROTURAS = [
     ("teclear otra ganancia no suelta la línea del precio de venta", QT,
      [('        l["tarifa_venta"] = 0.0\n    return l', '        pass\n    return l')]),
     ("el precio de venta cambiado no deja la línea vieja", QT,
-     [('        if abs(hoy - _num(l.get("costo_total"))) > 0.005 or _vend:', '        if abs(hoy - _num(l.get("costo_total"))) > 0.005:')]),
+     # v764 · re-anclada: la condición mira también las horas (A6f); la misma rotura
+     [('        if abs(hoy - _num(l.get("costo_total"))) > 0.005 or _vend or _hcambia:',
+       '        if abs(hoy - _num(l.get("costo_total"))) > 0.005 or _hcambia:')]),
     ("la tabla de líneas no dice cuáles salen del precio de venta", QU,
      [('    if _por_venta:\n', '    if False:\n')]),
     # ── D7 la persona ──

@@ -36,7 +36,10 @@ ROTURAS = [
     # se pinta y Streamlit borra la nota solo; la línea que la tiraba a mano no protegía
     # nada (la había pedido un andamio de la prueba que repintaba el alta) y se quitó.
     ("el impuesto entra en el borrador (aviso de Streamlit)", QU,
-     [('_BORRADOR = ("cot_new_cli_nom",', '_BORRADOR = ("cot_new_imp", "cot_new_cli_nom",')]),
+     # v764 · re-anclada: el impuesto YA está en el borrador (A6c) y lo que trae el aviso es volver a darle
+     # `value=`; la misma rotura (borrador + `value=` a la vez)
+     [('    imp = st.number_input(t("Tax %"), min_value=0.0, step=1.0, key="cot_new_imp",',
+       '    imp = st.number_input(t("Tax %"), min_value=0.0, value=10.0, step=1.0, key="cot_new_imp",')]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", QU,
            [("def _limpiar_nueva():\n", "def _limpiar_nueva():   # (control)\n")])

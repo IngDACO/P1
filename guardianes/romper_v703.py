@@ -16,10 +16,15 @@ QU, OR, PU, PY, SP = "core/quotes_ui.py", "core/orders.py", "core/projects_ui.py
 CM, CMU, XU, IU, CU = "core/contable.py", "core/contable_ui.py", "core/xero_ui.py", "core/invoices_ui.py", "core/claims_ui.py"
 
 ROTURAS = [
+    # v764 · re-anclada: escalar la ganancia es ahora `Q.escalar` sin ganancia (A6d: desde la de UNA unidad); la misma
+    # rotura — con solo la cantidad, la ganancia de la fila se queda como estaba
     ("D2: cambiar la cantidad ya no escala la ganancia", QU,
-     [("                gan = round(_g0 * cant / _c0, 2)", "                pass")]),
+     [("        nuevas.append(Q.escalar(l, cant, ganancia=gan) if _gan_tecleada else Q.escalar(l, cant))",
+       "        nuevas.append(Q.escalar(l, cant, ganancia=gan))")]),
+    # v764 · re-anclada: lo tecleado es ahora `_gan_tecleada` (A6d); la misma rotura — con la cantidad cambiada a la
+    # vez, la tecleada no cuenta y manda la escalada
     ("D2: la ganancia tecleada a la vez se pisa con la escalada", QU,
-     [("            if abs(gan - _g0) < 0.005 and _c0 > 0:", "            if _c0 > 0:")]),
+     [("        _gan_tecleada = abs(gan - _g0) >= 0.005", "        _gan_tecleada = abs(gan - _g0) >= 0.005 and abs(cant - _c0) <= 1e-9")]),
     ("H1: la tabla no se renueva tras cambiar la cantidad", QU,
      [('        st.session_state[f"{key}_lineas"] = nuevas\n'
        '        st.session_state[f"{key}_edgen"] = st.session_state.get(f"{key}_edgen", 0) + 1\n',

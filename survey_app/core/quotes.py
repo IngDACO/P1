@@ -153,6 +153,7 @@ def linea_de(item: dict, cantidad=1, margen_pct=None, ganancia=None) -> dict:
     cant = _num(cantidad, 0.0)
     costo = CAT.costo_de(item, cant)
     _venta = CAT.tarifa_venta(item)
+    _serv = str(item.get("Type", "")) == CAT.SERVICIO
     if ganancia is not None:
         m = margen_de(costo, ganancia)
         precio = round(costo + _num(ganancia), 2)
@@ -171,13 +172,21 @@ def linea_de(item: dict, cantidad=1, margen_pct=None, ganancia=None) -> dict:
         "cantidad": cant,
         # las horas viajan en la línea: son la base del «cotizado vs real» (fase 3)
         "horas": CAT.horas_de(item, cant),
-        "costo_unit": _num(item.get("UnitCost")) if str(item.get("Type", "")) != CAT.SERVICIO
+        "costo_unit": _num(item.get("UnitCost")) if not _serv
                       else round(_num(item.get("EstHours")) * _num(item.get("HourlyRate")), 2),
         "costo_total": costo,
         "margen_pct": m,
         "precio_total": precio,
         # v757 · D7: el precio de venta por hora con que salió (0 = por margen). `actualizar_precios` lo usa
         "tarifa_venta": _venta if (ganancia is None and _venta > 0) else 0.0,
+        # ⚠️ v764 · A6d (Codex AO13/AO16/AOL03/AOL04): lo de UNA unidad, SIN redondear, para escalar la cantidad sin
+        # arrastrar el redondeo (el costo unitario de 1,33 h × $89,37 es 118,8621: con 118,86, 120 servicios salían
+        # 14 263,20 en vez de 14 263,45; y la ganancia, 33,33 → 8,33 → 33,32). Solo se redondea el importe de la línea.
+        "costo_unit_x": (_num(item.get("EstHours")) * _num(item.get("HourlyRate"))) if _serv
+                        else _num(item.get("UnitCost")),
+        "horas_unit": _num(item.get("EstHours")) if _serv else 0.0,
+        "ganancia_unit": ((_num(ganancia) / cant) if ganancia is not None else (precio - costo) / cant)
+                         if cant > 0 else 0.0,
     }
 
 
@@ -192,6 +201,10 @@ def recalcular(linea: dict, ganancia=None) -> dict:
     if ganancia is not None:
         l["margen_pct"] = margen_de(costo, ganancia)
         l["precio_total"] = round(costo + _num(ganancia), 2)
+        # v764 · A6d: lo tecleado es la ganancia de ESTA cantidad; por unidad, sin redondear
+        _cq = _num(l.get("cantidad"))
+        if _cq > 0:
+            l["ganancia_unit"] = _num(ganancia) / _cq
     else:
         l["precio_total"] = round(costo * (1.0 + _num(l.get("margen_pct")) / 100.0), 2)
     # v757 · D7: si el precio ya no es horas × el precio de venta con que salió (alguien tecleó otra ganancia), la
@@ -212,13 +225,22 @@ def escalar(linea: dict, cantidad, ganancia=None) -> dict:
     """
     l = dict(linea)
     cant_ant = _num(l.get("cantidad")) or 1.0
-    horas_unit = _num(l.get("horas")) / cant_ant if cant_ant else 0.0
     cant = _num(cantidad, 0.0)
+    # ⚠️ v764 · A6d: desde lo de UNA unidad SIN redondear (`linea_de` lo guarda); una línea de antes cae a su importe
+    # entre su cantidad, que es más fino que el costo unitario ya redondeado. Solo se redondea el importe.
+    cu = _num(l.get("costo_unit_x")) if "costo_unit_x" in l else (
+        _num(l.get("costo_total")) / cant_ant if _num(l.get("costo_total")) else _num(l.get("costo_unit")))
+    hu = _num(l.get("horas_unit")) if "horas_unit" in l else _num(l.get("horas")) / cant_ant
     l["cantidad"] = cant
-    l["costo_total"] = round(_num(l.get("costo_unit")) * cant, 2)
-    l["horas"] = round(horas_unit * cant, 2)
-    gan = ganancia_de(linea) if ganancia is None else ganancia
-    return recalcular(l, ganancia=gan)
+    l["costo_total"] = round(cu * cant, 2)
+    l["horas"] = round(hu * cant, 2)
+    l["costo_unit_x"], l["horas_unit"] = cu, hu       # la línea de antes también, a partir de ahora (ida y vuelta)
+    if ganancia is None:
+        # v703 · D2 del ciclo 7 («Que escale»): cambiar SOLO la cantidad conserva la ganancia POR UNIDAD
+        gu = _num(l.get("ganancia_unit")) if "ganancia_unit" in l else ganancia_de(linea) / cant_ant
+        l["ganancia_unit"] = gu
+        return recalcular(l, ganancia=round(gu * cant, 2)) | {"ganancia_unit": gu}
+    return recalcular(l, ganancia=ganancia)
 
 
 def desactualizadas(c: dict) -> list:
@@ -235,13 +257,27 @@ def desactualizadas(c: dict) -> list:
             out.append({"i": i, "linea": l, "item": None, "costo_hoy": None,
                         "motivo": t("no longer in the catalogue")})
             continue
-        hoy = CAT.costo_de(it, _num(l.get("cantidad")))
+        _q = _num(l.get("cantidad"))
+        hoy = CAT.costo_de(it, _q)
+        # ⚠️ v764 · A6e: un artículo que cambió de TIPO (producto ↔ servicio) no se «refresca»: su costo se calcula de
+        # otra forma y la línea dejaría de ser lo que se cotizó (Codex BEL04: Kit A pasó a «Montaje B», +2,5 h)
+        if str(it.get("Type", "")) != str(l.get("tipo", "")):
+            out.append({"i": i, "linea": l, "item": it, "costo_hoy": None, "horas_hoy": None, "otro_tipo": True,
+                        "motivo": (t("it is a service in the catalogue now") if str(it.get("Type", "")) == CAT.SERVICIO
+                                   else t("it is a product in the catalogue now"))})
+            continue
         # v757 · D7: una línea que salió del precio de venta también se queda vieja si ESE cambia
         _v0 = _num(l.get("tarifa_venta"))
         _vend = _v0 > 0 and abs(CAT.tarifa_venta(it) - _v0) > 0.005
-        if abs(hoy - _num(l.get("costo_total"))) > 0.005 or _vend:
+        # ⚠️ v764 · A6f (Codex AXL04/AX12/BE14): y si cambian las HORAS del servicio (1,5 h → 1,8 h y el borrador
+        # seguía con 4,50 h sin avisar: el aviso de v580 miraba el costo)
+        _h = CAT.horas_de(it, _q)
+        _hcambia = str(it.get("Type", "")) == CAT.SERVICIO and abs(_h - _num(l.get("horas"))) > 0.005
+        if abs(hoy - _num(l.get("costo_total"))) > 0.005 or _vend or _hcambia:
             out.append({"i": i, "linea": l, "item": it, "costo_hoy": hoy,
-                        "motivo": t("changed in the catalogue")})
+                        "horas_hoy": _h if _hcambia else None, "otro_tipo": False,
+                        "motivo": (t("the catalogue now takes {h} h for these {q}", h=f"{_h:g}", q=f"{_q:g}")
+                                   if _hcambia else t("changed in the catalogue"))})
     return out
 
 
@@ -262,29 +298,66 @@ def actualizar_precios(cid) -> tuple:
     if not des:
         return False, t("Prices are already up to date.")
     lineas = lineas_de(c)
-    n, huerf = 0, []
+    n, huerf, otro_tipo, nombres, horas = 0, [], [], [], []
     for d in des:
         if not d["item"]:
             huerf.append(str(d["linea"].get("concepto", "")))
+            continue
+        if d.get("otro_tipo"):
+            otro_tipo.append(str(d["linea"].get("concepto", "")))
             continue
         l = lineas[d["i"]]
         # v757 · D7: la que salió del precio de venta (y nadie tocó su ganancia) vuelve a salir del de HOY; las demás
         # conservan la ganancia en dinero (v355)
         from core import catalogo as _CAT
         if _num(l.get("tarifa_venta")) > 0 and _CAT.tarifa_venta(d["item"]) > 0:
-            lineas[d["i"]] = linea_de(d["item"], _num(l.get("cantidad")))
+            nueva = linea_de(d["item"], _num(l.get("cantidad")))
         else:
-            lineas[d["i"]] = linea_de(d["item"], _num(l.get("cantidad")),
-                                      ganancia=ganancia_de(l))
+            nueva = linea_de(d["item"], _num(l.get("cantidad")), ganancia=ganancia_de(l))
+        # ⚠️ v764 · A6e (Codex BEL04): SOLO los importes (y las horas, de las que sale el costo de un servicio). El
+        # concepto, la descripción, el tipo y la unidad son los de la línea: lo que se le ofreció al cliente. Lo que
+        # cambió en el catálogo se dice.
+        for _k in ("concepto", "descripcion", "tipo", "unidad"):
+            if _k in l:
+                nueva[_k] = l[_k]
+        if str(d["item"].get("Name", "")).strip() and str(d["item"].get("Name", "")) != str(l.get("concepto", "")):
+            nombres.append(t("«{a}» is called «{b}» in the catalogue", a=str(l.get("concepto", "")),
+                             b=str(d["item"].get("Name", ""))))
+        if abs(_num(nueva.get("horas")) - _num(l.get("horas"))) > 0.005:
+            horas.append(t("«{a}» {h0} h → {h1} h", a=str(l.get("concepto", "")),
+                           h0=f"{_num(l.get('horas')):g}", h1=f"{_num(nueva.get('horas')):g}"))
+        lineas[d["i"]] = nueva
         n += 1
+    if not n:
+        _m = [t("No line could be updated.")]
+        if otro_tipo:
+            _m.append(t("Their type changed in the catalogue (add them again from the catalogue if you want the new "
+                        "one): {x}.", x=", ".join(otro_tipo)))
+        if huerf:
+            _m.append(t("Untouched (no longer in the catalogue)") + ": " + ", ".join(huerf) + ".")
+        return False, " ".join(_m)
     ok, msg = guardar_lineas(cid, lineas)
     if not ok:
         return False, msg
     txt = f"{n} " + t("line(s) updated with today's prices.")
+    if horas:
+        txt += " " + t("Hours: {x}.", x="; ".join(horas))
+    if nombres:
+        txt += " " + t("The lines keep their names: {x}.", x="; ".join(nombres))
+    if otro_tipo:
+        txt += " " + t("Untouched, their type changed in the catalogue (add them again from the catalogue if you "
+                       "want the new one): {x}.", x=", ".join(otro_tipo))
     if huerf:
         txt += (" " + t("Untouched (no longer in the catalogue)") + ": "
                 + ", ".join(huerf) + ".")
     return True, txt
+
+
+def sin_importe(lineas) -> bool:
+    """v764 · A6b (Codex W10/WL05): ¿ninguna línea con importe? Una cotización así no se guarda ni se envía (salía
+    guardada y «enviada» a $0.00)."""
+    return not any(_num(l.get("precio_total")) > 0.005 and _num(l.get("cantidad")) > 0 for l in lineas or [])
+
 
 
 def ganancia_de(linea: dict) -> float:
@@ -633,6 +706,8 @@ def crear(grupo, cliente_id, cliente_nombre, lineas, impuesto_pct=0.0,
     # cabecera (la columna DrawingJSON), y una petición inválida no tiene por qué escribir nada.
     if not lineas:
         return False, t("Add at least one line to the quote.")
+    if sin_importe(lineas):                         # v764 · A6b
+        return False, t("A quote needs at least one line with an amount.")
     if not str(cliente_nombre or "").strip():
         return False, t("Choose who the quote is for.")
     w = _ws()
@@ -690,6 +765,9 @@ def _set(w, row, campos: dict) -> tuple:
 
 def guardar_lineas(cid, lineas, impuesto_pct=None, nota=None) -> tuple:
     """Reemplaza las líneas y recalcula los totales. Solo en BORRADOR."""
+    # ⚠️ v764 · A6b: sin una línea con importe no se guarda (antes de abrir la hoja, trampa 59)
+    if sin_importe(lineas):
+        return False, t("A quote needs at least one line with an amount.")
     w = _ws()
     if w is None:
         return False, timeclock.motivo_sin_hoja()   # v510: no mientas, puede ser un 429
@@ -737,6 +815,9 @@ def set_estado(cid, estado, motivo="", nota_motivo="") -> tuple:
     if row is None:
         return False, t("Quote not found.")
     antes = estado_de(c)
+    # ⚠️ v764 · A6b: un borrador sin una línea con importe no se envía (Codex W10/WL05: «enviada» a $0.00)
+    if estado == ENVIADA and antes == BORRADOR and sin_importe(lineas_de(c)):
+        return False, t("A quote needs at least one line with an amount.")
     if antes == ACEPTADA and estado != ACEPTADA and str(c.get("ProjectID", "")).strip():
         return False, (t("This quote already created project") + " "
                        + f"{c.get('ProjectID')}: "

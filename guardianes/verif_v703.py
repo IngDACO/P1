@@ -149,8 +149,12 @@ try:
     chk("solo la ganancia ($300): no escala nada (y la tabla se renueva, v730)", l.get("cantidad") == 1.0
         and l.get("precio_total") == 1300.0 and keys == ["new_ed_0", "new_ed_1"], (l, keys))
     _ed_src = seg(fuente("core/quotes_ui.py"), "_editor_lineas")
+    # v764 · al día: A6d de Codex (AO13/AOL03/AO16) — la ganancia ya no se escala desde la de la FILA, redondeada
+    # (`_g0 * cant / _c0`: 33,33 → 8,33 → 33,32), sino desde la de UNA unidad, en `Q.escalar` sin ganancia. La regla
+    # de la cantidad de antes contra la de la tabla sigue.
     chk("…y la regla mira la cantidad de ANTES contra la de la tabla (no relanza sin cambio)",
-        "abs(cant - _c0) > 1e-9" in _ed_src and "_g0 * cant / _c0" in _ed_src, _ed_src[-900:])
+        "abs(cant - _c0) > 1e-9" in _ed_src and "Q.escalar(l, cant)" in _ed_src
+        and "_g0 * cant / _c0" not in _ed_src, _ed_src[-900:])
 
     print("\nB. H3: las paradas de las líneas «por parada»")
     chk("C7: «Landing door set (per stop)» ×8 → 8", QU._ns_por_parada([dict(L0, cantidad=8)]) == 8)
@@ -183,14 +187,17 @@ try:
     chk("el formulario cambia de generación al GUARDAR (con lo tecleado si se rechaza), no con «clear_on_submit»",
         'f"{key_prefix}_ordnew_{pid}_{_ogen}"' in _os and "clear_on_submit" not in sin_comentarios(_os)
         and 'st.session_state[f"_{key_prefix}_ordgen_{pid}"] = _ogen + 1' in _os, _os[-1500:])
-    # el aviso, SOLO si se creó (con un `st.rerun()` que se ejecuta detrás: trampa 41)
+    # v764 · al día: D2 de la validación del 21/12 (Codex Y05) — el aviso DESPUÉS de crear ya no existe: la igual se
+    # mira ANTES y se PREGUNTA («Create another?»), y solo «Yes» crea. Lo que se comprueba sigue: se mira antes de
+    # crear, y crear (`_crear_orden`) relanza dentro de `if ok:` (trampa 41). La pregunta la ejercita verif_v764.
     _fn = funcion(fuente("core/projects_ui.py"), "_ordenes_section")
-    _ifs = [n for n in ast.walk(_fn) if isinstance(n, ast.If) and isinstance(n.test, ast.Name) and n.test.id == "ok"
-            and "igual_reciente" not in ast.unparse(n.test)]
-    _con = [n for n in _ifs if "An identical order was recorded" in ast.unparse(n)]
-    chk("…y el aviso de la igual va DENTRO de `if ok:`, con su `st.rerun()`", len(_con) == 1
-        and "st.rerun()" in ast.unparse(_con[0].body[-1]) and "_igual = O.igual_reciente" in _os
-        and _os.index("_igual = O.igual_reciente") < _os.index("ok, msg = O.crear("), [ast.unparse(n)[:200] for n in _ifs])
+    _cr = next((n for n in ast.walk(_fn) if isinstance(n, ast.FunctionDef) and n.name == "_crear_orden"), None)
+    _ifs = [n for n in ast.walk(_cr) if isinstance(n, ast.If) and isinstance(n.test, ast.Name)
+            and n.test.id == "ok"] if _cr else []
+    chk("…la igual se mira ANTES de crear, y crear relanza dentro de `if ok:` (la pregunta, en verif_v764)",
+        len(_ifs) == 1 and "st.rerun()" in ast.unparse(_ifs[0].body[-1]) and "_igual = O.igual_reciente" in _os
+        and _os.index("_igual = O.igual_reciente") > _os.index("def _crear_orden")
+        and "An identical order was recorded" in _os, [ast.unparse(n)[:200] for n in _ifs])
     # la mecánica que se usa: un formulario con OTRA clave nace vacío (sus campos van sin clave propia)
     MINI = r'''
 import streamlit as st

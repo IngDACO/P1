@@ -5651,24 +5651,47 @@ def _ordenes_section(pid, grupo, editable=True, key_prefix="ord"):
                     t("Activity waiting for it"), _op_act,
                     help=t("Optional. If you set it, the activity says what it is waiting "
                            "for and until when, both in Status and to the field team."))
-                if st.form_submit_button(t(":material/add_circle: Record order"),
-                                         width="stretch"):
-                    _igual = O.igual_reciente(pid, _prov, _val, _desc)      # ANTES de crear la nueva
+                _kpend = f"_{key_prefix}_ordpend_{pid}"
+
+                def _crear_orden(_d):
                     ok, msg = O.crear(
-                        pid, grupo, _prov, _val, descripcion=_desc, categoria=_cat,
-                        fecha_esperada=_fe.strftime("%Y-%m-%d") if _fe else "",
-                        actividad=("" if _act == _SIN_ACT else _act.split(" · ", 1)[0]),
+                        pid, grupo, _d["proveedor"], _d["valor"], descripcion=_d["descripcion"],
+                        categoria=_d["categoria"], fecha_esperada=_d["fecha_esperada"], actividad=_d["actividad"],
                         creado_por=st.session_state.get("auth", {}).get("usuario", ""))
                     if ok:
+                        st.session_state.pop(_kpend, None)
                         flash.exito(msg)
-                        if _igual:
-                            flash.aviso(t("An identical order was recorded {m} min ago ({o}): check it is not the "
-                                          "same one twice. Cancel the one you do not need.",
-                                          m=_igual["minutos"], o=_igual["id"]))
                         st.session_state[f"_{key_prefix}_ordgen_{pid}"] = _ogen + 1
                         st.rerun()
                     else:
                         st.error(msg)
+
+                if st.form_submit_button(t(":material/add_circle: Record order"),
+                                         width="stretch"):
+                    _datos = {"proveedor": _prov, "valor": _val, "descripcion": _desc, "categoria": _cat,
+                              "fecha_esperada": _fe.strftime("%Y-%m-%d") if _fe else "",
+                              "actividad": ("" if _act == _SIN_ACT else _act.split(" · ", 1)[0])}
+                    _igual = O.igual_reciente(pid, _prov, _val, _desc)      # ANTES de crear la nueva
+                    if _igual:
+                        # ⚠️ v764 · D2 del usuario (Codex Y05: el compromiso pasó de 83,47 a 166,94): se PREGUNTA antes
+                        # de crear una orden igual a una de hace minutos; antes se avisaba después, con la otra ya hecha
+                        st.session_state[_kpend] = {"datos": _datos, "igual": _igual}
+                        st.rerun()
+                    st.session_state.pop(_kpend, None)
+                    _crear_orden(_datos)
+            _dup = st.session_state.get(_kpend)
+            if _dup:
+                with st.container(border=True, key=f"cpx_{key_prefix}_orddup_{pid}"):
+                    st.warning(t(":material/content_copy: An identical order was recorded **{m} min ago** ({o}). "
+                                 "Create another?", m=_dup["igual"]["minutos"], o=_dup["igual"]["id"]))
+                    _dp1, _dp2 = st.columns(2)
+                    if _dp1.button(t(":material/add_circle: Yes, create another"), key=f"{key_prefix}_orddup_si_{pid}",
+                                   type="primary", width="stretch"):
+                        _crear_orden(_dup["datos"])
+                    if _dp2.button(t(":material/close: No, do not create it"), key=f"{key_prefix}_orddup_no_{pid}",
+                                   width="stretch"):
+                        st.session_state.pop(_kpend, None)
+                        st.rerun()
 
 
 def _ganancia_section(pid, grupo):

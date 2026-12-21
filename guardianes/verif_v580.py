@@ -154,7 +154,9 @@ _oa = auditoria.registrar
 try:
     _SET = []
     Q._ws = lambda: object()
-    Q._fila = lambda w, cid: (2, {"ID": cid, "Status": "draft", "TaxPct": "10", "Group": "G"})
+    # v764 · al día: A6b — un borrador sin una línea con importe ya no se puede enviar; el de la prueba lleva una
+    Q._fila = lambda w, cid: (2, {"ID": cid, "Status": "draft", "TaxPct": "10", "Group": "G",
+                                  "LinesJSON": json.dumps([Q.linea_de(_ITEM, 1, ganancia=10)])})
     Q._set = lambda w, row, campos: (_SET.append(campos), (True, ""))[1]
     Q._invalidate = lambda: None
     auditoria.registrar = lambda *a, **k: None

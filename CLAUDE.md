@@ -759,6 +759,14 @@ Estas cinco mordieron en una sola tanda:
     opciones, etiqueta)` JUSTO antes: si cambian las etiquetas, ASIGNA el valor que ya tenía (trampa 31) y el guardián
     mira `proto.set_value`. verif_v749 barre la app (un dato en la etiqueta → el ayudante o EXENTO con su razón).
 
+63. ⚠️ **Una pasada PARADA (`st.stop()`) no limpia el estado de los controles que no pintó.** (v764) Streamlit 1.67 solo
+    lo hace al acabar una pasada entera (`_on_script_finished`, `if not premature_stop`). Tras la entrada (o la expulsión,
+    o la puerta del contacto) el navegador recrea los controles con su valor POR DEFECTO y el servidor sigue con el de
+    antes; un «si no está, asígnalo» no manda nada (Codex W12/W15: «Tax 0» con el 7,5 % guardado). → `estado_vivo.al_parar`
+    suelta los controles en la primera pasada de esa pantalla (los datos de trabajo y las herramientas se quedan) y
+    `seguir` al dejarla; un `st.stop()` nuevo fuera de esas tres de app.py pone verif_v764 en rojo. AppTest lo ve en
+    `proto.set_value`.
+
 **Y la regla de siempre, que volvió a aplicar:** antes de borrar el LECTOR de un mecanismo, buscar
 sus ESCRITORES y convertirlos. En v299 `_nav_pending` tenía dos vivos («Abrir proyecto» tras el
 survey y «Reabrir cálculo»); borrar solo el lector los habría dejado como botones que no hacen

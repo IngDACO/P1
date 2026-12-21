@@ -103,8 +103,9 @@ ROTURAS = [
      # v670 · re-anclada: «Save and mark as sent» también guarda (H6 del ciclo 2); esta es la de «Save changes»
      [('width="stretch"):\n                ok, msg = Q.guardar_lineas(cid, nuevas, impuesto_pct=imp, nota=nota)\n',
        'width="stretch"):\n                ok, msg = Q.guardar_lineas(cid, nuevas, impuesto_pct=imp)\n')]),
+    # v764 · re-anclada: la clave de la nota va en `_kn` (A6c, con su respaldo); la misma rotura
     ("«Discard» no repone la nota", QU,
-     [('            st.session_state[f"cot_nota_{cid}"] = _nota0\n', "")]),
+     [('            st.session_state[_kn] = _nota0\n', "")]),
     ("⚠️ la obra borrada no se dice (cotización atada a nada)", QU,
      [("    _perdida = Q.proyecto_perdido(c)\n", "    _perdida = False\n")]),
     ("el PDF vuelve a «Cotizacion_»", QU,

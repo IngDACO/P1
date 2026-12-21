@@ -47,7 +47,10 @@ HEADERS = ["ID", "Group", "ProjectID", "Supplier", "Description", "Category",
            # exactamente como hasta v504. Se guarda el ORDEN, no el nombre: el nombre
            # se edita y se repite, y `save_activities` ya remapea los órdenes al
            # reordenar (v499), que es el mismo criterio que las predecesoras.
-           "ActivityOrder"]
+           "ActivityOrder",
+           # ⚠️ v764 · A7 (Codex YL04): lo RECIBIDO, apuntado al recibir y ANTES de crear el gasto. Si el gasto no llega a
+           # escribirse, «Record the cost now» cargaba lo PEDIDO (no había dónde leer lo recibido). Al final (v363).
+           "ReceivedAmount"]
 
 PENDIENTE, RECIBIDA, CANCELADA = "pending", "received", "cancelled"
 ESTADOS = (PENDIENTE, RECIBIDA, CANCELADA)
@@ -256,13 +259,14 @@ def _next_id() -> str:
 
 def crear(pid, grupo, proveedor, valor, descripcion="", categoria="Materials",
           fecha_esperada="", nota="", creado_por="", actividad="") -> tuple:
-    w = _ws()
-    if w is None:
-        return False, t("Google Sheets is not configured.")
+    # v764 · lo que se rechaza sin la hoja, ANTES de abrirla (abrirla la migra, trampa 59)
     if _num(valor) <= 0:
         return False, t("The order value must be greater than 0.")
     if not str(proveedor).strip():
         return False, t("Enter the supplier.")
+    w = _ws()
+    if w is None:
+        return False, t("Google Sheets is not configured.")
     oid = _next_id()
     try:
         w.append_row([oid, str(grupo), str(pid), str(proveedor).strip(),
@@ -270,7 +274,8 @@ def crear(pid, grupo, proveedor, valor, descripcion="", categoria="Materials",
                       clock.now(grupo).strftime("%Y-%m-%d"), str(fecha_esperada or ""),
                       PENDIENTE, "", "", str(nota), str(creado_por),
                       clock.now(grupo).strftime("%Y-%m-%d %H:%M"),
-                      str(actividad or "")],          # v505: actividad que la espera
+                      str(actividad or ""),           # v505: actividad que la espera
+                      ""],                            # v764 · ReceivedAmount
                      value_input_option="RAW")
     except Exception as e:
         return False, f"{t('Error saving the order')}: {e}"
@@ -338,12 +343,19 @@ def marcar_recibida(oid, valor_real=None, creado_por="") -> tuple:
         return False, t("The received value must be greater than 0.")
 
     ok, err = _set(w, row, {"Status": RECIBIDA,
-                            "ReceivedDate": clock.now(r.get("Group")).strftime("%Y-%m-%d")})
+                            "ReceivedDate": clock.now(r.get("Group")).strftime("%Y-%m-%d"),
+                            "ReceivedAmount": valor})                 # v764 · A7: lo recibido, por si el gasto falla
     if not ok:
         return False, err
     _invalidate()
 
     ok_g, msg_g = _crear_gasto(r, valor, creado_por)
+    if ok_g and not str(msg_g).strip():
+        # v764 · escrito y sin encontrarlo todavía: la orden queda recibida y sin enlazar, y «Record the cost now» lo
+        # enlaza (no lo carga dos veces)
+        return True, (f"{t('Order received and charged to the project')} (${valor:,.2f}). "
+                      + t("The expense was recorded but not linked to the order yet: «Record the cost now» links it "
+                          "(it is not recorded twice)."))
     if not ok_g:
         # ⚠️ La orden queda marcada y SIN GastoID a propósito: la lista de órdenes de la
         # obra lo avisa y se puede completar. Duplicar el gasto sería peor.
@@ -372,12 +384,9 @@ def _crear_gasto(r, valor, creado_por="") -> tuple:
     if not ok:
         return False, msg
     # `E.add` no devuelve el ID, así que se recupera de la hoja recién escrita.
-    try:
-        ult = [x for x in E._records() if str(x.get("ID", "")).startswith("G-")]
-        gid = max(ult, key=lambda x: str(x.get("ID", ""))).get("ID", "") if ult else ""
-    except Exception:
-        gid = ""
-    return True, str(gid)
+    # ⚠️ v764 · A7 (Codex YL05): el SUYO, por la orden y la obra (`gasto_de_la_orden`). Se cogía el mayor «G-» de TODOS
+    # los gastos: con otro gasto creado a la vez, la orden se enlazaba al ajeno.
+    return True, gasto_de_la_orden(r)
 
 
 def gasto_de_la_orden(r: dict) -> str:
@@ -415,9 +424,14 @@ def completar_gasto(oid, creado_por="") -> tuple:
         _okx, _mx = _set(w, row, {"ExpenseID": _gid})
         _invalidate()
         return (True, t("The expense {e} was already recorded: now it is linked to the order.", e=_gid)) if _okx             else (False, _mx)
-    ok, msg = _crear_gasto(r, _num(r.get("Amount")), creado_por)
+    # ⚠️ v764 · A7 (Codex YL04): lo RECIBIDO (apuntado al recibir); una orden de antes, sin él, lo pedido
+    _rec = _num(r.get("ReceivedAmount"))
+    ok, msg = _crear_gasto(r, _rec if _rec > 0 else _num(r.get("Amount")), creado_por)
     if not ok:
         return False, msg
+    if not str(msg).strip():
+        return False, t("The expense was recorded but could not be found to link it: press «Record the cost now» "
+                        "again in a minute (it links it, it is not recorded twice).")
     _okx, _ = _set(w, row, {"ExpenseID": msg})
     _invalidate()
     if not _okx:                    # v742 · como al recibir: el gasto existe, que no se cree otro
@@ -513,7 +527,7 @@ def deshacer_recepcion(oid) -> tuple:
     if str(r.get("Status", "")) != RECIBIDA:
         return False, t("Only a received order can have its receipt undone.")
     gid = str(r.get("ExpenseID", "")).strip()
-    ok, err = _set(w, row, {"Status": PENDIENTE, "ExpenseID": "", "ReceivedDate": ""})
+    ok, err = _set(w, row, {"Status": PENDIENTE, "ExpenseID": "", "ReceivedDate": "", "ReceivedAmount": ""})
     if not ok:
         return False, err
     _invalidate()

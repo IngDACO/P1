@@ -33,7 +33,9 @@ ROTURAS = [
     ("⚠️ H9 · deshacer la recepción no quita el gasto", OR,
      [("        ok_e, msg_e = E.delete(gid, de_orden=True)\n", '        ok_e, msg_e = True, ""\n')]),
     ("H9 · deshacer la recepción deja el gasto apuntado en la orden", OR,
-     [('{"Status": PENDIENTE, "ExpenseID": "", "ReceivedDate": ""}', '{"Status": PENDIENTE, "ReceivedDate": ""}')]),
+     # v764 · re-anclada: deshacer vacía también «ReceivedAmount» (A7); la misma rotura
+     [('{"Status": PENDIENTE, "ExpenseID": "", "ReceivedDate": "", "ReceivedAmount": ""}',
+       '{"Status": PENDIENTE, "ReceivedDate": "", "ReceivedAmount": ""}')]),
     ("⚠️ H9 · el gasto de una orden se puede borrar suelto", EX,
      [("    if not de_orden:\n        try:\n            from core import orders as _O\n",
        "    if False:\n        try:\n            from core import orders as _O\n")]),

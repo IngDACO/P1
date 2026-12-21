@@ -48,9 +48,13 @@ next lift»), y desde v541 con UNA regla: se olvida al pintarse con otra obra RE
 nunca (ver `al_pintar`). Lo que otra pantalla carga A PROPÓSITO (reabrir un cálculo,
 reconstruir un survey) se respeta (`respetar`).
 
-Módulo HOJA: solo importa `streamlit`.
+Módulo HOJA: solo importa `streamlit` (y `logging`).
 """
+import logging
+
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 
 # Las entradas de cada herramienta, por la clave con que llama a
 # `plan_ui.selector_proyecto`. ⚠️ Solo widgets de ENTRADA (ver arriba).
@@ -263,6 +267,7 @@ def de_la_cuenta(usuario) -> bool:
     u = str(usuario or "")
     antes = st.session_state.get(_CUENTA)
     st.session_state[_CUENTA] = u
+    seguir(ENTRADA)                                 # v764 · entró: la próxima vuelta a la entrada soltará otra vez
     if antes is None or antes == u:
         return False
     for k in list(st.session_state.keys()):
@@ -270,6 +275,62 @@ def de_la_cuenta(usuario) -> bool:
             continue
         del st.session_state[k]
     return True
+
+
+# ── v764 · trampa 63: una pantalla que PARA la app suelta los CONTROLES ────────────────
+# ⚠️ La entrada, la expulsión de la sesión única y la puerta del contacto acaban en `st.stop()`, y Streamlit 1.67 NO
+# limpia el estado de los controles en una pasada parada (`premature_stop`): el de los que no se pintaron se QUEDA en
+# el servidor. El navegador sí los desmonta, y al volver los crea con su valor POR DEFECTO, mientras el servidor sigue
+# con el de antes. Un `setdefault` o un «si no está, asígnalo» no hace nada (la clave sigue ahí), así que no le manda
+# el valor al navegador: Codex W12/W15 (salir desde una cotización y volver a entrar) vio «Tax 0» y la nota vacía con
+# el 7,5 % guardado y en el servidor, y «Back» pedía descartar unos cambios que nadie había hecho; guardar ahí habría
+# guardado el 0. La PRIMERA pasada en una de esas pantallas suelta el estado de los controles (no los datos de
+# trabajo: la misma cuenta que vuelve sigue encontrando lo suyo, v535), y cada pantalla los siembra otra vez —
+# servidor y navegador, iguales—. Lo tecleado en las herramientas (`es_entrada`) se queda: `mantener` lo reasigna en
+# CADA pasada, y así el navegador lo recibe siempre. ⚠️ Un `st.stop()` NUEVO en la app pasa por aquí (verif_v764).
+_PARADA = "_ev_parada_"
+ENTRADA, CONTACTO = "entrada", "contacto"
+
+
+def _claves_de_controles():
+    """Las claves de la sesión que son de un CONTROL (las que Streamlit ha atado a un widget), o None si esta versión
+    de Streamlit no deja saberlo (entonces, quien llama suelta todo lo que no es infraestructura)."""
+    try:
+        from streamlit.runtime.state.session_state_proxy import get_session_state
+        _map = get_session_state()._state._key_id_mapper._key_id_mapping
+        return {str(k) for k in _map}
+    except Exception as e:                       # una versión nueva de Streamlit: verif_v764 lo vigila
+        logger.warning("estado_vivo: no se pudo leer qué claves son de controles: %s", e)
+        return None
+
+
+def al_parar(donde) -> int:
+    """v764 · La primera pasada en una pantalla que para la app (`ENTRADA`, `CONTACTO`) DESPUÉS de haber trabajado
+    suelta el estado de los controles; las siguientes, nada (sus propios controles viven en ellas). Va antes de pintar
+    esa pantalla. Devuelve cuántas claves soltó. `seguir(donde)` al dejarla atrás."""
+    marca = _PARADA + str(donde)
+    if st.session_state.get(_CUENTA) is None or st.session_state.get(marca):
+        return 0
+    _ctl = _claves_de_controles()
+    n = 0
+    for k in list(st.session_state.keys()):
+        k = str(k)
+        if k in _INFRA or k.startswith(_INFRA_PREF) or k.startswith(_PARADA) or es_entrada(k):
+            continue
+        if _ctl is not None and k not in _ctl:
+            continue                             # un dato de trabajo, no un control: se queda (v535)
+        try:
+            del st.session_state[k]
+            n += 1
+        except Exception as e:
+            logger.warning("estado_vivo: no se pudo soltar %s: %s", k, e)
+    st.session_state[marca] = True
+    return n
+
+
+def seguir(donde) -> None:
+    """v764 · Se dejó atrás la pantalla que paraba: la próxima vez que vuelva, soltará otra vez."""
+    st.session_state.pop(_PARADA + str(donde), None)
 
 
 def al_pintar(herramienta, obra) -> bool:

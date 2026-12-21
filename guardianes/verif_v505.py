@@ -67,8 +67,10 @@ def _fn(nombre):
 
 # ═════ 1 · la hoja: la columna nueva no descuadra la fila (v363) ═════════════
 print("\n[1] «ActivityOrder» al final, y la fila con ella dentro")
-ck("«ActivityOrder» es la ULTIMA columna de Ordenes", O.HEADERS[-1], "ActivityOrder")
-ck("...y su indice sale de la cabecera", O._COL["ActivityOrder"], len(O.HEADERS))
+# v764 · al día: A7 añadió «ReceivedAmount» DETRÁS (la regla de v363: lo nuevo, al final). Lo que se comprueba sigue:
+# «ActivityOrder» no se mueve de donde entró (la 16ª) y su índice sale de la cabecera.
+ck("«ActivityOrder» sigue donde entró (la 16ª; lo nuevo va DETRÁS)", O.HEADERS.index("ActivityOrder"), 15)
+ck("...y su indice sale de la cabecera", O._COL["ActivityOrder"], O.HEADERS.index("ActivityOrder") + 1)
 
 _tr_o = ast.parse(_fuente("core/orders.py"))
 _cr = next(n for n in ast.walk(_tr_o) if isinstance(n, ast.FunctionDef) and n.name == "crear")

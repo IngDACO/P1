@@ -75,7 +75,10 @@ ROTURAS = [
      [('_de_hoy = str(ult[0].get("entrada", ""))[:10] == clock.today().isoformat()', "_de_hoy = True")]),
     # ── A4 / A5 · Quotes ──
     ("⚠️ E05: tocar solo la ganancia ya no renueva la fila (20 % y $612)", QU,
-     [("        if abs(gan - _g0) >= 0.005:\n            _cambio_cant = True\n", "")]),
+     # v764 · re-anclada: la regla es ahora `if _gan_tecleada or _cant_cambia:` (A6d); la misma rotura — tocar solo la
+     # ganancia no renueva la fila
+     [("        if _gan_tecleada or _cant_cambia:\n            _cambio_cant = True\n",
+       "        if _cant_cambia:\n            _cambio_cant = True\n")]),
     ("⚠️ K08: el total vuelve a dólares redondos («$16»)", QU,
      [('(t("Total to client"), T.dinero(_tot["total"], 2)', '(t("Total to client"), T.dinero(_tot["total"], 0)')]),
     ("el impuesto en dólares redondos", QU,

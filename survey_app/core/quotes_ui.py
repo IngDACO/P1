@@ -295,21 +295,24 @@ def _editor_lineas(grupo, key: str, lineas: list) -> list:
         if cant <= 0:
             continue
         _c0, _g0 = _num(l.get("cantidad")), Q.ganancia_de(l)
+        _gan_tecleada = abs(gan - _g0) >= 0.005
+        _cant_cambia = abs(cant - _c0) > 1e-9
         # ⚠️ v730 · E05 de Codex: con la GANANCIA tecleada pasaba lo de H1 del ciclo 7 con la cantidad — el «Markup %»
         # y el «Price» de la fila (bloqueados: son consecuencia) seguían en 20 % y $612 con el resumen ya en 10 % y $561.
-        if abs(gan - _g0) >= 0.005:
+        if _gan_tecleada or _cant_cambia:
             _cambio_cant = True
-        if abs(cant - _c0) > 1e-9:
-            _cambio_cant = True
-            # ⚠️ v703 · D2 del ciclo 7 («Que escale»): al cambiar SOLO la cantidad se conserva el % de la línea —
-            # 8 puertas ganan 8 × $250—; antes la ganancia se quedaba en $250 y la línea pasaba al 2,5 % sin aviso.
-            # Si la ganancia también cambió (la teclearon), manda lo tecleado (v355).
-            if abs(gan - _g0) < 0.005 and _c0 > 0:
-                gan = round(_g0 * cant / _c0, 2)
+        if not _gan_tecleada and not _cant_cambia:
+            # v764 · una fila sin tocar se queda TAL CUAL: recalcularla desde el costo unitario redondeado la cambiaba
+            # (y «Save changes» salía sin que nadie hubiera cambiado nada)
+            nuevas.append(dict(l))
+            continue
         # ⚠️ v356: se escala sobre el costo unitario CONGELADO, sin volver al catálogo.
         # Antes se reconstruía desde el artículo, así que tocar una celda adoptaba en
         # silencio los precios nuevos. Adoptarlos es ahora un botón explícito.
-        nuevas.append(Q.escalar(l, cant, ganancia=gan))
+        # ⚠️ v703 · D2 del ciclo 7 («Que escale»): al cambiar SOLO la cantidad se conserva la ganancia POR UNIDAD —
+        # 8 puertas ganan 8 × $250—. ⚠️ v764 · A6d: desde la de UNA unidad sin redondear (`Q.escalar` sin ganancia):
+        # escalarla desde la de la fila, ya redondeada, daba 33,33 → 8,33 → 33,32. Si la teclearon, manda lo tecleado.
+        nuevas.append(Q.escalar(l, cant, ganancia=gan) if _gan_tecleada else Q.escalar(l, cant))
     if _cambio_cant:
         # ⚠️ v703 · H1 del ciclo 7: con la misma clave, la fila seguía enseñando el costo, el % y el precio de antes
         # mientras el total ya contaba lo nuevo. Otra generación de tabla, y se guarda donde el llamador lo lee.
@@ -410,13 +413,16 @@ def _desde_plano(grupo):
 
 _CLAVES_NUEVA = ("_cot_nueva", "new_lineas", "new_plano", "cot_new_cli", "cot_new_cli_nom", "cot_new_cli_cto",
                  "cot_new_cli_tel", "cot_new_cli_mail", "_cot_borrador")
+# v764 · la nota y el impuesto NO van en esta lista (v583): tras «Cancel» el alta no se pinta y Streamlit los borra
+# solo; lo que hay que tirar es su RESPALDO, `_cot_borrador` (romper_v764 lo comprobó: quitarlos no cambiaba nada).
 # ⚠️ v583 · el BORRADOR del alta sobrevive a salir de Quotes (a «Set it in Catalogue», al
 # menú): Streamlit borra un widget en cuanto una pasada no lo pinta, y volvías con las
-# líneas (`new_lineas` no es un widget) pero sin cliente ni nota. Solo los campos SIN valor
-# por defecto propio: el impuesto lleva `value=` (el de la empresa) y reasignarlo saca el
-# aviso de Streamlit o lo reinicia — ese vuelve al de la empresa.
+# líneas (`new_lineas` no es un widget) pero sin cliente ni nota.
+# ⚠️ v764 · A6c (Codex BE15): y el IMPUESTO también. Llevaba `value=` (el de la empresa) y volvía a él: 0 % elegido,
+# ir al catálogo y volver → 10 %, y la cotización se creaba con el 10. Ahora va sin `value=`: el de la empresa se pone
+# en la sesión ANTES de crear el campo, solo si no hay otro.
 _BORRADOR = ("cot_new_cli_nom", "cot_new_cli_cto", "cot_new_cli_tel", "cot_new_cli_mail",
-             "cot_new_nota")
+             "cot_new_nota", "cot_new_imp")
 
 
 def _limpiar_nueva():
@@ -473,8 +479,9 @@ def _nueva(grupo):
     lineas = _editor_lineas(grupo, "new", lineas)
     st.session_state["new_lineas"] = lineas
 
-    imp = st.number_input(t("Tax %"), min_value=0.0, step=1.0,
-                          value=float(auth.group_tax_default(grupo)), key="cot_new_imp",
+    if "cot_new_imp" not in st.session_state:          # v764 · A6c: el de la empresa, solo si no hay otro
+        st.session_state["cot_new_imp"] = float(auth.group_tax_default(grupo))
+    imp = st.number_input(t("Tax %"), min_value=0.0, step=1.0, key="cot_new_imp",
                           help=t("Taken from the company default."))
     nota = st.text_area(t("Notes for the client (optional)"), key="cot_new_nota",
                         help=t("They appear on the quote PDF."))
@@ -590,6 +597,7 @@ def _detalle(grupo, cid):
     est = Q.estado_de(c)
     if est != Q.BORRADOR:
         st.session_state.pop(f"_cot_salir_{cid}", None)
+        st.session_state.pop(f"_cot_ed_{cid}", None)          # v764 · lo sin guardar de un borrador que ya no lo es
     st.markdown(f"## :material/request_quote: {t('Quote No.')} {_num_txt(c)}")
     # v580 · fechas DD/MM/YYYY, la emisión, y de qué versión sale (decía «from COT-0003»,
     # el ID interno, sin traducir)
@@ -621,26 +629,12 @@ def _detalle(grupo, cid):
                   "no new project is created.", a=Q._ver(_acep_t), p=literal_md(_pnom_t)))
 
     _base = Q.lineas_de(c)
+    _cambia = False                 # v764 · A6a: lo mira el PDF (fuera de un borrador no hay nada sin guardar)
 
     if est == Q.BORRADOR:
         _des = Q.desactualizadas(c)
-        if _des:
-            _txt = " · ".join(
-                str(d["linea"].get("concepto", "")) + ": "
-                + T.dinero(d["linea"].get("costo_total"))
-                + (" → " + T.dinero(d["costo_hoy"]) if d["costo_hoy"] is not None
-                   else " (" + d["motivo"] + ")")
-                for d in _des[:6])
-            st.warning(t(":material/sync_problem: **The catalogue changed** since you built "
-                         "this quote: {x}. The quote's prices do NOT change on their own.")
-                       .replace("{x}", _txt))
-            if st.button(t(":material/sync: Refresh prices from the catalogue"),
-                         key="cot_upd_" + str(cid),
-                         help=t("Brings today's costs across while keeping what you want to make on each line.")):
-                ok, msg = Q.actualizar_precios(cid)
-                (flash.exito if ok else st.error)(msg)
-                if ok:
-                    st.rerun()
+        # v764 · A6e: el aviso va AQUÍ, pero se llena abajo, cuando ya se sabe si hay cambios sin guardar
+        _caja_cat = st.container() if _des else None
         _k = f"ed{cid}"
         # ⚠️ v580 · lo añadido sin guardar vive en `ed<ID>_lineas` (antes nadie lo leía)
         _trab = st.session_state.get(f"{_k}_lineas")
@@ -650,16 +644,57 @@ def _detalle(grupo, cid):
         # ⚠️ sin `value=`: el valor inicial va a la sesión ANTES de crear el campo, y
         # «Discard» lo repone por el mismo camino (asignarlo después revienta, y con
         # `value=` + sesión Streamlit pinta un aviso)
+        # ⚠️ v764 · A6c (Codex BE15, W12, W15): lo SIN guardar del impuesto y la nota vive también en una clave que no
+        # es de un control (`_cot_ed_<ID>`, como las líneas en `ed<ID>_lineas`): Streamlit borra el estado de un control
+        # en cuanto una pasada no lo pinta, y al volver de otra sección el impuesto cambiado volvía al guardado mientras
+        # las líneas cambiadas seguían ahí. Se ASIGNA (al servidor y al navegador) solo cuando el control no está; y si
+        # el navegador lo recreó con su valor por defecto tras una pantalla que PARA la app (salir y volver a entrar),
+        # `estado_vivo.al_parar` ya lo soltó (trampa 63): «Tax 0» y la nota vacía con el 7,5 % guardado.
+        _ki, _kn, _kb = f"cot_imp_{cid}", f"cot_nota_{cid}", f"_cot_ed_{cid}"
         if st.session_state.pop(f"_cot_desc_{cid}", False):
-            st.session_state[f"cot_imp_{cid}"] = float(_imp0)
-            st.session_state[f"cot_nota_{cid}"] = _nota0
-        st.session_state.setdefault(f"cot_imp_{cid}", float(_imp0))
-        st.session_state.setdefault(f"cot_nota_{cid}", _nota0)
+            st.session_state[_ki] = float(_imp0)
+            st.session_state[_kn] = _nota0
+            st.session_state.pop(_kb, None)
+        _bk = st.session_state.get(_kb) or {}
+        if _ki not in st.session_state:
+            st.session_state[_ki] = float(_num(_bk.get("imp"), _imp0)) if "imp" in _bk else float(_imp0)
+        if _kn not in st.session_state:
+            st.session_state[_kn] = str(_bk.get("nota", _nota0))
         _e1, _e2 = st.columns([1, 2])
-        imp = _e1.number_input(t("Tax %"), min_value=0.0, step=1.0, key=f"cot_imp_{cid}")
-        nota = _e2.text_area(t("Notes for the client (optional)"), key=f"cot_nota_{cid}",
+        imp = _e1.number_input(t("Tax %"), min_value=0.0, step=1.0, key=_ki)
+        nota = _e2.text_area(t("Notes for the client (optional)"), key=_kn,
                              height=68, help=t("They appear on the quote PDF."))
+        if _num(imp) != _imp0 or str(nota) != _nota0:
+            st.session_state[_kb] = {"imp": float(_num(imp)), "nota": str(nota)}
+        else:
+            st.session_state.pop(_kb, None)
         _cambia = nuevas != _base or _num(imp) != _imp0 or str(nota) != _nota0
+        if _des:
+            with _caja_cat:
+                # v764 · A6f: y si cambian las HORAS de un servicio, cuántas pide hoy el catálogo
+                _txt = " · ".join(
+                    str(d["linea"].get("concepto", "")) + ": "
+                    + T.dinero(d["linea"].get("costo_total"))
+                    + ((" → " + T.dinero(d["costo_hoy"])
+                        + (" (" + d["motivo"] + ")" if d.get("horas_hoy") is not None else ""))
+                       if d["costo_hoy"] is not None else " (" + d["motivo"] + ")")
+                    for d in _des[:6])
+                st.warning(t(":material/sync_problem: **The catalogue changed** since you built "
+                             "this quote: {x}. The quote's prices do NOT change on their own.")
+                           .replace("{x}", _txt))
+                # ⚠️ v764 · A6e (Codex BEL05): «Refresh» trabaja sobre lo GUARDADO, así que con cambios sin guardar los
+                # tiraba (3 unidades volvieron a 1). Con cambios, primero guardarlos o descartarlos.
+                if _cambia:
+                    st.caption(t(":material/info: Save or discard your changes first: refreshing works on the saved "
+                                 "quote and would throw them away."))
+                if st.button(t(":material/sync: Refresh prices from the catalogue"),
+                             key="cot_upd_" + str(cid), disabled=_cambia,
+                             help=t("Brings today's costs (and the hours of a service) across while keeping what you "
+                                    "want to make on each line, and the name and description the client saw.")):
+                    ok, msg = Q.actualizar_precios(cid)
+                    (flash.exito if ok else st.error)(msg)
+                    if ok:
+                        st.rerun()
         # v689 · H6: «Back to quotes» con cambios sin guardar pregunta (bajo el propio botón)
         if st.session_state.get(f"_cot_salir_{cid}"):
             if not _cambia:
@@ -675,6 +710,7 @@ def _detalle(grupo, cid):
                     ok, msg = Q.guardar_lineas(cid, nuevas, impuesto_pct=imp, nota=nota)
                     if ok:
                         st.session_state.pop(f"{_k}_lineas", None)
+                        st.session_state.pop(_kb, None)
                         st.session_state[f"{_k}_edgen"] = st.session_state.get(f"{_k}_edgen", 0) + 1
                         st.session_state.pop(f"_cot_salir_{cid}", None)
                         st.session_state.pop("_cot_open", None)
@@ -685,6 +721,7 @@ def _detalle(grupo, cid):
                 if _g2.button(t(":material/undo: Discard and go back"), key=f"cot_salir_d_{cid}",
                               width="stretch"):
                     st.session_state.pop(f"{_k}_lineas", None)
+                    st.session_state.pop(_kb, None)
                     st.session_state[f"{_k}_edgen"] = st.session_state.get(f"{_k}_edgen", 0) + 1
                     st.session_state[f"_cot_desc_{cid}"] = True
                     st.session_state.pop(f"_cot_salir_{cid}", None)
@@ -700,6 +737,7 @@ def _detalle(grupo, cid):
                 ok, msg = Q.guardar_lineas(cid, nuevas, impuesto_pct=imp, nota=nota)
                 if ok:
                     st.session_state.pop(f"{_k}_lineas", None)
+                    st.session_state.pop(_kb, None)
                     st.session_state[f"{_k}_edgen"] = st.session_state.get(f"{_k}_edgen", 0) + 1
                     flash.exito(msg)
                     st.rerun()
@@ -708,11 +746,15 @@ def _detalle(grupo, cid):
             if _s2.button(t(":material/undo: Discard changes"), key=f"cot_desc_{cid}",
                           width="stretch"):
                 st.session_state.pop(f"{_k}_lineas", None)
+                st.session_state.pop(_kb, None)
                 st.session_state[f"{_k}_edgen"] = st.session_state.get(f"{_k}_edgen", 0) + 1
                 st.session_state[f"_cot_desc_{cid}"] = True
                 st.rerun()
         _tot = Q.totales(nuevas, imp)
         _totales_html(_tot, imp)
+        if Q.sin_importe(nuevas):                   # v764 · A6b: no se guarda ni se envía así (lo para el motor)
+            st.warning(t(":material/warning: A quote needs at least one line with an amount: without one it cannot be "
+                         "saved or sent."))
     else:
         st.dataframe(pd.DataFrame([{
             "Concepto": l.get("concepto", ""),
@@ -752,6 +794,7 @@ def _detalle(grupo, cid):
                 ok, msg = Q.guardar_lineas(cid, nuevas, impuesto_pct=imp, nota=nota)
                 if ok:
                     st.session_state.pop(f"{_k}_lineas", None)
+                    st.session_state.pop(_kb, None)
                     st.session_state[f"{_k}_edgen"] = st.session_state.get(f"{_k}_edgen", 0) + 1
             if ok:
                 ok, msg = Q.set_estado(cid, Q.ENVIADA)
@@ -823,16 +866,22 @@ def _detalle(grupo, cid):
                 st.error(msg)
 
     # ── PDF ──────────────────────────────────────────────────────
-    try:
-        from core import quote_pdf
-        cli = next((x for x in C.list_clientes(grupo, incluir_inactivos=True)
-                    if str(x.get("ID", "")) == str(c.get("ClientID", ""))), None)
-        pdf = quote_pdf.generate_quote_pdf(c, cli, grupo)
-        st.download_button(t(":material/download: Download quote (PDF)"), data=pdf,
-                           file_name=f"Quote_{_num_txt(c).replace(' ', '_')}.pdf",
-                           mime="application/pdf", key=f"cot_pdf_{cid}")
-    except Exception as e:
-        st.warning(t(":material/warning: The PDF could not be generated: {e}", e=e))
+    # ⚠️ v764 · A6a (Codex W08/WL02): el PDF es el de lo GUARDADO; con cambios sin guardar salía otra cotización que la
+    # de la pantalla (61,21 más). Con cambios pendientes no se ofrece.
+    if _cambia:
+        st.caption(t(":material/picture_as_pdf: Save the changes to download the PDF: it is made from the saved "
+                     "quote, not from what is on the screen."))
+    else:
+        try:
+            from core import quote_pdf
+            cli = next((x for x in C.list_clientes(grupo, incluir_inactivos=True)
+                        if str(x.get("ID", "")) == str(c.get("ClientID", ""))), None)
+            pdf = quote_pdf.generate_quote_pdf(c, cli, grupo)
+            st.download_button(t(":material/download: Download quote (PDF)"), data=pdf,
+                               file_name=f"Quote_{_num_txt(c).replace(' ', '_')}.pdf",
+                               mime="application/pdf", key=f"cot_pdf_{cid}")
+        except Exception as e:
+            st.warning(t(":material/warning: The PDF could not be generated: {e}", e=e))
     # v689 · H5: sin razón social el PDF sale con el identificador interno de la empresa (como avisa la factura, v672)
     try:
         from core import contable as _CB

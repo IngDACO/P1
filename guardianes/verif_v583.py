@@ -9,6 +9,7 @@
 
 AppTest con sus fuentes sustituidas: ninguna hoja se toca.
 """
+import ast
 import io
 import os
 import sys
@@ -135,8 +136,14 @@ chk("…y pide ESA cotización en Quotes", _ss(at, "_cot_open") == "COT-1"
     and tuple(_ss(at, "_admin_nav_pending") or ()) == ("finanzas", "📄 Cotizaciones"),
     (_ss(at, "_cot_open"), _ss(at, "_admin_nav_pending")))
 _qs = io.open(os.path.join(RAIZ, "core", "quotes_ui.py"), encoding="utf-8").read()
-chk("el impuesto NO entra en el borrador (lleva `value=`: reasignarlo saca el aviso de Streamlit)",
-    '"cot_new_imp"' not in _qs.split("_BORRADOR = (")[1].split(")")[0])
+# v764 · al día: A6c de Codex (BE15) — con `value=` el impuesto del alta volvía a 10 al ir al catálogo y regresar (el
+# control se borra al no pintarse). Ahora SÍ entra en el borrador, y por eso ya no lleva `value=` (se siembra una vez
+# en el estado, sin el aviso de Streamlit). Lo que se comprueba sigue siendo que no haya las dos cosas a la vez.
+_imp_call = [c for c in ast.walk(ast.parse(_qs)) if isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "number_input"
+             and any(k.arg == "key" and ast.unparse(k.value) == "'cot_new_imp'" for k in c.keywords)]
+chk("el impuesto entra en el borrador y SIN `value=` (con los dos, reasignarlo saca el aviso de Streamlit; v764)",
+    '"cot_new_imp"' in _qs.split("_BORRADOR = (")[1].split(")")[0] and len(_imp_call) == 1
+    and not any(k.arg == "value" for k in _imp_call[0].keywords), len(_imp_call))
 
 print("\n=== %d ok · %d fallo(s) ===" % (n_ok, len(fallos)))
 sys.exit(1 if fallos else 0)

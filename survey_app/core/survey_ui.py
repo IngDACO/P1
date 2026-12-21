@@ -976,13 +976,15 @@ def render_survey_tab(_ROL, _GRUPO):
             st.error(t(":material/warning: To fix before calculating:"))
             for issue in issues:
                 st.error(f"  • {issue}")
-            st.stop()
+            # ⚠️ v764 · `return False`, no `st.stop()`: una pasada PARADA no limpia el estado de los controles que no
+            # pinta (trampa 63), y el resto de la pantalla se queda como estaba; quien llama no pasa a resultados
+            return False
 
         try:
             limits = calculate_limits(all_params)
         except Exception as e:
             st.error(t("Error in the calculation: {e}", e=e))
-            st.stop()
+            return False                                   # v764 · como arriba (trampa 63)
 
         all_params.update(limits)
 
@@ -1134,6 +1136,7 @@ def render_survey_tab(_ROL, _GRUPO):
             flash.exito(t(":material/check_circle: Calculation and interpretation completed."))
         else:
             flash.exito(t(":material/check_circle: Calculation completed."))
+        return True
 
     if _fase == _FASE_DATOS:
         # PASO 1 — CARGAR PDF
@@ -1602,9 +1605,12 @@ def render_survey_tab(_ROL, _GRUPO):
 
         if st.button(t(":material/play_arrow: Calculate and see the results"), type="primary",
                      width="stretch", key="btn_calc_datos"):
-            _do_calculo()
-            st.session_state["_fase_pending"] = _FASE_RES
-            st.rerun()
+            # v764 · False = no se pudo: se queda aquí, con el porqué. En una variable y luego `if`: así la red de v570
+            # ve que los avisos de `flash` del cálculo (solo en el camino True) llevan su `st.rerun()` detrás
+            _calc_ok = _do_calculo()
+            if _calc_ok:
+                st.session_state["_fase_pending"] = _FASE_RES
+                st.rerun()
         # v710 · calcular también manda el informe interno por correo (v33/v46), y el botón no lo decía: una prueba
         # mandaba un correo sin que nadie lo esperara (reportes de uso, PLA-01)
         from core import email_notify as _EN
@@ -1642,8 +1648,9 @@ def render_survey_tab(_ROL, _GRUPO):
                              "to the previous one — recalculate to update it. Saving and the PDFs wait until you do."))
             if st.button(t(":material/sync: Recalculate with the current data"), width="stretch",
                          key="btn_recalc"):
-                _do_calculo()
-                st.rerun()
+                _calc_ok = _do_calculo()                   # v764 · False = no se pudo (lo dice arriba)
+                if _calc_ok:
+                    st.rerun()
             _render_survey_results(st.session_state.calc_results)
 
         # PASO 5 — GESTIÓN DE PROYECTO (cronograma + curva S)

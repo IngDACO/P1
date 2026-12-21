@@ -111,7 +111,9 @@ chk("el precio de venta cambiado en el catálogo deja la línea vieja (como el c
 _qa = fuente("core/quotes.py")
 chk("«Update prices» rehace desde el precio de venta de HOY la que salió de él; las demás conservan su ganancia",
     'if _num(l.get("tarifa_venta")) > 0 and _CAT.tarifa_venta(d["item"]) > 0:' in _qa
-    and 'lineas[d["i"]] = linea_de(d["item"], _num(l.get("cantidad")))' in _qa)
+    # v764 · al día: A6e — la línea nueva se arma en `nueva` (para devolverle su concepto, descripción, tipo y unidad);
+    # la regla de D7 es la misma
+    and 'nueva = linea_de(d["item"], _num(l.get("cantidad")))' in _qa)
 G_QL = r'''
 import streamlit as st
 from core import quotes_ui as QU, catalogo as CAT

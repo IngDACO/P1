@@ -144,6 +144,12 @@ init_state()
 from core.auth_ui import render_login, render_user_info, render_sign_out
 from core.auth import heartbeat_en_fondo, heartbeat_olvidar, heartbeat_resultado, get_user
 
+# ⚠️ v764 · trampa 63: la entrada para la app (`st.stop()`), y una pasada parada no limpia el estado de los controles.
+# Al volver a ella tras trabajar (salir, o la expulsión de abajo) se SUELTAN, para que al entrar otra vez cada pantalla
+# los siembre de nuevo y el navegador y el servidor digan lo mismo (Codex W12/W15: «Tax 0» con el 7,5 % guardado).
+if "auth" not in st.session_state:
+    from core import estado_vivo as _ev_entrada
+    _ev_entrada.al_parar(_ev_entrada.ENTRADA)
 if not render_login():
     st.stop()
 
@@ -270,7 +276,9 @@ if _ROL == "field" and not st.session_state.get("_contact_ok"):
 
     if not _falta_mail and not _falta_tg:
         st.session_state["_contact_ok"] = True
+        _estado_vivo.seguir(_estado_vivo.CONTACTO)
     else:
+        _estado_vivo.al_parar(_estado_vivo.CONTACTO)   # v764 · trampa 63: esta pantalla también para la app
         st.markdown(t("### :material/lock: Your contact details are missing"))
         # ⚠️ Se dice QUIÉN lo resuelve, no solo qué falta: el email no lo puede poner
         # el propio usuario (lo carga su administrador), así que un «pendiente: email»

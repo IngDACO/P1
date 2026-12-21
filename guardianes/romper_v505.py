@@ -22,11 +22,14 @@ FICHEROS = ["core/orders.py", "core/projects_ui.py"]
 N = chr(10)
 ROTURAS = [
     # ── la hoja ──
+    # v764 · re-anclada: «ReceivedAmount» va ahora DETRÁS de «ActivityOrder» (A7); la misma rotura: una columna
+    # metida antes la mueve de su sitio
     ('«ActivityOrder» deja de ser la ULTIMA columna', "core/orders.py",
-     '           "ActivityOrder"]', '           "ActivityOrder", "Zzz"]'),
+     '           "ActivityOrder",' + N, '           "Zzz", "ActivityOrder",' + N),
+    # v764 · re-anclada: la fila lleva ahora «ReceivedAmount» detrás; la misma rotura (falta el valor de la actividad)
     ('falta el valor en la fila posicional de crear()', "core/orders.py",
-     '                      str(actividad or "")],          # v505: actividad que la espera',
-     '                      ],'),
+     '                      str(actividad or ""),           # v505: actividad que la espera' + N,
+     ''),
 
     # ── que bloquea y que no ──
     ('bloquea tambien lo RECIBIDO y lo CANCELADO', "core/orders.py",
@@ -76,9 +79,10 @@ ROTURAS = [
     # ── el vacio con nombre (leccion de v504) ──
     ('la opcion «sin actividad» vuelve a ser "" (pinta None)', "core/projects_ui.py",
      '_op_act = [_SIN_ACT] + ["%d · %s"', '_op_act = [""] + ["%d · %s"'),
+    # v764 · re-anclada: lo tecleado va ahora a `_datos` (D2: se pregunta antes de crear); la misma rotura
     ('se guarda la ETIQUETA en vez del nº de Orden', "core/projects_ui.py",
-     'actividad=("" if _act == _SIN_ACT else _act.split(" · ", 1)[0]),',
-     'actividad=("" if _act == _SIN_ACT else _act),'),
+     '"actividad": ("" if _act == _SIN_ACT else _act.split(" · ", 1)[0])}',
+     '"actividad": ("" if _act == _SIN_ACT else _act)}'),
 ]
 
 CONTROL = ("core/orders.py", "def bloqueos(pid, grupo=None) -> dict:",

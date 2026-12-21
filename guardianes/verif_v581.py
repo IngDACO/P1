@@ -258,8 +258,9 @@ try:
         def now(g=None):
             return dt.datetime(2026, 10, 18, 10, 0)
     _poner(Q, "clock", _QC)
+    # v764 · al día: A6b — una cotización sin una línea con importe ya no se crea; la de la prueba lleva su importe
     _ok, _cid = Q.crear("g", "CLI-0001", "Cliente", [{"concepto": "x", "cantidad": 1,
-                                                      "costo_unit": 100, "ganancia": 10}],
+                                                      "costo_unit": 100, "ganancia": 10, "precio_total": 110}],
                         creado_por="t")
     chk("⚠️ COT: hoja vacía y 0001…0003 en la auditoría → COT-0004 (antes COT-0001)",
         _ok and _cid == "COT-0004", (_ok, _cid))
