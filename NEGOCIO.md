@@ -73,12 +73,17 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 **Dinero**
 - **Cotizaciones** desde un catálogo propio: se escribe la **ganancia** y el margen sale solo;
   aceptar una cotización **crea la obra** con su presupuesto y su precio pactado.
+  Desde v764 no se guarda ni se envía una cotización sin importe, su PDF es solo el de lo guardado (con cambios
+  sin guardar pide guardarlos), el impuesto y la nota de un borrador no cambian solos al ir y volver, cambiar la
+  cantidad no estropea la ganancia, y «Refresh prices» trae solo importes y horas (y avisa si el catálogo pide
+  más horas para lo mismo).
 - **El oficio de cada persona** (v757): un servicio de mano de obra del catálogo con su **precio de venta** por
   hora (el costo/hora sigue aparte). Lo usan la cotización (horas × precio de venta), el precio que se propone al
   cerrar un trabajo sin precio (horas de cada uno × su oficio + recibos a costo) y la ganancia por hora de una obra.
 - **Facturas** con impuesto, cobros parciales y PDF; **nóminas** con colilla en PDF.
 - **Costos por obra**: compras con recibo, mano de obra, presupuesto, órdenes de compra (dinero
-  comprometido) y curva de gasto.
+  comprometido) y curva de gasto. Desde v764 una orden recibida por otro importe carga lo RECIBIDO, su gasto
+  es siempre el suyo, y antes de crear un pedido igual a uno de hace minutos se pregunta.
 - **P&L del grupo** con comparación contra el periodo anterior, rentabilidad por obra y
   **conciliación de mano de obra** (lo que pagas vs lo que cargas a las obras).
 - **Rastro de cambios** de todo lo que mueve dinero: quién tocó el margen, la tarifa o las fechas.
@@ -463,4 +468,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 21/12/2026 (v532-v763).*
+*Última puesta al día del estado de hecho: 21/12/2026 (v532-v764).*
