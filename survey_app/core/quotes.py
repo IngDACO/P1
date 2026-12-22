@@ -27,6 +27,7 @@ mismo, y bastaría editar uno para que dejaran de coincidir.
 validez (no se guarda), igual que `invoices.estado_cobro`: un estado calculado no puede
 quedarse desactualizado en la hoja.
 """
+import functools
 import json
 import logging
 from datetime import timedelta
@@ -973,6 +974,31 @@ def desvincular_proyecto(cid) -> tuple:
 
 
 # ── Fase 3: ganarla y comparar contra lo real (v354) ─────────────
+def _una_vez(fn):
+    """La cotización queda APARTADA mientras se convierte, y su fila se relee antes de crear nada (v770, XER-10).
+
+    ⚠️ Crear la obra son varias escrituras: dos personas pulsando «Create the project» con segundos de diferencia pasaban las
+    dos la comprobación (de la caché) y salían dos obras; la cotización apuntaba a la última y la otra se quedaba sin ella."""
+    @functools.wraps(fn)
+    def envuelta(cid, *a, **k):
+        from core import hojas
+        w = _ws()
+        if w is None:
+            return False, timeclock.motivo_sin_hoja()
+        with hojas.en_curso(w, ("convertir", str(cid))) as libre:
+            if not libre:
+                return False, t("Someone is creating the project of this quote right now: look at the quote in a moment.")
+            row, r = _fila(w, cid)
+            if row is None:
+                return False, t("Quote not found.")
+            if str((r or {}).get("ProjectID", "") or "").strip():
+                _invalidate()                 # la pantalla la creía sin obra
+                return False, t("This quote already created project") + f" {r.get('ProjectID')}."
+            return fn(cid, *a, **k)
+    return envuelta
+
+
+@_una_vez
 def aceptar_y_crear_proyecto(cid, nombre="", tipo="Installation", fecha_inicio=None,
                              ns=0, ubicacion="", creado_por="",
                              condicionales=(), fecha_fin=None) -> tuple:
@@ -1100,6 +1126,7 @@ def aceptar_y_crear_proyecto(cid, nombre="", tipo="Installation", fecha_inicio=N
     return True, res
 
 
+@_una_vez
 def aceptar_y_crear_trabajo(cid, tipo_id, titulo, ubicacion="", creado_por="") -> tuple:
     """v727 · E2: la cotización aceptada pasa a un TRABAJO (JOB-####) AISLADO, que se factura solo, a su precio.
 

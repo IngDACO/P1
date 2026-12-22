@@ -70,7 +70,8 @@ _ps, _fc = fuente("core/prestart.py"), fuente("core/falsecar.py")
 # `alarmas_de_near_miss` encuentra su alarma (D1); se exige el texto en la constante y la constante en `submit`
 chk("…y los prefijos casan con lo que escriben prestart (×2) y falsecar",
     'MSG_NEAR_MISS = "Near Miss/Hazard reported in the Pre-Start"' in _ps and "msg = MSG_NEAR_MISS" in _ps
-    and 'msg = (f"Pre-Start with {len(no_ok)} control(s) marked NO: "' in _ps
+    # v770: el texto, en `_msg_checks` (lo usa también la reposición de una alarma que se quedó sin abrir) y `submit` lo llama
+    and 'return f"Pre-Start with {len(no_ok)} control(s) marked NO: "' in _ps and "msg = _msg_checks(no_ok)" in _ps
     and '"False car check with %d item(s) marked X: %s"' in _fc)
 
 

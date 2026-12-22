@@ -608,6 +608,10 @@ def _ofrecer_credito(lid, prj, texto, dia, ctx) -> str:
         if not AG.disponible(_k):
             return ""
         mapa = SP.acreditado(pid)
+        from core import sin_cortes
+        # v770 · el parte ya está guardado; leerlo tarda y se puede dejar (cerrar el panel). Si se deja, el chat lo sabe.
+        (ctx.get("apuntar") or (lambda _m: None))(t("Daily log saved. Open it in **Daily log** to confirm what it proposes."))
+        sin_cortes.soltar()
         reg, _m = AG.leer(texto, plan, dia, mapa, None, None, idioma(), _k, memoria=DLU._memoria())
         if not reg:
             return ""

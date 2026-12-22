@@ -210,7 +210,7 @@ INV.is_configured = lambda: True
 INV.app_url = lambda: "https://app.example"
 INV.list_activos = lambda grupo=None, incluir_baja=False: [a for a in A if incluir_baja or a.get("Active", "SI") != "NO"]
 INV.get_activo = lambda aid: next((dict(a) for a in A if a["ID"] == aid), {})
-def _upd(aid, fields):
+def _upd(aid, fields, si=None):                      # v770 · `si`: cómo estaba al decidirlo (INI-11)
     for a in A:
         if a["ID"] == aid:
             a.update({k: str(v) for k, v in fields.items()})

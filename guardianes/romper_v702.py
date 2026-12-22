@@ -16,7 +16,7 @@ CLs, CU, IN, IU, PD = "core/claims.py", "core/claims_ui.py", "core/invoices.py",
 
 ROTURAS = [
     ("la certificación ya no recupera el depósito", CLs,
-     [('    _menos_dep = round(max(0.0, min(_dp["pendiente"], _dp["deposito"] * pct / 100.0 - _dp["recuperado"])), 2)',
+     [('    _menos_dep = _menos_deposito(_dp, pct)',
        '    _menos_dep = 0.0')]),
     ("el neto no resta el depósito", CLs,
      [('"neto": round(_bruto - _ret - _menos_dep, 2),', '"neto": round(_bruto - _ret, 2),')]),
@@ -24,14 +24,12 @@ ROTURAS = [
      [('        return [f for f in _I.list_facturas(grupo) if str(f.get("Status", "")).lower() != "anulada"]',
        '        return [f for f in _I.list_facturas(grupo)]')]),
     ("emitir la certificación ya no emite su factura", CLs,
-     [('    ok_f, num_f = _emitir_factura(pid, grupo, _ls, prj, creado_por, nota)',
-       '    ok_f, num_f = True, "—"')]),
+     [('    ok_f, num_f = _emitir_factura(pid, grupo, _ls, prj, creado_por, nota, marca=_cid_n)\n    if not ok_f:\n        # la certificación',
+       '    ok_f, num_f = True, "—"\n    if not ok_f:\n        # la certificación')]),
     ("si la factura falla, la certificación se queda", CLs,
-     # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
-     [('        _anulada = bool(_f) and _set(w, _CCOL, _f, {"Status": ANULADA})[0]\n        _invalidate()\n'
-       '        if not _anulada:   # ⚠️ v742 · se queda emitida SIN factura',
-       '        _anulada = bool(_f)\n        _invalidate()\n'
-       '        if not _anulada:   # ⚠️ v742 · se queda emitida SIN factura')]),
+     # v770 · re-anclada: la anulación vive en `_factura_fallida` (una sola). La misma rotura
+     [('    _anulada = bool(fila) and _set(w, _CCOL, fila, {"Status": ANULADA})[0]\n',
+       '    _anulada = bool(fila)\n')]),
     ("anular con cobros en su factura no se para", CLs,
      [('        if round(_num(_fac.get("Collected")), 2) > 0:', '        if False:')]),
     ("anular la certificación deja viva su factura", CLs,

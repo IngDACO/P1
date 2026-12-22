@@ -25,9 +25,9 @@ ROTURAS = [
     # en inglés; escribían «baja»— y las cifras filtran por `_filtrar`, que es quien baja a la tabla)
     ("⚠️ la baja vuelve a PISAR la nota con el motivo", IN,
      # v691 · re-anclada: la baja suelta además al responsable (D4 del ciclo 5). La misma rotura
-     [('    ok, msg = update_activo(aid, {"Active": "NO", "Status": BAJA, "AssignedTo": "", "ReturnDate": ""})\n',
+     [('    ok, msg = update_activo(aid, {"Active": "NO", "Status": BAJA, "AssignedTo": "", "ReturnDate": ""}, si=a)\n',
        '    ok, msg = update_activo(aid, {"Active": "NO", "Status": BAJA, "AssignedTo": "", "ReturnDate": "",\n'
-       '                                  "Note": (motivo or "Decommissioned")})\n')]),
+       '                                  "Note": (motivo or "Decommissioned")}, si=a)\n')]),
     ("⚠️ la edición vuelve a guardar SIN nombre", IN,
      [('    if "Name" in fields and not str(fields.get("Name") or "").strip():\n',
        '    if False:\n')]),

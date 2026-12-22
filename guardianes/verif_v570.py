@@ -160,7 +160,12 @@ def barrido(fuentes):
                 if fn.name in callbacks:
                     continue
                 ll = llamadas_a(fn.name)
-                if ll and all(_tras(cc, pp)[0] for cc, pp in ll):
+                # v770: …y los helpers a los que solo llama un callback (`whatsapp_ui._apuntado`, de `_hacer`): corre antes de pintar
+
+                def _bien(cc, pp):
+                    _ok, _fn = _tras(cc, pp)
+                    return _ok or (_fn is not None and _fn.name in callbacks)
+                if ll and all(_bien(cc, pp) for cc, pp in ll):
                     continue
             malos.setdefault((os.path.basename(p), fn.name if fn else "<módulo>"), []).append(c.lineno)
     return malos

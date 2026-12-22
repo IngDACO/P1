@@ -61,6 +61,15 @@ def _tarjeta_hecho(d, pid, firmado) -> None:
         _boton_pdf(d, f"fc_hoy_pdf_{pid}", t(":material/download: Download PDF"))
 
 
+def _reponer_firma(d, pid, grupo, nombre, usuario) -> None:
+    """v770 · CAM-05: como el Pre-Start, quien consta y no salió en el PDF vuelve a firmar para reponer su hoja."""
+    from core.prestart import firma_sin_hoja
+    if firma_sin_hoja(d.get("firmas_crudas"), nombre, usuario):
+        st.warning(t(":material/draw: Your signature is on record, but its sheet did not reach the PDF: sign once more to add "
+                     "it (you will not be listed twice)."))
+        _bloque_firmar(d, pid, grupo, nombre, usuario)
+
+
 def _bloque_firmar(d, pid, grupo, nombre, usuario) -> None:
     """Hecho por otro: se firma, no se rehace (decisión del usuario, como el Pre-Start)."""
     from core.prestart_ui import _LIENZO, _canvas_disponible, _firma_png, _initials
@@ -262,6 +271,11 @@ def render(prj, grupo, rol, usuario, nombre, dia_pedido=None) -> None:
 
     d = FC.del_dia(pid, dia)
     if d:
+        try:                              # v770 · CAM-01: una X sin su alarma → se abre
+            if dia == hoy and FC.reponer_alarma(d, grupo, str(prj.get("Name", ""))):
+                st.warning(t(":material/notifications_active: A project alert that had not been opened is open now."))
+        except Exception as e:
+            logger.warning("falsecar_ui: reponer_alarma %s: %s", d.get("id"), e)
         _pf = FC.pendiente_de_firma(pid, grupo, nombre, usuario) if dia == hoy else {}
         # v718 · a quien no se le exige (un ayudante, la oficina) no se le pide la firma: ve el registro, y sin
         # decirle que ya está en él (no lo está)
@@ -269,6 +283,8 @@ def render(prj, grupo, rol, usuario, nombre, dia_pedido=None) -> None:
             _bloque_firmar(_pf, pid, grupo, nombre, usuario)
         elif not _r:
             _tarjeta_hecho(d, pid, firmado=dia == hoy and not _pf)
+            if dia == hoy and not _pf:
+                _reponer_firma(d, pid, grupo, nombre, usuario)
     elif FC.activo(prj, dia):
         _formulario(prj, pid, grupo, dia, nombre, usuario, gestor)
     else:

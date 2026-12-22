@@ -65,6 +65,14 @@ class Hoja:
     def append_row(self, fila, **k):
         self.altas.append(fila)
 
+    def batch_update(self, datos, *a, **k):          # v770 · CAM-05: quién firmó y su PDF, en UNA escritura
+        import re
+        for d in datos:
+            m, c = re.match(r"([A-Z]+)(\d+)", d["range"]), 0
+            for ch in m.group(1):
+                c = c * 26 + ord(ch) - 64
+            self.update_cell(int(m.group(2)), c, d["values"][0][0])
+
     def update_cell(self, r, c, v):
         self.celdas.append((r, c, v))
 

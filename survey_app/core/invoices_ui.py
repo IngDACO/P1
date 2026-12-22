@@ -883,11 +883,14 @@ def _nueva_factura(grupo):
             st.error(t("The invoice total must be more than $0: a credit to the client is a credit note, not an "
                        "invoice."))
             return
+        # v770 · COB-03: una marca por alta abierta; un reintento tras un error lleva la misma y no emite otra
         ok, res = I.create_factura(
             grupo=grupo, cliente_id=cid, cliente_nombre=cli.get("Name", ""),
             lineas=_lineas, impuesto_pct=_imp, fecha=_fecha.isoformat(),
-            vencimiento=_venc.isoformat(), nota=_nota, creado_por=_creado_por())
+            vencimiento=_venc.isoformat(), nota=_nota, creado_por=_creado_por(),
+            marca=st.session_state.setdefault("_fac_marca", I.marca_cobro()))
         if ok:
+            st.session_state.pop("_fac_marca", None)
             st.session_state.pop("_fac_nueva", None)
             st.session_state.pop("_fac_cli_falta", None)      # v765
             st.session_state["_fac_open"] = res

@@ -34,6 +34,9 @@ _imagenes.limitar_pillow()
 # por defecto en TODA la app. Antes de cualquier botón (el login incluido).
 from core import botones as _botones                      # noqa: E402
 _botones.instalar()
+# v770 · un guardado que empieza, termina (aunque se vuelva a tocar o el móvil pierda la conexión), y no se repite
+from core import sin_cortes as _sin_cortes                # noqa: E402
+_sin_cortes.instalar()
 
 from core.i18n import t                                   # noqa: E402
 

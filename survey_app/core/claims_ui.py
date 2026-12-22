@@ -7,11 +7,15 @@ reclamar hoy; al final lo ya emitido.
 """
 import streamlit as st
 
+import logging
+
 from core import claims as CL
 from core import flash
 from core.i18n import t, estado as _estado_txt
 from core.num import dmy as _dmy
 from core.num import num as _num
+
+logger = logging.getLogger(__name__)
 
 
 def _dinero(v) -> str:
@@ -240,6 +244,11 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
         _todas = CL.reclamaciones(pid, incluir_anuladas=True)
         if _todas:
             st.markdown(t("**:material/receipt_long: Claims issued**"))
+            try:
+                _sin_fac = CL.sin_su_factura(pid, grupo)
+            except Exception as e:
+                logger.warning("claims_ui: sin_su_factura %s: %s", pid, e)
+                _sin_fac = {}
             for r in _todas:
                 _est = str(r.get("Status", ""))
                 _ic = (":green[:material/paid:]" if _est == CL.PAGADA
@@ -270,10 +279,12 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
                     st.markdown("%s ~~%s~~ · %s" % (_ic, _txt, _estado_txt(CL.ANULADA)))   # v672 · «Cancelled» (H5)
                     continue
                 # v702 · D3: su factura (cobrar es registrar el pago en ella; «Mark paid» queda para las de antes)
+                _fac_leida = True
                 try:
                     _fac = CL.factura_de(r.get("ID"), grupo)
-                except Exception:
-                    _fac = {}
+                except Exception as e:
+                    logger.warning("claims_ui: la factura de %s: %s", r.get("ID"), e)
+                    _fac, _fac_leida = {}, False         # v770 · sin leer no se ofrece «Mark paid» ni emitir otra
                 # ⚠️ v703 · H25 del ciclo 7: con depósito, la línea decía DOS netos («net $7,420.78 … net after deposit
                 # $5,214.75»). Ahora uno, el de su factura (lo que se cobra), con el depósito recuperado al lado.
                 _dep_l = 0.0
@@ -295,6 +306,16 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
                         b1.button(t(":material/receipt_long: Open invoice No. {n}", n=_fac.get("Number", "")),
                                   key=f"{key_prefix}_fac_{r.get('ID')}", on_click=_abrir_factura,
                                   args=(str(_fac.get("ID", "")),))
+                    elif not _fac_leida:
+                        b1.caption(t("Its invoice could not be read just now."))
+                    elif str(_sin_fac.get("ID", "")) == str(r.get("ID", "")):
+                        # ⚠️ v770 · COB-02: se quedó a medias (un corte, una respuesta perdida): su factura, no «Mark paid»
+                        if b1.button(t(":material/receipt_long: Issue its invoice"), key=f"{key_prefix}_emi_{r.get('ID')}",
+                                     type="primary"):
+                            ok, msg = CL.emitir_la_que_falta(
+                                pid, grupo, st.session_state.get("auth", {}).get("usuario", ""), prj)
+                            (flash.exito if ok else flash.error)(msg)
+                            st.rerun()
                     elif b1.button(t("Mark paid"), key=f"{key_prefix}_pay_{r.get('ID')}"):
                         ok, msg = CL.marcar_pagada(r.get("ID"))
                         (flash.exito if ok else st.error)(msg)

@@ -489,6 +489,15 @@ def decidir(item: dict, estado: str, quien: str, grupo, **cambios) -> None:
     anotar(grupo, [fila_item(d)])
 
 
+def vigente(item_id, grupo) -> dict:
+    """La versión de AHORA de esa propuesta, leída de la hoja (no de la caché), o {} (v770, WHA-05). Lanza si no se puede leer."""
+    from core import hojas, tenant
+    with tenant.como_grupo(grupo):
+        ws = timeclock.get_sheet(SHEET_ITEMS, tuple(HEADERS_ITEMS))
+        recs = hojas.filas_para_id(ws)
+    return _ultimas(recs, "ItemID").get(str(item_id), {})
+
+
 def _guardar_tabla(grupo, hoja, cabeceras, clave, filas, quien) -> None:
     """Guarda una tabla de la oficina (chats, personas, ajustes) por su `clave`: lee FRESCO (v323), mezcla y escribe
     entera. Lo que la tabla no trae se conserva (el puente pudo añadir un chat o una persona mientras tanto)."""

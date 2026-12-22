@@ -482,7 +482,7 @@ ok, msg = CT.confirmar(_carta_parte("ilegible para el agente"), _c)
 chk("si el agente no puede, el parte queda guardado como antes", ok and not _c["acciones"]
     and msg == "Daily log saved. Open it in **Daily log** to confirm what it proposes.", msg)
 _s = leer("core/chat_ui.py")
-chk("⚠️ la tarjeta nueva entra en la MISMA lista (la de la sesión)", 'CT.confirmar(a, {**_contexto(), "acciones": lista})' in funcion(_s, "atender"))
+chk("⚠️ la tarjeta nueva entra en la MISMA lista (la de la sesión)", 'CT.confirmar(a, {**_contexto(), "acciones": lista, "apuntar": _apuntar_hecho})' in funcion(_s, "atender"))
 _fp = CA._PERSONA["field_tools"].replace('"\n        "', "")
 chk("el Field assistant sabe que esa tarjeta la pone la app, y que solo acredita con Confirm", "esa tarjeta la pone la APP, no tú" in _fp
     and "solo acredita si la persona pulsa **Confirm**" in _fp and "NO puedes fichar" in _fp)

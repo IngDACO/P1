@@ -31,6 +31,8 @@ import time
 
 import streamlit as st
 
+from core import sin_cortes
+
 _CLAVE = "_flash_cola"
 _TIPOS = ("success", "warning", "error", "info")
 # v560 · lo ya pintado se REPITE en las pasadas que lleguen enseguida (ver `mostrar`).
@@ -97,6 +99,11 @@ def mostrar() -> int:
     La repetición de v560 conserva la suya (es el mismo aviso).
     """
     cola = st.session_state.pop(_CLAVE, None) or []
+    # v770 · un segundo toque del mismo botón mientras se guardaba: no se repitió. Se dice si nadie dice otra cosa (lo
+    # normal es que el primero haya dejado su aviso).
+    if st.session_state.pop(sin_cortes.REPETIDO, False) and not cola:
+        from core.i18n import t
+        cola = [("info", t(":material/info: It was already being saved: the second tap did nothing."))]
     ahora = time.monotonic()
     # ⚠️ v603 · ¿hay aviso NUEVO? (no la repetición de v560): la shell, al acabar la pasada,
     # sube a él si quedó por encima de la pantalla — al actuar al final de una página larga,

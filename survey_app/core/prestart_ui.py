@@ -401,6 +401,11 @@ def _tarjeta_hecho(pid, grupo, consta, nombre="", usuario=""):
     y el aviso 2000 px más abajo, justo encima del botón.
     v767 · Codex BCL04: la charla donde CONSTA quien mira (con dos del día enseñaba la otra)."""
     d = PS.hoy_de_obra(pid, grupo, persona=nombre, usuario=usuario)
+    try:                                  # v770 · CAM-01: un near miss o un NO de hoy sin su alarma → se abre
+        if PS.reponer_alarmas(pid, grupo, str((P.get_project(pid) or {}).get("Name", ""))):
+            st.warning(t(":material/notifications_active: A project alert that had not been opened is open now."))
+    except Exception as e:
+        logger.warning("prestart_ui: reponer_alarmas %s: %s", pid, e)
     with st.container(border=True):
         st.markdown(t(":material/check_circle: **This site already has today's Pre-Start and you are already on it.**")
                     if consta else t(":material/check_circle: **This site already has today's Pre-Start.**"))
@@ -410,6 +415,11 @@ def _tarjeta_hecho(pid, grupo, consta, nombre="", usuario=""):
                        + (f" · {t('Attendees')}: " + ", ".join(literal_md(a) for a in d.get("asistentes", []))
                           if d.get("asistentes") else ""))
             _boton_pdf(d, f"ps_hoy_pdf_{pid}", t(":material/download: Download PDF"))
+    # v770 · CAM-05: consta, pero su hoja no llegó al PDF (falló Drive): vuelve a firmar y se repone, sin salir dos veces
+    if d and consta and PS.firma_sin_hoja(d.get("asistentes_crudos"), nombre, usuario):
+        st.warning(t(":material/draw: Your signature is on record, but its sheet did not reach the PDF: sign once more to add "
+                     "it (you will not be listed twice)."))
+        _bloque_firmar({**d, "pid": pid}, grupo, nombre, usuario)
 
 
 def render_prestart_tab():

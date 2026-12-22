@@ -312,6 +312,14 @@ class Hoja:
     def append_row(self, fila, **k):
         self.altas.append(fila)
 
+    def batch_update(self, datos, *a, **k):          # v770 · CAM-05: quién firmó y su PDF, en UNA escritura
+        import re
+        for d in datos:
+            m, c = re.match(r"([A-Z]+)(\d+)", d["range"]), 0
+            for ch in m.group(1):
+                c = c * 26 + ord(ch) - 64
+            self.update_cell(int(m.group(2)), c, d["values"][0][0])
+
     def update_cell(self, r, c, v):
         self.celdas.append((r, c, v))
 
@@ -467,7 +475,9 @@ chk("⚠️ aceptar la cotización: el enlace con la obra / el trabajo se MIRA (
     _q.count('_set(w, row, {"Status": ACEPTADA, "ProjectID": res})[0]') == 2)
 _c = io.open(os.path.join(RAIZ, "core", "claims.py"), encoding="utf-8").read()
 chk("una certificación sin factura que no se pudo anular lo dice (se quedaba emitida y contando)",
-    _c.count('_anulada = bool(_f) and _set(w, _CCOL, _f, {"Status": ANULADA})[0]') == 2
+    # ⚠️ v770 · al día (COB-02): la anulación vive en UN sitio (`_factura_fallida`), que antes mira si la factura llegó
+    _c.count('_anulada = bool(fila) and _set(w, _CCOL, fila, {"Status": ANULADA})[0]') == 1
+    and _c.count("_factura_fallida(w, pid, grupo, _cid_n, n)") == 2
     and "Claim #{n} stays issued" in _c and "Release #{n} stays" in _c)
 
 # ══════════════════════════════════════════════════════════════════════════════

@@ -112,7 +112,7 @@ try:
     Q.cotizacion_de_proyecto = lambda pid: {"ID": "COT-0018", "TaxPct": "10", "ClientID": "CLI-0009"}
     contable.identidad = lambda grupo: {"plazo": 14}
     I.create_factura = lambda grupo, cliente_id, cliente_nombre, lineas, impuesto_pct=0.0, fecha="", \
-        vencimiento="", numero="", nota="", creado_por="": (_facs.append(
+        vencimiento="", numero="", nota="", creado_por="", marca="": (_facs.append(
             {"cli": cliente_id, "nom": cliente_nombre, "lineas": lineas, "imp": impuesto_pct, "venc": vencimiento})
             or (True, "FAC-0010"))
     I.get_factura = lambda fid: {"ID": fid, "Number": "0010"}

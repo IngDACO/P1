@@ -284,11 +284,22 @@ def _indice(recs, pid) -> tuple:
     return filas, pct, dias
 
 
-def acreditar(pid, grupo, prj, creditos_nuevos, quien="", origen=MANUAL, fecha=None) -> tuple:
+def desfasadas(pid, prj) -> list:
+    """v770 · DAT-06: `[(orden, % de sus actividades, % guardado en la obra)]` de las etapas que NO coinciden. Pasa si falló la
+    segunda escritura de un guardado: el crédito está, la etapa sale al 100 % en la lista y la obra sigue en 0 %; y «Save
+    stage» decía «Nothing changed», porque las casillas ya estaban marcadas."""
+    from core import projects as P
+    _guardado = {int(_num(a.get("Order"))): _num(a.get("Progress")) for a in P.list_activities(pid)}
+    return [(e["orden"], _num(e["pct"]), _guardado[e["orden"]]) for e in detalle(pid, prj)
+            if e["orden"] in _guardado and abs(_num(e["pct"]) - _guardado[e["orden"]]) > 0.11]
+
+
+def acreditar(pid, grupo, prj, creditos_nuevos, quien="", origen=MANUAL, fecha=None, recalcular=()) -> tuple:
     """Acredita actividades y **recalcula las etapas que tocan**.
 
     `creditos_nuevos` = `[{'etapa': orden, 'actividad': nombre, 'pct': 0-100, 'nota': ''}]`
     `fecha` (v525) = el día en que se HIZO el trabajo (el del parte); sin ella, hoy.
+    `recalcular` (v770) = etapas que se vuelven a calcular aunque no cambie ningún crédito (`desfasadas`).
 
     ⚠️ Solo toca las etapas mencionadas. Recalcular todas escribiría de nuevo filas que
     nadie movió, y cada reescritura es una oportunidad de pisar algo (el criterio del
@@ -359,7 +370,7 @@ def acreditar(pid, grupo, prj, creditos_nuevos, quien="", origen=MANUAL, fecha=N
         # ⚠️ v525 · Y por lo mismo las fechas de trabajo de lo YA acreditado se toman de la
         # lectura de ANTES de escribir. v528 · Esa lectura es la fresca, no la caché.
         _filas, _despues, _fechas = _indice(_leido.get(SHEET), pid)
-        _tocadas, _nuevas, _lote_sp = set(), [], []
+        _tocadas, _nuevas, _lote_sp = {int(_num(o)) for o in recalcular or ()}, [], []
         # v695 · H14 del ciclo 6: la ÚLTIMA fila de cada actividad, para saber si lo que se deshace vino de un parte
         _ult = {(int(_num(r.get("StageOrder"))), str(r.get("Activity", ""))): r
                 for r in (_leido.get(SHEET) or []) if str(r.get("ProjectID", "")) == str(pid)}
@@ -469,6 +480,7 @@ def acreditar(pid, grupo, prj, creditos_nuevos, quien="", origen=MANUAL, fecha=N
                                 grupo=str(_antes.get("Group", "")))
         except Exception as e:
             logger.warning("stage_progress: no se pudo auditar %s: %s", pid, e)
+    # (`recalcular` sin nada que cambiar llega hasta aquí con las etapas ya puestas)
     return True, "%s: %s" % (t("Stages updated"),
                              ", ".join("#%d %.1f%%" % (c["orden"], c["avance"])
                                        for c in _cambios))

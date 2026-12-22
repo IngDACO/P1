@@ -22,6 +22,8 @@ Marcar una casilla no escribe. Cada guardado es un lote contra Sheets y el techo
 lecturas/min (la lección de v511): con 143 casillas, escribir a cada clic sería un 429
 garantizado a media obra.
 """
+import logging
+
 import streamlit as st
 
 from core import flash
@@ -29,6 +31,8 @@ from core import stage_progress as SP
 from core.i18n import t
 from core.num import num as _num
 from core.num import pct as _pct_txt     # v731 · el avance («<1», «99»); `_pct` es una variable del bucle de abajo
+
+logger = logging.getLogger(__name__)
 
 # ⚠️ v616 · Lo marcado SIN GUARDAR, aparte de las casillas: `{"orden|actividad": bool}` por obra.
 # Una casilla deja de existir en cuanto se cambia de pestaña o de etapa, y con ella lo marcado:
@@ -138,6 +142,21 @@ def render(pid, grupo, prj, editable=True, key_prefix="sp"):
                  "what each activity is worth."))
 
     _quien = st.session_state.get("auth", {}).get("usuario", "")
+    # ── v770 · DAT-06: etapas cuyo avance no llegó a la obra (falló la segunda escritura de un guardado) ──
+    try:
+        _atras = SP.desfasadas(pid, prj) if editable else []
+    except Exception as e:
+        logger.warning("stage_progress_ui: desfasadas %s: %s", pid, e)
+        _atras = []
+    if _atras:
+        st.warning(t(":material/sync_problem: The project did not get the progress of {l}: a previous save stopped half way.",
+                     l=", ".join(t("stage {n} ({a}% done, {b}% in the project)", n=o, a=_pct_txt(a), b=_pct_txt(b))
+                                 for o, a, b in _atras[:4])))
+        if st.button(t(":material/sync: Update the project"), key=f"{key_prefix}_atras_{pid}", type="primary"):
+            with st.spinner(t("Saving…")):
+                ok, msg = SP.acreditar(pid, grupo, prj, [], quien=_quien, recalcular=[o for o, _a, _b in _atras])
+            (flash.exito if ok else flash.error)(msg)
+            st.rerun()
     # ── v616 · lo marcado sin guardar: se tira lo que ya es verdad en la hoja (lo guardó otro, o
     # se guardó desde otra etapa) y se dice cuánto queda, con un «Save all» de UNA escritura ──
     _pend = st.session_state.setdefault(_clave_pend(key_prefix, pid), {})

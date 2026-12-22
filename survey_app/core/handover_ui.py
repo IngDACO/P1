@@ -200,15 +200,25 @@ def render(pid, grupo, prj, editable=True, key_prefix="ho"):
         _faltan = [f for f in filas if f["fuente"] == H.TERCERO and f["estado"] != H.OK]
         if editable and _faltan:
             st.markdown(t("**Attach a third-party document**"))
-            with st.form(f"{key_prefix}_up_{pid}", enter_to_submit=False):
+            # ⚠️ v770 · PRB-03: con GENERACIÓN en la clave (como «Upload document», v559) y sin requisito elegido de entrada. Al
+            # guardar, ese requisito sale de la lista, el selector pasaba al siguiente y el archivo seguía puesto: otro toque
+            # lo adjuntaba al SIGUIENTE, y el expediente daba por entregado un documento que no existe.
+            _kg = f"_{key_prefix}_upgen_{pid}"
+            _gen = int(st.session_state.get(_kg, 0))
+            with st.form(f"{key_prefix}_up_{pid}_{_gen}", enter_to_submit=False):
                 _op = {f["nombre"]: f["clave"] for f in _faltan}
-                _sel = st.selectbox(t("Which item does it evidence?"), list(_op.keys()))
-                _fh = st.file_uploader(t("File"), key=f"{key_prefix}_file_{pid}")
+                _sel = st.selectbox(t("Which item does it evidence?"), list(_op.keys()), index=None,
+                                    placeholder=t("— choose the item —"), key=f"{key_prefix}_item_{pid}_{_gen}")
+                _fh = st.file_uploader(t("File"), key=f"{key_prefix}_file_{pid}_{_gen}")
                 if st.form_submit_button(t(":material/upload: Attach"), width="stretch"):
-                    if not _fh:
+                    if not _sel:
+                        st.error(t("Choose which item it evidences."))
+                    elif not _fh:
                         st.error(t("Choose a file first."))
                     else:
                         ok, msg = _subir(pid, _fh, _op[_sel])
+                        if ok:
+                            st.session_state[_kg] = _gen + 1
                         (flash.exito if ok else st.error)(msg)
                         if ok:
                             st.rerun()

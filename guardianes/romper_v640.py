@@ -150,7 +150,7 @@ def _una_directa(ctx) -> None:\n""")]),
     ("⚠️ se pierde el día del parte", T,
      [("""d.get("text"), u, dia=d.get("date"))\n""", """d.get("text"), u)\n""")]),
     ("⚠️ el parte no recuerda que se acredita aparte", T,
-     [("""t("Daily log saved. Open it in **Daily log** to confirm what it proposes.")""", """t("Saved.")""")]),
+     [("""else t("Daily log saved. Open it in **Daily log** to confirm what it proposes.")""", """else t("Saved.")""")]),
     ("⚠️ la ausencia salta `registrar`", T,
      [("""            ok, r, aviso = AUI.registrar(g, u, n, d.get("tipo"), d.get("from"), d.get("to"), d.get("reason", ""), bool(d.get("weekends")))\n""", """            ok, r = AU.solicitar(g, u, n, d.get("tipo"), d.get("from"), d.get("to"), d.get("reason", ""))
             aviso = ""\n""")]),

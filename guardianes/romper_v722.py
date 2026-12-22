@@ -92,13 +92,13 @@ ROTURAS = [
      [("                    if p and q not in ya_respondidas:\n", "                    if False:\n")]),
     # ── lo que se confirma ──
     ("el parte confirmado no dice que vino de WhatsApp", WU,
-     [("                               origen=DL.WHATSAPP)\n", "                               origen=DL.MANUAL)\n")]),
+     [("autor, dia=dia, origen=DL.WHATSAPP)\n", "autor, dia=dia, origen=DL.MANUAL)\n")]),
     # v723 · re-anclada: el autor puede venir de la tarjeta (`elegido`) o del teléfono/nombre (`_autor`)
     ("⚠️ un parte se confirma sin saber quién es su autor en COPEX", WU,
      [('                apagado = (acc in ("log", "todo", "files") and not pid) or (acc == "log" and not autor)\n',
        '                apagado = (acc in ("log", "todo", "files") and not pid)\n')]),
     ("«Add to To-do» no marca la propuesta (seguiría esperando)", WU,
-     [('            W.decidir(item, W.CONFIRMADA, _yo(), grupo, ProjectID=pid)\n            flash.exito(t("Added to the project\'s To-do."))\n',
+     [('            if not _apuntado(item, grupo, pid, t("The task is on the list")):\n                return\n            flash.exito(t("Added to the project\'s To-do."))\n',
        '            flash.exito(t("Added to the project\'s To-do."))\n')]),
     # ── el Home, el asistente y las piezas ──
     ("⚠️ las preguntas sin respuesta no llegan a Home (E4)", OP,

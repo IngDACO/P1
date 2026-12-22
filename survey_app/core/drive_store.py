@@ -19,6 +19,8 @@ import logging
 import requests
 import streamlit as st
 
+from core import sin_cortes
+
 logger = logging.getLogger(__name__)
 
 SCOPES      = ["https://www.googleapis.com/auth/drive.file"]
@@ -105,6 +107,7 @@ def _find_folder(name, parent=None):
 
 def _rename_folder(fid, nombre):
     """Renombra una carpeta. Conserva su contenido: los ficheros cuelgan por id."""
+    sin_cortes.marcar()                      # v770 · lo subido se apunta en su hoja después: no se corta en medio
     r = requests.patch("%s/%s" % (_API, fid), headers=_headers(),
                        json={"name": nombre}, params={"fields": "id,name"}, timeout=_T)
     r.raise_for_status()
@@ -140,6 +143,7 @@ def _create_folder(name, parent=None):
     body = {"name": name, "mimeType": FOLDER_MIME}
     if parent:
         body["parents"] = [parent]
+    sin_cortes.marcar()                      # v770 · lo subido se apunta en su hoja después: no se corta en medio
     r = requests.post(_API, headers=_headers(), json=body, params={"fields": "id"}, timeout=_T)
     r.raise_for_status()
     return r.json()["id"]
@@ -180,6 +184,7 @@ def upload_to(folder_id: str, filename: str, data: bytes,
             + f"\r\n--{b}\r\nContent-Type: {mime}\r\n\r\n").encode("utf-8")
     tail = f"\r\n--{b}--".encode("utf-8")
     body = head + (data or b"") + tail
+    sin_cortes.marcar()                      # v770 · lo subido se apunta en su hoja después: no se corta en medio
     r = requests.post(_UPLOAD,
                       headers={**_headers(), "Content-Type": f"multipart/related; boundary={b}"},
                       params={"uploadType": "multipart", "fields": "id"}, data=body,
@@ -198,6 +203,7 @@ def upload(pid: str, filename: str, data: bytes, mime: str = "application/octet-
             + f"\r\n--{b}\r\nContent-Type: {mime}\r\n\r\n").encode("utf-8")
     tail = f"\r\n--{b}--".encode("utf-8")
     body = head + (data or b"") + tail
+    sin_cortes.marcar()                      # v770 · lo subido se apunta en su hoja después: no se corta en medio
     r = requests.post(_UPLOAD,
                       headers={**_headers(), "Content-Type": f"multipart/related; boundary={b}"},
                       params={"uploadType": "multipart", "fields": "id"}, data=body,
@@ -284,6 +290,7 @@ def delete(file_id: str) -> bool:
     o una caída de red pasaban por borrado — Library contestaba «Removed from the library.» con
     el archivo aún en Drive. Los llamadores de siempre (best-effort) pueden seguir ignorándolo."""
     try:
+        sin_cortes.marcar()
         r = requests.delete(f"{_API}/{file_id}", headers=_headers(), timeout=_T)
         if r.status_code in (200, 204, 404):
             return True
@@ -362,6 +369,7 @@ def borrar(ids: list) -> tuple:
     ok, errores = 0, []
     for fid in ids:
         try:
+            sin_cortes.marcar()
             r = requests.delete(f"{_API}/{fid}", headers=_headers(), timeout=_T)
             if r.status_code in (200, 204):
                 ok += 1

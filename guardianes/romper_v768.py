@@ -256,8 +256,8 @@ ROTURAS = [
      [("    with hojas.cerrojo(w):\n        try:\n            from core import columnas\n",
        "    if True:\n        try:\n            from core import columnas\n")]),
     ("⚠️ dos facturas a la vez con el mismo NÚMERO (sin el cerrojo)", FA,
-     [("    with hojas.cerrojo(w):\n        try:\n            fid = _next_id()\n",
-       "    if True:\n        try:\n            fid = _next_id()\n")]),
+     [("    with hojas.cerrojo(w):\n        try:\n            _ya = _con_marca(",
+       "    if True:\n        try:\n            _ya = _con_marca(")]),
     ("⚠️ dos cotizaciones a la vez con el mismo número (sin el cerrojo)", QU,
      [("    with hojas.cerrojo(w):\n        try:\n            mx_id, mx_num = _ids_frescos()\n",
        "    if True:\n        try:\n            mx_id, mx_num = _ids_frescos()\n")]),
@@ -324,9 +324,9 @@ ROTURAS = [
        "    # v768 · D3: las tres hojas, leídas FRESCAS y escritas bajo sus cerrojos (`hojas.cerrojos`):\n"
        "    # nada de la app mueve sus filas en medio.\n    with hojas.cerrojos(w, aws):")]),
     ("D3 (red AST): una función con cerrojo llamada DENTRO de otro", FA,
-     [('        w.append_row(row, value_input_option="RAW")\n    _invalidate()\n    return True, fid',
-       '        w.append_row(row, value_input_option="RAW")\n        registrar_cobro(fid, 0)\n    _invalidate()\n'
-       '    return True, fid')]),
+     [('            w.append_row(row, value_input_option="RAW")\n        except Exception as e:                  # v770',
+       '            w.append_row(row, value_input_option="RAW")\n            registrar_cobro(fid, 0)\n'
+       '        except Exception as e:                  # v770')]),
     ("D3 (red AST): un alta nueva que comprueba «ya está», fuera de la lista y sin guarda", LB,
      [('        return False, "%s %s" % (t("Invalid type:"), tipo)\n',
        '        return False, "%s %s" % (t("Invalid type:"), tipo)\n    if titulo == "__nunca__":\n'

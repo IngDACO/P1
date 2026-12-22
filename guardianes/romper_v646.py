@@ -116,7 +116,7 @@ ROTURAS = [
                                        """quien=ctx["usuario"], origen=SP.PARTE,\n                           fecha=None)""")]),
     ("la memoria no aprende del chat", T, [("""    if ok2:\n        DLU._aprender(""", """    if False:\n        DLU._aprender(""")]),
     ("⚠️ la oficina confirma la tarjeta de acreditar", T, [(""""administrator": tuple(_CONFIRMAR_OFICINA)}\n""", """"administrator": tuple(_CONFIRMAR_OFICINA) + ("credito",)}\n""")]),
-    ("⚠️ la tarjeta nueva no llega a la lista", CU, [("""        ok, msg = CT.confirmar(a, {**_contexto(), "acciones": lista})\n""", """        ok, msg = CT.confirmar(a, _contexto())\n""")]),
+    ("⚠️ la tarjeta nueva no llega a la lista", CU, [("""        ok, msg = CT.confirmar(a, {**_contexto(), "acciones": lista, "apuntar": _apuntar_hecho})\n""", """        ok, msg = CT.confirmar(a, _contexto())\n""")]),
     ("⚠️ el Field assistant no sabe que la tarjeta es de la app", A,
      [("""        "- Al guardar un parte, la app lo lee y puede dejar una tarjeta para acreditar lo que dice con seguridad: esa "
         "tarjeta la pone la APP, no tú, y solo acredita si la persona pulsa **Confirm**. Lo demás del parte (dudas, "

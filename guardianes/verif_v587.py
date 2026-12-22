@@ -202,9 +202,15 @@ try:
                                     "Number": "0009", "TaxPct": "10"}
     Q.lineas_de = lambda c: [{"x": 1}]
     Q.totales = lambda l, imp=0: {"costo": 100.0, "subtotal": 150.0}
-    Q._ws = lambda: None
-    Q._fila = lambda w, cid: (None, None)
+    # ⚠️ v770: la cotización se APARTA y su fila se relee antes de crear (XER-10), así que hace falta una hoja (falsa) y su
+    # fila: con `None` el motor contesta «no se pudo abrir la hoja», que es lo que debe hacer.
+    from unittest.mock import MagicMock
+    _hoja9 = MagicMock()
+    Q._ws = lambda: _hoja9
+    Q._fila = lambda w, cid: (2, {"ID": cid, "ProjectID": ""})
     Q.obra_del_trato = lambda c: ("", {})          # su forma real cuando no hay obra (ver arriba)
+    from core import auditoria                     # v770: con la fila de la cotización encontrada, llega hasta el rastro
+    _aud0, auditoria.registrar = auditoria.registrar, lambda *a, **k: None
     P.create_project = lambda *a, **k: (_L.append(k) or (True, "PRJ-9997"))
     I = dt.date(2026, 10, 26)
     r = Q.aceptar_y_crear_proyecto("COT-9", tipo="Installation", fecha_inicio=I, ns=0)
@@ -230,6 +236,7 @@ finally:
     for n, f in _o.items():
         setattr(Q, n, f)
     P.create_project = _cp
+    auditoria.registrar = _aud0
 
 print("\n=== %d ok · %d fallo(s) ===" % (n_ok, len(fallos)))
 sys.exit(1 if fallos else 0)

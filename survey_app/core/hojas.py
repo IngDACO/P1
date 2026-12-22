@@ -108,9 +108,13 @@ def _tomar(clave):
         lk = _CERROJOS.setdefault(clave, threading.RLock())
     if not lk.acquire(timeout=CERROJO_S):
         logger.warning("hojas: %s lleva más de %d s ocupada: no se escribe (HojaOcupada)", clave, CERROJO_S)
-        from core.i18n import t
-        raise HojaOcupada(t("Another change to the same sheet is still being saved. Try again in a minute."))
+        raise HojaOcupada(_texto_ocupada())
     return lk
+
+
+def _texto_ocupada() -> str:
+    from core.i18n import t
+    return t("Another change to the same sheet is still being saved. Try again in a minute.")
 
 
 @contextlib.contextmanager
@@ -161,6 +165,23 @@ def en_curso(w, clave):
         if libre:
             with _EN_CURSO_LOCK:
                 _EN_CURSO.discard(k)
+
+
+@contextlib.contextmanager
+def turno(w, clave):
+    """`en_curso`, ESPERANDO el turno (hasta `CERROJO_S`; después, `HojaOcupada`). v770 · CAM-10: para lo que sube algo a
+    Drive entre leer y escribir (firmar tarde): bajo el cerrojo de la hoja, siete personas firmando a la vez en obras
+    distintas se esperaban unas a otras, y las últimas no podían firmar ni, por tanto, fichar la salida."""
+    t0 = time.monotonic()
+    while True:
+        with en_curso(w, clave) as libre:
+            if libre:
+                yield
+                return
+        if time.monotonic() - t0 > CERROJO_S:
+            raise HojaOcupada(_texto_ocupada())
+        time.sleep(0.1)
+
 
 # Las hojas que la app lee para MOSTRAR. El orden no importa; la lista sí: pedir de
 # más cuesta ancho de banda, no cuota (es 1 petición igual), pero pedir de menos

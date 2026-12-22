@@ -263,6 +263,8 @@ def _facturas_vivas(grupo, estricta=False) -> list:
     try:
         from core import invoices as _I
         return [f for f in _I.list_facturas(grupo) if str(f.get("Status", "")).lower() != "anulada"]
+    except LecturaFallida:                 # v770 · sin leer no se puede decir «esta certificación no tiene factura»
+        raise
     except Exception as e:
         logger.warning("claims: no se pudieron leer las facturas: %s", e)
         if estricta:
@@ -309,6 +311,89 @@ def factura_de(cid, grupo=None, incluir_anuladas=False) -> dict:
         if any(str(ln.get("reclamacion", "")) == str(cid) for ln in _I.lineas_de(f)):
             return f
     return {}
+
+
+CON_FACTURA_DESDE = "2026-11-24"      # v702 · desde entonces toda certificación y toda liberación nacen con su factura
+
+
+def sin_su_factura(pid, grupo) -> dict:
+    """v770 · COB-02: la ÚLTIMA certificación (o liberación) viva de la obra que se quedó SIN su factura, o {}. Pasaba si la
+    pasada se cortaba entre las dos escrituras, o si la respuesta de la primera se perdía: la obra decía «nothing new to
+    claim» y ese dinero no estaba en facturas, ni por cobrar, ni en Xero."""
+    vivas = sorted(reclamaciones(pid), key=lambda r: _num(r.get("Number")))
+    r = vivas[-1] if vivas else {}
+    if not r or str(r.get("Status", "")) != EMITIDA or str(r.get("Created", "") or r.get("Date", ""))[:10] < CON_FACTURA_DESDE:
+        return {}
+    return {} if factura_de(r.get("ID"), grupo) else r
+
+
+def emitir_la_que_falta(pid, grupo, creado_por="", prj=None) -> tuple:
+    """Emite la factura de `sin_su_factura`, con las cifras CONGELADAS de su documento. `(ok, mensaje)`."""
+    from core import hojas
+    w = _ws(RECLAMACIONES, C_HEADERS)
+    if w is None:
+        return False, _motivo_sin_hoja()
+    with hojas.cerrojo(w):
+        _leer_fresco()
+        r = sin_su_factura(pid, grupo)
+        if not r:
+            return False, t("That claim already has its invoice.")
+        n, cid = int(_num(r.get("Number"))), str(r.get("ID", ""))
+        _nom = _nombre_obra(pid, prj)
+        if es_liberacion(r):
+            _ls = _lineas_liberacion(pid, n, cid, _num(r.get("ThisClaim")), _nom)
+        else:
+            _bruto, _pct = _num(r.get("ThisClaim")), _num(r.get("PctComplete"))
+            _dp = deposito_de(pid, grupo)
+            _ls = _lineas_certificacion(pid, n, cid, {
+                "pct": _pct, "valor": round(_num(r.get("ContractValue")) + _num(r.get("VariationsValue")), 2),
+                "bruto": _bruto, "retencion": _num(r.get("Retention")), "retencion_pct": _num(r.get("RetentionPct")),
+                "deposito": _dp, "menos_deposito": _menos_deposito(_dp, _pct)}, _nom)
+    ok, num = _emitir_factura(pid, grupo, _ls, prj, creado_por, str(r.get("Note", "") or ""), marca=cid)
+    return (True, t("Invoice No. {n} issued for claim #{c}.", n=num, c=n)) if ok else (False, num)
+
+
+def _menos_deposito(dp, pct) -> float:
+    """Lo que esta certificación recupera del depósito: en proporción al avance (al 100 %, entero). v702 · D3."""
+    return round(max(0.0, min(dp["pendiente"], dp["deposito"] * pct / 100.0 - dp["recuperado"])), 2)
+
+
+def _lineas_certificacion(pid, n, cid, d, nombre) -> list:
+    """Las líneas de la factura de una certificación: el periodo, menos el depósito que se recupera, menos la retención."""
+    ls = [{"concepto": t("Progress claim #{n} — {p}% of {v}", n=n, p="%g" % d["pct"], v=_dinero(d["valor"]))
+           + (" — " + nombre if nombre else ""), "importe": d["bruto"], "proyecto_id": str(pid),
+           "tipo": L_CERT, "reclamacion": cid}]
+    if d["menos_deposito"] > 0:
+        ls.append({"concepto": t("Less deposit (invoice No. {n})", n=", ".join(d["deposito"]["numeros"]) or "—"),
+                   "importe": -d["menos_deposito"], "proyecto_id": str(pid), "tipo": L_DEPOSITO,
+                   "reclamacion": cid})
+    if d["retencion"] > 0:
+        ls.append({"concepto": t("Less retention ({p}%)", p="%g" % d["retencion_pct"]), "importe": -d["retencion"],
+                   "proyecto_id": str(pid), "tipo": L_RETENCION, "reclamacion": cid})
+    return ls
+
+
+def _lineas_liberacion(pid, n, cid, importe, nombre) -> list:
+    return [{"concepto": t("Retention release #{n}", n=n) + (" — " + nombre if nombre else ""), "importe": importe,
+             "proyecto_id": str(pid), "tipo": L_LIBERACION, "reclamacion": cid}]
+
+
+def _factura_fallida(w, pid, grupo, cid, n) -> tuple:
+    """La factura de `cid` dijo que no → `(número si al final SÍ está, ¿se anuló el documento?, por qué no se sabe)`. ⚠️ v770 · antes de anular el documento se mira FRESCO si la factura llegó a la hoja: con
+    la respuesta perdida, la certificación se anulaba con su factura VIVA, y el reintento facturaba lo mismo otra vez."""
+    try:
+        _leer_fresco()
+        _f = factura_de(cid, grupo)
+    except LecturaFallida:
+        _invalidate()
+        return "", False, t("It is not sure whether the invoice of claim #{n} was issued (no reply from the sheet): check it "
+                            "in Invoices before claiming again.", n=n)
+    if _f:
+        return str(_f.get("Number", "") or _f.get("ID", "")), False, ""
+    fila, _r = _fila(w, RECLAMACIONES, cid)
+    _anulada = bool(fila) and _set(w, _CCOL, fila, {"Status": ANULADA})[0]
+    _invalidate()
+    return "", _anulada, ""
 
 
 def es_ultima(cid) -> tuple:
@@ -363,7 +448,7 @@ def calcular(pid, grupo, pct=None, prj=None) -> dict:
         logger.warning("claims.calcular(%s): sin depósito: %s", pid, e)
         _dp = {"deposito": 0.0, "recuperado": 0.0, "pendiente": 0.0, "numeros": [], "otras": 0.0}
         _fallo = str(e) or "?"
-    _menos_dep = round(max(0.0, min(_dp["pendiente"], _dp["deposito"] * pct / 100.0 - _dp["recuperado"])), 2)
+    _menos_dep = _menos_deposito(_dp, pct)
     return {
         "contrato": _c, "cotizacion": _cid, "variaciones": _var, "valor": _valor,
         "pct": round(pct, 2), "hecho": _hecho, "antes": _antes, "bruto": _bruto,
@@ -458,6 +543,8 @@ def crear_reclamacion(pid, grupo, pct=None, periodo_hasta="", nota="",
     # mismo número. La factura va después, fuera: la segunda ya ve la primera y no queda nada que reclamar.
     with hojas.cerrojo(w):
         _leer_fresco()                              # v710 · lo que se factura, con la hoja de AHORA
+        if sin_su_factura(pid, grupo):              # v770 · COB-02: primero, la que se quedó a medias
+            return False, t("The last claim of this project has no invoice yet: issue it first («Issue its invoice»).")
         d = calcular(pid, grupo, pct, prj)
         if not d["hay_contrato"]:
             return False, t("This project has no accepted quote, so there is no contract value "
@@ -487,27 +574,19 @@ def crear_reclamacion(pid, grupo, pct=None, periodo_hasta="", nota="",
         _invalidate()
     # v702 · D3: SU factura (Progress Claim / Tax Invoice): el valor de este periodo, menos el depósito que se
     # recupera y menos la retención. Así cuenta como facturado y como «por cobrar», y viaja a Xero como las demás.
-    _nom = _nombre_obra(pid, prj)
-    _ls = [{"concepto": t("Progress claim #{n} — {p}% of {v}", n=n, p="%g" % d["pct"], v=_dinero(d["valor"]))
-            + (" — " + _nom if _nom else ""), "importe": d["bruto"], "proyecto_id": str(pid),
-            "tipo": L_CERT, "reclamacion": _cid_n}]
-    if d["menos_deposito"] > 0:
-        _ls.append({"concepto": t("Less deposit (invoice No. {n})", n=", ".join(d["deposito"]["numeros"]) or "—"),
-                    "importe": -d["menos_deposito"], "proyecto_id": str(pid), "tipo": L_DEPOSITO,
-                    "reclamacion": _cid_n})
-    if d["retencion"] > 0:
-        _ls.append({"concepto": t("Less retention ({p}%)", p="%g" % d["retencion_pct"]), "importe": -d["retencion"],
-                    "proyecto_id": str(pid), "tipo": L_RETENCION, "reclamacion": _cid_n})
-    ok_f, num_f = _emitir_factura(pid, grupo, _ls, prj, creado_por, nota)
+    _ls = _lineas_certificacion(pid, n, _cid_n, d, _nombre_obra(pid, prj))
+    ok_f, num_f = _emitir_factura(pid, grupo, _ls, prj, creado_por, nota, marca=_cid_n)
     if not ok_f:
         # la certificación no se queda a medias: sin su factura no se cobraría
-        _f, _ = _fila(w, RECLAMACIONES, _cid_n)
-        _anulada = bool(_f) and _set(w, _CCOL, _f, {"Status": ANULADA})[0]
-        _invalidate()
-        if not _anulada:   # ⚠️ v742 · se queda emitida SIN factura (y cuenta): se dice
-            return False, t("The claim could not be issued: its invoice failed ({e}). ⚠️ Claim #{n} stays issued "
-                            "without its invoice: cancel it.", e=num_f, n=n)
-        return False, t("The claim could not be issued: its invoice failed ({e}).", e=num_f)
+        _num_f, _anulada, _duda = _factura_fallida(w, pid, grupo, _cid_n, n)
+        if _duda:
+            return False, _duda
+        if not _num_f:
+            if not _anulada:   # ⚠️ v742 · se queda emitida SIN factura (y cuenta): se dice
+                return False, t("The claim could not be issued: its invoice failed ({e}). ⚠️ Claim #{n} stays issued "
+                                "without its invoice: issue it, or cancel it.", e=num_f, n=n)
+            return False, t("The claim could not be issued: its invoice failed ({e}).", e=num_f)
+        num_f = _num_f
     return True, "%s %d: %s %s · %s" % (t("Claim"), n, t("net payable"), _dinero(d["neto"]),   # v672 · H14: $ y miles
                                         t("invoice No. {n} issued.", n=num_f))
 
@@ -541,7 +620,7 @@ def _nombre_obra(pid, prj=None) -> str:
         return ""
 
 
-def _emitir_factura(pid, grupo, lineas, prj=None, creado_por="", nota="") -> tuple:
+def _emitir_factura(pid, grupo, lineas, prj=None, creado_por="", nota="", marca="") -> tuple:
     """`(ok, número | error)`: la factura de una certificación o de una liberación (v702, D3). Cliente de la obra,
     impuesto de su cotización, vencimiento por el plazo de pago del grupo."""
     try:
@@ -558,7 +637,7 @@ def _emitir_factura(pid, grupo, lineas, prj=None, creado_por="", nota="") -> tup
                                     str(_p.get("Client", "") or _cot.get("ClientName", "")), lineas,
                                     _num(_cot.get("TaxPct")), fecha=_hoy.isoformat(),
                                     vencimiento=(_hoy + timedelta(days=_plazo)).isoformat(),
-                                    nota=str(nota or ""), creado_por=str(creado_por or ""))
+                                    nota=str(nota or ""), creado_por=str(creado_por or ""), marca=marca)
         if not ok:
             return False, fid
         return True, str((_I.get_factura(fid) or {}).get("Number", "") or fid)
@@ -615,6 +694,8 @@ def crear_liberacion(pid, grupo, importe=None, nota="", creado_por="", prj=None)
     # hoja: dos liberaciones a la vez pedían dos veces lo mismo, con el mismo número.
     with hojas.cerrojo(w):
         _leer_fresco()                              # v710 · lo retenido, con la hoja de AHORA
+        if sin_su_factura(pid, grupo):              # v770 · COB-02, como la certificación
+            return False, t("The last claim of this project has no invoice yet: issue it first («Issue its invoice»).")
         _ok, _motivo = puede_liberar(pid, prj)
         if not _ok:
             return False, _motivo
@@ -654,18 +735,18 @@ def crear_liberacion(pid, grupo, importe=None, nota="", creado_por="", prj=None)
             return False, f"{t('Error saving the release')}: {e}"
         _invalidate()
     # v702 · D3: la retención que se devuelve también se FACTURA (es dinero que el cliente retuvo y ahora paga)
-    _nom = _nombre_obra(pid, prj)
-    ok_f, num_f = _emitir_factura(pid, grupo, [{
-        "concepto": t("Retention release #{n}", n=n) + (" — " + _nom if _nom else ""), "importe": _imp,
-        "proyecto_id": str(pid), "tipo": L_LIBERACION, "reclamacion": _cid_n}], prj, creado_por, nota)
+    ok_f, num_f = _emitir_factura(pid, grupo, _lineas_liberacion(pid, n, _cid_n, _imp, _nombre_obra(pid, prj)), prj,
+                                  creado_por, nota, marca=_cid_n)
     if not ok_f:
-        _f, _ = _fila(w, RECLAMACIONES, _cid_n)
-        _anulada = bool(_f) and _set(w, _CCOL, _f, {"Status": ANULADA})[0]
-        _invalidate()
-        if not _anulada:   # ⚠️ v742 · como la certificación
-            return False, t("The release could not be issued: its invoice failed ({e}). ⚠️ Release #{n} stays "
-                            "issued without its invoice: cancel it.", e=num_f, n=n)
-        return False, t("The release could not be issued: its invoice failed ({e}).", e=num_f)
+        _num_f, _anulada, _duda = _factura_fallida(w, pid, grupo, _cid_n, n)
+        if _duda:
+            return False, _duda
+        if not _num_f:
+            if not _anulada:   # ⚠️ v742 · como la certificación
+                return False, t("The release could not be issued: its invoice failed ({e}). ⚠️ Release #{n} stays "
+                                "issued without its invoice: issue it, or cancel it.", e=num_f, n=n)
+            return False, t("The release could not be issued: its invoice failed ({e}).", e=num_f)
+        num_f = _num_f
     return True, "%s %d: %s %s · %s" % (t("Retention release"), n, t("net payable"), _dinero(_imp),   # v672 · H14
                                         t("invoice No. {n} issued.", n=num_f))
 

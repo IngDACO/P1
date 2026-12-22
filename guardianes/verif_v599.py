@@ -81,7 +81,7 @@ INV.app_url = lambda: "https://app.example"
 INV.list_activos = lambda grupo=None, incluir_baja=False: [a for a in A if incluir_baja or a.get("Active", "SI") != "NO"]
 INV.get_activo = lambda aid: next((dict(a) for a in A if a["ID"] == aid), {})
 _real_upd = INV.update_activo
-def _upd(aid, fields):
+def _upd(aid, fields, si=None):                      # v770 · `si`: cómo estaba al decidirlo (INI-11)
     if "Name" in fields and not str(fields.get("Name") or "").strip():
         return False, "The asset name is required."
     for a in A:

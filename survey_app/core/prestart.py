@@ -17,7 +17,7 @@ import streamlit as st
 from core import timeclock
 from core import clock
 from core import columnas
-from core.num import parse_date as _parse_date
+from core.num import parse_date as _parse_date, col_letter as _col_letter
 
 from core.i18n import t
 logger = logging.getLogger(__name__)
@@ -155,6 +155,7 @@ def leer(r) -> dict:
         # cuando quien pregunta sí tiene login. Si se comparara contra todos, el
         # respaldo por nombre anularía el desempate y firmar una «Mei Chen» apagaría
         # el aviso de la otra — que es justo lo que este dato viene a evitar.
+        "asistentes_crudos": asist,             # v770 · para saber a quién le falta su hoja (`firma_sin_hoja`)
         "asistentes_sin_login": [str(a.get("name", "")).strip() for a in asist
                                  if a.get("name")
                                  and not str(a.get("usuario", "") or "").strip()],
@@ -295,6 +296,33 @@ def ya_firmo(asistentes, nombre: str = "", usuario: str = "") -> bool:
     return bool(quien) and any(_norm_nombre(x.get("name")) == quien for x in _sin)
 
 
+def firma_sin_hoja(asistentes, nombre: str = "", usuario: str = "") -> bool:
+    """v770 · CAM-05: ¿esta persona consta, pero su hoja de firma NO llegó al PDF? (falló Drive al firmar tarde). Puede volver a
+    firmar para reponerla; hasta v769 se daba por puesta y no había forma de añadirla."""
+    quien, quien_u = _norm_nombre(nombre), str(usuario or "").strip().lower()
+    for x in asistentes or []:
+        if isinstance(x, dict) and x.get("archivado") is False:
+            _u = str(x.get("usuario", "") or "").strip().lower()
+            if (quien_u and _u == quien_u) or (not _u and quien and _norm_nombre(x.get("name")) == quien):
+                return True
+    return False
+
+
+def con_mi_firma(asistentes, nuevo: dict, archivado: bool) -> list:
+    """Los asistentes con la firma de `nuevo`: añadida al final o, si ya constaba sin su hoja, la SUYA puesta al día (v770)."""
+    out, puesto = [], False
+    for x in asistentes or []:
+        if not puesto and firma_sin_hoja([x], nuevo.get("name", ""), nuevo.get("usuario", "")):
+            x = {k: v for k, v in dict(x, **nuevo).items() if k != "archivado"}
+            puesto = True
+            if not archivado:
+                x["archivado"] = False
+        out.append(x)
+    if not puesto:
+        out.append(dict(nuevo) if archivado else dict(nuevo, archivado=False))
+    return out
+
+
 def pendiente_de_firma(pid, grupo: str = "", persona: str = "", usuario: str = "", dia=None) -> dict:
     """El Pre-Start de HOY de esa obra que a `persona` le falta por firmar, o {}. `dia`: otro día (v717, R3).
 
@@ -383,8 +411,10 @@ def firmar(ps_id: str, grupo: str, nombre: str, iniciales: str = "",
         res["error"] = t("Could not open the pre-starts sheet.")
         return res
     # ⚠️ FRESCO, no de la caché: esto decide en qué FILA se escribe (regla v323).
+    # ⚠️ v770 · CAM-10: el turno es de ESTE documento (`hojas.turno`), no el cerrojo de la hoja: bajar y subir el PDF tarda, y
+    # con la hoja cogida nadie de la empresa podía firmar. El cerrojo, solo para releer la fila y escribirla (abajo).
     from core import hojas
-    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+    with hojas.turno(w, ("firma", ps_id)):
         filas = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
         idx = next((i for i, r in enumerate(filas) if str(r.get("ID", "")).strip() == ps_id), -1)
         if idx < 0:
@@ -397,7 +427,7 @@ def firmar(ps_id: str, grupo: str, nombre: str, iniciales: str = "",
             _ya = json.loads(fila.get("Attendees", "") or "[]")
         except Exception:
             _ya = []
-        if ya_firmo(_ya, nombre, usuario):
+        if ya_firmo(_ya, nombre, usuario) and not firma_sin_hoja(_ya, nombre, usuario):
             res.update(ok=True, archivado=True, drive_id=str(fila.get("DriveID", "") or ""))
             return res
 
@@ -449,22 +479,26 @@ def firmar(ps_id: str, grupo: str, nombre: str, iniciales: str = "",
             logger.warning("prestart.firmar: no se pudo archivar el PDF: %s", e)
 
         # 3) la fila: el asistente se AÑADE a los que ya estaban
-        try:
-            asist = json.loads(fila.get("Attendees", "") or "[]")
-        except Exception:
-            asist = []
         _nuevo = {"name": str(nombre), "initial": str(iniciales or ""),
                   "firmado": bool(firma_png), "hora": hora, "tarde": True}
         # ⚠️ v623 · Con su LOGIN, como quien firma en la charla (v418). Sin él, `pendiente_de_firma`
         # casa por nombre: con dos «Mei Chen», que firme una apaga el aviso de la otra.
         if str(usuario or "").strip():
             _nuevo["usuario"] = str(usuario).strip()
-        asist.append(_nuevo)
         try:
-            col_a = HEADERS.index("Attendees") + 1
-            w.update_cell(idx + 2, col_a, json.dumps(asist, ensure_ascii=False))
-            if nuevo_id:
-                w.update_cell(idx + 2, HEADERS.index("DriveID") + 1, nuevo_id)
+            with hojas.cerrojo(w):        # v768 · D3: la lectura que encuentra la fila y la escritura, juntas
+                filas = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+                idx = next(i for i, r in enumerate(filas) if str(r.get("ID", "")).strip() == ps_id)
+                try:
+                    asist = json.loads(filas[idx].get("Attendees", "") or "[]")
+                except Exception:
+                    asist = []
+                asist = con_mi_firma(asist, _nuevo, bool(nuevo_id))
+                # ⚠️ v770 · CAM-05: las DOS celdas en una escritura. Con la firma puesta y el PDF sin apuntar, el reintento
+                # contestaba «added as an annex» y la fila seguía en el PDF sin ella.
+                w.batch_update([{"range": f"{_col_letter(HEADERS.index(k) + 1)}{idx + 2}", "values": [[v]]} for k, v in
+                                [("Attendees", json.dumps(asist, ensure_ascii=False))]
+                                + ([("DriveID", nuevo_id)] if nuevo_id else [])], value_input_option="RAW")
             _invalidate()
         except Exception as e:                                        # noqa: BLE001
             res["error"] = f"{t('Could not save the signature')}: {e}"
@@ -492,6 +526,60 @@ def firmar(ps_id: str, grupo: str, nombre: str, iniciales: str = "",
     res["archivado"] = bool(nuevo_id)
     res["sin_files"] = bool(nuevo_id) and not _reg
     return res
+
+
+def _msg_checks(no_ok) -> str:
+    return f"Pre-Start with {len(no_ok)} control(s) marked NO: " + " · ".join(no_ok)
+
+
+def alarmas_que_faltan(filas, alarmas, ahora) -> list:
+    """v770 · CAM-01: `[(fila, mensaje)]` de los Pre-Start con un near miss o un control en NO cuya alarma NO se abrió (la app se
+    reinició entre la fila y la alarma). Los de hace menos de 2 minutos no: se pueden estar guardando ahora mismo."""
+    out = []
+    _con = alarmas_de_near_miss([r for r in filas if str(r.get("NearMiss", "")).upper() == "YES"], alarmas)
+    for r in filas:
+        _c = _parse_momento(r.get("Created"))
+        if _c is None or (ahora - _c).total_seconds() < 120:
+            continue
+        if str(r.get("NearMiss", "")).upper() == "YES" and str(r.get("ID", "")) not in _con:
+            _d = str(r.get("NearMissDesc", "") or "").strip()
+            out.append((r, MSG_NEAR_MISS + (f": {_d}" if _d else "")))
+        _no = [c["label"] for c in leer(r)["checks"] if c["estado"] == "NO"]
+        if _no and not any(_llano(a.get("Message")).startswith(_llano(_msg_checks(_no)))
+                           and str(a.get("Date", ""))[:16] >= str(r.get("Created", ""))[:16] for a in alarmas):
+            out.append((r, _msg_checks(_no)))
+    return out
+
+
+def _parse_momento(v):
+    from datetime import datetime
+    try:
+        return datetime.strptime(str(v or "")[:16], "%Y-%m-%d %H:%M")
+    except ValueError:
+        return None
+
+
+def reponer_alarmas(pid, grupo, nombre_obra="") -> int:
+    """Abre las que falten de las charlas de HOY de esa obra (`alarmas_que_faltan`). Lo llama la tarjeta de «ya hecho»."""
+    from core import alerts
+    hoy = clock.today(grupo)
+    filas = [r for r in _records() if str(r.get("ProjectID", "")).strip() == str(pid) and _parse_date(r.get("Date")) == hoy]
+    n = 0
+    for r, msg in alarmas_que_faltan(filas, alerts.list_alerts(pid), clock.now()):
+        n += bool(alerts.report_problem(pid, grupo, msg, str(r.get("CreatedBy", "")), nombre_obra)[0])
+    return n
+
+
+def quitar_archivo(pid, drive_id) -> None:
+    """v770 · CAM-11: el PDF recién subido cuya fila no se pudo escribir se quita de Files y de Drive (best-effort)."""
+    if not drive_id:
+        return
+    try:
+        from core import drive_store, projects
+        if projects.delete_document_record(pid, drive_id)[0]:
+            drive_store.delete(drive_id)
+    except Exception as e:
+        logger.warning("prestart.quitar_archivo %s: %s", drive_id, e)
 
 
 def _next_id(recs) -> str:
@@ -684,7 +772,9 @@ def submit(data: dict) -> dict:
                 fname, drive_id, creado_por, clock.now().strftime("%Y-%m-%d %H:%M"),
             ], value_input_option="RAW")
         except Exception as e:
-            res["error"] = f"{t('Could not record the pre-start')}: {e}"
+            quitar_archivo(pid, drive_id)       # v770 · CAM-11: el PDF subido llevaba un número que no va a existir
+            _invalidate()
+            res.update(drive_id="", error=f"{t('Could not record the pre-start')}: {e}")
             return res
         _invalidate()
         res["ok"] = True
@@ -725,8 +815,7 @@ def submit(data: dict) -> dict:
     if no_ok:
         try:
             from core import alerts
-            msg = (f"Pre-Start with {len(no_ok)} control(s) marked NO: "
-                   + " · ".join(no_ok))
+            msg = _msg_checks(no_ok)
             ok, _ = alerts.report_problem(pid, grupo, msg, creado_por,
                                           data.get("proyecto_nombre", ""))
             res["alarma_checks"] = bool(ok)

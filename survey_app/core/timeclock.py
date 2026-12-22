@@ -20,6 +20,7 @@ from core.num import num as _num
 logger = logging.getLogger(__name__)
 
 from core import columnas   # módulo HOJA: sin ciclos
+from core import sin_cortes
 from core.fallos import LecturaFallida
 
 HEADERS = ["Name", "PIN", "Project", "Location",
@@ -137,6 +138,8 @@ def _http_client_cls():
                 # lógica subestimaría justo la ráfaga que se quiere medir.
                 _m = a[0] if a else kw.get("method", "")
                 _ep = a[1] if len(a) > 1 else kw.get("endpoint", "")
+                if str(_m).upper() not in ("GET", "HEAD") and "/values:batchGet" not in str(_ep):
+                    sin_cortes.marcar()          # v770 · desde la 1ª escritura, esta pasada llega a su final
                 for espera in _ESPERAS:
                     try:
                         _anotar_llamada(_m, _ep)
@@ -1204,8 +1207,14 @@ def fichar_proyecto(nombre: str, proyecto: str, grupo: str = "", usuario: str = 
     abiertas = open_sessions(nombre, grupo, usuario)
     auto = False
     if not abiertas.get(TIPO_GENERAL):
-        ok_g, _ = clock_in(nombre, "", "", grupo, tipo=TIPO_GENERAL, usuario=usuario)
+        ok_g, msg_g = clock_in(nombre, "", "", grupo, tipo=TIPO_GENERAL, usuario=usuario)
         auto = bool(ok_g)
+        if not ok_g:
+            # ⚠️ v770 · HOR-11: se tiraba el error y se fichaba la obra igual: ese día no se pagaba (la nómina paga la
+            # JORNADA). Solo se sigue si de verdad ya hay una abierta (la caché iba atrasada).
+            _invalidate_records()
+            if not open_sessions(nombre, grupo, usuario).get(TIPO_GENERAL):
+                return False, t("The workday could not be opened, so you are not clocked in to the job either: {e}", e=msg_g), False
     ok, msg = clock_in(nombre, proyecto, "", grupo, tipo=TIPO_PROYECTO,
                        usuario=usuario, proyecto_id=proyecto_id)
     return ok, msg, auto

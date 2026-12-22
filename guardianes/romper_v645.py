@@ -24,7 +24,7 @@ ROTURAS = [
      [("""    _hist.append({"role": "assistant", "content": ("✅ " if ok else "⚠️ ") + str(msg), "app": "confirm", "card": a["titulo"]})\n""",
        """    _hist.append({"role": "assistant", "content": ("✅ " if ok else "⚠️ ") + str(msg)})\n""")]),
     ("sin decir qué tarjeta", U,
-     [(""""app": "confirm", "card": a["titulo"]})""", """"app": "confirm"})""")]),
+     [("""+ str(msg), "app": "confirm", "card": a["titulo"]})""", """+ str(msg), "app": "confirm"})""")]),
     # ── La memoria la conserva ──
     ("⚠️ la memoria pierde la marca", M,
      [("""            **({"app": str(m["app"]), "card": str(m.get("card") or "")} if m.get("app") else {})}\n""", """            }\n""")]),

@@ -39,7 +39,7 @@ from urllib.parse import quote, urlencode
 
 import streamlit as st
 
-from core import clock, columnas, timeclock
+from core import clock, columnas, sin_cortes, timeclock
 from core.i18n import t
 from core.num import col_letter as _col_letter, num as _num, parse_date as _parse_date
 from core.fallos import LecturaFallida
@@ -242,6 +242,8 @@ def _http(metodo: str, url: str, **kw):
     """Único punto de salida a Internet: los guardianes lo sustituyen."""
     import requests
     kw.setdefault("timeout", _TIMEOUT)
+    if str(metodo).upper() not in ("GET", "HEAD"):
+        sin_cortes.marcar()                  # v770 · lo que se manda a Xero se apunta aquí después: no se corta en medio
     return requests.request(metodo, url, **kw)
 
 

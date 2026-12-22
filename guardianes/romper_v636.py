@@ -98,7 +98,7 @@ ROTURAS = [
     ("⚠️ la alarma falla en silencio", M,
      [("""            res["alarma"] = bool(ok)\n""", """            res["alarma"] = True\n""")]),
     ("⚠️ la alarma no dice qué puntos", M,
-     [("""pid, grupo, "False car check with %d item(s) marked X: %s" % (len(fallos), _txt),\n""", """pid, grupo, "False car check with X",\n""")]),
+     [("""                pid, grupo, _msg_fallos(fallos, resultados),\n""", """                pid, grupo, "False car check with X",\n""")]),
     ("⚠️ se archiva como Pre-Start", M,
      # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
      [("""            _okd, _md = projects.add_document(pid, fname, "falsecar", drive_id, usuario)\n""",
@@ -290,10 +290,10 @@ ROTURAS = [
      [("""def _celda_firma(a, st, ancho=25 * mm, alto=8 * mm):\n""", """def _celda_firma(a, st, ancho=60 * mm, alto=18 * mm):\n""")]),
     # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ un doble toque firma dos veces", M,
-     [('        if ya_firmo(asist, nombre, usuario):\n            res["ok"], res["archivado"] = True, True\n            return res\n', '')]),
+     [('        if ya_firmo(asist, nombre, usuario) and not firma_sin_hoja(asist, nombre, usuario):\n            res["ok"], res["archivado"] = True, True\n            return res\n', '')]),
     # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ un doble toque firma dos veces en el Pre-Start", "core/prestart.py",
-     [('        if ya_firmo(_ya, nombre, usuario):\n            res.update(ok=True, archivado=True, drive_id=str(fila.get("DriveID", "") or ""))\n            return res\n', '')]),
+     [('        if ya_firmo(_ya, nombre, usuario) and not firma_sin_hoja(_ya, nombre, usuario):\n            res.update(ok=True, archivado=True, drive_id=str(fila.get("DriveID", "") or ""))\n            return res\n', '')]),
     ("⚠️ un homónimo con otro login no puede firmar", "core/prestart.py",
      [("""    _sin = [x for x in _a if not str(x.get("usuario", "") or "").strip()] if quien_u else _a\n""", """    _sin = _a\n""")]),
     ("⚠️ el aviso sale sobre otro día", U,

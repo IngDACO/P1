@@ -24,6 +24,7 @@ crea el gasto después: si falla lo segundo, el costo queda corto pero la orden 
 marcada `recibida` **sin GastoID**, y la lista de órdenes de la obra lo enseña con un
 botón para completarlo (`completar_gasto`). Un hueco visible es mejor que un doble cargo invisible.
 """
+import functools
 import logging
 
 import streamlit as st
@@ -317,6 +318,23 @@ def valor_recibido(o: dict):
     return None
 
 
+def _de_uno_en_uno(fn):
+    """La orden queda APARTADA mientras se recibe o se completa (v770, GAS-10): «Receive» se pulsa desde la obra y desde el
+    Home, y dos personas en el mismo segundo la cargaban dos veces a la obra."""
+    @functools.wraps(fn)
+    def envuelta(oid, *a, **k):
+        from core import hojas
+        w = _ws()
+        if w is None:
+            return False, t("Google Sheets is not configured.")
+        with hojas.en_curso(w, ("recibir", str(oid))) as libre:
+            if not libre:
+                return False, t("Someone is receiving this order right now: look at it in a moment.")
+            return fn(oid, *a, **k)
+    return envuelta
+
+
+@_de_uno_en_uno
 def marcar_recibida(oid, valor_real=None, creado_por="") -> tuple:
     """Marca la orden y crea su gasto. En ESTE orden (ver la nota del módulo)."""
     w = _ws()
@@ -325,8 +343,13 @@ def marcar_recibida(oid, valor_real=None, creado_por="") -> tuple:
     row, r = _fila(w, oid)
     if row is None:
         return False, t("Order not found.")
-    if str(r.get("Status", "")) == RECIBIDA and str(r.get("ExpenseID", "")).strip():
-        return False, t("That order was already received.")
+    if str(r.get("Status", "")) == RECIBIDA:
+        _invalidate()                       # v770 · quien la ve «pending» mira la caché
+        if str(r.get("ExpenseID", "")).strip():
+            return False, t("That order was already received.")
+        return completar_gasto.__wrapped__(oid, creado_por)      # recibida y sin su gasto: se completa, no se recibe otra vez
+    if str(r.get("Status", "")) != PENDIENTE:
+        return False, t("That order is no longer pending.")
     valor = _num(valor_real) if valor_real not in (None, "") else _num(r.get("Amount"))
     if valor <= 0:
         return False, t("The received value must be greater than 0.")
@@ -399,6 +422,7 @@ def gasto_de_la_orden(r: dict) -> str:
     return ""
 
 
+@_de_uno_en_uno
 def completar_gasto(oid, creado_por="") -> tuple:
     """Crea el gasto de una orden que quedó `recibida` sin él."""
     w = _ws()
@@ -411,6 +435,8 @@ def completar_gasto(oid, creado_por="") -> tuple:
         return False, t("That order already has its expense recorded.")
     # ⚠️ v742 · si su gasto YA existe (se escribió y la orden no llegó a apuntarlo), se ENLAZA: crearlo otra vez era
     # un doble cargo. Se reconoce por su descripción («Order ORD-… · …», `_crear_gasto`) en la misma obra.
+    from core import expenses as _E
+    _E._invalidate()                        # v770 · con los gastos de AHORA: el de hace un momento no estaba en la caché
     _gid = gasto_de_la_orden(r)
     if _gid:
         _okx, _mx = _set(w, row, {"ExpenseID": _gid})

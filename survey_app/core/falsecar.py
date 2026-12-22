@@ -29,7 +29,7 @@ import streamlit as st
 
 from core import clock, columnas, timeclock
 from core.i18n import d, t
-from core.num import num as _num, parse_date as _parse_date
+from core.num import num as _num, parse_date as _parse_date, col_letter as _col_letter
 
 logger = logging.getLogger(__name__)
 
@@ -200,6 +200,7 @@ def leer(r) -> dict:
                                 if str(a.get("usuario", "") or "").strip()],
             "firmas_sin_login": [str(a.get("name", "")).strip() for a in _fir if a.get("name")
                                  and not str(a.get("usuario", "") or "").strip()],
+            "firmas_crudas": _fir,              # v770 · `prestart.firma_sin_hoja`
             "archivo": str(r.get("File", "")), "drive_id": str(r.get("DriveID", ""))}
 
 
@@ -440,7 +441,10 @@ def submit(data: dict) -> dict:
                           json.dumps([_firma], ensure_ascii=False), fname, drive_id, usuario,
                           clock.now(grupo).strftime("%Y-%m-%d %H:%M")], value_input_option="RAW")
         except Exception as e:
-            res["error"] = f"{t('Could not record the checklist')}: {e}"
+            from core.prestart import quitar_archivo
+            quitar_archivo(pid, drive_id)       # v770 · CAM-11
+            _invalidate()
+            res.update(drive_id="", error=f"{t('Could not record the checklist')}: {e}")
             return res
         _invalidate()
         res["ok"], res["id"] = True, cid
@@ -449,15 +453,34 @@ def submit(data: dict) -> dict:
     if fallos:
         try:
             from core import alerts
-            _txt = " · ".join("%d (%s)" % (n, str(resultados[k]["nota"]).strip())
-                              for k, n in _NUMERO.items() if n in fallos)
             ok, _x = alerts.report_problem(
-                pid, grupo, "False car check with %d item(s) marked X: %s" % (len(fallos), _txt),
+                pid, grupo, _msg_fallos(fallos, resultados),
                 usuario, data.get("proyecto_nombre", ""))
             res["alarma"] = bool(ok)
         except Exception as e:
             logger.warning("falsecar: no se pudo crear la alarma: %s", e)
     return res
+
+
+def _msg_fallos(fallos, resultados) -> str:
+    _txt = " · ".join("%d (%s)" % (n, str((resultados.get(k) or {}).get("nota", "")).strip())
+                      for k, n in _NUMERO.items() if n in fallos)
+    return "False car check with %d item(s) marked X: %s" % (len(fallos), _txt)
+
+
+def reponer_alarma(d, grupo, nombre_obra="") -> bool:
+    """v770 · CAM-01: el checklist con una X cuya alarma no llegó a abrirse (la app se reinició en medio): se abre. `d`: `leer`."""
+    from core import alerts
+    from core.prestart import _llano, _parse_momento
+    fila = next((r for r in _records() if str(r.get("ID", "")) == str(d.get("id"))), {})
+    _c = _parse_momento(fila.get("Created"))
+    if not d.get("fallos") or _c is None or (clock.now(grupo) - _c).total_seconds() < 120:
+        return False
+    msg = _msg_fallos([p["n"] for p in d["fallos"]], {p["clave"]: {"nota": p["nota"]} for p in d["fallos"]})
+    if any(_llano(a.get("Message")).startswith(_llano(msg)) and str(a.get("Date", ""))[:16] >= str(fila.get("Created", ""))[:16]
+           for a in alerts.list_alerts(d.get("pid"))):
+        return False
+    return bool(alerts.report_problem(d.get("pid"), grupo, msg, str(fila.get("CreatedBy", "")), nombre_obra)[0])
 
 
 def firmar(cid: str, grupo: str, nombre: str, iniciales: str = "", firma_png=None,
@@ -474,7 +497,7 @@ def firmar(cid: str, grupo: str, nombre: str, iniciales: str = "", firma_png=Non
         res["error"] = t("Could not open the false car sheet.")
         return res
     from core import hojas
-    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+    with hojas.turno(w, ("firma", cid)):          # v770 · CAM-10: el turno de ESTE documento, como el Pre-Start
         filas = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))   # FRESCO (v323)
         idx = next((i for i, r in enumerate(filas) if str(r.get("ID", "")).strip() == cid), -1)
         if idx < 0:
@@ -488,8 +511,8 @@ def firmar(cid: str, grupo: str, nombre: str, iniciales: str = "", firma_png=Non
         except Exception:
             asist = []
         # v637 · Ya consta: es un sí, sin otra fila ni otro anexo (un doble toque).
-        from core.prestart import ya_firmo
-        if ya_firmo(asist, nombre, usuario):
+        from core.prestart import con_mi_firma, firma_sin_hoja, ya_firmo
+        if ya_firmo(asist, nombre, usuario) and not firma_sin_hoja(asist, nombre, usuario):
             res["ok"], res["archivado"] = True, True
             return res
 
@@ -528,11 +551,19 @@ def firmar(cid: str, grupo: str, nombre: str, iniciales: str = "", firma_png=Non
                   "hora": hora, "tarde": True}
         if str(usuario or "").strip():
             _nuevo["usuario"] = str(usuario).strip()
-        asist.append(_nuevo)
         try:
-            w.update_cell(idx + 2, _COL["Signers"], json.dumps(asist, ensure_ascii=False))
-            if nuevo_id:
-                w.update_cell(idx + 2, _COL["DriveID"], nuevo_id)
+            with hojas.cerrojo(w):        # v768 · D3: la lectura que encuentra la fila y la escritura, juntas
+                filas = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+                idx = next(i for i, r in enumerate(filas) if str(r.get("ID", "")).strip() == cid)
+                try:
+                    asist = json.loads(filas[idx].get("Signers", "") or "[]")
+                except Exception:
+                    asist = []
+                asist = con_mi_firma(asist, _nuevo, bool(nuevo_id))
+                # v770 · CAM-05: las dos celdas en UNA escritura (como el Pre-Start)
+                w.batch_update([{"range": f"{_col_letter(_COL[k])}{idx + 2}", "values": [[v]]} for k, v in
+                                [("Signers", json.dumps(asist, ensure_ascii=False))]
+                                + ([("DriveID", nuevo_id)] if nuevo_id else [])], value_input_option="RAW")
         except Exception as e:                                        # noqa: BLE001
             res["error"] = f"{t('Could not save the signature')}: {e}"
             return res

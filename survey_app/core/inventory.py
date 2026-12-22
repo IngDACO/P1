@@ -322,7 +322,10 @@ def problema_compra(fecha_compra) -> str:
     return ""
 
 
-def update_activo(aid: str, fields: dict) -> tuple:
+_DONDE_ESTA = ("Status", "LocationType", "LocationRef", "AssignedTo")
+
+
+def update_activo(aid: str, fields: dict, si: dict = None) -> tuple:
     # ⚠️ v599 · el nombre es obligatorio también al EDITAR: se guardaba un activo sin nombre
     # («Asset updated.» y la ficha sin título, visto en producción)
     if "Name" in fields and not str(fields.get("Name") or "").strip():
@@ -341,6 +344,12 @@ def update_activo(aid: str, fields: dict) -> tuple:
                 break
         if row is None:
             return False, t("Asset not found.")
+        # ⚠️ v770 · INI-11: quien decide mira la CACHÉ (hasta 120 s): dos salidas a la vez del mismo equipo decían las dos
+        # «Check-out recorded.» y constaba en manos de la segunda. `si` = cómo estaba al decidirlo; si cambió, no se escribe.
+        if si and any(str(actual.get(k, "") or "").strip() != str(si.get(k, "") or "").strip() for k in _DONDE_ESTA):
+            _invalidate()
+            return False, t("This asset just changed (now {e}, {u}): look at it again before you move it.",
+                            e=etiqueta(str(actual.get("Status", ""))), u=ubic_str(actual))
         # ⚠️ v600 · «written off» ⇔ Active=NO, SIEMPRE. El formulario de edición de un activo de
         # baja ofrecía «available» y lo dejaba oculto pero «available», sin movimiento de vuelta
         # (visto verificando v599). Solo la baja y la reactivación cambian las dos cosas a la vez.
@@ -383,7 +392,7 @@ def dar_de_baja(aid: str, grupo: str = "", motivo: str = "", creado_por: str = "
         return False, t("This asset is already written off.")       # v600 · un 2º toque
     # ⚠️ v599 · SIN tocar la nota: el motivo la pisaba («Prueba de inventario…» pasó a ser el
     # motivo, visto en producción) y ya queda en el historial, de donde lo lee la ficha.
-    ok, msg = update_activo(aid, {"Active": "NO", "Status": BAJA, "AssignedTo": "", "ReturnDate": ""})
+    ok, msg = update_activo(aid, {"Active": "NO", "Status": BAJA, "AssignedTo": "", "ReturnDate": ""}, si=a)
     if ok:
         # ⚠️ v600 · el destino en INGLÉS, el dato canónico (escribía «baja»)
         _m = _log_mov(grupo or str(a.get("Group", "")), aid, "written off", ubic_str(a), BAJA,
@@ -670,7 +679,7 @@ def salida(aid, grupo, usuario="", hacia_tipo="user", hacia_ref="",
     hacia = (f"{hacia_tipo}: {ubic_ref_label(hacia_ref)}" if hacia_ref else hacia_tipo)
     ok, msg = update_activo(aid, {"Status": "in use", "LocationType": hacia_tipo,
                                   "LocationRef": hacia_ref, "AssignedTo": usuario,
-                                  "ReturnDate": fecha_devolucion})
+                                  "ReturnDate": fecha_devolucion}, si=a)
     if not ok:
         return ok, msg
     _m = _log_mov(grupo, aid, "check-out", desde, hacia, usuario, "", nota, creado_por=creado_por)
@@ -706,7 +715,7 @@ def entrada(aid, grupo, bodega="", nota="", creado_por="") -> tuple:
                         e=etiqueta(str(a.get("Status", ""))))
     desde = ubic_str(a)
     ok, msg = update_activo(aid, {"Status": DISPONIBLE, "LocationType": "warehouse",
-                                  "LocationRef": bodega, "AssignedTo": "", "ReturnDate": ""})
+                                  "LocationRef": bodega, "AssignedTo": "", "ReturnDate": ""}, si=a)
     if not ok:
         return ok, msg
     # ⚠️ v600 · el destino en INGLÉS, el dato canónico (escribía «bodega: Store»)
@@ -738,7 +747,7 @@ def traslado(aid, grupo, hacia_tipo, hacia_ref, nota="", creado_por="") -> tuple
         cambios["Status"] = MANTENIMIENTO
     elif str(a.get("LocationType", "")) == REPARACION and str(a.get("Status", "")) == MANTENIMIENTO:
         cambios["Status"] = DISPONIBLE
-    ok, msg = update_activo(aid, cambios)
+    ok, msg = update_activo(aid, cambios, si=a)
     if not ok:
         return ok, msg
     _m = _log_mov(grupo, aid, "transfer", desde, hacia, "", "", nota, creado_por=creado_por)
@@ -870,7 +879,7 @@ def pasar_a(aid, grupo, usuario, creado_por="") -> tuple:
     _c = {"AssignedTo": usuario}
     if str(a.get("LocationType", "")) == "user":
         _c.update({"LocationRef": usuario})
-    ok, msg = update_activo(aid, _c)
+    ok, msg = update_activo(aid, _c, si=a)
     if not ok:
         return ok, msg
     _hacia = f"user: {usuario}" if "LocationRef" in _c else desde

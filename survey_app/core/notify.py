@@ -22,6 +22,7 @@ import requests
 import streamlit as st
 
 from core import auth
+from core import sin_cortes
 
 logger = logging.getLogger(__name__)
 _APP_URL_DEFAULT = "https://dwl6s39d7u3yfwfkbpcpah.streamlit.app/"
@@ -40,6 +41,7 @@ def email_configured() -> bool:
 
 
 def send_email(to: str, subject: str, html: str) -> bool:
+    sin_cortes.marcar()                      # v770 · avisar a cuatro y cortarse en el segundo dejaba a dos sin aviso
     u, p = _sec("GMAIL_USER"), _sec("GMAIL_APP_PASS")
     msg = MIMEText(html, "html", "utf-8")
     msg["Subject"] = subject
@@ -102,6 +104,7 @@ def _tg(method: str) -> str:
 
 
 def send_telegram(chat_id, text: str) -> bool:
+    sin_cortes.marcar()                      # v770
     r = requests.post(_tg("sendMessage"),
                       json={"chat_id": chat_id, "text": text, "parse_mode": "HTML",
                             "disable_web_page_preview": True}, timeout=15)

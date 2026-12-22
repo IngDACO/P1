@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 _LISTA = "_chat_acciones"
 _PET = "_chat_pet"
 _RECORDADA = "_chat_recordada"
+_HACIENDO = "_chat_haciendo"           # v770 · la tarjeta que se está ejecutando (si la pasada se corta, sigue aquí)
 MAX_LADO = 1568           # el lado que la API usa sin reescalar: más grande solo cuesta más subirla
 MAX_FOTO_MB = 15
 TIPOS_FOTO = ["jpg", "jpeg", "png", "webp"]
@@ -124,6 +125,30 @@ def _contexto() -> dict:
             "grupo": a.get("grupo", ""), "rol": a.get("rol", "")}
 
 
+def _apuntar_hecho(msg) -> None:
+    """Lo de la tarjeta YA está guardado, aunque falte algo que tarda (leer el parte): si se corta ahí, se sabe (v770)."""
+    h = st.session_state.get(_HACIENDO)
+    if isinstance(h, dict):
+        h["hecho"] = str(msg)
+
+
+def recoger_lo_cortado() -> None:
+    """v770 · IAS-04: cerrar el panel (o recargar) mientras decía «Saving…» dejaba la tarjeta fuera y sin decir si se hizo. Al
+    volver: si se guardó, se dice; si no llegó a guardarse, la tarjeta vuelve."""
+    h = st.session_state.pop(_HACIENDO, None)
+    if not h:
+        return
+    a = h["accion"]
+    _hist = st.session_state.setdefault("chat_history", [])
+    if h.get("hecho"):
+        _hist.append({"role": "assistant", "content": "✅ " + h["hecho"], "app": "confirm", "card": a["titulo"]})
+    else:
+        pendientes().append(a)
+        _hist.append({"role": "assistant", "content": "⚠️ " + t("«{x}» was interrupted before it was saved: confirm it again.",
+                                                              x=literal_md(a["titulo"])), "app": "cancel", "card": a["titulo"]})
+    memorizar()
+
+
 def atender() -> None:
     """Lo pedido, ANTES de pintar (trampa 37). ⚠️ La tarjeta sale de la lista antes de ejecutar: un
     doble toque no la encuentra y no manda dos veces a la oficina. Si falla vuelve, para reintentar:
@@ -143,9 +168,11 @@ def atender() -> None:
                       "app": "cancel", "card": a["titulo"]})
         memorizar()
         return
+    st.session_state[_HACIENDO] = {"accion": a, "hecho": ""}
     with st.spinner(t("Saving…")):
         # v646 · con la lista: confirmar un parte puede dejar la tarjeta para acreditar lo que dice
-        ok, msg = CT.confirmar(a, {**_contexto(), "acciones": lista})
+        ok, msg = CT.confirmar(a, {**_contexto(), "acciones": lista, "apuntar": _apuntar_hecho})
+    st.session_state.pop(_HACIENDO, None)
     if not ok:
         lista.append(a)
     _hist.append({"role": "assistant", "content": ("✅ " if ok else "⚠️ ") + str(msg), "app": "confirm", "card": a["titulo"]})
@@ -223,6 +250,7 @@ def conversacion(rol, grupo) -> None:
 
     # v640 · Lo confirmado o cancelado, ANTES de pintar el historial (trampa 37)
     recordar()                       # v641 · la conversación guardada, una vez por sesión
+    recoger_lo_cortado()             # v770 · una tarjeta que se quedó a medias al cerrar el panel
     atender()
 
     # Historial — v707 · en su caja, con su scroll, que baja sola (`autoscroll`): lo de esta pasada se pinta DENTRO

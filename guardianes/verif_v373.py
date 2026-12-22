@@ -119,7 +119,10 @@ print(f"   {'✓' if bien else '✗'} con YES/NO/N-A/NO → {len(_no)} en NO: "
 # protege es que sea **UNA** alarma con todos los checks y no una por check:
 # `report_problem` también NOTIFICA, y N alarmas serian N avisos por un solo
 # formulario. Se cuenta el prefijo, sea cual sea el idioma.
-_una = (cuerpo.count("Pre-Start with") + cuerpo.count("Pre-Start con")) == 1
+# ⚠️ v770: el mensaje se escribe en UNA función (`_msg_checks`), que también usa la reposición de una alarma que se quedó
+# sin abrir (CAM-01). Lo que se protege es lo mismo: `submit` la abre UNA vez, con todos los controles dentro.
+_una = (cuerpo.count("_msg_checks(") == 1
+        and src_ps.count('f"Pre-Start with {len(no_ok)} control(s) marked NO: "') == 1)
 ok &= _una
 print(f"   {'✓' if _una else '✗'} UNA alarma con todos los checks, no una por check "
       "(`report_problem` también NOTIFICA)")

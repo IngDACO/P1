@@ -298,6 +298,8 @@ P = [dict(x) for x in E["props"]]
 CH = [{"Chat": "Obra", "Kind": "group", "ProjectID": "PRJ-1", "Person": "", "Active": "YES"},
       {"Chat": "VDCO", "Kind": "person", "ProjectID": "", "Person": "campo000", "Active": "YES"}]
 W._registros = lambda hoja, grupo=None: {W.SHEET_ITEMS: P, W.SHEET_CHATS: CH}.get(hoja, [])
+# v770 · WHA-05: antes de guardar se mira la propuesta en la HOJA y si el parte ya está (aquí no hay hoja: nada nuevo)
+W.vigente, DL.igual, DL._invalidate = (lambda *a: {}), (lambda *a: {}), (lambda: None)
 W.personas = lambda g=None: {"614000002": {"Phone": "614000002", "Name": "Vic", "Role": "crew", "Login": "campo000"}}
 W.ajustes = lambda g=None: dict(W.AJUSTES_POR_DEFECTO, work_from="07:00")
 W.estado = lambda g=None: {"Updated": "2026-12-01T13:04:00+00:00", "Chats": "Obra, VDCO"}

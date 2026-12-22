@@ -83,6 +83,14 @@ class HojaFalsa:
         assert value_input_option == "RAW" and len(fila) == len(self.cab), fila
         self.filas.append([str(x) for x in fila])
 
+    def batch_update(self, datos, *a, **k):          # v770 · CAM-05: quién firmó y su PDF, en UNA escritura
+        import re
+        for d in datos:
+            m, c = re.match(r"([A-Z]+)(\d+)", d["range"]), 0
+            for ch in m.group(1):
+                c = c * 26 + ord(ch) - 64
+            self.update_cell(int(m.group(2)), c, d["values"][0][0])
+
     def update_cell(self, f, c, v):
         self.filas[f - 2][c - 1] = str(v)
 

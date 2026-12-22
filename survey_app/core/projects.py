@@ -717,8 +717,6 @@ def create_project(grupo, nombre, cliente="", ubicacion="", modelo="", ns=0,
         return False, (f"{t('Internal error: the row has')} {len(row)} "
                        f"{t('values and the header has')} "
                        f"{len(PROJECTS_HEADERS)} {t('columns.')}")
-    pws.append_row(row, value_input_option="RAW")
-
     # Actividades del cronograma (batch: 1 sola llamada a la API)
     act_rows = [[
         pid, str(i + 1), a.get("nombre", a.get("Name", f"Actividad {i+1}")),
@@ -727,8 +725,23 @@ def create_project(grupo, nombre, cliente="", ubicacion="", modelo="", ns=0,
         "0", "", "", "", str(a.get("pred", a.get("Predecessors", ""))),
         str(a.get("owner", a.get("Owner", ""))),          # v502: responsable
     ] for i, a in enumerate(activities or [])]
-    if act_rows:
-        aws.append_rows(act_rows, value_input_option="RAW")
+    # ⚠️ v770 · PRA-04: las actividades PRIMERO y la obra al final. Al revés, si fallaba la segunda escritura quedaba una obra
+    # sin cronograma (0 % para siempre), la excepción subía a la pantalla, la lista en caché no la enseñaba, y el segundo
+    # intento creaba otra igual. Unas actividades sin obra no se ven, y su número no se vuelve a dar (`ids_referenciados`).
+    try:
+        if act_rows:
+            aws.append_rows(act_rows, value_input_option="RAW")
+        pws.append_row(row, value_input_option="RAW")
+    except Exception as e:
+        logger.warning("projects.create_project %s: %s", pid, e)
+        _invalidate()
+        try:                                # ¿llegó la fila y se perdió la respuesta?
+            if any(str(r.get("ID", "")) == pid for r in hojas.filas_para_id(pws)):
+                return True, pid
+        except hojas.SinIDs:
+            return False, t("It is not sure whether the project was saved (no reply from the sheet). Look for it in the "
+                            "list before creating it again.")
+        return False, t("The project could not be saved, nothing was created: {e}", e=e)
     _invalidate()
     return True, pid
 

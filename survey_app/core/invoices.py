@@ -464,9 +464,21 @@ def _next_numero(grupo: str) -> int:
     return mx + 1
 
 
+def _con_marca(recs, marca) -> str:
+    """El ID de la factura que ya lleva esa `marca` en sus líneas, o "" (v770)."""
+    if not marca:
+        return ""
+    return next((str(r.get("ID", "")) for r in recs or []
+                 if any(isinstance(ln, dict) and str(ln.get("marca", "")) == marca for ln in lineas_de(r))), "")
+
+
 def create_factura(grupo, cliente_id, cliente_nombre, lineas, impuesto_pct=0.0,
-                   fecha="", vencimiento="", numero="", nota="", creado_por="") -> tuple:
-    """Crea (emite) una factura. `lineas` = [{concepto, importe, proyecto_id}]. (ok, id|error)."""
+                   fecha="", vencimiento="", numero="", nota="", creado_por="", marca="") -> tuple:
+    """Crea (emite) una factura. `lineas` = [{concepto, importe, proyecto_id}]. (ok, id|error).
+
+    ⚠️ v770 · COB-02/COB-03: `marca` = la del formulario abierto, o el ID de la certificación que la emite. Va en la 1ª línea
+    (como `reclamacion`: sin columna nueva). Si ya hay una factura con esa marca, se devuelve ESA: un reintento tras una
+    respuesta perdida (la fila llegó y Google contestó un error) emitía otra, con otro número."""
     w, err = _ws()
     if err:
         return False, err
@@ -476,11 +488,18 @@ def create_factura(grupo, cliente_id, cliente_nombre, lineas, impuesto_pct=0.0,
     subtotal = round(sum(_num(ln.get("importe")) for ln in lineas), 2)
     impuesto = round(subtotal * _num(impuesto_pct) / 100.0, 2)
     total = round(subtotal + impuesto, 2)
+    _marca = str(marca or "").strip()
+    if _marca:
+        lineas = [dict(lineas[0], marca=_marca)] + list(lineas[1:])
     from core import hojas
     # ⚠️ v768 · D3: el NÚMERO de la factura (el impreso, el que va a Xero, que rechaza los repetidos) no tiene reserva
     # como el ID (v654): leído FRESCO y escrito bajo el cerrojo de la hoja, dos facturas a la vez no salen con el mismo.
     with hojas.cerrojo(w):
         try:
+            _ya = _con_marca(hojas.filas_para_id(w), _marca) if _marca else ""
+            if _ya:
+                _invalidate()
+                return True, _ya
             fid = _next_id()
             num = str(numero).strip() or f"{_next_numero(grupo):04d}"
         except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
@@ -491,7 +510,18 @@ def create_factura(grupo, cliente_id, cliente_nombre, lineas, impuesto_pct=0.0,
                str(subtotal), str(_num(impuesto_pct)), str(impuesto), str(total),
                "0", "", "emitida", str(nota or ""), str(creado_por or ""),
                clock.now().strftime("%Y-%m-%d %H:%M:%S"), json.dumps([]), "", ""]
-        w.append_row(row, value_input_option="RAW")
+        try:
+            w.append_row(row, value_input_option="RAW")
+        except Exception as e:                  # v770 · enseñaba una traza; y a veces la fila SÍ llegó
+            logger.warning("invoices.create_factura %s: %s", fid, e)
+            _invalidate()
+            try:
+                if any(str(r.get("ID", "")) == fid for r in hojas.filas_para_id(w)):
+                    return True, fid
+            except hojas.SinIDs:
+                return False, t("It is not sure whether the invoice was saved (no reply from the sheet). Check the list "
+                                "before issuing it again: {e}", e=e)
+            return False, f"{t('Error saving')}: {e}"
     _invalidate()
     return True, fid
 
@@ -549,6 +579,7 @@ def registrar_cobro(fid: str, monto, fecha="", marca="") -> tuple:
             return False, t("Invoice not found.")
         cobros = cobros_de(f)
         if _marca and any(isinstance(c, dict) and str(c.get("marca", "")) == _marca for c in cobros):
+            _invalidate()          # v770 · COB-05: sin esto la pantalla seguía con el saldo viejo, y se volvía a meter
             return True, t("That payment was already recorded: it was not added again.")
         if estado_cobro(f) == "anulada":
             return False, t("This invoice is voided: it cannot take payments.")
@@ -567,6 +598,7 @@ def registrar_cobro(fid: str, monto, fecha="", marca="") -> tuple:
                  "values": [[json.dumps(cobros, ensure_ascii=False)]]},
             ], value_input_option="RAW")
         except Exception as e:
+            _invalidate()          # v770 · tras un error no se sabe qué quedó: que la pantalla lo lea
             return False, str(e)
     _invalidate()
     return True, t("Payment recorded.")
@@ -710,6 +742,13 @@ QUITADO, DEVUELTO, TRASPASO_SALE, TRASPASO_ENTRA = "removed", "refunded", "moved
 DEVOLVER = "devolver"            # destino de lo cobrado al anular: devolvérselo al cliente
 
 
+def fecha_ultimo_cobro(cobros) -> str:
+    """La fecha del último cobro que sigue en pie de ese historial, o "" (v770)."""
+    quitados = {c.get("quita") for c in cobros if c.get("origen") == QUITADO}
+    vivos = [c for i, c in enumerate(cobros) if c.get("origen") != QUITADO and i not in quitados and _num(c.get("monto")) > 0]
+    return str(vivos[-1].get("fecha", "") or "") if vivos else ""
+
+
 def ultimo_cobro_quitable(f: dict):
     """(índice, cobro) del último cobro apuntado A MANO que aún se puede quitar, o (None, None).
 
@@ -760,6 +799,7 @@ def quitar_ultimo_cobro(fid: str, quien: str = "", indice=None) -> tuple:
             return False, t("A voided invoice has no payments to remove.")
         if indice is not None and any(isinstance(c, dict) and c.get("origen") == QUITADO and c.get("quita") == indice
                                       for c in cobros_de(f)):
+            _invalidate()          # v770 · COB-05
             return True, t("That payment was already removed: nothing else was removed.")
         i, c = ultimo_cobro_quitable(f)
         if i is None:
@@ -775,6 +815,8 @@ def quitar_ultimo_cobro(fid: str, quien: str = "", indice=None) -> tuple:
         try:
             w.batch_update([
                 {"range": f"{_col_letter(_FCOL['Collected'])}{row}", "values": [[str(nuevo)]]},
+                # v770 · la fecha del último cobro que QUEDA («» si ninguno): se quedaba la del que se quitó
+                {"range": f"{_col_letter(_FCOL['CollectionDate'])}{row}", "values": [[fecha_ultimo_cobro(cobros)]]},
                 {"range": f"{_col_letter(_FCOL['CollectionsJSON'])}{row}",
                  "values": [[json.dumps(cobros, ensure_ascii=False)]]},
             ], value_input_option="RAW")

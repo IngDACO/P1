@@ -82,11 +82,29 @@ def _autor(item, grupo) -> str:
     return login
 
 
+def _apuntado(item, grupo, pid, hecho) -> bool:
+    """La propuesta, confirmada. ⚠️ v770 · Si ESTO falla, lo importante ya está guardado: se dice, no «could not be saved»."""
+    try:
+        W.decidir(item, W.CONFIRMADA, _yo(), grupo, ProjectID=pid)
+        return True
+    except Exception as e:
+        logger.warning("whatsapp_ui._apuntado(%s): %s", item.get("ItemID"), e)
+        flash.aviso(hecho + ". " + t("The proposal could not be marked as confirmed: press Confirm again (it is not saved twice)."))
+        return False
+
+
 def _hacer(accion, item, grupo, pid="", autor="") -> None:
     """Las acciones de la oficina sobre una propuesta (E2, E3). Un error se dice y no marca nada. `autor`: el que la
     oficina eligió en la tarjeta cuando no se sabe quién es en COPEX (v723)."""
     pid = pid or str(item.get("ProjectID", "") or "")
     try:
+        # ⚠️ v770 · WHA-05: la tarjeta puede ser de hace minutos (otra persona la confirmó o la descartó, o la vez de antes se
+        # guardó el parte y falló apuntarlo aquí): se mira la propuesta como está AHORA en la hoja.
+        _ahora = W.vigente(item.get("ItemID"), grupo)
+        if _ahora and str(_ahora.get("Status", "")) != str(item.get("Status", "")):
+            W.invalidar()
+            flash.info(t("That was already dealt with by {w}: nothing was done again.", w=_ahora.get("DecidedBy") or "—"))
+            return
         if accion == "log":
             from core import daily_log as DL
             d = W.detalle(item)
@@ -96,12 +114,15 @@ def _hacer(accion, item, grupo, pid="", autor="") -> None:
                 return
             from core.num import parse_date as _pdt
             dia = _pdt(d.get("day"))                # v767 · A15: día primero, como toda fecha
-            ok, res = DL.crear(pid, grupo, d.get("text") or item.get("Summary", ""), autor, dia=dia,
-                               origen=DL.WHATSAPP)
+            _txt = d.get("text") or item.get("Summary", "")
+            DL._invalidate()
+            _ya = DL.igual(pid, autor, dia, _txt)   # v770 · el mismo parte ya está: se enlaza, no se guarda otro
+            ok, res = (True, str(_ya.get("ID", ""))) if _ya else DL.crear(pid, grupo, _txt, autor, dia=dia, origen=DL.WHATSAPP)
             if not ok:
                 flash.error(res)
                 return
-            W.decidir(item, W.CONFIRMADA, _yo(), grupo, ProjectID=pid)
+            if not _apuntado(item, grupo, pid, t("The daily log {id} is saved", id=res)):
+                return
             flash.exito(t("Daily log {id} saved for {who}. Review it in the project's daily logs to credit the progress.",
                           id=res, who=autor))
         elif accion == "todo":
@@ -110,10 +131,12 @@ def _hacer(accion, item, grupo, pid="", autor="") -> None:
                 flash.aviso(t("Choose the project first."))
                 return
             ok, res = TA.crear(pid, grupo, W.detalle(item).get("text") or item.get("Summary", ""), _yo())
-            if not ok:
+            # v770 · «ya está en la lista» = confirmada: solo quedaba «Not needed», que le enseñaba al asistente que no servía
+            if not ok and res != t("That task is already on the list."):
                 flash.error(res)
                 return
-            W.decidir(item, W.CONFIRMADA, _yo(), grupo, ProjectID=pid)
+            if not _apuntado(item, grupo, pid, t("The task is on the list")):
+                return
             flash.exito(t("Added to the project's To-do."))
         elif accion == "files":
             W.decidir(item, W.VISTA, _yo(), grupo, ProjectID=pid)
