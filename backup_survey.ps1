@@ -5,7 +5,9 @@ param(
     [Parameter(Mandatory=$true)]
     [int]$Version,
     [Parameter(Mandatory=$true)]
-    [string]$Mensaje
+    [string]$Mensaje,
+    # Saltarse la comprobacion de la tanda (una urgencia): se dice en la fila de la version.
+    [switch]$SinTanda
 )
 
 $rclone  = "C:\Users\diego\AppData\Local\Microsoft\WinGet\Packages\Rclone.Rclone_Microsoft.Winget.Source_8wekyb3d8bbwe\rclone-v1.74.1-windows-amd64\rclone.exe"
@@ -20,7 +22,17 @@ $zipPath = "C:\Users\diego\Downloads\$zipName"
 $driveRoot = "1PK7znRaCGWcycDJ6neUJPy72TqwgSxQW"
 $subFolder = "v${Version} -- ${date}"
 
-# 0. Actualizar VERSION
+# 0. Lo que se sube es lo que se probo (22/12/2026). La tanda trabaja en copias y se puede seguir escribiendo
+# mientras corre, asi que "la tanda salio en verde" ya no quiere decir "ESTE codigo salio en verde".
+if (-not $SinTanda) {
+    & py -3.12 "$repo\guardianes\tanda.py" --comprobar
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  NO se ha desplegado nada. Corre la tanda, o repite con -SinTanda si es una urgencia." -ForegroundColor Red
+        exit 1
+    }
+}
+
+# 1. Actualizar VERSION
 "v${Version}" | Set-Content -Path "$src\VERSION" -Encoding utf8 -NoNewline
 
 # 1. Git push

@@ -89,7 +89,9 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   o menos no se emite, y el PDF de una vieja cuenta lo de su día. Desde v766 la colilla paga las horas
   EXACTAS del fichaje (la misma cifra en la obra, en Horas y en la nómina), una hora fichada tarde en un día
   de vacaciones ya pagado no paga ese día dos veces, y el super y la retención van al % de la colilla
-  (un aporte fijo no se recalcula).
+  (un aporte fijo no se recalcula). Desde v768 cada cobro lleva una marca: si la conexión falla y se
+  vuelve a pulsar, no se suma dos veces; y dos personas no pueden saldar la misma colilla ni emitir dos
+  facturas, cotizaciones o certificaciones con el mismo número.
 - **Costos por obra**: compras con recibo, mano de obra, presupuesto, órdenes de compra (dinero
   comprometido) y curva de gasto. Desde v764 una orden recibida por otro importe carga lo RECIBIDO, su gasto
   es siempre el suyo, y antes de crear un pedido igual a uno de hace minutos se pregunta. Desde v766 la
@@ -172,7 +174,12 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 Desplegado en Streamlit Cloud, funcional y en uso con datos reales. **v729**: 140 módulos, ~79.000
 líneas y una **suite de ~340 guardianes en verde** que se corre entera antes de cada despliegue,
 más una batería que rompe a propósito cada versión para probar que su guardián la caza. Backend en
-Google Sheets + Drive.
+Google Sheets + Drive. Desde v768 (22/12/2026), varias personas a la vez no se pisan: todo cambio o borrado
+de UNA fila comprueba antes que en esa fila sigue lo que se quiere tocar (si no, la vuelve a buscar), las
+altas que miran «¿ya existe?» lo miran y escriben sin que nadie se cuele en medio, y ningún ID ni número se
+da sin leer la hoja (si no se puede leer, la pantalla dice que se reintente y no escribe nada). Si otra
+escritura tiene ocupada la misma hoja más de 30 s, tampoco se escribe a ciegas: la pantalla pide
+reintentarlo en un minuto.
 
 ✅ **La capa con IA existe (v607-v652, octubre-noviembre de 2026)**: el agente del parte, los dos
 asistentes, el resumen del día y el Survey explicado en palabras (ver «Funciones clave»). Todos con
@@ -485,4 +492,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 22/12/2026 (v532-v767).*
+*Última puesta al día del estado de hecho: 22/12/2026 (v532-v768).*

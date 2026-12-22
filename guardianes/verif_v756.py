@@ -487,11 +487,23 @@ with tempfile.TemporaryDirectory() as _td:
             _inf == ["romper_x.py dejó en CRLF a.py: vueltos a LF (v756)."] and not any("DEJÓ" in l for l in _inf), _inf)
     finally:
         _BS.APP, _BS.AQUI = _bs_orig
-_tanda = io.open(os.path.join(_GUARD, "tanda.py"), encoding="utf-8").read()
-_bucle = _tanda[_tanda.find("for b in lista:"):_tanda.find('correr("check_anclas_roturas"')]
-chk("⚠️ la tanda lo devuelve a LF tras CADA batería, antes de comparar el código",
-    "crlf0 = huella(), BS.con_crlf()" in _tanda and 0 < _bucle.find("BS.devolver_lf(crlf0)")
-    < _bucle.find("distintos(h0, huella())"), _bucle[:200])
+# 22/12/2026 · la tanda ya no trabaja en el proyecto: cada batería, en su copia, que vuelve a ser BYTE A BYTE el patrón
+# (también los finales de línea) antes de la siguiente, y lo dice. El fallo de v756 no puede llegar al código.
+import copias as _CO                                                     # noqa: E402
+with tempfile.TemporaryDirectory() as _td:
+    _pt, _cp = _P(_td, "patron"), _P(_td, "c1")
+    (_pt / "mod").mkdir(parents=True)             # «mod», no «core» (verif_v573)
+    (_pt / "mod" / "a.py").write_bytes(b"x = 1\ny = 2\n")
+    _li = _CO.sacar(_pt, _cp)
+    (_cp / "mod" / "a.py").write_bytes(b"x = 1\r\ny = 2\r\n")
+    _to = _CO.tocados(_pt, _cp, _li)
+    _so = _CO.solo_saltos(_pt, _cp, "mod/a.py")
+    _CO.restaurar(_pt, _cp, _li, _to)
+    _tanda = io.open(os.path.join(_GUARD, "tanda.py"), encoding="utf-8").read()
+    chk("⚠️ la tanda lo devuelve a LF tras CADA batería, y lo dice",
+        _to == {"mod/a.py": "cambiado"} and _so and (_cp / "mod" / "a.py").read_bytes() == b"x = 1\ny = 2\n"
+        and "saltos = [r for r, q in t.items() if q == \"cambiado\" and C.solo_saltos(self.patron, c, r)]" in _tanda
+        and "C.restaurar(self.patron, c, self.listas[c], t)" in _tanda, (_to, _so))
 _bseg = io.open(os.path.join(_GUARD, "bateria_segura.py"), encoding="utf-8").read()
 chk("…y la batería relanzada sola también", "devolver_lf(crlf))" in _bseg and "antes, crlf = huella(), con_crlf()" in _bseg)
 _r459 = io.open(os.path.join(_GUARD, "romper_v459.py"), encoding="utf-8").read()

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """El arnés de los guardianes. Python importa `sitecustomize` solo al arrancar, y esta carpeta entra
-en PYTHONPATH SOLO cuando lanzan `run_suite.py` o `tanda.py`: sin ellos no existe. Así tres cosas
+en PYTHONPATH SOLO cuando lanzan `run_suite.py` o `tanda.py`: sin ellos no existe. Así estas cosas
 valen para los 400 ficheros de guardianes y baterías sin tocar ni uno.
 
 1. `COPEX_RED=<fichero>`: apunta cada petición HTTP que sale de verdad del proceso.
@@ -24,6 +24,11 @@ valen para los 400 ficheros de guardianes y baterías sin tocar ni uno.
    el examen del Management assistant (v643): una rotura de `romper_v623` quitaba una validación y el guardián
    llegaba a `alerts.report_problem` real. 4 pasadas, 4 alarmas en cliente1 y aviso a 5 cuentas.
    ⚠️ Solo donde entra el arnés: una batería suelta sin este PYTHONPATH no lo lleva.
+5. `COPEX_REAL=<proyecto>` (22/12/2026): la tanda trabaja en COPIAS (`copias.py`), y desde una copia no se toca ni se
+   lee el proyecto real: se probaría el código que no es, y una batería lo rompería. Se para y queda apuntado.
+6. `COPEX_TANDA=<carpeta>`: una batería no repite la rotura que ya se cazó con todo igual (`memoria_roturas.py`).
+7. Siempre: velocidad plena. Windows pone en ahorro a un proceso de fondo cuando quiere, y ahí el mismo cálculo
+   tarda el triple (medido: 0,38 s → 1,27 s). En la tanda de v768, de 17:05 a 18:37, todo fue 2,5 veces más lento.
 """
 import os
 import sys
@@ -201,6 +206,83 @@ def _cortar_en_fallo():
     builtins.print = print_
 
 
+def _solo_la_copia(real):
+    """Ningún acceso al proyecto real desde una copia, ni leer. (El historial de git, sí: solo se lee.)"""
+    raiz = os.path.normcase(os.path.abspath(real))
+    libre = raiz + os.sep + ".git"
+    _donde = {"open": (0,), "os.listdir": (0,), "os.scandir": (0,), "os.remove": (0,), "os.rename": (0, 1),
+              "os.mkdir": (0,), "os.rmdir": (0,), "os.chdir": (0,), "os.utime": (0,), "os.truncate": (0,),
+              "os.link": (0, 1), "os.symlink": (0, 1), "shutil.copyfile": (0, 1), "shutil.rmtree": (0,)}
+
+    def _dentro(p):
+        try:
+            p = os.path.normcase(os.fsdecode(p))
+        except (TypeError, ValueError):            # un descriptor abierto, None…
+            return False
+        return (p == raiz or p.startswith(raiz + os.sep)) and not (p == libre or p.startswith(libre + os.sep))
+
+    def _parar(que, p):
+        if os.environ.get("COPEX_RED"):
+            _anotar(os.environ["COPEX_RED"], "proyecto-real %s BLOQUEADA\n" % que)
+        raise PermissionError("arnés: esta copia no puede tocar el proyecto real (%s %s)" % (que, p))
+
+    def _lo_nombra(orden):
+        """⚠️ En Windows la orden llega ya como UN texto («python.exe C:/…/x.py»), no como lista: se busca dentro."""
+        t = os.path.normcase(orden if isinstance(orden, str) else " ".join(str(x) for x in orden or ()))
+        i = t.find(raiz)
+        while i >= 0:
+            resto = t[i + len(raiz):]
+            if not (resto[:1].isalnum() or resto[:1] == "_" or resto.startswith(os.sep + ".git")):
+                return True
+            i = t.find(raiz, i + 1)
+        return False
+
+    def vigila(suceso, args):
+        if suceso in _donde:
+            for i in _donde[suceso]:
+                if i < len(args) and _dentro(args[i]):
+                    _parar(suceso, args[i])
+        elif suceso == "subprocess.Popen" and (_dentro(args[2]) or _lo_nombra(args[1])):
+            _parar(suceso, args[1])
+    sys.addaudithook(vigila)
+
+
+def _sin_repetir():
+    """Solo dentro de una BATERÍA de la tanda: `subprocess.run` de un guardián pasa por la memoria."""
+    import subprocess
+    _real = subprocess.run
+
+    def run(*a, **k):
+        if not os.path.basename(sys.argv[0] if sys.argv else "").startswith("romper_"):
+            return _real(*a, **k)
+        import memoria_roturas
+        return memoria_roturas.corre(_real, a, k)
+
+    subprocess.run = run
+
+
+def _velocidad_plena():
+    """Pide a Windows que no ponga ESTE proceso en ahorro (EcoQoS). Si no se puede, sigue igual."""
+    try:
+        import ctypes
+        from ctypes import wintypes as W
+
+        class _P(ctypes.Structure):
+            _fields_ = [("version", W.ULONG), ("control", W.ULONG), ("estado", W.ULONG)]
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetCurrentProcess.restype = W.HANDLE
+        k.SetProcessInformation.argtypes = [W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD]
+        p = _P(1, 1, 0)                            # EXECUTION_SPEED, con el ahorro quitado
+        return bool(k.SetProcessInformation(k.GetCurrentProcess(), 4, ctypes.byref(p), ctypes.sizeof(p)))
+    except Exception:                                            # noqa: BLE001
+        return False
+
+
+_velocidad_plena()
+if os.environ.get("COPEX_REAL"):
+    _solo_la_copia(os.environ["COPEX_REAL"])
+if os.environ.get("COPEX_TANDA"):
+    _sin_repetir()
 _compilar_en_memoria()
 if os.environ.get("COPEX_RED"):
     _apuntar_red(os.environ["COPEX_RED"])

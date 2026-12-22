@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Qué baterías hay que repetir tras un cambio (01/11/2026). Módulo auxiliar: lo usa `tanda.py`.
+"""Qué anclas toca un cambio (01/11/2026). Módulo auxiliar.
+
+⚠️ Desde el 22/12/2026 `tanda.py` solo toma de aquí `nuevas`: lo que se repite lo decide `memoria_roturas.firma`, que
+mira la función entera, sus vecinas y el guardián. Eligiendo ROTURA a rotura, con «3 líneas» se habrían quedado sin
+repetir la escapada de romper_v599 (v768) y la de romper_v753 (v762). Lo demás queda para preguntarlo a mano.
 
 Hasta aquí la lista salía de buscar a mano «qué baterías anclan en lo que toqué». Ahora la dice el
 código: una batería está afectada si una de sus ANCLAS cae a `MARGEN` líneas o menos de una línea

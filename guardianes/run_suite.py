@@ -8,6 +8,7 @@ corre de uno en uno, para saber cuál de los que corrían a la vez tocó el cód
 """
 import atexit
 import hashlib
+import json
 import os
 import pathlib
 import shutil
@@ -200,4 +201,9 @@ if _escr:
 _fuera = sorted({h for v in salidas.values() for h, *m in v if "googleapis.com" not in h})
 if _fuera:
     print(f"  ⚠️ Salen a otros sitios: {', '.join(_fuera)}")
+# Los que salieron en verde con ESTE código: a una batería de la misma tanda no le hace falta repetir su base
+if os.environ.get("COPEX_VERDES"):
+    _rojos = {n for n, _ in rojo + roto}
+    pathlib.Path(os.environ["COPEX_VERDES"]).write_text(
+        json.dumps(sorted(n[:-3] for n in verde if n not in _rojos)), encoding="utf-8")
 sys.exit(0 if not rojo and not roto else 1)

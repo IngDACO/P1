@@ -168,7 +168,8 @@ ROTURAS = [
     ("se devuelve a LF también lo que ya estaba en CRLF (no es cosa de la batería)", "../guardianes/bateria_segura.py",
      [('    for f in sorted(con_crlf() - set(ya_estaban)):', '    for f in sorted(con_crlf()):')]),
     ("⚠️ la tanda no lo devuelve a LF", "../guardianes/tanda.py",
-     [('        _lf = BS.devolver_lf(crlf0)', '        _lf = []')]),
+     # 22/12/2026 · re-anclada (la misma rotura): la tanda restaura la copia de cada batería
+     [('            C.restaurar(self.patron, c, self.listas[c], t)\n', '')]),
     ("la batería relanzada sola no lo devuelve", "../guardianes/bateria_segura.py",
      [('_bloqueadas(red, desde), devolver_lf(crlf))', '_bloqueadas(red, desde))')]),
     ("romper_v459 vuelve a guardar con `write_text` (en CRLF)", "../guardianes/romper_v459.py",

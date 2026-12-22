@@ -232,13 +232,15 @@ chk("salir con error es mal", T.salio_mal(1, "todo bien"))
 for _t in ("  ESCAPA x", " COLGADA", "⚠️ el guardian YA esta rojo", "⚠️ ya falla en sano", "ABORTA"):
     chk("salir con 0 y %r es mal" % _t.strip(), T.salio_mal(0, _t))
 chk("salir con 0 y todas cazadas es bien", not T.salio_mal(0, "=== 13 de 13 roturas cazadas ==="))
-_a, _b = {"x/a.py": "1", "x/b.py": "2"}, {"x/a.py": "1", "x/b.py": "3", "x/c.py": "4"}
-chk("la huella distingue lo cambiado y lo nuevo", T.distintos(_a, _b) == ["b.py", "c.py"], T.distintos(_a, _b))
-chk("sin cambios, nada", T.distintos(_a, dict(_a)) == [])
+# (22/12/2026: lo cambiado y lo nuevo se comparan ahora en la COPIA de cada batería, `copias.tocados`: lo prueba
+# verif_tanda con baterías de verdad en miniatura)
 _tx = io.open(AQUI / "tanda.py", encoding="utf-8").read()
 chk("⚠️ la suite va ANTES que las baterías, y en rojo no se corren",
-    _tx.index('correr("run_suite"') < _tx.index("BA.afectadas(base)") and "return 1" in _tx.split("BA.nuevas(base)")[0])
-chk("⚠️ se compara el código tras CADA batería", "distintos(h0, huella())" in _tx)
+    _tx.index('correr("run_suite"') < _tx.index("BA.nuevas(base)")
+    and "            return 1\n" in _tx[_tx.index("LA SUITE ESTÁ EN ROJO"):_tx.index("BA.nuevas(base)")])
+chk("⚠️ se compara el código tras CADA batería, y lo que dejó tocado es un fallo",
+    _tx.index("cod, txt, seg = correr(b,") < _tx.index("tocado, saltos = taller.limpiar(c)")
+    < _tx.index("mal = salio_mal(cod, txt) or bool(tocado)"))
 chk("suite y baterías comparten las lecturas, y se borran",
     'os.environ["COPEX_CACHE_HOJA"] = _cache' in _tx and "atexit.register(shutil.rmtree, _cache" in _tx)
 chk("⚠️ ninguna batería lleva tiempo máximo (cortarla deja roturas puestas)",

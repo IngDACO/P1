@@ -95,8 +95,9 @@ ROTURAS = [
        '            print("\\n⚠️ LA SUITE ESTÁ EN ROJO: no se corren las baterías.")\n')]),
     ("⚠️ las baterías dejan de compartir las lecturas", T,
      [('    os.environ["COPEX_CACHE_HOJA"] = _cache\n', "")]),
+    # 22/12/2026 · re-anclada (la misma rotura): cada batería trabaja en su copia y se compara esa
     ("⚠️ el código deja de compararse tras cada batería", T,
-     [("        _t = distintos(h0, huella())\n", "        _t = []\n")]),
+     [("            tocado, saltos = taller.limpiar(c)\n", "            tocado, saltos = [], []\n")]),
     ("⚠️ una batería con tiempo máximo", T,
      [("stdout=fh, stderr=subprocess.STDOUT)", "stdout=fh, stderr=subprocess.STDOUT, timeout=600)")]),
 ]
