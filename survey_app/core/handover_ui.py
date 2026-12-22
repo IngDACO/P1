@@ -16,6 +16,7 @@ import streamlit as st
 from core import flash
 from core import handover as H
 from core import projects as P
+from core.fallos import LecturaFallida
 from core.i18n import t
 
 logger = logging.getLogger(__name__)
@@ -28,7 +29,7 @@ def _params(prj) -> dict:
         return {}
 
 
-def asistencia(pid, grupo, prj) -> dict:
+def asistencia(pid, grupo, prj, estricto=False) -> dict:
     """v694 · H25 del ciclo 6: las charlas con sus asistentes (`prestarts`), quién fichó aquí con su último día
     (`trabajaron`) y TODOS sus días (`dias_fichados`). Aparte del expediente para que la ficha diga quién firmó la
     charla sin fichar sin leer lo demás. Cada fuente en su `try`, como `contexto`."""
@@ -47,8 +48,8 @@ def asistencia(pid, grupo, prj) -> dict:
                                   "Attendees": [str(x.get("usuario", "") or "").strip()
                                                 for x in _a if isinstance(x, dict)
                                                 and str(x.get("usuario", "") or "").strip()]})
-    except Exception:
-        pass
+    except Exception as e:
+        _sin_dato(e, estricto)
     trabajaron, dias = {}, {}
     try:
         from core import timeclock as TC
@@ -61,13 +62,21 @@ def asistencia(pid, grupo, prj) -> dict:
             if _u and _d:
                 trabajaron[_u] = max(trabajaron.get(_u, ""), _d)
                 dias.setdefault(_u, set()).add(_d)
-    except Exception:
-        pass
+    except Exception as e:
+        _sin_dato(e, estricto)
     return {"prestarts": prestarts, "trabajaron": trabajaron,
             "dias_fichados": {u: sorted(v) for u, v in dias.items()}}
 
 
-def contexto(pid, grupo, prj) -> dict:
+def _sin_dato(e, estricto) -> None:
+    """Una fuente del expediente que falla. En PANTALLA resta un dato (v506). En el PAQUETE (`estricto`), si no se pudo
+    LEER, se para: v769 · PRB-12, el PDF que se manda al constructor decía «Not uploaded yet» con el certificado en Files."""
+    if estricto and isinstance(e, LecturaFallida):
+        raise e
+    logger.warning("handover_ui: una fuente del expediente: %s", e)
+
+
+def contexto(pid, grupo, prj, estricto=False) -> dict:
     """Los hechos de la obra, reunidos de lo que ya está cacheado.
 
     ⚠️ Cada fuente va en su propio `try`: el expediente es justo la pantalla que se abre
@@ -82,10 +91,10 @@ def contexto(pid, grupo, prj) -> dict:
     acts = []
     try:
         acts = P.list_activities(pid) or []
-    except Exception:
-        pass
+    except Exception as e:
+        _sin_dato(e, estricto)
 
-    _as = asistencia(pid, grupo, prj)             # v694 · las charlas y los días fichados, aparte
+    _as = asistencia(pid, grupo, prj, estricto)             # v694 · las charlas y los días fichados, aparte
     prestarts = _as["prestarts"]
 
     # v636 · Los días trabajados sin su registro, y los checklists del false car
@@ -97,8 +106,8 @@ def contexto(pid, grupo, prj) -> dict:
         _dias = FC.dias_sin_registro(grupo, dias=None, pid=pid)
         sin_ps = [x["fecha"] for x in _dias if "prestart" in x["falta"]]
         sin_fc = [x["fecha"] for x in _dias if "falsecar" in x["falta"]]
-    except Exception:
-        pass
+    except Exception as e:
+        _sin_dato(e, estricto)
 
     # Quién trabajó de verdad aquí, con su último día
     trabajaron = _as["trabajaron"]
@@ -112,8 +121,8 @@ def contexto(pid, grupo, prj) -> dict:
                 _u = str(c.get("User", "") or "").strip()
                 if _u:
                     creds.setdefault(_u, []).append(c.get("ExpiryDate", ""))
-    except Exception:
-        pass
+    except Exception as e:
+        _sin_dato(e, estricto)
 
     # Documentos subidos contra un ítem del expediente
     docs = {}
@@ -122,8 +131,8 @@ def contexto(pid, grupo, prj) -> dict:
             _it = str(d.get("HandoverItem", "") or "").strip()
             if _it:
                 docs[_it] = str(d.get("Name", "") or "")
-    except Exception:
-        pass
+    except Exception as e:
+        _sin_dato(e, estricto)
 
     # v559 · los NOMBRES de la gente, para los textos («no certificate: Admin2» salía con el
     # login). `handover` es módulo HOJA y no busca nada: se le pasan aquí.
@@ -131,8 +140,8 @@ def contexto(pid, grupo, prj) -> dict:
     try:
         from core import auth as _A
         nombres = _A.etiqueta_usuarios(_A.list_users())
-    except Exception:
-        pass
+    except Exception as e:
+        _sin_dato(e, estricto)
 
     return {
         "params": _p, "matrix": _mx,

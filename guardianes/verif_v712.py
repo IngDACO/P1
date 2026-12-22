@@ -87,7 +87,7 @@ def _bajar(fid):
     return b"%PDF-1.4 " + fid.encode()
 
 
-_r = [_sustituir(HU, contexto=lambda pid, g, prj: dict(_CTX)),
+_r = [_sustituir(HU, contexto=lambda pid, g, prj, **k: dict(_CTX)),
       _sustituir(P, list_documents=lambda pid: list(_DOCS), get_project=lambda pid: dict(_PRJ)),
       _sustituir(CR, is_configured=lambda: True, list_group=lambda g: list(_CREDS)),
       _sustituir(clock, today=lambda *a, **k: date(2026, 11, 30)),
@@ -126,7 +126,7 @@ finally:
 
 print("\n== 3 · el paquete del edificio ==")
 _PS = [dict(_PRJ, ID="PRJ-1", Name="Torre — Lift 1"), dict(_PRJ, ID="PRJ-2", Name="Torre — Lift 2")]
-_r = [_sustituir(HU, contexto=lambda pid, g, prj: dict(_CTX)),
+_r = [_sustituir(HU, contexto=lambda pid, g, prj, **k: dict(_CTX)),
       _sustituir(P, list_documents=lambda pid: [x for x in _DOCS if pid == "PRJ-1" and x["DriveID"] == "d1"]),
       _sustituir(CR, is_configured=lambda: False),
       _sustituir(clock, today=lambda *a, **k: date(2026, 11, 30)),
@@ -160,7 +160,7 @@ import sys
 sys.path.insert(0, r"C:\\Users\\diego\\P1\\survey_app")
 import streamlit as st
 from core import handover_ui as HU, handover_pack as HP
-HU.contexto = lambda pid, g, prj: {"acts": [], "trabajaron": {}, "docs": {}, "nombres": {}, "false_car": False}
+HU.contexto = lambda pid, g, prj, **k: {"acts": [], "trabajaron": {}, "docs": {}, "nombres": {}, "false_car": False}
 HP.paquete_obra = lambda pid, g, prj=None, preparado="", bajar=None: {"zip": b"PK", "nombre": "Handover P1 2026-11-30.zip",
                                                                        "n": 3, "fuera": [], "res": {}}
 st.session_state["auth"] = {"usuario": "u", "nombre": "Bobo", "rol": "administrator", "grupo": "G"}

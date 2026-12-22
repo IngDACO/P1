@@ -76,7 +76,7 @@ ESC = []
 def _ponte():
     ESC.clear()
     return [_sustituir(R, get_semana=lambda g, l: json.loads(json.dumps(SEMS.get(l, {}))), trabajos_idx=lambda g: dict(TIDX),
-                       guardar_persona=lambda g, l, u, dias: (ESC.append((l, u, json.loads(json.dumps(dias)))), (True, "ok"))[1])]
+                       guardar_persona=lambda g, l, u, dias, solo=None: (ESC.append((l, u, json.loads(json.dumps(dias)))), (True, "ok"))[1])]
 
 
 def _items(cel):
@@ -251,7 +251,9 @@ def _c(*a):
 SEM = {"ana": {}, "beto": {"mar": _c("PRJ-2")}, "carl": {"jue": {"items": [{"a": "LEAVE", "i": "", "f": ""}], "nota": "Sick leave · AUS-2"}}}
 R.get_semana = lambda g, l: json.loads(json.dumps(SEM))
 st.session_state.setdefault("_GP", [])
-R.guardar_persona = lambda g, l, u, d: (st.session_state["_GP"].append((u, json.loads(json.dumps(d)))), (True, "ok"))[1]
+R.guardar_persona = lambda g, l, u, d, solo=None: (st.session_state["_GP"].append((u, json.loads(json.dumps(d)))), (True, "ok"))[1]
+# ⚠️ v769 · al día (HOR-04): `_asignar_dias` escribe sobre la fila de la hoja (aquí, SEM)
+R.cambiar_persona = lambda g, l, u, cambia: R.guardar_persona(g, l, u, cambia(json.loads(json.dumps(SEM.get(u, {})))))
 P.list_projects = lambda *a, **k: [{"ID": "PRJ-1", "Name": "Torre", "Status": "In progress"}]
 P.get_project = lambda pid: {"ID": pid, "Name": "Torre", "RequiredCerts": ""}
 P.add_field_user = lambda pid, u: (True, 1)
@@ -284,7 +286,8 @@ chk("el aviso dice a quién y cuándo", _fl == ["Ana → «Torre» on Mon 16/11,
                                              "07:00–15:30."], _fl)
 from core import roster_ui as RU                                           # noqa: E402
 _GPD = []
-_d = [_sustituir(R, guardar_persona=lambda g, l, u, d: (_GPD.append(json.loads(json.dumps(d))), (True, "ok"))[1])]
+_CARL = {"jue": _c("LEAVE", nota="Sick leave · AUS-2"), "mar": _c("PRJ-2")}       # v769 · lo que tiene la hoja (HOR-04)
+_d = [_sustituir(R, cambiar_persona=lambda g, l, u, cambia: (_GPD.append(cambia(json.loads(json.dumps(_CARL)))), (True, "ok"))[1])]
 try:
     RU._asignar_dias("G", L16, "carl", {"jue": _c("LEAVE", nota="Sick leave · AUS-2"), "mar": _c("PRJ-2")}, R.DIAS,
                      "PRJ-1", "07:00", "15:30")

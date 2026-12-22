@@ -21,6 +21,7 @@ from core import valores
 from core.num import col_letter as _col_letter, num as _num
 
 from core.i18n import t
+from core.fallos import LecturaFallida
 logger = logging.getLogger(__name__)
 
 SHEET   = "Expenses"
@@ -44,11 +45,8 @@ def _libro_de(_hoja) -> str:
     inquilinos. No se usa dentro: `hojas.registros` resuelve el libro por su
     cuenta; aquí solo hace falta que el VALOR entre en la clave.
     """
-    try:
-        from core import timeclock
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    from core import timeclock
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 def is_configured() -> bool:
     return timeclock._secrets_present()
@@ -289,6 +287,8 @@ def desglose_cotizado(pid) -> dict:
         if not _cot:
             return {}
         _ls = _Q.lineas_de(_cot)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("desglose_cotizado(%s): %s", pid, e)
         return {}
@@ -404,6 +404,8 @@ def costo_trabajos(pid, grupo) -> dict:
     try:
         from core import jobs as J
         jobs = J.de_obra(grupo, pid)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("costo_trabajos(%s): %s", pid, e)
         return vacio
@@ -443,6 +445,8 @@ def project_cost(pid, grupo, comprometido=None) -> dict:
         try:
             from core import orders as O
             comprometido = O.comprometido(pid)
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception:
             comprometido = 0.0
     comp = round(_num(comprometido), 2)
@@ -510,6 +514,8 @@ def group_expenses(grupo) -> dict:
     try:
         from core import orders as O
         _comp = O.comprometido_por_proyecto(grupo)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         _comp = {}
     for p in proys:
@@ -713,6 +719,8 @@ def delete(gid, de_orden=False) -> tuple:
         try:
             from core import orders as _O
             _o = _O.de_un_gasto(gid)
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception as e:
             logger.warning("expenses.delete: no se pudo mirar si %s es de una orden: %s", gid, e)
             _o = {}
@@ -723,6 +731,7 @@ def delete(gid, de_orden=False) -> tuple:
     if w is None:
         return False, t("Google Sheets is not configured.")
     from core import hojas
+    did = None
     with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
             recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
@@ -731,19 +740,28 @@ def delete(gid, de_orden=False) -> tuple:
         for i, r in enumerate(recs):
             if str(r.get("ID", "")) == str(gid):
                 did = str(r.get("DriveID", "")).strip()
-                if did:
-                    try:
-                        from core import drive_store
-                        drive_store.delete(did)
-                    except Exception:
-                        pass
                 try:
                     w.delete_rows(i + 2)
                 except Exception as e:
                     return False, f"Error: {e}"
                 _invalidate()
-                return True, t("Receipt deleted.")
-    return False, t("Receipt not found.")
+                break
+    if did is None:
+        return False, t("Receipt not found.")
+    _borrar_archivo(did)
+    return True, t("Receipt deleted.")
+
+
+def _borrar_archivo(did) -> None:
+    """⚠️ v769 · DAT-08: el archivo de Drive se borra DESPUÉS de la fila y FUERA del cerrojo: con Drive lento, nadie más podía
+    guardar un gasto en hasta 70 s. Si falla, queda un archivo sin fila, y se apunta."""
+    if not did:
+        return
+    try:
+        from core import drive_store
+        drive_store.delete(did)
+    except Exception as e:
+        logger.warning("expenses: el archivo %s se queda en Drive: %s", did, e)
 
 
 def _esc(s) -> str:

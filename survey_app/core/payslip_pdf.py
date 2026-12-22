@@ -22,6 +22,7 @@ C_MUTE  = colors.HexColor("#7a8699")
 
 
 from core.pdf_texto import esc_pdf       # v653 · el texto de la hoja, escapado
+from core.fallos import LecturaFallida
 
 
 def _money(v) -> str:
@@ -40,6 +41,8 @@ def fondo_super(nomina: dict) -> str:
     try:
         from core import auth
         return str((auth.get_user(str(nomina.get("User", ""))) or {}).get("SuperFund", "") or "").strip()
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         return ""
 
@@ -66,6 +69,8 @@ def generate_payslip_pdf(nomina: dict, grupo_nombre: str = "") -> bytes:
     try:
         from core import contable
         _ident = contable.identidad(_grp)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         _ident = {}
     marca = str(_ident.get("legal") or "").strip() or grupo_nombre or _grp

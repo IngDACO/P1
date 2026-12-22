@@ -20,6 +20,7 @@ from core.num import parse_date as _parse_date, pct as _pct     # v730 · B2: «
 from core.num import pct_tabla as _pct_tabla     # v731 · la tabla del propietario por empresa
 
 from core.i18n import t
+from core.fallos import LecturaFallida
 logger = logging.getLogger(__name__)
 
 _DONE = ("Completed", "Cancelled")
@@ -69,6 +70,8 @@ def group_digest(grupo) -> dict:
                     continue
                 al.append({"id": _pid, "nombre": p.get("Name", ""),
                            "n": max(_seg[_pid], alarmas.get(_pid, 0)), "estado": str(p.get("Status", ""))})
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("digest: alarmas de seguridad de obras cerradas: %s", e)
 
@@ -95,6 +98,8 @@ def group_digest(grupo) -> dict:
             _cand += [(p, ps) for ps in prestart.list_prestarts(p.get("ID"))
                       if str(ps.get("NearMiss", "")).upper() == "YES" and _parse_date(ps.get("Date"))
                       and (hoy - _parse_date(ps.get("Date"))).days <= 7]
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception:
             pass
     _suyas = {}
@@ -102,6 +107,8 @@ def group_digest(grupo) -> dict:
         try:
             _suyas = prestart.alarmas_de_near_miss([ps for _p, ps in _cand],
                                                    alerts._alarmas_visibles() if alerts.is_configured() else [])
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception as e:
             logger.warning("digest: las alarmas de los near miss: %s", e)
     near = []
@@ -144,6 +151,8 @@ def group_digest(grupo) -> dict:
                     or str(u.get("TelegramChatID", "")).strip()):
                 avisos_sin_canal.append({"usuario": str(u.get("User", "")),
                                          "rol": str(u.get("Role", ""))})
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("digest: no se pudo revisar los canales de aviso: %s", e)
 
@@ -159,6 +168,8 @@ def group_digest(grupo) -> dict:
         if credentials.is_configured():
             for _c in credentials.expiring(grupo, days=credentials.DIAS_AVISO_BAJO):
                 (cred_venc if _c.get("nivel") == credentials.NIVEL_IMPORTANTE else cred_pronto).append(_c)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         pass
 
@@ -168,6 +179,8 @@ def group_digest(grupo) -> dict:
         from core import expenses
         if expenses.is_configured():
             sobre_pres = expenses.over_budget(grupo)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         pass
 
@@ -181,6 +194,8 @@ def group_digest(grupo) -> dict:
             partes.append({"id": _pid, "nombre": name.get(_pid, _pid), "log": str(r.get("ID", "")),
                            "autor": _nm.get(str(r.get("Author", "")), str(r.get("Author", ""))),
                            "desde": str(r.get("Created", ""))[:10], "dias": _DL.dias_sin_revisar(r, hoy)})
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("digest: no se pudieron mirar los partes sin revisar: %s", e)
 
@@ -230,6 +245,8 @@ def nombres_usuarios() -> dict:
     try:
         return {str(u.get("User", "")): str(u.get("Name") or u.get("User", ""))
                 for u in auth.list_users()}
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         return {}
 

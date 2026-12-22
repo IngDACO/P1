@@ -105,7 +105,7 @@ ROTURAS = [
      [('    st.session_state[NUEVO] = bool(cola)\n', '    st.session_state[NUEVO] = True\n')]),
     ("⚠️ «Issue invoice» vuelve a no decir nada", IU,
      [('            flash.exito(t("Invoice No. {n} issued.",\n'
-       '                          n=(I.get_factura(res) or {}).get("Number", "")))\n', '')]),
+       '                          n=(tras_guardar(I.get_factura, res) or {}).get("Number", "") or res))\n', '')]),
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo",

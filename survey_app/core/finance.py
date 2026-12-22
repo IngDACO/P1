@@ -30,6 +30,7 @@ from core import projects as P
 from core import timeclock
 from core.num import num as _num
 from core.i18n import t
+from core.fallos import LecturaFallida
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,8 @@ def precio_por_oficios(jid: str, grupo: str) -> dict:
     c = E.costo_trabajo(jid, grupo)
     try:
         oficios = auth.trade_map(grupo)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("precio_por_oficios(%s): %s", jid, e)
         oficios = {}
@@ -162,6 +165,8 @@ def project_revenue(pid: str, grupo: str, prj: dict = None) -> dict:
     try:
         from core import quotes as _Q
         _cot = _Q.cotizacion_de_proyecto(pid)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:                        # cotizaciones sin configurar: no rompe
         logger.warning("project_revenue: no se pudo leer la cotización de %s: %s", pid, e)
         _cot = {}
@@ -173,6 +178,8 @@ def project_revenue(pid: str, grupo: str, prj: dict = None) -> dict:
         try:
             from core import claims as _CL
             _var = round(_num(_CL.valor_variaciones(pid)), 2)
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception as e:
             logger.warning("project_revenue: no se pudieron leer las variaciones de %s: %s", pid, e)
             _var = 0.0
@@ -194,6 +201,8 @@ def project_revenue(pid: str, grupo: str, prj: dict = None) -> dict:
                         _ref, _base = round(_pr, 2), "proyectada"
                 elif _num(_c.get("presupuesto")) > _ref:
                     _ref, _base = round(_num(_c.get("presupuesto")), 2), "presupuesto"
+            except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+                raise
             except Exception as e:
                 logger.warning("project_revenue: sin costo al terminar para %s: %s", pid, e)
         return {"costo_mo": round(_mo, 2), "materiales": round(mat, 2), "costo": _costo,
@@ -567,6 +576,8 @@ def pnl(grupo: str, desde=None, hasta=None) -> dict:
         if _dentro and _num(_pct):
             compras = round(sum(_CT.compra_sin_impuesto(r.get("Amount"), _num(_pct), True)[0] for r in _filas_c), 2)
             _sin_gst = True
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("finance.pnl(%s): el impuesto de las compras no se pudo leer: %s", grupo, e)
     costo_total = round(costo_nomina + compras, 2)

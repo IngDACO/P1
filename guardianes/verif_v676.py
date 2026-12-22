@@ -202,7 +202,9 @@ chk("…y una nota escrita en un día vacío sí la abre", R.dias_con_datos({"an
 chk("…uno con trabajo, sí", R.dias_con_datos({"ana": {"sab": _c("PRJ-1")}}) == R.DIAS + ["sab"])
 _W = {}
 _d = [_sustituir(R, get_semana=lambda g, l: json.loads(json.dumps(_W.get(str(l), {}))),
-                 guardar_persona=lambda g, l, u, dias: (_W.__setitem__(str(l), {u: dias}), (True, "ok"))[1])]
+                 # ⚠️ v769 · al día (HOR-04): la ausencia se aplica sobre la fila de la HOJA (`cambiar_persona`), que aquí es `_W`
+                 cambiar_persona=lambda g, l, u, cambia: (_W.__setitem__(str(l), {u: cambia(json.loads(json.dumps(
+                     (_W.get(str(l), {}) or {}).get(u, {}))))}), (True, "ok"))[1])]
 try:
     _W.clear()
     _W["2026-11-30"] = {"ana": {"dom": _c("PRJ-1")}}

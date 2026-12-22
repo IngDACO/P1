@@ -29,6 +29,7 @@ import streamlit as st
 from core import clock, timeclock
 from core import projects as P
 from core.i18n import t
+from core.fallos import LecturaFallida
 
 logger = logging.getLogger(__name__)
 
@@ -74,10 +75,7 @@ def _ahora() -> str:
 
 
 def _libro_de(_hoja) -> str:
-    try:
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 
 def is_configured() -> bool:
@@ -247,6 +245,8 @@ def sembrar(grupo, creado_por="") -> int:
         from core import catalogo as CAT
         _serv = {str(i.get("Name", "")).strip().casefold(): str(i.get("ID", ""))
                  for i in CAT.list_items(grupo, tipo=CAT.SERVICIO)}
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         _serv = {}
     ya = {str(r.get("Name", "")).strip().casefold() for r in list_tipos(grupo, incluir_inactivos=True)}

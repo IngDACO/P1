@@ -140,6 +140,8 @@ def _selector_proyecto(key: str, ayuda: str = "", usa=None) -> tuple:
     if sel == opciones[0]:
         return None, {}
     prj = idmap[sel]
+    from core import tenant
+    tenant.quedarse_en(prj.get("Group"))          # v769 · ACC-05: el propietario, en el libro de esa empresa
     datos = plan_data.del_proyecto(str(prj.get("ID", "")))
     _cabecera(prj, datos, fichado=False, usa=usa)
     return prj, datos

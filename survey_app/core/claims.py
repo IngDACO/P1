@@ -53,6 +53,7 @@ from core.num import col_letter as _col_letter
 from core.num import num as _num
 
 from core.i18n import t
+from core.fallos import LecturaFallida
 logger = logging.getLogger(__name__)
 
 
@@ -95,10 +96,7 @@ RETENCION_DEFECTO = 5.0          # el 5% habitual en obra AU; se edita por grupo
 
 def _libro_de(_hoja) -> str:
     """El id del libro que le toca a esta hoja AHORA (v378): va en la CLAVE de caché."""
-    try:
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 
 def is_configured() -> bool:
@@ -218,6 +216,8 @@ def retencion_pct(grupo) -> float:
         from core import contable
         v = (contable.mapa(grupo) or {}).get("retencion_pct")
         return _num(v) if v not in (None, "") else RETENCION_DEFECTO
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         return RETENCION_DEFECTO
 
@@ -232,6 +232,8 @@ def contrato(pid) -> tuple:
         from core import quotes as Q
         c = Q.cotizacion_de_proyecto(pid) or {}
         return (round(_num(c.get("Subtotal")), 2), str(c.get("ID", ""))) if c else (0.0, "")
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("claims.contrato(%s): %s", pid, e)
         return (0.0, "")
@@ -332,6 +334,8 @@ def calcular(pid, grupo, pct=None, prj=None) -> dict:
         try:
             from core import projects as P
             pct = _num((prj or P.get_project(pid) or {}).get("Progress"))
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception:
             pct = 0.0
     pct = max(0.0, min(100.0, _num(pct)))
@@ -351,6 +355,8 @@ def calcular(pid, grupo, pct=None, prj=None) -> dict:
     try:
         _dp = deposito_de(pid, grupo) if _bruto > 0 else {"deposito": 0.0, "recuperado": 0.0, "pendiente": 0.0,
                                                            "numeros": [], "otras": 0.0}
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         # ⚠️ v765 · A10, AFL04: sin la lectura no se sabe el depósito: se calcula a 0 para enseñar algo, pero
         # `lectura_fallida` hace que no se emita (antes se emitía sin restarlo)

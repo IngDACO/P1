@@ -1429,6 +1429,7 @@ def _owner_drive_limpieza():
                     [a["id"] for a in archivos] + [ident], _hu)
 
         filas, huerfanos, todo = [], [], []
+        _huerf_pid = set()                    # v769 · las obras de esas carpetas, para comprobarlas al borrar
         for c in inv["carpetas"]:
             _fila, _ids, _hu = _clasificar(c["nombre"], c["id"], c.get("archivos", []),
                                            c["nombre"])
@@ -1437,6 +1438,7 @@ def _owner_drive_limpieza():
                 todo += _ids
                 if _hu:
                     huerfanos += _ids
+                    _huerf_pid.add(c["nombre"])
             for sub in c.get("subcarpetas", []):
                 _f2, _i2, _h2 = _clasificar(sub["nombre"], sub["id"],
                                             sub.get("archivos", []),
@@ -1445,6 +1447,7 @@ def _owner_drive_limpieza():
                 todo += _i2
                 if _h2:
                     huerfanos += _i2
+                    _huerf_pid.add(sub["nombre"])
 
         if not filas:
             st.success(t(":material/check_circle: Drive is already empty."))
@@ -1470,6 +1473,26 @@ def _owner_drive_limpieza():
         _tec = st.text_input(t("Type DELETE to confirm"), key="dl_conf")
         if st.button(t(":material/delete_forever: Delete now"), key="dl_go", type="primary",
                      disabled=(_tec.strip().upper() != "DELETE" or not _ids)):
+            # ⚠️ v769 · ACC-09: qué obras están VIVAS se lee otra vez, ahora y libro por libro. La lista de arriba sale de la
+            # caché: con una lectura fallida, las carpetas de obras vivas salían como «de proyectos que ya no existen» y se
+            # borraban para siempre. Si algo no se puede leer, o no hay ninguna obra viva y sí carpetas de obra, no se borra.
+            if _que == "huerfanos":
+                try:
+                    _ahora = P.ids_vivos_frescos()
+                except Exception as e:
+                    logger.warning("auth_ui: Drive maintenance: las obras vivas no se pudieron leer: %s", e)
+                    st.error(t("Nothing was deleted: the list of projects could not be read right now, so it is not sure "
+                               "which folders are orphans. Try again in a minute."))
+                    return
+                if not _ahora:
+                    st.error(t("Nothing was deleted: no live project was found in any company. If that is right, use "
+                               "«Everything the app has in Drive»."))
+                    return
+                if _ahora & _huerf_pid:
+                    st.session_state.pop("_dl_inv", None)
+                    st.error(t("Nothing was deleted: {x} exist(s) now. Scan Drive again.",
+                               x=", ".join(sorted(_ahora & _huerf_pid))))
+                    return
             ok, errores = DS.borrar(_ids)
             if errores:
                 st.error(t("{n} could not be deleted:").replace("{n}", str(len(errores)))

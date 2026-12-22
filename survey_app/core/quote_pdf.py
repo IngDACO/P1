@@ -26,6 +26,7 @@ C_MUTE = colors.HexColor("#7a8699")
 
 
 from core.pdf_texto import esc_pdf       # v653 · el texto de la hoja, escapado
+from core.fallos import LecturaFallida
 
 
 def _money(v) -> str:
@@ -54,6 +55,8 @@ def generate_quote_pdf(cot: dict, cliente: dict = None, grupo_nombre: str = "") 
     try:
         from core import contable
         _ident = contable.identidad(_grp)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         _ident = {}
     marca = str(_ident.get("legal") or "").strip() or grupo_nombre or _grp

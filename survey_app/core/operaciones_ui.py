@@ -1059,7 +1059,14 @@ def _pl(n, uno, varios) -> str:
 
 
 def necesita(grupo, filas, d) -> tuple:
-    """Lo que te necesita, UNA fila por tipo y primero lo rojo → (filas, lo que está a cero, para «All clear»).
+    """`revisar` sin lo que no se pudo mirar: (filas, lo que está a cero)."""
+    return revisar(grupo, filas, d)[:2]
+
+
+def revisar(grupo, filas, d) -> tuple:
+    """Lo que te necesita, UNA fila por tipo y primero lo rojo → (filas, lo que está a cero, para «All clear», lo que NO
+    se pudo mirar). ⚠️ v769 · INI-07: con las lecturas caídas el Home decía «Nothing needs you right now» y «✓ All clear:
+    field alarms · credentials…»: afirmaba haber mirado. `d=None` = el resumen de la empresa no se pudo leer.
     Cada fila: {slug, icono, frase, detalle, verbo, tono, ir, irs, casos, abrir}. `ir`: con uno, a ese; con varios, la
     cartera con ESAS obras (como los indicadores, v558) o la pantalla donde se resuelven. ⚠️ v733 · la fila ya no lleva
     a otra pantalla: se DESPLIEGA en el Home y cada caso trae su acción (`necesita_ui`, decisión del usuario sobre la
@@ -1068,17 +1075,19 @@ def necesita(grupo, filas, d) -> tuple:
     from core import admin_digest
     nom = {f["pid"]: f["nombre"] for f in filas}
     por_nombre = {f["nombre"]: f["pid"] for f in filas}
-    out, limpio = [], []
+    out, limpio, sin_ver = [], [], []
+    _sin_d = d is None
+    d = d or {}
     _obra = (t("Open the project"), t("Open in Projects"))
 
     def _tipo(slug, icono, frase, verbo, tono, items, ir_varios=None, vacio=None, extra="", casos=None, abrir=_obra,
-              cuenta=None):
+              cuenta=None, fallo=False):
         """`items`: [(texto, pid o None, ir de ESE)]; `frase(n)`; `vacio`: su nombre en «All clear»; `casos`: el
         objeto de cada item, en su orden (o una función que los lee); `cuenta`: lo que cuenta la frase, si no son
         los items (las alarmas: una fila por OBRA, la frase cuenta ALARMAS)."""
         if not items:
             if vacio:
-                limpio.append(vacio)
+                (sin_ver if fallo else limpio).append(vacio)
             return
         n = len(items)
         fr = frase(n if cuenta is None else cuenta)
@@ -1108,10 +1117,10 @@ def necesita(grupo, filas, d) -> tuple:
     _tipo("alarmas", ":red[:material/notifications:]",
           lambda n: _pl(n, "{n} field alarm open", "{n} field alarms open"), t("Resolve"), "rojo",
           [(t("{j} · {n} open", j=a["nombre"], n=a["n"]), a["id"], lambda p=a["id"]: _abrir_obra(p))
-           for a in d.get("alarmas", [])], vacio=t("field alarms"), casos=_alarmas,
+           for a in d.get("alarmas", [])], vacio=t("field alarms"), casos=_alarmas, fallo=_sin_d,
           # v733 · la frase cuenta ALARMAS: «1 field alarm open» con 2 en la obra, y al desplegarla salían 2
           cuenta=sum(int(a.get("n") or 0) for a in d.get("alarmas", [])) or None)
-    _pe, _pec = [], []
+    _pe, _pec, _mal = [], [], False
     try:
         from core import orders as O
         for o in O.atrasadas(grupo):
@@ -1122,8 +1131,9 @@ def necesita(grupo, filas, d) -> tuple:
             _pec.append(dict(o, _obra=nom.get(pid, pid)))
     except Exception as e:
         logger.warning("operaciones_ui.necesita pedidos: %s", e)
+        _mal = True
     _tipo("pedidos", ":red[:material/local_shipping:]", lambda n: _pl(n, "{n} delivery late", "{n} deliveries late"),
-          t("Chase"), "rojo", _pe, vacio=t("late deliveries"), casos=_pec)
+          t("Chase"), "rojo", _pe, vacio=t("late deliveries"), casos=_pec, fallo=_mal)
     _pa = [f for f in filas if f["sig"].get("tono") == "rojo"]
     _tipo("paradas", ":red[:material/pending_actions:]",
           lambda n: _pl(n, "{n} activity should have started", "{n} activities should have started"),
@@ -1142,7 +1152,7 @@ def necesita(grupo, filas, d) -> tuple:
           [(f"{corto(x['proyecto'])} · {dmy(x['fecha'])}", por_nombre.get(x["proyecto"]),
             (lambda p=por_nombre.get(x["proyecto"]): _abrir_obra(p)) if por_nombre.get(x["proyecto"])
             else (lambda: _ir("herramientas", "🦺 Pre-Start"))) for x in _nm_l],
-          vacio=t("near misses"), casos=_nm_l)
+          vacio=t("near misses"), casos=_nm_l, fallo=_sin_d)
     try:
         _nm = admin_digest.nombres_usuarios()
     except Exception:
@@ -1156,7 +1166,7 @@ def necesita(grupo, filas, d) -> tuple:
     # v756 · #16 del tracker: «Important» (vencida o ≤ 30 d) en ámbar, y «Low» (de 31 d a 2 meses) en gris, aparte
     _tipo("credenciales", ":orange[:material/badge:]",
           lambda n: _pl(n, "{n} credential to renew", "{n} credentials to renew"), t("Renew"), "ambar", _cr,
-          ir_varios=lambda: _ir("planificacion", "👷 Usuarios"), vacio=t("credentials"), casos=_crc,
+          ir_varios=lambda: _ir("planificacion", "👷 Usuarios"), vacio=t("credentials"), casos=_crc, fallo=_sin_d,
           abrir=(t("Open Workers"), t("Open Workers")), extra=" · " + t("Important"))
     _cb, _cbc = [], []
     for c in d.get("cred_pronto", []):
@@ -1168,7 +1178,7 @@ def necesita(grupo, filas, d) -> tuple:
           lambda n: _pl(n, "{n} credential expiring within 2 months", "{n} credentials expiring within 2 months"),
           t("Renew"), "gris", _cb, ir_varios=lambda: _ir("planificacion", "👷 Usuarios"), casos=_cbc,
           abrir=(t("Open Workers"), t("Open Workers")), extra=" · " + t("Low"))
-    _au, _auc = [], []
+    _au, _auc, _mal = [], [], False
     try:
         from core import ausencias as AU
         _auc = list(AU.pendientes(grupo))
@@ -1176,11 +1186,12 @@ def necesita(grupo, filas, d) -> tuple:
                 lambda: _ir("planificacion", "🌴 Ausencias")) for r in _auc]
     except Exception as e:
         logger.warning("operaciones_ui.necesita ausencias: %s", e)
+        _mal = True
     _tipo("ausencias", ":orange[:material/event_busy:]",
           lambda n: _pl(n, "{n} absence to approve", "{n} absences to approve"), t("Decide"), "ambar", _au,
-          ir_varios=lambda: _ir("planificacion", "🌴 Ausencias"), vacio=t("absences"), casos=_auc,
+          ir_varios=lambda: _ir("planificacion", "🌴 Ausencias"), vacio=t("absences"), casos=_auc, fallo=_mal,
           abrir=(t("Open Absences"), t("Open Absences")))
-    _co, _coc = [], []
+    _co, _coc, _mal = [], [], False
     try:
         from core import correcciones as CO
         _coc = list(CO.pendientes(grupo))
@@ -1188,9 +1199,10 @@ def necesita(grupo, filas, d) -> tuple:
                 lambda: _ir("planificacion", "⏱ Correcciones")) for r in _coc]
     except Exception as e:
         logger.warning("operaciones_ui.necesita correcciones: %s", e)
+        _mal = True
     _tipo("correcciones", ":orange[:material/schedule_send:]",
           lambda n: _pl(n, "{n} time fix to review", "{n} time fixes to review"), t("Decide"), "ambar", _co,
-          ir_varios=lambda: _ir("planificacion", "⏱ Correcciones"), vacio=t("time fixes"), casos=_coc,
+          ir_varios=lambda: _ir("planificacion", "⏱ Correcciones"), vacio=t("time fixes"), casos=_coc, fallo=_mal,
           abrir=(t("Open Time fixes"), t("Open Time fixes")))
     _pts = list(d.get("partes_por_revisar", []))
     _tipo("partes", ":orange[:material/rate_review:]",
@@ -1234,6 +1246,7 @@ def necesita(grupo, filas, d) -> tuple:
               abrir=(t("Open its To-do"), t("Open in Projects")))
     except Exception as e:
         logger.warning("operaciones_ui.necesita tareas: %s", e)
+        sin_ver.append(t("office tasks"))
     # v727 · E3: los TRABAJOS (JOB-####) que esperan a la oficina: hechos por el campo (a cerrar; el aislado, también a
     # facturar) y por programar. Uno → su ficha; varios → Projects → Jobs con ESE filtro.
     try:
@@ -1287,9 +1300,11 @@ def necesita(grupo, filas, d) -> tuple:
               casos=_src, abrir=_wsp)
     except Exception as e:
         logger.warning("operaciones_ui.necesita whatsapp: %s", e)
+        if t("WhatsApp") not in limpio:
+            sin_ver.append(t("WhatsApp"))
     # lo rojo primero y lo de prioridad baja (gris, v756) al final (orden estable: lo de antes conserva el suyo)
     out.sort(key=lambda x: {"rojo": 0, "gris": 2}.get(x["tono"], 1))
-    return out, limpio
+    return out, limpio, sin_ver
 
 
 def abrir_tareas(pid):

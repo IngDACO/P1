@@ -266,7 +266,8 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
         return any(t - W.CONTEXTO_MIN * 60000 <= c < t for c in claves.get(ev.get("chat"), []))
 
     # E1 · La obra de cada chat se elige en COPEX (`WhatsAppChats`). Un chat que aún no está se da de alta sembrado
-    # con `chats.json`; si COPEX no se puede leer esta pasada, vale lo de `chats.json` (no se para la subida).
+    # con `chats.json`. ⚠️ v769 · WHA-01: si COPEX no se puede leer, esta pasada NO avanza (lo nuevo espera a la siguiente,
+    # 5 min). Valía lo de `chats.json`, que es de cuando se instaló: las fotos volvían a la obra vieja.
     oficina = {}
     for g in grupos:
         try:
@@ -284,6 +285,9 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
         except Exception:
             cuentas["fallos"] += 1
             oficina[g] = None
+    sin_leer = [g for g in grupos if oficina[g] is None]
+    if sin_leer:
+        evs = []
 
     _dias = {}
 
@@ -292,7 +296,9 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
         día (su tablero; si no, su fichaje). "" = sin obra todavía (la oficina la elige al confirmar)."""
         g = str(cfg.get("grupo") or "")
         of = oficina.get(g)
-        fila = (of or {}).get("chats", {}).get(ev.get("chat")) if of else None
+        if of is None:
+            return ""                    # sin saber qué dijo la oficina, no se elige obra
+        fila = of.get("chats", {}).get(ev.get("chat"))
         if not fila:
             return str(cfg.get("project") or "")
         kind = str(fila.get("Kind", "") or "")
@@ -415,7 +421,8 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
     # 4) La señal de vida, en el libro de cada empresa con chats (aunque no haya nada nuevo).
     for grupo in grupos:
         nombres = ", ".join(n for n, c in chats.items() if c.get("grupo") == grupo)
-        nota = "; ".join(x for x in ("" if ok else "upload failed, retrying", notas.get(grupo, "")) if x)
+        nota = "; ".join(x for x in ("" if ok else "upload failed, retrying",
+                                     "COPEX could not be read, retrying" if sin_leer else "", notas.get(grupo, "")) if x)
         try:
             marcar(grupo, [ahora, _iso(captura.get("alive")), captura.get("connection", ""),
                            _iso(captura.get("since")), nombres, max(0, quedan) + len(est["media"]), nota])

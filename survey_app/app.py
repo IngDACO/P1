@@ -137,6 +137,10 @@ try {
 # ══════════════════════════════════════════════════════
 
 init_state()
+# v769 · lo que no se pudo leer (`fallos`) y la empresa que eligió el propietario (`tenant`) son de UNA pasada
+from core import fallos as _fallos, tenant as _tenant
+_fallos.empezar_pasada()
+_tenant.empezar_pasada()
 
 # ══════════════════════════════════════════════════════
 # LOGIN — barrera de acceso
@@ -260,8 +264,13 @@ if _ROL in ("administrator", "owner"):
 # los 8 usuarios de campo del grupo encerrados fuera de la app, sin forma de entrar.
 # Es el patrón de v325/v340 — un pendiente que NADIE puede cerrar es peor que no
 # tenerlo: exigir un canal inexistente no protege nada, solo deja gente fuera.
+_rec = None
 if _ROL == "field" and not st.session_state.get("_contact_ok"):
-    _rec = get_user(st.session_state.auth.get("usuario", ""))
+    try:
+        _rec = get_user(st.session_state.auth.get("usuario", ""))
+    except _fallos.LecturaFallida:
+        pass                       # v769 · sin poder leer su cuenta no se le cierra la puerta: se mira en la pasada siguiente
+if _rec is not None:
     # v614 · un email que NO es un email («driver 1») no cuenta: la misma regla que los paneles
     _has_mail = notify.email_campo_ok(_rec)
     _has_tg   = bool(str(_rec.get("TelegramChatID", "")).strip())
@@ -361,6 +370,7 @@ _chat_ui.burbuja(_ROL, _GRUPO)
 # ══════════════════════════════════════════════════════
 from core import home_ui as _home
 _home.render_topbar(_GRUPO)
+_hueco_sin_leer = st.container()       # v769 · su aviso, si hace falta, se pinta al final de la pasada
 
 # ── Aviso del Pre-Start tras fichar (v374) ────────────────────────
 # ⚠️ Va AQUÍ, al top level del script, y NO dentro del `with st.sidebar:` de arriba:
@@ -375,6 +385,7 @@ if _ROL in ("administrator", "field"):
 # El default NO puede ser "home" fijo: campo y propietario no tienen esa sección;
 # `render_admin_content` cae a la primera del rol (v297).
 _home.render_admin_content(st.session_state.get("_admin_sec", ""), _GRUPO)
+_home.aviso_sin_leer(_hueco_sin_leer)
 # v755 · la pasada llegó al final: la pantalla (con lo abierto) se apunta para «←» y «→»
 _home.anotar_pantalla()
 # v603 · otra vista (o un aviso nuevo fuera de la pantalla) → la página empieza arriba

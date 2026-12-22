@@ -35,6 +35,7 @@ from core import csv_seguro          # v654 · ninguna celda empieza como una f�
 from core.num import num as _num, parse_date as _parse_date
 
 from core.i18n import t
+from core.fallos import LecturaFallida
 
 logger = logging.getLogger(__name__)
 
@@ -367,6 +368,8 @@ def _etiquetas(grupo: str) -> dict:
         from core import projects as P
         proys = P.list_projects(grupo, incluir_archivados=True, incluir_internos=True)
         etq = P.etiqueta_proyectos(proys)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("contable: no se pudieron leer los proyectos de %s: %s", grupo, e)
         return {}
@@ -379,6 +382,8 @@ def _etiquetas(grupo: str) -> dict:
             jid, par = str(j.get("ID", "")), str(j.get("ParentID", "")).strip()
             etq[jid] = (_opcion_seguimiento(par, etq.get(par, "")) if par
                         else f"{jid} {str(j.get('Name', '')).strip()}".strip())
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("contable: no se pudieron leer los trabajos de %s: %s", grupo, e)
     return etq
@@ -390,6 +395,8 @@ def _padres_trabajo(grupo: str) -> dict:
         from core import jobs as J
         return {str(j.get("ID", "")): str(j.get("ParentID", "")).strip()
                 for j in J.list_jobs(grupo, incluir_archivados=True) if str(j.get("ParentID", "")).strip()}
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("contable: trabajos de %s: %s", grupo, e)
         return {}

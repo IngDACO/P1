@@ -36,6 +36,7 @@ from core.num import num as _num
 from core.num import parse_date as _parse_date
 
 from core.i18n import t
+from core.fallos import LecturaFallida, tras_guardar
 logger = logging.getLogger(__name__)
 
 SHEET = "PurchaseOrders"
@@ -66,11 +67,8 @@ def _libro_de(_hoja) -> str:
     inquilinos. No se usa dentro: `hojas.registros` resuelve el libro por su
     cuenta; aquí solo hace falta que el VALOR entre en la clave.
     """
-    try:
-        from core import timeclock
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    from core import timeclock
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 def is_configured() -> bool:
     return timeclock._secrets_present()
@@ -312,6 +310,8 @@ def valor_recibido(o: dict):
         for g in _E._records():
             if str(g.get("ID", "")).strip() == gid:
                 return _num(g.get("Amount"))
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("orders.valor_recibido %s: %s", gid, e)
     return None
@@ -375,7 +375,8 @@ def _crear_gasto(r, valor, creado_por="") -> tuple:
     # `E.add` no devuelve el ID, así que se recupera de la hoja recién escrita.
     # ⚠️ v764 · A7 (Codex YL05): el SUYO, por la orden y la obra (`gasto_de_la_orden`). Se cogía el mayor «G-» de TODOS
     # los gastos: con otro gasto creado a la vez, la orden se enlazaba al ajeno.
-    return True, gasto_de_la_orden(r)
+    # v769 · si ahora no se puede leer, «» = escrito y sin encontrarlo todavía (se enlaza después, no se carga dos veces)
+    return True, tras_guardar(gasto_de_la_orden, r, por_defecto="")
 
 
 def gasto_de_la_orden(r: dict) -> str:
@@ -391,6 +392,8 @@ def gasto_de_la_orden(r: dict) -> str:
             if (str(x.get("ProjectID", "")).strip() == pid and str(x.get("ID", "")).startswith("G-")
                     and (_d == f"Order {oid}" or _d.startswith(f"Order {oid} ·"))):
                 return str(x.get("ID", ""))
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("orders.gasto_de_la_orden(%s): %s", oid, e)
     return ""

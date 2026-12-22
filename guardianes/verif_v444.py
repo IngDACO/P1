@@ -197,7 +197,7 @@ chk("el botón de navegar ya no dice «Ir a»", "→ Ir a {secn}" not in _pu)
 # (4º argumento) de CADA `_tipo(...)` de `necesita` es una llamada a `t()` con un literal.
 import ast as _ast444                                                    # noqa: E402
 _nec = next(n for n in _ast444.walk(_ast444.parse(_ho))
-            if isinstance(n, _ast444.FunctionDef) and n.name == "necesita")
+            if isinstance(n, _ast444.FunctionDef) and n.name == "revisar")     # v769 · INI-07: el cuerpo, en `revisar`
 _tipos = [c for c in _ast444.walk(_nec) if isinstance(c, _ast444.Call)
           and isinstance(c.func, _ast444.Name) and c.func.id == "_tipo"]
 _sin_t = [_ast444.unparse(c.args[0]) for c in _tipos

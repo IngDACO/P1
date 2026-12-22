@@ -14,6 +14,7 @@ import streamlit as st
 from core import flash
 from core import theme as T
 from core import whatsapp as W
+from core.fallos import LecturaFallida
 from core.i18n import t
 from core.maps import literal_md
 
@@ -226,6 +227,8 @@ def _conversacion(pid, grupo) -> list:
     from core import timeclock
     try:
         filas = _mensajes_cached(timeclock.sheet_id_para(W.SHEET, grupo), str(grupo))
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("whatsapp_ui: no se pudo leer la conversación: %s", e)
         return []

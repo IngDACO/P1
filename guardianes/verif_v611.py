@@ -76,6 +76,9 @@ class _Pest:
     def __init__(self, titulo):
         self.title = titulo
 
+    def get_all_values(self):
+        return [list(f) for f in _MEMD] if self.title == "AgentMemory" else [["ID"]]
+
 
 class _Libros:
     """El índice `timeclock._libro`: lo que el proceso CREE que hay; `clear(sid)` lo rehace con
@@ -161,11 +164,12 @@ try:
     _libro_de["v"] = "LIBRO-A"
 
     # fuera del lote y con cabeceras: nada de esto
-    _real["LIBRO-A"].append("PreStarts")
+    # ⚠️ v769 · era `PreStarts`, que desde entonces SÍ va en el lote (HOR-09); `WhatsApp` (los mensajes) no va
+    _real["LIBRO-A"].append("WhatsApp")
     _reloj[0] += H._REFRESCO_S + 1
     _n1 = len(_idx.limpiados)
-    chk("una hoja que NO va en el lote (`PreStarts`): ni se rehace el índice",
-        H.registros("PreStarts") is None and len(_idx.limpiados) == _n1, _idx.limpiados)
+    chk("una hoja que NO va en el lote (`WhatsApp`): ni se rehace el índice",
+        H.registros("WhatsApp") is None and len(_idx.limpiados) == _n1, _idx.limpiados)
 
     class _WS:
         def get_all_records(self, **k):
@@ -181,9 +185,11 @@ try:
     _reloj[0] += H._REFRESCO_S + 1
     try:
         _rl = H.registros("AgentMemory")
-        chk("⚠️ un lote que no se puede tirar: None y sin excepción (como `invalidar`)", _rl is None, _rl)
+        # ⚠️ v769 · al día (DAT-03): era None, «no hay». La hoja EXISTE en el índice, así que se lee por su cuenta
+        chk("⚠️ un lote que no se puede tirar: sin excepción, y la hoja se lee suelta",
+            [x.get("ID") for x in (_rl or [])] == ["MEM-0001"], _rl)
     except Exception as e:
-        fallo("⚠️ un lote que no se puede tirar: None y sin excepción (como `invalidar`)", e)
+        fallo("⚠️ un lote que no se puede tirar: sin excepción, y la hoja se lee suelta", e)
     H._lote = _lt
 
     # si rehacer el índice falla, no revienta

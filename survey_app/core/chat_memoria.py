@@ -24,6 +24,7 @@ import logging
 import streamlit as st
 
 from core import clock, columnas, timeclock
+from core.fallos import LecturaFallida
 from core.num import col_letter
 
 logger = logging.getLogger(__name__)
@@ -40,10 +41,7 @@ MAX_JSON = 40000          # una celda de Sheets admite 50000 caracteres
 
 def _libro_de(_hoja) -> str:
     """El id del libro que le toca a esta hoja AHORA (v378): va en la CLAVE de caché."""
-    try:
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 
 def _ws():
@@ -100,32 +98,47 @@ def recortar(mensajes, hoy) -> list:
     return out
 
 
+def unir(guardados, nuevos) -> list:
+    """v769 · IAS-15: lo guardado delante de lo de ahora, sin repetir lo que ya estuviera dentro."""
+    _k = lambda m: (m.get("role"), str(m.get("content") or ""))              # noqa: E731
+    g, n = list(guardados or []), list(nuevos or [])
+    if n and [_k(m) for m in g[-len(n):]] == [_k(m) for m in n]:
+        return g
+    return g + n
+
+
 def cargar(usuario, grupo) -> list:
-    """La conversación guardada, o []. Nunca lanza: sin memoria el asistente sigue funcionando."""
+    """La conversación guardada, o []. ⚠️ v769 · Solo lanza si NO SE PUDO LEER: con el [] de antes, la pregunta siguiente
+    se guardaba encima de sus 14 días de conversación."""
     try:
         _f, r = _fila_de(_records(), usuario, grupo)
         if r is None:
             return []
         return recortar(json.loads(r.get("Messages") or "[]"), clock.today(grupo))
+    except LecturaFallida:
+        raise
     except Exception as e:
         logger.warning("chat_memoria.cargar(%s): %s", usuario, e)
         return []
 
 
-def guardar(usuario, grupo, mensajes) -> bool:
+def guardar(usuario, grupo, mensajes, sumar=False) -> bool:
     """Guarda la conversación. ⚠️ Lee FRESCO para decidir la fila (v323), y un fallo no se le enseña a
-    nadie: perder la memoria no puede estropear la respuesta que ya se dio."""
+    nadie: perder la memoria no puede estropear la respuesta que ya se dio.
+    `sumar` (v769): lo de antes no se llegó a cargar en esta sesión; lo de la hoja se queda, delante."""
     if not str(usuario or "").strip() or not str(grupo or "").strip():
         return False
     w = _ws()
     if w is None:
         return False
     try:
-        txt = json.dumps(recortar(mensajes, clock.today(grupo)), ensure_ascii=False)
         _ahora = clock.now(grupo).strftime("%Y-%m-%d %H:%M")
         from core import hojas
         with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
             f, _r = _fila_de(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), usuario, grupo)
+            if sumar and _r is not None:
+                mensajes = unir(json.loads(_r.get("Messages") or "[]"), mensajes)
+            txt = json.dumps(recortar(mensajes, clock.today(grupo)), ensure_ascii=False)
             if f is None:
                 w.append_row([str(usuario), str(grupo), txt, _ahora], value_input_option="RAW")
             else:

@@ -145,7 +145,7 @@ print("5. get_sheet resuelve el titulo ANTES de decidir si crea")
 src = Path("core/timeclock.py").read_text(encoding="utf-8")
 a = ast.parse(src)
 fn = next((n for n in ast.walk(a)
-           if isinstance(n, ast.FunctionDef) and n.name == "get_sheet"), None)
+           if isinstance(n, ast.FunctionDef) and n.name == "_hoja_del_libro"), None)     # v769 · ACC-01: el cuerpo, con el libro en la clave
 if fn is None:
     fallo("no se encontro get_sheet")
 else:
@@ -179,7 +179,7 @@ else:
 
 _t = ast.parse(Path("core/timeclock.py").read_text(encoding="utf-8"))
 _gs = next((n for n in ast.walk(_t)
-            if isinstance(n, ast.FunctionDef) and n.name == "get_sheet"), None)
+            if isinstance(n, ast.FunctionDef) and n.name == "_hoja_del_libro"), None)     # v769 · ACC-01: el cuerpo, con el libro en la clave
 _lc = next((n.lineno for n in ast.walk(_gs)
             if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "clear"), None)
 _la = next((n.lineno for n in ast.walk(_gs)

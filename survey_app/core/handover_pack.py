@@ -24,6 +24,7 @@ import zipfile
 from core import handover as H
 from core.i18n import d
 from core.pdf_texto import esc_pdf
+from core.fallos import LecturaFallida
 
 logger = logging.getLogger(__name__)
 
@@ -307,6 +308,8 @@ def _empresa(grupo) -> str:
     try:
         from core import contable
         return str((contable.identidad(grupo) or {}).get("legal") or grupo)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         return str(grupo)
 
@@ -315,12 +318,14 @@ def _meter_obra(z, pid, grupo, prj, preparado, fecha, bajar, prefijo="", acumula
     """Mete en el ZIP `z` la carpeta de UNA obra (con `prefijo`): sus documentos y su índice."""
     from core import handover_ui as HU
     from core import projects as P
-    ctx = HU.contexto(pid, grupo, prj)
+    ctx = HU.contexto(pid, grupo, prj, estricto=True)
     filas = H.estado(ctx)
     res = H.resumen(filas)
     malos = H.incoherencias(ctx)
     try:
         docs = P.documentos_vigentes(pid) or []        # v748 · solo la revisión vigente de cada documento (D2a)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("handover_pack: documentos de %s: %s", pid, e)
         docs = []
@@ -329,6 +334,8 @@ def _meter_obra(z, pid, grupo, prj, preparado, fecha, bajar, prefijo="", acumula
         from core import credentials as CR
         if CR.is_configured():
             creds = CR.list_group(grupo) or []
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("handover_pack: credenciales de %s: %s", grupo, e)
     _quien = H.quienes_trabajaron(ctx)               # v767 · BGL04: los mismos que comprueba (l)
@@ -373,7 +380,7 @@ def huella_obra(pid, grupo, prj=None) -> str:
     from core import preparado
     from core import projects as P
     prj = prj or P.get_project(pid) or {}
-    ctx = HU.contexto(pid, grupo, prj)
+    ctx = HU.contexto(pid, grupo, prj, estricto=True)
     filas = H.estado(ctx)
     docs = P.documentos_vigentes(pid) or []
     creds = []

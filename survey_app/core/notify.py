@@ -202,7 +202,8 @@ def html_seguro(texto: str) -> str:
 
 def notify_user(usuario: str, subject: str, lines: list, link: str = None) -> dict:
     """Envía a `usuario` por los canales que tenga configurados. Devuelve {email, telegram}."""
-    rec = auth.get_user(usuario)
+    from core import fallos
+    rec = fallos.tras_guardar(auth.get_user, usuario)          # v769 · avisar nunca tumba lo que ya se guardó
     res = {"email": False, "telegram": False}
     if not rec:
         return res

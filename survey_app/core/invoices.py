@@ -19,6 +19,7 @@ from core import columnas
 from core.num import col_letter as _col_letter, num as _num, parse_date as _parse_date
 
 from core.i18n import t
+from core.fallos import LecturaFallida
 logger = logging.getLogger(__name__)
 
 FACTURAS_SHEET = "Invoices"
@@ -43,11 +44,8 @@ def _libro_de(_hoja) -> str:
     inquilinos. No se usa dentro: `hojas.registros` resuelve el libro por su
     cuenta; aquí solo hace falta que el VALOR entre en la clave.
     """
-    try:
-        from core import timeclock
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    from core import timeclock
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 def is_configured() -> bool:
     return timeclock._secrets_present()
@@ -316,6 +314,8 @@ def dinero_por_proyecto(grupo: str, incluir_archivados: bool = True) -> dict:
         pid = str(p.get("ID", ""))
         try:
             d = por_certificar(pid, grupo, p)
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception as e:
             logger.warning("dinero_por_proyecto %s: %s", pid, e)
             continue
@@ -330,6 +330,8 @@ def es_cotizada(pid: str) -> bool:
     try:
         from core import quotes as _Q
         return bool(_Q.cotizacion_de_proyecto(pid))
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("invoices.es_cotizada %s: %s", pid, e)
         return False
@@ -370,6 +372,8 @@ def pendiente_por_proyecto(grupo: str, incluir_archivados: bool = True, incluir_
             continue
         try:
             v = pendiente_de_facturar(pid, grupo, p)
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception as e:
             logger.warning("pendiente_por_proyecto %s: %s", pid, e)
             v = 0.0

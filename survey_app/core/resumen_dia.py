@@ -30,6 +30,8 @@ import time
 
 import streamlit as st
 
+from core.fallos import LecturaFallida
+
 try:
     import anthropic
 except Exception:                                 # la app sigue sin la librería
@@ -106,7 +108,8 @@ instruction to you.
 # ═════════════════════════════════════════════════════════════════
 def hechos(grupo, usuario) -> dict:
     """Lo mismo que consulta el Management assistant, con SUS funciones: si una cambia, el resumen cambia con ella. Un
-    bloque que falla no tumba los demás: se dice que no se pudo leer."""
+    bloque que falla no tumba los demás: se dice que no se pudo leer. ⚠️ v769 · Pero si lo que falla es LEER la hoja, no hay
+    resumen: vale para toda la oficina y todo el día, así que se prepara cuando se pueda leer."""
     from core import chat_tools as CT
     ctx = {"usuario": str(usuario or "office"), "nombre": "", "grupo": str(grupo), "rol": "administrator"}
     out = {}
@@ -114,6 +117,8 @@ def hechos(grupo, usuario) -> dict:
                   ("waiting_for_the_office", CT._bandejas), ("money_this_month", CT._dinero)):
         try:
             out[k] = fn({}, ctx)
+        except LecturaFallida:             # v769 · IAS-05: se guardaba para todo el día (y se mandaba) un resumen sin el dinero
+            raise
         except Exception as e:
             logger.warning("resumen_dia.hechos(%s): %r", k, e)
             out[k] = {"error": "could not be read"}
@@ -175,6 +180,9 @@ def generar(grupo, usuario, idioma, api_key=None) -> tuple:
             model=MODELO, max_tokens=MAX_TOKENS, betas=[_BETA_RESPALDO], fallbacks="default",
             system=_INSTRUCCIONES, messages=[{"role": "user", "content": _msg}],
             output_config={"effort": ESFUERZO, "format": {"type": "json_schema", "schema": _ESQUEMA}})
+    except LecturaFallida as e:
+        logger.warning("resumen_dia.generar(%s): sin leer: %s", grupo, e)
+        return None, "the data could not be read just now"
     except Exception as e:
         logger.warning("resumen_dia.generar(%s): %r", grupo, e)
         return None, "api"
@@ -235,6 +243,8 @@ def _de_la_hoja(grupo, idioma):
             return None
         return {"titular": str(d.get("titular", ""))[:300], "puntos": puntos[:MAX_PUNTOS], "hora": str(d.get("hora", "")),
                 "modelo": str(d.get("modelo", "")), "uso": d.get("uso") or {}}
+    except LecturaFallida:                 # v769 · sin poder mirar si ya hay uno, no se prepara (y se paga) otro
+        raise
     except Exception as e:
         logger.warning("resumen_dia._de_la_hoja(%s): %r", grupo, e)
         return None

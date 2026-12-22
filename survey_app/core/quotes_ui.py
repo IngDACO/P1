@@ -8,6 +8,7 @@ from core.i18n import t, etiqueta as _etq, estado as _estado_txt
 import streamlit as st
 
 from core import flash
+from core.fallos import tras_guardar
 
 from core import catalogo as CAT
 from core import clock
@@ -858,9 +859,9 @@ def _detalle(grupo, cid):
             ok, msg = Q.nueva_version(cid, creado_por=_creado_por())
             if ok:
                 st.session_state["_cot_open"] = msg
-                _nv = Q.get_cotizacion(msg) or {}
+                _nv = tras_guardar(Q.get_cotizacion, msg) or {}
                 flash.exito(t("Version {v} of No. {n} created.",
-                              v=int(_num(_nv.get("Version"), 1)), n=_nv.get("Number", "")))
+                              v=int(_num(_nv.get("Version"), 1)), n=_nv.get("Number", "") or msg))
                 st.rerun()
             else:
                 st.error(msg)

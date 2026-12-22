@@ -92,12 +92,16 @@ print("")
 print("3. Los DOS caminos de lectura canonizan")
 src = Path("core/hojas.py").read_text(encoding="utf-8")
 a = ast.parse(src)
+# ⚠️ v769 · al día (DAT-03): los dos caminos son ahora `_a_registros` (el del lote, y el de la hoja suelta sin cabeceras) y
+# `_suelta`; `registros` solo elige.
 fn = next((n for n in ast.walk(a) if isinstance(n, ast.FunctionDef) and n.name == "registros"), None)
+_dos = [n for n in ast.walk(a) if isinstance(n, ast.FunctionDef) and n.name in ("_a_registros", "_suelta")]
 if fn is None:
     fallo("no existe registros()")
 else:
     d = ast.dump(fn)
-    if "canon" in d and "canonizar" in d:
+    if len(_dos) == 2 and "_a_registros" in d and "_suelta" in d and all("canonizar" in ast.dump(x) for x in _dos) \
+            and "'canon'" in ast.dump(_dos[0]) + ast.dump(_dos[1]):
         ok("registros canoniza la cabecera Y el camino de respaldo")
     else:
         fallo("un camino de lectura NO canoniza: esa hoja saldria vacia")
@@ -158,7 +162,7 @@ print("4. La migracion de cabecera NO reescribe la fila 1")
 # dejaria datos bajo la cabecera equivocada.
 t = Path("core/timeclock.py").read_text(encoding="utf-8")
 gs = next((n for n in ast.walk(ast.parse(t))
-           if isinstance(n, ast.FunctionDef) and n.name == "get_sheet"), None)
+           if isinstance(n, ast.FunctionDef) and n.name == "_hoja_del_libro"), None)     # v769 · ACC-01: el cuerpo, con el libro en la clave
 _cond_ok = False
 for _n in ast.walk(gs or ast.Module(body=[], type_ignores=[])):
     if not isinstance(_n, ast.For):

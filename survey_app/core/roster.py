@@ -110,11 +110,8 @@ def _libro_de(_hoja) -> str:
     inquilinos. No se usa dentro: `hojas.registros` resuelve el libro por su
     cuenta; aquí solo hace falta que el VALOR entre en la clave.
     """
-    try:
-        from core import timeclock
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    from core import timeclock
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 def _color_proyecto(pid) -> str:
     """Color estable y distinto para un proyecto (no tiene color propio): derivado de
@@ -592,18 +589,37 @@ def franja_label(ini, fin) -> str:
     return f"{_h(ini)}–{_h(fin)}" if (ini and fin) else (_h(ini) or _h(fin))
 
 
-def guardar_persona(grupo, lunes, usuario, dias: dict) -> tuple:
-    """Escribe la semana COMPLETA de una persona en UNA fila (1 escritura).
+def guardar_persona(grupo, lunes, usuario, dias: dict, solo=None) -> tuple:
+    """Escribe la semana de una persona en UNA fila (1 escritura).
 
     `dias` = {'lun': {'asig','nota'}, ...}. Las celdas vacías se omiten para no
     engordar el JSON.
+    ⚠️ v769 · HOR-04: `solo` = los días que CAMBIAN; los demás se quedan como están AHORA en la hoja. Sin él se escribe la
+    semana entera (copiar una semana sobre otra).
     """
+    if solo is None:
+        return cambiar_persona(grupo, lunes, usuario, lambda _hoy: dias)
+
+    def _cambia(celdas):
+        for d in solo:
+            if d in dias:
+                celdas[d] = dias[d]
+            else:
+                celdas.pop(d, None)
+        return celdas
+    return cambiar_persona(grupo, lunes, usuario, _cambia)
+
+
+def cambiar_persona(grupo, lunes, usuario, cambia) -> tuple:
+    """Aplica `cambia(celdas) → celdas` a la semana de una persona TAL COMO ESTÁ en la hoja, bajo su cerrojo (v769).
+
+    ⚠️ HOR-04 (auditoría del 22/12): quien llamaba partía de `get_semana`, que es la caché. Con la caché vacía por un fallo de
+    lectura —o vieja, por otra persona planificando a la vez— se escribía la semana entera encima: aprobar una ausencia
+    del miércoles borraba el lunes, el martes, el jueves y el viernes."""
     w = _ws_roster()
     if w is None:
         return False, t("Google Sheets is not configured.")
     sem = lunes.isoformat() if hasattr(lunes, "isoformat") else str(lunes)
-    limpio = _compact(dias)
-    payload = json.dumps(limpio, ensure_ascii=False)
     try:
         from core import hojas
         with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
@@ -611,8 +627,12 @@ def guardar_persona(grupo, lunes, usuario, dias: dict) -> tuple:
             fila = next((i for i, r in enumerate(recs)
                          if r and str(r[1]) == str(grupo) and str(r[2]) == sem
                          and str(r[3]) == str(usuario)), None)
+            try:
+                _celdas = json.loads((recs[fila][4] if fila is not None and len(recs[fila]) > 4 else "") or "{}")
+            except ValueError:                     # una celda estropeada a mano: como `get_semana`, vacía
+                _celdas = {}
+            payload = json.dumps(_compact(cambia(_celdas if isinstance(_celdas, dict) else {})), ensure_ascii=False)
             if fila is None:
-                from core import hojas
                 try:
                     rid = _next_id(w, "ROS")
                 except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
@@ -759,7 +779,8 @@ def cambiar_dias(grupo, usuario, desde, hasta, pid="", a_pid="", aplicar=False, 
         for lunes, celdas in semanas.items():
             if not any(x["fecha"] >= lunes and x["fecha"] < lunes + timedelta(days=7) and not x["ausente"] for x in cambios):
                 continue
-            ok, msg = guardar_persona(grupo, lunes, usuario, celdas)
+            _suyos = [DIAS_TODOS[x["fecha"].weekday()] for x in cambios if lunes_de(x["fecha"]) == lunes and not x["ausente"]]
+            ok, msg = guardar_persona(grupo, lunes, usuario, celdas, solo=_suyos)      # v769 · solo los que cambian
             if not ok:
                 return False, msg
     return True, cambios

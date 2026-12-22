@@ -68,7 +68,7 @@ R._roster_records = lambda: FILAS
 R._trab_records = lambda: []
 R.is_configured = lambda: True
 R._ws_roster = lambda: None
-R.guardar_persona = lambda *a, **k: (True, "ok")
+R.guardar_persona = R.cambiar_persona = lambda *a, **k: (True, "ok")      # v769 · HOR-04: las dos entradas
 R.asignaciones_dia = lambda g, u: []
 TC.is_configured = lambda: False
 USERS = [{"User": u, "Name": n, "Role": "field", "Group": "G", "Email": u + "@x.test"}

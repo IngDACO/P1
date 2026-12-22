@@ -164,11 +164,9 @@ ROTURAS = [
     ("⚠️ el propietario recibe la memoria (v644: la oficina ya la tiene)", U,
      [("""    if st.session_state.get(_RECORDADA) or not _recuerda():\n""", """    if st.session_state.get(_RECORDADA):\n""")]),
     ("⚠️ pisa una conversación en marcha", U,
-     [("""    if not st.session_state.get("chat_history"):
-        a = _contexto()
-        st.session_state["chat_history"] = CM.cargar(a["usuario"], a["grupo"])
-""", """    a = _contexto()
-    st.session_state["chat_history"] = CM.cargar(a["usuario"], a["grupo"])
+     # v769 · re-anclada: lo guardado se UNE a lo que haya en marcha (IAS-15)
+     [("""    st.session_state["chat_history"] = CM.unir(_guardada, st.session_state.get("chat_history"))
+""", """    st.session_state["chat_history"] = _guardada
 """)]),
     ("⚠️ el propietario guarda en la memoria (v644: la oficina ya guarda)", U,
      [("""    if _recuerda():

@@ -22,6 +22,7 @@ from core.i18n import t
 from core import timeclock
 from core import columnas
 from core import valores
+from core.fallos import LecturaFallida
 
 logger = logging.getLogger(__name__)
 
@@ -308,10 +309,30 @@ def _invalidate_login():
 
 # ── Gestión de grupos ────────────────────────────────────────
 @st.cache_data(ttl=120, show_spinner=False)
-def _group_records() -> list:
-    """Registros de "Grupos" (por lote, v339)."""
+def _group_records_leidos() -> list:
+    """Registros de "Grupos" (por lote, v339). Si no se pueden leer, lanza (v769)."""
     from core import hojas          # perezoso: evita el ciclo con timeclock
     return hojas.registros("Groups", GROUPS_HEADERS) or []
+
+
+# ⚠️ v769 · ACC-02: de «Groups» salen el LIBRO y la hora de cada empresa, y casi nunca cambia. Si ahora no se puede leer,
+# vale lo último que se leyó bien en este proceso (se dice en el registro); si nunca se ha leído, el fallo sube.
+_GRUPOS_BUENOS = []
+
+
+def _group_records() -> list:
+    try:
+        recs = _group_records_leidos()
+    except LecturaFallida:
+        if not _GRUPOS_BUENOS:
+            raise
+        logger.warning("auth: «Groups» no se puede leer ahora: se usa lo último que se leyó bien")
+        return [dict(r) for r in _GRUPOS_BUENOS]
+    _GRUPOS_BUENOS[:] = [dict(r) for r in recs]
+    return recs
+
+
+_group_records.clear = _group_records_leidos.clear
 
 
 def _invalidate_groups():
@@ -320,8 +341,9 @@ def _invalidate_groups():
     # cacheado hasta 120 s y parecería que no se guardó.
     from core import hojas
     hojas.invalidar("Login")
+    _GRUPOS_BUENOS.clear()              # v769 · acaba de cambiar: lo «último bueno» ya no lo es
     try:
-        _group_records.clear()
+        _group_records_leidos.clear()
     except Exception:
         pass
 
@@ -967,6 +989,8 @@ def fecha_ingreso(usuario: str):
     from core.num import parse_date as _pd
     try:
         return _pd((get_user(usuario) or {}).get("StartedOn"))
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         return None
 
@@ -1316,6 +1340,20 @@ def group_sheet_id(grupo: str) -> str:
     for g in _group_records():
         if str(g.get("Group", "")).strip().casefold() == str(grupo).strip().casefold():
             return str(g.get("SheetID", "") or "").strip()
+    return ""
+
+
+def libro_del_grupo(grupo: str) -> str:
+    """v769 · El libro de esa empresa para LEER y ESCRIBIR; «» = usa el maestro (su fila lo dice: `SheetID` vacío).
+
+    ⚠️ Si «Groups» no se puede leer, `_group_records` LANZA y nadie escribe (hasta v768, al maestro). Una empresa que no
+    está en «Groups» (borrada, o mal escrita en la cuenta) sigue yendo al maestro, dicho en el registro."""
+    g = str(grupo or "").strip().casefold()
+    for r in _group_records():
+        if str(r.get("Group", "")).strip().casefold() == g:
+            return str(r.get("SheetID", "") or "").strip()
+    if g:
+        logger.warning("auth: la empresa %r no está en «Groups»: se usa el libro maestro", grupo)
     return ""
 
 

@@ -157,7 +157,7 @@ ROTURAS = [
      [('    ok, msg = _crear_gasto(r, _rec if _rec > 0 else _num(r.get("Amount")), creado_por)',
        '    ok, msg = _crear_gasto(r, _num(r.get("Amount")), creado_por)')]),
     ("⚠️ YL05: el gasto se enlaza al mayor «G-» de TODOS", OR,
-     [('    return True, gasto_de_la_orden(r)',
+     [('    return True, tras_guardar(gasto_de_la_orden, r, por_defecto="")',
        '    _u = [x for x in E._records() if str(x.get("ID", "")).startswith("G-")]\n'
        '    return True, (max(_u, key=lambda x: str(x.get("ID", ""))).get("ID", "") if _u else "")')]),
     ("`crear` abre la hoja antes de validar (la migra: trampa 59)", OR,

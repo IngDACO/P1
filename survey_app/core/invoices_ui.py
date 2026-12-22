@@ -13,6 +13,7 @@ from datetime import timedelta as _timedelta
 import streamlit as st
 
 from core import flash
+from core.fallos import tras_guardar
 
 from core import tenant
 from core import auth, clock
@@ -892,7 +893,7 @@ def _nueva_factura(grupo):
             st.session_state["_fac_open"] = res
             # v603 · emitir AVISA (abría la factura sin decir nada, como archivar en v602)
             flash.exito(t("Invoice No. {n} issued.",
-                          n=(I.get_factura(res) or {}).get("Number", "")))
+                          n=(tras_guardar(I.get_factura, res) or {}).get("Number", "") or res))
             st.rerun()
         else:
             st.error(res)

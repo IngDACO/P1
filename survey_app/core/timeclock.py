@@ -20,6 +20,7 @@ from core.num import num as _num
 logger = logging.getLogger(__name__)
 
 from core import columnas   # módulo HOJA: sin ciclos
+from core.fallos import LecturaFallida
 
 HEADERS = ["Name", "PIN", "Project", "Location",
            "Clock In", "Clock Out", "Hours", "Status", "Group", "Type", "User",
@@ -40,11 +41,21 @@ def _libro_de(_hoja) -> str:
     inquilinos. No se usa dentro: `hojas.registros` resuelve el libro por su
     cuenta; aquí solo hace falta que el VALOR entre en la clave.
     """
+    return libro_de(_hoja)
+
+
+def libro_de(_hoja) -> str:
+    """El libro que le toca a `_hoja` AHORA, para la clave de la caché de cada lector (v378). UNA definición: había 20.
+
+    ⚠️ v769 · Si no se puede saber, `LecturaFallida`. Con el «» de antes, las cachés de TODAS las empresas compartían esa
+    clave: la que la llenara primero enseñaba sus datos a la siguiente."""
     try:
-        from core import timeclock
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
+        return sheet_id_para(_hoja)
+    except LecturaFallida:
+        raise
+    except Exception:                       # sin secrets (un entorno de pruebas): no hay libros que confundir
         return ""
+
 
 def _secrets_present() -> bool:
     """Chequeo barato (sin llamada a la API): ¿existen los secrets necesarios?"""
@@ -87,6 +98,7 @@ def motivo_sin_hoja() -> str:
 #    acierta → ante un 429 sostenido encadena 2+4+8+…+128 s = más de 4 minutos de
 #    sleep DENTRO del render. Aquí el techo son ~2.1 s, que es lo que aguanta una UI.
 _ESPERAS = (0.6, 1.5)
+TIEMPO_HTTP = (10, 60)
 _HTTP_CLS = None
 
 
@@ -98,6 +110,16 @@ def _anotar_llamada(method, endpoint):
         metrics.anota(method, endpoint)
     except Exception:                       # noqa: BLE001
         pass
+
+
+def _se_puede_repetir(metodo, endpoint) -> bool:
+    """¿Repetir ESTA petición tras un 5xx deja lo mismo que hacerla una vez? (v769 · auditoría, DAT-05)
+
+    ⚠️ Un 500/502/503 no dice si Google llegó a aplicar la orden. Leer, y escribir unos valores en su sitio, se puede
+    repetir. Añadir una fila (`:append`) la duplicaba, y borrar una (`spreadsheets/{id}:batchUpdate`) borraba después la
+    que había subido a su sitio. Esas se dan por falladas y lo dice quien llama."""
+    m, e = str(metodo or "").upper(), str(endpoint or "")
+    return m in ("GET", "HEAD") or m == "PUT" or "/values:batchUpdate" in e or "/values:batchGet" in e
 
 
 def _http_client_cls():
@@ -126,6 +148,9 @@ def _http_client_cls():
                         # Solo se reintenta lo transitorio. Un 403/404 (permisos,
                         # hoja borrada) es un error REAL: insistir solo lo tapa.
                         if cod != 429 and cod < 500:
+                            raise
+                        # (un 429 es que NO se ejecutó: se repite siempre)
+                        if cod >= 500 and not _se_puede_repetir(_m, _ep):
                             raise
                         _dormir(espera)
                 _anotar_llamada(_m, _ep)
@@ -231,17 +256,15 @@ def sheet_id_para(title: str = "", grupo: str = None) -> str:
             g = ""
     if not g:
         return maestro                        # propietario o sin sesión → el maestro
-    try:
-        from core import auth                 # perezoso: `auth` importa este módulo
-        return auth.group_sheet_id(g) or maestro
-    except Exception as e:
-        logger.warning("timeclock: no se pudo resolver el libro de %r: %s", g, e)
-        return maestro
+    # ⚠️ v769 · ACC-02: «no se pudo saber» NO es «usa el maestro». Con «Groups» sin leer, la empresa entera pasaba al
+    # libro maestro dos minutos: veía 0 obras y lo que guardaba no lo volvía a ver nadie. Ahora lanza `LecturaFallida`.
+    from core import auth                     # perezoso: `auth` importa este módulo
+    return auth.libro_del_grupo(g) or maestro
 
 
 def invalidar_libros():
     """Tras enlazar/desenlazar un libro hay que soltar los handles cacheados."""
-    for fn in (_abrir, _cached_ws, _libro, get_sheet):
+    for fn in (_abrir, _cached_ws, _libro, _hoja_del_libro):
         try:
             fn.clear()
         except Exception as e:
@@ -287,15 +310,18 @@ def _abrir(sheet_id: str):
     creds = Credentials.from_service_account_info(
         dict(st.secrets["gcp_service_account"]), scopes=SCOPES)
     client = gspread.authorize(creds, http_client=_http_client_cls())
+    # ⚠️ v769 · DAT-08: sin tope, una petición colgada esperaba para siempre, y desde v768 con el cerrojo de su hoja
+    # cogido: nadie más podía escribir en ella hasta reiniciar. (conectar, leer), en segundos.
+    client.http_client.set_timeout(TIEMPO_HTTP)
     return client.open_by_key(sheet_id)
 
 
 @st.cache_resource(show_spinner=False)
-def _cached_ws(sheet_id: str = ""):
-    """Abre y cachea la worksheet del FICHAJE del libro que toque.
+def _cached_ws(sheet_id: str):
+    """La worksheet del FICHAJE de ESE libro, cacheada POR LIBRO.
 
-    ⚠️ `Sheet1` es por cliente, así que depende del grupo en sesión."""
-    sheet_id = sheet_id or sheet_id_para("Sheet1")
+    ⚠️ v769 · ACC-01: el libro es obligatorio. Se llamaba sin él y se resolvía dentro, así que la clave era la misma para
+    todos: la primera empresa que fichaba tras un arranque recibía los fichajes de las demás."""
     ws = _abrir(sheet_id).sheet1
 
     # Asegurar cabecera + migrar columnas faltantes (Grupo, Tipo, …)
@@ -324,14 +350,14 @@ def _get_worksheet():
                        "(gcp_service_account) or TIMECLOCK_SHEET_ID are missing "
                        "from Secrets.")
     try:
-        return _cached_ws(), None
+        return _cached_ws(sheet_id_para("Sheet1")), None
     except Exception as e:
         # Error transitorio de la API (rate limit, red…). No es falta de config.
         return None, f"{t('Connection to Google Sheets temporarily unavailable')}: {e}"
 
 
 @st.cache_resource(show_spinner=False)
-def _libro(sheet_id: str = ""):
+def _libro(sheet_id: str):
     """Índice del libro entero en 2 llamadas, en vez de 2 por hoja (v290).
 
     Cada `get_sheet(title)` hacía `ss.worksheet(title)` (1 llamada de metadata)
@@ -346,7 +372,7 @@ def _libro(sheet_id: str = ""):
        "está vacía". `get_sheet` debe releerla. Confundir las dos cosas
        escribiría una fila de cabecera ENCIMA de una hoja con datos.
     """
-    ss = _abrir(sheet_id or sheet_id_para("Sheet1"))
+    ss = _abrir(sheet_id)
     hojas = {w.title.strip().lower(): w for w in ss.worksheets()}
     cabeceras = {}
     if hojas:
@@ -363,15 +389,25 @@ def _libro(sheet_id: str = ""):
     return hojas, cabeceras
 
 
-@st.cache_resource(show_spinner=False)
 def get_sheet(title: str, headers: tuple, grupo: str = None):
-    """Devuelve el handle de una pestaña por título, cacheado como recurso.
+    """El handle de una pestaña, del libro que le toca (global → el maestro; si no, el del grupo: v359).
+
+    ⚠️⚠️ v769 · ACC-01 (la auditoría del 22/12, dos agentes por separado): esta función ERA la cacheada, y el libro se
+    resolvía DENTRO, desde la sesión. `st.cache_resource` es del PROCESO: la clave era (título, cabeceras) y el primero que
+    abría «Projects» tras un arranque fijaba el libro de «Projects» para TODAS las empresas. Lo que guardaba una caía en el
+    libro de otra (con el mismo PRJ-0001 en los dos, pisaba su obra). v378 cerró la misma fuga en `cache_data` y no miró aquí.
+    El libro se resuelve FUERA y va en la clave. Lo vigila verif_v769 (dos empresas en el mismo proceso, y una red AST)."""
+    return _hoja_del_libro(sheet_id_para(title, grupo), title, tuple(headers))
+
+
+@st.cache_resource(show_spinner=False)
+def _hoja_del_libro(sheet_id: str, title: str, headers: tuple):
+    """La pestaña `title` de ESE libro, cacheada como recurso.
 
     Crea la hoja y asegura/migra la cabecera UNA SOLA VEZ por proceso. Se apoya
     en `_libro()` para no pagar metadata+cabecera por hoja. Si la API falla,
     lanza excepción → NO se cachea → se reintenta en la próxima llamada."""
-    # v359: cada hoja se busca en SU libro (global → maestro; si no, el del grupo).
-    _sid = sheet_id_para(title, grupo)
+    _sid = sheet_id
     # v465: si el libro aun tiene el nombre viejo, se usa ESE. Sin esto, la rama
     # de abajo crearia una pestaña vacia y escribiria ahi, en silencio.
     title = titulo_real(title, _sid)
@@ -395,7 +431,9 @@ def get_sheet(title: str, headers: tuple, grupo: str = None):
             clave = title.strip().lower()
             w = hojas.get(clave)
         except Exception as e:
+            # ⚠️ v769 · sin poder mirar otra vez NO se crea: era el camino a una pestaña vacía con los datos al lado
             logger.warning("get_sheet: no se pudo refrescar el indice: %s", e)
+            raise
         if w is not None:
             return w
         ss = _abrir(_sid)
@@ -439,6 +477,9 @@ def get_sheet(title: str, headers: tuple, grupo: str = None):
                                  "pueden quedar desalineadas", h, i, clave, e)
         cabeceras[clave] = head
     return w
+
+
+get_sheet.clear = _hoja_del_libro.clear      # el nombre de siempre, para quien la vacía
 
 
 def is_configured() -> bool:
@@ -498,6 +539,8 @@ def mapa_nombres(grupo: str = "") -> dict:
             n = str(u.get("Name", "")).strip().casefold()
             if n:
                 out.setdefault(n, []).append(str(u.get("User", "")).strip())
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:                 # sin Login legible no se resuelve nada,
         logger.warning("timeclock.mapa_nombres: %s", e)   # pero tampoco se rompe
     return out
@@ -1117,6 +1160,8 @@ def open_sessions(nombre: str, grupo: str = "", usuario: str = "") -> dict:
                 out[_tipo_of(r)] = {"clock_in": str(r.get("Clock In", "")),
                                     "proyecto": str(r.get("Project", "")),
                                     "proyecto_id": pid_of(r)}
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         pass
     return out
@@ -1137,6 +1182,8 @@ def open_now(grupo: str) -> list:
                         "tipo": _tipo_of(r), "proyecto": str(r.get("Project", "")),
                         "proyecto_id": pid_of(r), "clock_in": _ci,
                         "segundos": elapsed_seconds(_ci)})
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         pass
     return out
@@ -1653,6 +1700,8 @@ def _ids_internos(grupo: str) -> set:
     try:
         from core import projects as P
         return {str(p.get("ID", "")) for p in P.list_locations(grupo, incluir_cerradas=True)}
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         return set()
 
@@ -1720,6 +1769,8 @@ def group_hours(grupo: str, days=None) -> list:
         # v325: sin grupo → alguien movido de grupo sigue existiendo y no se
         # puede decir que "ya no está".
         conocidas = auth.claves_conocidas()
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         rates, conocidas = {}, set()
 

@@ -41,6 +41,7 @@ from core.num import num as _num
 from core.num import parse_date as _parse_date
 
 from core.i18n import t, etiqueta as _etq
+from core.fallos import LecturaFallida, tras_guardar
 logger = logging.getLogger(__name__)
 
 SHEET = "Quotes"
@@ -76,11 +77,8 @@ def _libro_de(_hoja) -> str:
     inquilinos. No se usa dentro: `hojas.registros` resuelve el libro por su
     cuenta; aquí solo hace falta que el VALOR entre en la clave.
     """
-    try:
-        from core import timeclock
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    from core import timeclock
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 def is_configured() -> bool:
     return timeclock._secrets_present()
@@ -883,7 +881,7 @@ def aceptar_variacion(cid) -> tuple:
                             grupo=str(c.get("Group", "")))
     except Exception as e:
         logger.warning("quotes: no se pudo auditar la variación %s: %s", cid, e)
-    _p = P.get_project(pid) or {}
+    _p = tras_guardar(P.get_project, pid) or {}
     _msg = t("Version {v} accepted as a variation of v{a}: {p} now goes by its price ({price}) and has its quoted "
              "cost ({cost}) as budget.", v=_ver(c), a=_ver(prev), p=str(_p.get("Name") or pid),
              price=f"${_tot['subtotal']:,.2f}", cost=f"${_tot['costo']:,.2f}")
@@ -1165,6 +1163,8 @@ def comparacion(cid) -> dict:
         real = E.project_cost(pid, grupo)
         prj = P.get_project(pid) or {}
         horas_real = P.project_hours(str(prj.get("Name", "")), grupo, pid=pid)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("quotes.comparacion(%s): %s", cid, e)
         return {}
@@ -1201,6 +1201,8 @@ def comparacion(cid) -> dict:
             _rv = _F.project_revenue(pid, grupo, prj)
             _trab = {"trabajo": True, "ganancia_trabajo": round(_num(_rv.get("ganancia")), 2),
                      "costo_ref": round(_num(_rv.get("costo_estimado")), 2)}
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception as e:
             logger.warning("quotes.comparacion(%s) trabajo: %s", cid, e)
             _trab = {"trabajo": True, "ganancia_trabajo": None, "costo_ref": None}

@@ -3722,7 +3722,7 @@ def _barra_dinero(pid: str, grupo: str, prj: dict, pendiente: float):
 
 
 def _detalle_proyecto(pid: str, grupo: str = None):
-    prj = P.get_project(pid)
+    prj = P.get_project(pid)          # (el propietario llega ya dentro del libro de la empresa: v769)
     if not prj:
         st.error(t("Project not found."))
         return
@@ -4951,17 +4951,31 @@ def render_owner_projects():
         pass
     if _grupos:
         _g = st.selectbox(t("Company for the new project"), _grupos, key="own_np_grupo")
-        _nuevo_proyecto_form(_g, key="own")
+        # ⚠️ v769 · PRB-01: en el libro de ESA empresa. La fila iba al MAESTRO: ni el cliente ni el propietario la veían.
+        with tenant.como_grupo(_g):
+            _nuevo_proyecto_form(_g, key="own")
     if not proys:
         if not _grupos:
             st.info(t("No companies yet. Create one in **:material/business: Companies** so projects can be recorded."))
         return
-    ags = {a["ID"]: a["Name"] for a in P.list_groupings()}
-    alarmas = alerts.open_counts_all() if alerts.is_configured() else {}
-    delays = _delays(proys)
-    aheads = _aheads(proys)
+    # ⚠️ v769 · ACC-04: todo lo que va por ID de obra, EMPRESA a empresa y dentro de su libro: el ID es único por libro, y
+    # con dos clientes las alarmas, el retraso y las horas de la PRJ-0001 de uno salían en la del otro.
+    _por_emp = {}
+    for p in proys:
+        _por_emp.setdefault(str(p.get("Group", "")), []).append(p)
+    _datos_emp = {}
+    for _ge, _ps in _por_emp.items():
+        with tenant.como_grupo(_ge):
+            _datos_emp[_ge] = {
+                "ags": {a["ID"]: a["Name"] for a in P.list_groupings()},
+                "alarmas": alerts.open_counts_all() if alerts.is_configured() else {},
+                "delays": _delays(_ps), "aheads": _aheads(_ps),
+                "horas": {str(p.get("ID", "")): P.project_hours(p.get("Name"), p.get("Group"), pid=str(p.get("ID", "")))
+                          for p in _ps}}
     rows = []
     for p in proys:
+        _de = _datos_emp[str(p.get("Group", ""))]
+        ags, alarmas, delays, aheads = _de["ags"], _de["alarmas"], _de["delays"], _de["aheads"]
         est = str(p.get("Status", ""))
         pid = str(p.get("ID", ""))
         _na = alarmas.get(pid, 0)
@@ -4980,31 +4994,32 @@ def render_owner_projects():
             "Behind": f"{_d:.0f} d" if _d else "",
             "Ahead": f"{_ad:.0f} d" if _ad else "",
             "Avance %":  P._num(p.get("Progress")),
-            "Hours":     P.project_hours(p.get("Name"), p.get("Group"),
-                                        pid=str(p.get("ID", ""))),
+            "Hours":     _de["horas"].get(pid, 0),
             "Grouping": ags.get(str(p.get("GroupingID", "")), ""),
         })
     # Cartera de tarjetas (mismo look del admin) + tabla detallada abajo
-    _hb = {}
-    for p in proys:
-        _hb[str(p.get("ID", ""))] = P.project_hours(p.get("Name"), p.get("Group"),
-                                                    pid=str(p.get("ID", "")))
+    _n_tarde = sum(len(d["delays"]) for d in _datos_emp.values())
+    _n_antes = sum(len(d["aheads"]) for d in _datos_emp.values())
     st.markdown(f"**{t('Portfolio')} — {len(proys)} project(s)**"
-                + (f"  ·  :red[:material/cancel:] {len(delays)} behind schedule" if delays else "")
-                + (f"  ·  :green[:material/check_circle:] {len(aheads)} ahead" if aheads else ""))
-    st.markdown(_portfolio_html(proys, _hb, alarmas, ags, delays, aheads, show_group=True),
-                unsafe_allow_html=True)
+                + (f"  ·  :red[:material/cancel:] {_n_tarde} behind schedule" if _n_tarde else "")
+                + (f"  ·  :green[:material/check_circle:] {_n_antes} ahead" if _n_antes else ""))
+    st.markdown("".join(_portfolio_html(_ps, _datos_emp[_ge]["horas"], _datos_emp[_ge]["alarmas"], _datos_emp[_ge]["ags"],
+                                        _datos_emp[_ge]["delays"], _datos_emp[_ge]["aheads"], show_group=True)
+                        for _ge, _ps in _por_emp.items()), unsafe_allow_html=True)
 
     with st.expander(t(":material/assignment: See detailed table")):
         st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True,
                      column_config=tabla.cfg(None, {"Mapa": st.column_config.LinkColumn(t("Map"), display_text="Abrir")}))
 
     st.markdown(t("#### :material/search: Open project"))
-    idmap = {f"{p.get('Group')} · {p.get('ID')} · {p.get('Name')}": p.get("ID") for p in proys}
+    idmap = {f"{p.get('Group')} · {p.get('ID')} · {p.get('Name')}": p for p in proys}
     _opts = [_VACIO] + list(idmap.keys())
     sel = st.selectbox(t("Project"), _opts, key="ownerproj_sel")
     if sel and sel != _VACIO:
-        _detalle_proyecto(idmap[sel])
+        # ⚠️ v769 · ACC-04: con la EMPRESA de la fila elegida. El ID es único por libro: con dos empresas, elegir la
+        # PRJ-0001 de una abría (y editaba) la PRJ-0001 de la otra.
+        with tenant.como_grupo(idmap[sel].get("Group", "")):
+            _detalle_proyecto(idmap[sel].get("ID"), str(idmap[sel].get("Group", "")))
 
 
 # ── Pestaña del usuario de CAMPO: mis proyectos ──────────────────

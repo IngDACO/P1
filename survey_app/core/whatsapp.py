@@ -184,11 +184,7 @@ def _estado_cached(libro: str, grupo=None):
 
 def estado(grupo=None):
     """La fila de `WhatsAppStatus` del grupo, o None si ese grupo no tiene captura."""
-    try:
-        recs = _estado_cached(timeclock.sheet_id_para(SHEET_ESTADO, grupo), grupo)
-    except Exception as e:
-        logger.warning("whatsapp: no se pudo leer %s: %s", SHEET_ESTADO, e)
-        return None
+    recs = _estado_cached(timeclock.sheet_id_para(SHEET_ESTADO, grupo), grupo)     # v769 · no leído ≠ «sin captura»
     return recs[0] if recs else None
 
 
@@ -256,11 +252,9 @@ def _registros_cached(libro: str, hoja: str, grupo=None) -> list:
 
 
 def _registros(hoja, grupo=None) -> list:
-    try:
-        return _registros_cached(timeclock.sheet_id_para(hoja, grupo), hoja, grupo)
-    except Exception as e:
-        logger.warning("whatsapp: no se pudo leer %s: %s", hoja, e)
-        return []
+    """⚠️ v769 · WHA-01: si no se puede leer, LANZA (`LecturaFallida`). Con la lista vacía el puente «daba de alta» todos los
+    chats y personas encima de lo que la oficina había decidido, y un asistente APAGADO volvía a leer y a gastar."""
+    return _registros_cached(timeclock.sheet_id_para(hoja, grupo), hoja, grupo)
 
 
 def invalidar() -> None:
@@ -498,19 +492,26 @@ def decidir(item: dict, estado: str, quien: str, grupo, **cambios) -> None:
 def _guardar_tabla(grupo, hoja, cabeceras, clave, filas, quien) -> None:
     """Guarda una tabla de la oficina (chats, personas, ajustes) por su `clave`: lee FRESCO (v323), mezcla y escribe
     entera. Lo que la tabla no trae se conserva (el puente pudo añadir un chat o una persona mientras tanto)."""
-    from core import tenant
+    from core import hojas, tenant
     with tenant.como_grupo(grupo):
         ws = timeclock.get_sheet(hoja, tuple(cabeceras))
-        actual = ws.get_all_values()
-        cab = actual[0] if actual else list(cabeceras)
-        idx = {str(f[cab.index(clave)]).strip(): f for f in actual[1:] if clave in cab and len(f) > cab.index(clave)}
-        for fila in filas:
-            k = str(fila.get(clave, "")).strip()
-            if not k:
-                continue
-            nueva = dict(fila, UpdatedBy=quien, Updated=_ahora_iso())
-            idx[k] = [str(nueva.get(h, "")) for h in cab]
-        ws.update(range_name="A1", values=[cab] + list(idx.values()), value_input_option="RAW")
+        with hojas.cerrojo(ws):
+            actual = ws.get_all_values()
+            cab = actual[0] if actual else list(cabeceras)
+            idx = {str(f[cab.index(clave)]).strip(): f for f in actual[1:] if clave in cab and len(f) > cab.index(clave)}
+            idx.pop("", None)
+            for fila in filas:
+                k = str(fila.get(clave, "")).strip()
+                if not k:
+                    continue
+                nueva = dict(fila, UpdatedBy=quien, Updated=_ahora_iso())
+                idx[k] = [str(nueva.get(h, "")) for h in cab]
+            nuevas = [cab] + list(idx.values())
+            # ⚠️ v769 · WHA-01: las filas que SOBRAN debajo se vacían. La tabla se compacta (una fila por clave) y, si el
+            # puente había añadido otra versión, las viejas se quedaban al final… que son las que mandan: la oficina
+            # guardaba, la app decía «saved» y no cambiaba nada, nunca.
+            nuevas += [[""] * len(cab) for _ in range(len(actual) - len(nuevas))]
+            ws.update(range_name="A1", values=nuevas, value_input_option="RAW")
     invalidar()
 
 

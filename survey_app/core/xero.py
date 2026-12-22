@@ -42,6 +42,7 @@ import streamlit as st
 from core import clock, columnas, timeclock
 from core.i18n import t
 from core.num import col_letter as _col_letter, num as _num, parse_date as _parse_date
+from core.fallos import LecturaFallida
 
 logger = logging.getLogger(__name__)
 
@@ -372,6 +373,8 @@ def estado(grupo: str) -> dict:
         return vacio
     try:
         filas = _estados_cached(timeclock.sheet_id_para(SHEET))
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("xero: no se pudo leer el estado de la conexión: %s", e)
         return vacio
@@ -970,7 +973,11 @@ def enviar_facturas(grupo: str, fids: list) -> dict:
                 res["avisos"].append(t("The invoices reached Xero but could not be marked "
                                        "here ({e}); sending them again links them instead of "
                                        "duplicating.", e=msg))
-            _cobros_al_enviar(grupo, marcas, estado_xero, res)
+            try:
+                _cobros_al_enviar(grupo, marcas, estado_xero, res)
+            except LecturaFallida as e:          # v769 · las facturas ya están en Xero: los cobros van después
+                res["avisos"].append(t("The invoices are in Xero, but their payments could not be checked: {e} «Bring "
+                                       "payments from Xero» offers to send them.", e=e))
     return res
 
 

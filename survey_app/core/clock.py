@@ -12,6 +12,7 @@ La zona de cada grupo se guarda en `Grupos.Zona` (la fija el propietario). Sin z
 —o para el propietario, que no tiene grupo— se usa DEFAULT_TZ.
 """
 from datetime import datetime, date
+from core.fallos import LecturaFallida
 
 try:
     from zoneinfo import ZoneInfo
@@ -36,6 +37,8 @@ def _zone_name(grupo=None) -> str:
             z = (auth.group_timezone(g) or "").strip()
             if z:
                 return z
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception:
             pass
     return DEFAULT_TZ

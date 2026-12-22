@@ -26,6 +26,7 @@ from core import plan                      # v499: el encadenado de actividades
 from core.num import col_letter as _col_letter, num as _num
 
 from core.i18n import t
+from core.fallos import LecturaFallida, tras_guardar
 logger = logging.getLogger(__name__)
 
 PROJECTS_SHEET   = "Projects"
@@ -337,11 +338,8 @@ def _libro_de(_hoja) -> str:
     inquilinos. No se usa dentro: `hojas.registros` resuelve el libro por su
     cuenta; aquí solo hace falta que el VALOR entre en la clave.
     """
-    try:
-        from core import timeclock
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    from core import timeclock
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 def is_configured() -> bool:
     return timeclock._secrets_present()
@@ -806,6 +804,8 @@ def _gaps_for(proys) -> dict:
             pr = ps.get("proj") if ps else None
             if pr and pr.get("dias_cadena") is not None:
                 out[str(p.get("ID", ""))] = pr.get("dias_cadena", 0)
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception:
             pass
     return out
@@ -838,6 +838,8 @@ def projections_by_group(grupo) -> dict:
                 # porque responde otra pregunta (a qué RITMO se avanza), no cuándo acaba.
                 out[pid] = {"fecha": pr.get("fecha_cadena"), "spi": pr.get("spi"),
                             "gap": pr.get("dias_cadena")}
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception:
             pass
     return out
@@ -944,11 +946,13 @@ def _fichajes_visibles(grupo) -> list:
             with tenant.como_grupo(grupo):
                 return _fichaje_records()
         return _fichaje_records()
-    if not tenant.es_propietario():
+    if not tenant.es_propietario() or tenant.grupo_activo():       # v769 · ACC-04: en el ámbito de una empresa, su libro
         return _fichaje_records()
     from core import auth as _auth
     try:
         libros = _auth.grupos_por_libro()
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("projects: no se pudieron listar los libros: %s", e)
         return _fichaje_records()
@@ -985,11 +989,13 @@ def _registros_visibles(title, grupo) -> list:
             with tenant.como_grupo(grupo):
                 return _records(title)
         return _records(title)          # sin permiso: su libro de siempre
-    if not tenant.es_propietario():
+    if not tenant.es_propietario() or tenant.grupo_activo():       # v769 · ACC-04: en el ámbito de una empresa, su libro
         return _records(title)
     from core import auth as _auth
     try:
         libros = _auth.grupos_por_libro()
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("projects: no se pudieron listar los libros: %s", e)
         return _records(title)
@@ -999,6 +1005,25 @@ def _registros_visibles(title, grupo) -> list:
         with tenant.como_grupo(g):
             out.extend(_records(title))
     return out
+
+
+def ids_vivos_frescos() -> set:
+    """Los IDs de TODAS las obras de TODOS los libros, leídos AHORA (v769, ACC-09). Si uno solo no se puede leer, LANZA.
+
+    ⚠️ Decide qué carpetas de Drive se borran para siempre: con la caché, o con una lista a medias, las carpetas de obras
+    vivas salían como «de proyectos que ya no existen»."""
+    from core import auth as _auth, hojas
+    hojas.invalidar(_auth.GROUPS_SHEET)
+    _auth._group_records.clear()
+    _libros = {timeclock.sheet_id_para(PROJECTS_SHEET)}
+    _libros |= {timeclock.sheet_id_para(PROJECTS_SHEET, g) for g, _sid in _auth.grupos_por_libro()}
+    out = set()
+    for _sid in _libros:
+        # sin `get_sheet`, que CREA la pestaña que falta: un libro sin obras no tiene ninguna viva
+        w = (timeclock._libro(_sid)[0] or {}).get(timeclock.titulo_real(PROJECTS_SHEET, _sid).strip().lower())
+        if w is not None:
+            out |= {str(r.get("ID", "")).strip() for r in hojas.filas_para_id(w, PROJECTS_SHEET)}
+    return out - {""}
 
 
 def set_archivado(pid: str, archivar: bool = True) -> tuple:
@@ -1052,6 +1077,8 @@ def datos_asociados(pid: str) -> dict:
     with tenant.como_grupo(_g or tenant.grupo_sesion()):
         try:
             out["Documents"] = len(list_documents(pid))
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception:
             out["Documents"] = 0
         for etiqueta, hoja, col in (("Expenses", _EX.SHEET, "ProjectID"),
@@ -1062,6 +1089,8 @@ def datos_asociados(pid: str) -> dict:
             try:
                 out[etiqueta] = sum(1 for r in _records(hoja)
                                     if str(r.get(col, "")) == str(pid))
+            except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+                raise
             except Exception:
                 out[etiqueta] = 0
         try:
@@ -1069,6 +1098,8 @@ def datos_asociados(pid: str) -> dict:
             nom = nombre_de_respaldo(pid, _prj.get("Name", ""), _g)        # v767 · AIL04
             out["Time entries"] = sum(1 for r in _fichaje_records()
                                       if timeclock.es_del_proyecto(r, pid, nom))
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception:
             pass
     return out
@@ -1111,10 +1142,12 @@ def add_field_user(pid: str, usuario: str) -> tuple:
     return ok, ok
 
 
-def get_project(pid: str) -> dict:
+def get_project(pid: str, grupo: str = None) -> dict:
     # v379: para el propietario busca en TODOS los libros — si no, abrir un proyecto
     # de un cliente desde su panel devolvía {} y la ficha salía vacía.
-    for r in _registros_visibles(PROJECTS_SHEET, None):
+    # ⚠️ v769 · ACC-04: el ID es único en cada LIBRO, no entre libros. Quien sabe la empresa la dice (`grupo`), o entra en
+    # su ámbito: sin eso el propietario elegía «PRJ-0001 de B» y se le abría (y editaba) la PRJ-0001 de A.
+    for r in _registros_visibles(PROJECTS_SHEET, grupo):
         if str(r.get("ID", "")) == str(pid):
             return r
     return {}
@@ -1308,7 +1341,14 @@ def update_activity_progress(pid: str, orden, avance, fecha_inicio="", fecha_fin
 
 
 def _recompute_project_avance(pid):
-    """Recalcula el avance y el estado del proyecto según sus actividades actuales."""
+    """Recalcula el avance y el estado del proyecto según sus actividades actuales.
+
+    ⚠️ v769 · Se llama con las actividades YA guardadas: si ahora no se pueden leer, la obra se queda con su avance (con la
+    lista vacía de antes se guardaba un 0 %) y se recalcula en la próxima escritura."""
+    return tras_guardar(_recalcular_avance, pid)
+
+
+def _recalcular_avance(pid):
     acts   = list_activities(pid)
     nuevo  = compute_avance(acts)
     prj    = get_project(pid)
@@ -1593,6 +1633,8 @@ def nombre_de_respaldo(pid, nombre, grupo: str = None) -> str:
         return str(nombre or "")
     try:
         _todos = list_projects(grupo=grupo, incluir_archivados=True, incluir_internos=True, incluir_trabajos=True)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:                     # sin la lista, el respaldo de siempre (no se pierden horas)
         logger.warning("projects.nombre_de_respaldo(%s): %s", pid, e)
         return str(nombre or "")
@@ -1854,6 +1896,8 @@ def project_schedule(pid: str):
     try:
         from core import auditoria
         _hist = auditoria.historial(entidad="proyecto", entidad_id=str(pid)) if auditoria.is_configured() else []
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("project_schedule %s: sin rastro para las pausas: %s", pid, e)
         _hist = []

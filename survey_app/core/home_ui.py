@@ -1653,17 +1653,34 @@ def _ir_alerta(destino, grupo):
         navegar(destino[1], destino[2])
 
 
+def aviso_sin_leer(hueco) -> None:
+    """v769 · INI-07: si algo de ESTA pasada no se pudo leer y su pantalla se lo calló (un `except` que deja un 0 o una lista
+    vacía), se dice arriba. Lo apunta el lector (`fallos.anotar`), no cada pantalla."""
+    from core import fallos
+    _mal = fallos.sin_leer()
+    if _mal:
+        hueco.warning(t(":material/sync_problem: Some data could not be read just now ({l}), so what you see may be "
+                        "incomplete. This is usually a temporary limit: try again in a minute.", l=", ".join(_mal)))
+
+
 def _campana(grupo):
+    from core import fallos
+    _antes, _mal = len(fallos.sin_leer()), False
     try:
         alerts = _alertas_items(grupo)
-    except Exception:
-        alerts = []
+    except Exception as e:
+        logger.warning("campana: %s", e)
+        alerts, _mal = [], True
+    _mal = _mal or len(fallos.sin_leer()) > _antes
     label = (f":material/notifications: {len(alerts)}" if alerts
              else ":material/notifications:")
     with st.popover(label, width="stretch", key=f"cpxbell_{st.session_state.get('_bell_gen', 0)}"):
         st.markdown(t(":material/notifications: **Alerts**"))
+        if _mal:                       # v769 · INI-07: «no hay» solo si se pudo mirar
+            st.caption(t(":material/sync_problem: Not everything could be checked just now. Try again in a minute."))
         if not alerts:
-            st.caption(t("No alerts for now."))
+            if not _mal:
+                st.caption(t("No alerts for now."))
             return
         # ⚠️ El texto del botón vive en `button > div > span > div[stMarkdownContainer]`,
         # flex centrado (lo mismo que tuvo el menú lateral en v304): sin esto se centra.

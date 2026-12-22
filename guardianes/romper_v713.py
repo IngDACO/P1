@@ -93,7 +93,7 @@ ROTURAS = [
     ("«Needs you today» pone lo ámbar antes que lo rojo", HO,
      [('field alarms open"), t("Resolve"), "rojo",\n          [(t("{j} · {n} open", j=a["nombre"], n=a["n"])',
        'field alarms open"), t("Resolve"), "ambar",\n          [(t("{j} · {n} open", j=a["nombre"], n=a["n"])'),
-      ("    return out, limpio\n", "    return sorted(out, key=lambda x: x[\"tono\"] != \"ambar\"), limpio\n")]),
+      ("    return out, limpio, sin_ver\n", "    return sorted(out, key=lambda x: x[\"tono\"] != \"ambar\"), limpio, sin_ver\n")]),
     ("v584 · la fecha del near miss vuelve a ISO", HO,
      [("{corto(x['proyecto'])} · {dmy(x['fecha'])}", "{corto(x['proyecto'])} · {str(x['fecha'])[:10]}")]),
     ("quien fichó hoy y ya cerró sale como «not clocked in»", HO,

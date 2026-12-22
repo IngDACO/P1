@@ -513,6 +513,8 @@ def render_prestart_tab():
     prj = idmap[sel]
     pid = str(prj.get("ID", ""))
     pgrupo = str(prj.get("Group", "")) or grupo
+    from core import tenant
+    tenant.quedarse_en(pgrupo)          # v769 · ACC-05: la charla que registra el propietario, en el libro de esa empresa
 
     # ── v636 · El checklist del false car vive aquí, solo en las obras que lo llevan ──
     # Es el mismo gesto de cada mañana y no añade nada al menú. Si faltan los dos, primero la charla.

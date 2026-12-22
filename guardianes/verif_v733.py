@@ -107,7 +107,7 @@ guarda(CL, "list_clientes")
 guarda(AUI, "decidir")
 guarda(CUI, "hacer")
 guarda(CT, "_confirmar_asignacion")
-guarda(OU, "necesita")
+guarda(OU, "revisar")
 
 try:
     # ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -298,7 +298,8 @@ ITEMS = [
                                          {"ItemID": "W3", "ProjectID": "P1"}]),
     _it("preguntas", "See", "rojo", [{"ItemID": "Q1", "ProjectID": "P1", "horas": 5}]),
 ]
-OU.necesita = lambda g, f, d: ([dict(x) for x in ITEMS], ["credentials"])
+# ⚠️ v769 · al día (INI-07): el cuadro pide `revisar` (lo mismo, y lo que NO se pudo mirar)
+OU.revisar = lambda g, f, d: ([dict(x) for x in ITEMS], ["credentials"], [])
 FILAS = [{"pid": "P1", "prev": date(2027, 1, 13), "av_x": 15.0}]
 EQ = {"obras": [{"pid": "P9", "gente": ["Ana Uno"]}]}
 NU.render("G", FILAS, {}, EQ)

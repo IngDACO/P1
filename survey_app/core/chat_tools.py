@@ -52,6 +52,7 @@ import uuid
 from core import clock
 from core.i18n import t
 from core.num import dmy, num as _num, parse_date as _parse_date
+from core.fallos import LecturaFallida
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +91,8 @@ def _trabajos_de(g) -> list:
     try:
         from core import jobs as J
         return J.list_jobs(g, incluir_archivados=True)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("chat_tools._trabajos_de: %r", e)
         return []

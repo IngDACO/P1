@@ -102,6 +102,7 @@ SOLO_JOB = {
                             "{n} job(s) with a price", "job of {p}", "What its jobs cost (deliveries, scaffolding…)."},
     # v733 · cerrar un TRABAJO (JOB-####) hecho, desde «Needs you today» del Home
     "core/necesita_ui.py": {"Job {j} closed.", "Job {j} closed. Its invoice, ready to check:",
+                             "Job {j} closed. Its invoice could not be prepared just now: open the job to invoice it.",
                             "Closes the job and opens the new invoice with its client, its line and its price.",
                             "It has no price yet: set it in the job to invoice it."},
     "core/roster_ui.py": {":material/handyman: Jobs", ":material/add: New job here",

@@ -771,7 +771,7 @@ try:
               "invoices.create_factura", "library.add_modelo", "payroll.saldar_horas", "payroll.generar",
               "prestart.submit", "projects.create_grouping", "projects.add_activity", "projects.add_revision",
               "projects.make_current", "quotes.crear", "rails.add_riel", "resumen_envio.suscribir",
-              "roster.guardar_persona", "roster.autopoblar_proyecto", "roster.anadir_trabajo",
+              "roster.cambiar_persona", "roster.autopoblar_proyecto", "roster.anadir_trabajo",
               "stage_progress.acreditar", "tareas.crear", "tareas.comentar", "timeclock.clock_in",
               "timeclock.anadir_jornada"]
 

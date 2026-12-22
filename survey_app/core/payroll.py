@@ -23,6 +23,7 @@ from core import columnas
 from core.num import col_letter as _col_letter, num as _num, parse_date as _parse_date
 
 from core.i18n import t
+from core.fallos import LecturaFallida, si_no_se_lee
 logger = logging.getLogger(__name__)
 
 NOMINAS_SHEET = "Payroll"
@@ -43,11 +44,8 @@ def _libro_de(_hoja) -> str:
     inquilinos. No se usa dentro: `hojas.registros` resuelve el libro por su
     cuenta; aquí solo hace falta que el VALOR entre en la clave.
     """
-    try:
-        from core import timeclock
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    from core import timeclock
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 def is_configured() -> bool:
     return timeclock._secrets_present()
@@ -168,6 +166,8 @@ def horas_sin_pagar(grupo: str) -> list:
         if (d, h) not in _por_periodo:
             try:
                 _por_periodo[(d, h)] = timeclock.horas_por_usuario_rango(grupo, d, h, solo_cerradas=True)
+            except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+                raise
             except Exception as e:
                 logger.warning("payroll.horas_sin_pagar %s-%s: %s", d, h, e)
                 _por_periodo[(d, h)] = {}
@@ -176,6 +176,8 @@ def horas_sin_pagar(grupo: str) -> list:
             try:
                 from core import ausencias as _AU
                 _aus_periodo[(d, h)] = _AU.horas_pagadas_grupo(grupo, d, h)
+            except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+                raise
             except Exception as e:
                 logger.warning("payroll.horas_sin_pagar: ausencias %s-%s: %s", d, h, e)
                 _aus_periodo[(d, h)] = None
@@ -269,6 +271,8 @@ def _pct_lote(n: dict, es) -> list:
     ajuste): el guardado si lo hay, o el deducido de la de mayor bruto, donde el redondeo ya no engaña (v766, ATL04)."""
     try:
         todas = list_nominas(str(n.get("Group", "")))
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         return []
     _cl = lambda x: (str(x.get("PeriodFrom", "")), str(x.get("PeriodTo", "")), str(x.get("Created", ""))[:16])  # noqa: E731
@@ -303,6 +307,8 @@ def _pcts(n: dict) -> tuple:
     def _def(clave, por_defecto):
         try:
             return auth.group_num_setting(grupo, clave, por_defecto) if grupo else None
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception:
             return None
 
@@ -489,6 +495,7 @@ def solapes_de(grupo, d_iso, h_iso) -> dict:
     return solapes
 
 
+@si_no_se_lee(lambda x: {"error": x})          # v769 · GAS-03: sin poder leer lo ya emitido, no se genera nada
 def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> dict:
     """Crea una nómina por usuario con horas en [desde, hasta]. (batch, 1 escritura).
 
@@ -518,6 +525,8 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
     try:
         for _j in timeclock.jornadas_largas(grupo, desde=_parse_date(str(desde)), hasta=_parse_date(str(hasta))):
             largas.setdefault(_j["usuario"], _j)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("payroll.generar: no se pudieron mirar las jornadas largas: %s", e)
     rates = auth.rate_map(grupo)
@@ -554,8 +563,11 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
         try:
             from core import ausencias as AU
             aus = AU.horas_pagadas_grupo(grupo, desde, hasta)
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception as e:
-            # Best-effort: un fallo leyendo ausencias no puede impedir pagar lo trabajado.
+            # Best-effort: un fallo CALCULANDO las ausencias no impide pagar lo trabajado (no poder LEERLAS, sí: v769,
+            # quien estaba de vacaciones salía con 0 $ o sin colilla, y el periodo quedaba como ya generado)
             logger.warning("payroll.generar: no se pudieron leer las ausencias: %s", e)
 
         # v432: días en que la ausencia se recortó porque además se fichó. Se informan

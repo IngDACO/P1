@@ -221,6 +221,8 @@ def render_guardar(herramienta: str, titulo_pdf: str, pdf_bytes: bytes,
         from core import clock as _ck
         _arch = (nombre_archivo[:-4] + _ck.now().strftime("_%H%M") + ".pdf"
                  if nombre_archivo.lower().endswith(".pdf") else nombre_archivo)
+        from core import tenant
+        tenant.quedarse_en(prj.get("Group"))      # v769 · ACC-05 (sin obra elegida arriba, se elige aquí)
         with st.spinner(t("Saving…")):
             res = toolruns.registrar(
                 pid=str(prj.get("ID", "")),

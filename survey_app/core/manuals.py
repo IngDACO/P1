@@ -17,9 +17,11 @@ import glob
 import gzip
 import io
 import json
+import logging
 import math
 import os
 import re
+import time
 import zipfile
 
 from core.i18n import t
@@ -27,6 +29,10 @@ from core.i18n import t
 import streamlit as st
 from core import clock
 from core import columnas
+from core import fallos
+from core.fallos import LecturaFallida
+
+logger = logging.getLogger(__name__)
 
 _DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "manuals")
 
@@ -62,23 +68,30 @@ def _index_ws():
 
 @st.cache_data(ttl=120, show_spinner=False)
 def _drive_records() -> list:
-    """Filas de la hoja `Manuales` (cacheadas)."""
-    w = _index_ws()
-    if w is None:
+    """Filas de la hoja `Manuales` (cacheadas). ⚠️ v769 · Si no se puede leer, LANZA (y no se guarda como «no hay»)."""
+    from core import timeclock
+    if not timeclock._secrets_present():
         return []
     try:
+        w = timeclock.get_sheet(_SHEET, tuple(_HEADERS))
         return columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-    except Exception:
-        return []
+    except Exception as e:
+        logger.warning("manuals: la hoja %s no se pudo leer: %s", _SHEET, e)
+        fallos.anotar(_SHEET)
+        raise LecturaFallida(fallos.texto_lectura()) from e
 
 
-def _drive_chunks() -> list:
-    """Descarga y junta los chunks de todos los manuales alojados en Drive."""
+def _drive_chunks() -> tuple:
+    """`(fragmentos, completo)` de los manuales alojados en Drive. `completo=False`: alguno no se pudo leer ahora."""
     if not storage_available():
-        return []
+        return [], True
     from core import drive_store
-    out = []
-    for rec in _drive_records():
+    out, completo = [], True
+    try:
+        _recs = _drive_records()
+    except LecturaFallida:
+        return [], False
+    for rec in _recs:
         did = rec.get("DriveID", "")
         if not did:
             continue
@@ -86,14 +99,53 @@ def _drive_chunks() -> list:
             raw = drive_store.download(did)
             data = json.loads(gzip.decompress(raw).decode("utf-8"))
             out.extend(data.get("chunks", []))
-        except Exception:
-            pass
-    return out
+        except Exception as e:
+            logger.warning("manuals: el manual %s no se pudo descargar: %s", rec.get("ID") or did, e)
+            completo = False
+    return out, completo
+
+
+# ⚠️ v769 · IAS-14: el índice vivía en `cache_resource` SIN caducidad y se construía con la primera pregunta tras un
+# arranque: si en ese momento fallaba la hoja o Drive, los manuales del propietario desaparecían del asistente hasta el
+# siguiente reinicio, sin un rastro. A medias vale `REHACER_S` y se vuelve a intentar.
+REHACER_S = 300
+_A_MEDIAS = {"idx": None, "hasta": 0.0}
+
+
+class _Incompleto(Exception):
+    pass
+
+
+def _index():
+    if _A_MEDIAS["idx"] is not None and time.monotonic() < _A_MEDIAS["hasta"]:
+        return _A_MEDIAS["idx"]
+    try:
+        idx = _index_completo()
+        _A_MEDIAS["idx"] = None
+        return idx
+    except _Incompleto as e:
+        _A_MEDIAS.update(idx=e.args[0], hasta=time.monotonic() + REHACER_S)
+        return e.args[0]
 
 
 @st.cache_resource(show_spinner=False)
-def _index():
-    chunks = []
+def _index_completo():
+    idx, completo = _construir()
+    if not completo:
+        raise _Incompleto(idx)             # una excepción no se guarda en caché
+    return idx
+
+
+def _index_clear():
+    _A_MEDIAS["idx"] = None
+    _index_completo.clear()
+
+
+_index.clear = _index_clear
+
+
+def _construir() -> tuple:
+    chunks, completo = [], True
     # 1) Pre-cargados en el repo
     for fp in sorted(glob.glob(os.path.join(_DIR, "*.json.gz"))):
         try:
@@ -104,9 +156,11 @@ def _index():
             pass
     # 2) Subidos por el propietario (Drive)
     try:
-        chunks.extend(_drive_chunks())
-    except Exception:
-        pass
+        _de_drive, completo = _drive_chunks()
+        chunks.extend(_de_drive)
+    except Exception as e:
+        logger.warning("manuals: los manuales de Drive no se pudieron cargar: %s", e)
+        completo = False
     docs = [_tok(c.get("text", "")) for c in chunks]
     n = len(docs)
     df, tf_list = {}, []
@@ -120,7 +174,7 @@ def _index():
     avgdl = (sum(len(d) for d in docs) / n) if n else 1.0
     idf = {_w: math.log(1 + (n - c + 0.5) / (c + 0.5)) for _w, c in df.items()}
     return {"chunks": chunks, "tf": tf_list, "idf": idf,
-            "avgdl": avgdl, "dl": [len(d) for d in docs], "n": n}
+            "avgdl": avgdl, "dl": [len(d) for d in docs], "n": n}, completo
 
 
 def is_available() -> bool:
@@ -296,17 +350,20 @@ def delete_manual(manual_id) -> bool:
             return False
         for i, rec in enumerate(recs):
             if str(rec.get("ID", "")) == str(manual_id):
-                did = rec.get("DriveID", "")
-                if did:
-                    try:
-                        from core import drive_store
-                        drive_store.delete(did)
-                    except Exception:
-                        pass
+                did = str(rec.get("DriveID", "") or "")
                 try:
                     w.delete_rows(i + 2)  # +1 encabezado, +1 base-1
                 except Exception:
                     return False
                 _refresh()
-                return True
+                break
+        else:
+            return False
+    if did:                               # v769 · DAT-08: fuera del cerrojo
+        try:
+            from core import drive_store
+            drive_store.delete(did)
+        except Exception as e:
+            logger.warning("manuals.delete_manual: el archivo %s se queda en Drive: %s", did, e)
+    return True
     return False

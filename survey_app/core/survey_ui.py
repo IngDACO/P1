@@ -1900,6 +1900,8 @@ def render_survey_tab(_ROL, _GRUPO):
                                  width="stretch", key="sv_save_prj",
                                  disabled=(_prj is None) or _calc_viejo):
                         _pid = str(_prj.get("ID", ""))
+                        from core import tenant
+                        tenant.quedarse_en(_prj.get("Group"))      # v769 · ACC-05
                         # ⚠️ v681 · H2 del ciclo 4: lo que se archiva en la obra lleva la identidad de ESA obra. Calculado
                         # sin obra arriba (cálculo suelto) y guardado aquí, el informe del cliente archivado salía con
                         # «Project / Client / Model —» y ParamsJSON con PROYECTO y CLIENTE vacíos.

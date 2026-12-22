@@ -103,16 +103,22 @@ chk("…y la pantalla pinta cada clave con su nombre y su plural (no «documento
 
 print("\n2. ⚠️ Una LECTURA no crea pestañas (motor de verdad, sondas validadas)")
 from core import hojas, timeclock                                # noqa: E402
-_crea, _o2 = [], (hojas._lote, timeclock.get_sheet)
+# ⚠️ v769 · al día (DAT-03): sin cabeceras se mira el ÍNDICE del libro (si la pestaña existe, se lee por su cuenta) y un
+# fallo de lectura se lanza. El libro de la sonda es uno sin esa pestaña: índice vacío, sin preguntar a «Groups».
+_crea, _o2 = [], (hojas._lote, timeclock.get_sheet, timeclock._libro, timeclock.sheet_id_para)
 hojas._lote = lambda sid: {}                                      # el libro NO tiene la pestaña
+timeclock._libro, timeclock.sheet_id_para = (lambda sid: ({}, {})), (lambda *a, **k: "LIBRO-SONDA")
 timeclock.get_sheet = lambda titulo, cab=(), grupo=None: (_crea.append(titulo), (_ for _ in ()).throw(RuntimeError("x")))[1]
 try:
     r_none = hojas.registros("ToolRuns", None)
     _antes = len(_crea)
-    hojas.registros("ToolRuns", [])                               # CONTROL: con [] SÍ la crea
+    try:
+        hojas.registros("ToolRuns", [])                           # CONTROL: con [] SÍ la crea
+    except hojas.LecturaFallida:
+        pass
     _control = len(_crea) > _antes
 finally:
-    hojas._lote, timeclock.get_sheet = _o2
+    hojas._lote, timeclock.get_sheet, timeclock._libro, timeclock.sheet_id_para = _o2
 chk("CONTROL: la sonda ve la creación cuando la hay (con cabecera `[]`)", _control, _crea)
 # (la 1ª vuelta contó «Groups»: `sheet_id_para` lee esa pestaña GLOBAL para saber el libro y el
 # sustituto la apuntaba como creada — la sonda, no el código. Se mira la pestaña pedida.)

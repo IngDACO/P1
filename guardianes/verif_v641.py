@@ -312,7 +312,10 @@ CU.recordar()
 chk("⚠️ una sola vez por sesión: limpiar no la resucita", _ses["chat_history"] == [], _ses["chat_history"])
 sesion(hist=[msg("user", "en marcha")])
 CU.recordar()
-chk("⚠️ no pisa una conversación en marcha", [m["content"] for m in _ses["chat_history"]] == ["en marcha"])
+# ⚠️ v769 · al día (IAS-15): lo guardado se pone DELANTE de lo que haya en marcha (antes se quedaba fuera, y la pregunta
+# siguiente guardaba solo lo de ahora encima de los 14 días).
+chk("⚠️ no pisa una conversación en marcha", [m["content"] for m in _ses["chat_history"]] == ["de ayer", "vale", "en marcha"],
+    [m["content"] for m in _ses["chat_history"]])
 # ⚠️ v644 · CADUCADO por decisión del usuario: la oficina también recuerda (verif_v644). El principio sigue: cada uno la
 # suya, y el propietario ninguna.
 sesion(rol="administrator", hist=[], usuario="Admin2")

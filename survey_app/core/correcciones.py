@@ -68,10 +68,7 @@ _SEP_DIA = " → "
 
 
 def _libro_de(_hoja) -> str:
-    try:
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 
 def is_configured() -> bool:

@@ -95,6 +95,23 @@ class como_grupo:
         return False
 
 
+def quedarse_en(grupo) -> None:
+    """El PROPIETARIO ha elegido una obra: lo que queda de ESTA pasada se lee y se escribe en el libro de su empresa.
+
+    ⚠️ v769 · ACC-05: el propietario no tiene empresa, así que lo que guardaba en Tools o en Pre-Start para la obra de un
+    cliente iba al MAESTRO, donde ni el cliente ni él lo veían, y la app decía «Saved». `como_grupo` pediría envolver la
+    pantalla entera; esto dura hasta `empezar_pasada`. Quien tiene empresa ya está en su libro: no hace nada."""
+    g = str(grupo or "").strip()
+    if g and es_propietario():
+        st.session_state[_CLAVE_ACTIVO] = g
+
+
+def empezar_pasada() -> None:
+    """Al principio de cada pasada (app.py): el ámbito de `quedarse_en` no pasa a la siguiente."""
+    if st.session_state.get(_CLAVE_ACTIVO):
+        st.session_state[_CLAVE_ACTIVO] = ""
+
+
 def rol() -> str:
     return str(_auth().get("rol", "") or "")
 

@@ -60,10 +60,7 @@ MAX_COMENTARIO = 500
 
 def _libro_de(_hoja) -> str:
     """El id del libro que le toca a esta hoja AHORA (v378): va en la CLAVE de caché."""
-    try:
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 
 def is_configured() -> bool:

@@ -40,6 +40,7 @@ from core import valores
 from core.num import dmy, parse_date as _parse_date
 
 from core.i18n import t
+from core.fallos import LecturaFallida
 logger = logging.getLogger(__name__)
 
 SHEET = "Absences"
@@ -115,10 +116,7 @@ HORAS_DIA = 8.0
 
 
 def _libro_de(_hoja) -> str:
-    try:
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 
 def is_configured() -> bool:
@@ -263,6 +261,8 @@ def periodo_saldo(grupo, usuario, ref=None) -> dict:
     try:
         from core import auth
         fi = auth.fecha_ingreso(usuario)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("ausencias.periodo_saldo: %s", e)
         fi = None
@@ -501,6 +501,8 @@ def horas_pagadas_dia(grupo, desde, hasta) -> dict:
     # jornada ya fichada, día a día, para no pagar dos veces el mismo día
     try:
         fichadas = timeclock.horas_por_usuario_dia(grupo, d0, d1)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         # ⚠️ Si esto falla NO se paga a ciegas la jornada completa: se deja el día sin
         # recorte y se dice en `recortados`, para que el aviso de la nómina lo saque.
@@ -591,6 +593,8 @@ def choques(grupo, usuario, desde, hasta) -> list:
     for lunes in sorted({R.lunes_de(d) for d in dias}):
         try:
             sem = R.get_semana(grupo, lunes)
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception as e:
             logger.warning("ausencias.choques: %s", e)
             continue
@@ -643,27 +647,32 @@ def aplicar_al_roster(a: dict, quitar: bool = False) -> tuple:
     n = 0
     for lunes in sorted({R.lunes_de(d) for d in dias}):
         try:
-            sem = R.get_semana(grupo, lunes)
-            celdas = dict(sem.get(usuario, {}) or {})
-            for d in dias:
-                if R.lunes_de(d) != lunes:
-                    continue
-                dia = R.DIAS_TODOS[d.weekday()]
-                if quitar:
-                    # solo se retira lo que puso ESTA ausencia (por su ID en la nota)
-                    _c = R._norm_cell(celdas.get(dia, {}))
-                    if str(a.get("ID", "")) in str(_c.get("nota", "")):
-                        celdas.pop(dia, None)
-                        n += 1
-                elif d.weekday() >= 5 and not incluye_findes(a) and not [
-                        it for it in R._norm_cell(celdas.get(dia, {}))["items"] if it["asig"] not in R.ESTADOS]:
-                    # ⚠️ v676 · el fin de semana, solo si la ausencia lo incluye o ese día tenía trabajo (que se libera):
-                    # marcarlo siempre llenaba sábado y domingo de «Leave» y abría sus columnas (H15 del ciclo 3)
-                    continue
-                else:
-                    celdas[dia] = {"asig": estado, "nota": nota}
-                    n += 1
-            ok, msg = R.guardar_persona(grupo, lunes, usuario, celdas)
+            _de_esta = []
+
+            def _cambia(celdas, _lun=lunes, _n=_de_esta):
+                # ⚠️ v769 · HOR-04: `celdas` es la fila de la HOJA, leída bajo el cerrojo; antes salía de la caché
+                for d in dias:
+                    if R.lunes_de(d) != _lun:
+                        continue
+                    dia = R.DIAS_TODOS[d.weekday()]
+                    if quitar:
+                        # solo se retira lo que puso ESTA ausencia (por su ID en la nota)
+                        _c = R._norm_cell(celdas.get(dia, {}))
+                        if str(a.get("ID", "")) in str(_c.get("nota", "")):
+                            celdas.pop(dia, None)
+                            _n.append(dia)
+                    elif d.weekday() >= 5 and not incluye_findes(a) and not [
+                            it for it in R._norm_cell(celdas.get(dia, {}))["items"] if it["asig"] not in R.ESTADOS]:
+                        # ⚠️ v676 · el fin de semana, solo si la ausencia lo incluye o ese día tenía trabajo (que se
+                        # libera): marcarlo siempre llenaba sábado y domingo de «Leave» y abría sus columnas (H15 del ciclo 3)
+                        continue
+                    else:
+                        celdas[dia] = {"asig": estado, "nota": nota}
+                        _n.append(dia)
+                return celdas
+
+            ok, msg = R.cambiar_persona(grupo, lunes, usuario, _cambia)
+            n += len(_de_esta)
             if not ok:
                 return False, msg
         except Exception as e:
@@ -685,10 +694,14 @@ def sustitutos(grupo, fecha, proyecto_id=None, excluir=None) -> list:
         gente = [u for u in auth.list_users(grupo)
                  if str(u.get("Role", "")) == "field"
                  and str(u.get("Active", "SI")).upper() != "NO"]
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         return []
     try:
         sem = R.get_semana(grupo, R.lunes_de(fecha))
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception:
         sem = {}
     dia = R.DIAS_TODOS[fecha.weekday()]
@@ -698,6 +711,8 @@ def sustitutos(grupo, fecha, proyecto_id=None, excluir=None) -> list:
             from core import projects as P
             _p = P.get_project(proyecto_id) or {}
             _req = [x.strip() for x in str(_p.get("RequiredCerts", "")).split(";") if x.strip()]
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
         except Exception:
             _req = []
     out = []
@@ -715,6 +730,8 @@ def sustitutos(grupo, fecha, proyecto_id=None, excluir=None) -> list:
                 cumple = bool(_c.get("cumple"))
                 faltan = [t for t, e in (_c.get("por_tipo") or {}).items()
                           if e in ("falta", "vencido")]
+            except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+                raise
             except Exception:
                 pass
         out.append({"usuario": us, "nombre": str(u.get("Name") or us),

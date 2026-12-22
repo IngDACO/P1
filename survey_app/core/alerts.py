@@ -21,6 +21,7 @@ from core import auth
 from core import clock
 from core import columnas
 from core.num import col_letter as _col_letter
+from core.fallos import LecturaFallida, tras_guardar
 
 logger = logging.getLogger(__name__)
 
@@ -51,11 +52,8 @@ def _libro_de(_hoja) -> str:
     inquilinos. No se usa dentro: `hojas.registros` resuelve el libro por su
     cuenta; aquí solo hace falta que el VALOR entre en la clave.
     """
-    try:
-        from core import timeclock
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    from core import timeclock
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 def is_configured() -> bool:
     return timeclock._secrets_present()
@@ -145,11 +143,13 @@ def open_counts_all() -> dict:
 
 def _alarmas_visibles() -> list:
     from core import tenant
-    if not tenant.es_propietario():
+    if not tenant.es_propietario() or tenant.grupo_activo():       # v769 · ACC-04: en el ámbito de una empresa, su libro
         return _records()
     try:
         from core import auth as _auth
         libros = _auth.grupos_por_libro()
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("alerts: no se pudieron listar los libros: %s", e)
         return _records()
@@ -315,7 +315,7 @@ def ampliar(alert_id, texto, quien, project_name="") -> tuple:
                        value_input_option="RAW")
         _invalidate()
         _p = project_name or str(r.get("ProjectID", ""))
-        _notify(_admins_and_owners(str(r.get("Group", ""))), f"{_d('Alert updated on')} {_p}",
+        _notify(tras_guardar(_admins_and_owners, str(r.get("Group", ""))), f"{_d('Alert updated on')} {_p}",
                 [f"<b>{_d('Added by')}</b> {quien} ({alert_id}):", texto, f"{_d('Project')}: {_p}."])
         return True, str(alert_id)
     return False, _d("Alert not found.")
@@ -331,7 +331,7 @@ def _admins_and_owners(grupo) -> list:
 
 
 def _notify(usuarios, subject, lines):
-    for u in usuarios:
+    for u in usuarios or []:
         try:
             notify.notify_user(u, subject, lines)
         except Exception as e:
@@ -344,7 +344,7 @@ def report_problem(pid, grupo, mensaje, creado_por, project_name="") -> tuple:
     ok, aid = create_alert(pid, grupo, "campo", "problema", mensaje, creado_por)
     if not ok:
         return False, aid
-    _notify(_admins_and_owners(grupo),
+    _notify(tras_guardar(_admins_and_owners, grupo),
             f"{_d("Alert on project")} {project_name or pid}",
             [f"<b>{_d("Problem reported by")}</b> {creado_por}:", mensaje,
              f"{_d("Project")}: {project_name or pid}."])

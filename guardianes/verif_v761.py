@@ -92,7 +92,7 @@ _orig = (HU.contexto, H.estado, H.incoherencias, P.documentos_vigentes, P.get_pr
          CR.list_group, clock.today, HP._empresa)
 try:
     _DOCS = {"PRJ-1": [], "PRJ-2": []}
-    HU.contexto = lambda pid, grupo, prj: {"acts": [], "trabajaron": {"u1": "2026-12-01"}, "nombres": {"u1": "Uno"}}
+    HU.contexto = lambda pid, grupo, prj, **k: {"acts": [], "trabajaron": {"u1": "2026-12-01"}, "nombres": {"u1": "Uno"}}
     H.estado = lambda ctx: [{"clave": "om", "letra": "b", "nombre": "Manuals", "estado": H.FALTA, "detalle": ""},
                             {"clave": "installer_certs", "letra": "l", "nombre": "Certs", "estado": H.OK, "detalle": ""}]
     H.incoherencias = lambda ctx: []

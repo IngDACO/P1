@@ -20,6 +20,7 @@ from core.num import col_letter as _col_letter
 from core.num import num as _num
 
 from core.i18n import t
+from core.fallos import LecturaFallida
 logger = logging.getLogger(__name__)
 
 CLIENTES_SHEET = "Clients"
@@ -38,11 +39,8 @@ def _libro_de(_hoja) -> str:
     inquilinos. No se usa dentro: `hojas.registros` resuelve el libro por su
     cuenta; aquí solo hace falta que el VALOR entre en la clave.
     """
-    try:
-        from core import timeclock
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    from core import timeclock
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 def is_configured() -> bool:
     return timeclock._secrets_present()
@@ -333,6 +331,8 @@ def abierto(grupo, cid, proys=None) -> list:
         _vivas = [p for p in proys if str(p.get("Status", "")) not in ("Completed", "Cancelled", "Archived")]
         if _vivas:
             out.append(t("{n} project(s) not finished", n=len(_vivas)))
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("clientes.abierto obras %s: %s", cid, e)
     try:
@@ -341,6 +341,8 @@ def abierto(grupo, cid, proys=None) -> list:
         _esp = [x for x in Q.vistas(_qs).values() if x in (Q.ENVIADA, Q.VENCIDA)]
         if _esp:
             out.append(t("{n} quote(s) awaiting a reply", n=len(_esp)))
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("clientes.abierto cotizaciones %s: %s", cid, e)
     try:
@@ -349,6 +351,8 @@ def abierto(grupo, cid, proys=None) -> list:
                     if str(f.get("Status", "")).lower() != "anulada")
         if _pend > 0.005:
             out.append(t("${x} still to collect", x=f"{_pend:,.2f}"))
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("clientes.abierto facturas %s: %s", cid, e)
     return out
@@ -381,6 +385,8 @@ def cliente_de_factura(grupo):
     renombrado entre dos facturas (110 y 55 en vez de 165), y la ficha, que va por el ID, decía 165."""
     try:
         fichas = list_clientes(grupo, incluir_inactivos=True)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("clientes.cliente_de_factura(%s): %s", grupo, e)
         fichas = []

@@ -19,6 +19,7 @@ import streamlit as st
 
 from core import chat_memoria as CM
 from core import chat_tools as CT
+from core.fallos import LecturaFallida
 from core.i18n import t
 from core.maps import literal_md
 from core import ui_common as _ui      # v768 · D3: `avisa_si_ocupada` (una hoja ocupada)
@@ -45,17 +46,21 @@ def recordar() -> None:
     uno la suya. ⚠️ No pisa una conversación que ya esté en marcha."""
     if st.session_state.get(_RECORDADA) or not _recuerda():
         return
+    a = _contexto()
+    try:
+        _guardada = CM.cargar(a["usuario"], a["grupo"])
+    except LecturaFallida:
+        return                    # v769 · IAS-15: no se da por cargada; se prueba en la pasada siguiente
     st.session_state[_RECORDADA] = True
-    if not st.session_state.get("chat_history"):
-        a = _contexto()
-        st.session_state["chat_history"] = CM.cargar(a["usuario"], a["grupo"])
+    st.session_state["chat_history"] = CM.unir(_guardada, st.session_state.get("chat_history"))
 
 
 def memorizar() -> None:
     """Guarda la conversación tal como está."""
     if _recuerda():
         a = _contexto()
-        CM.guardar(a["usuario"], a["grupo"], st.session_state.get("chat_history") or [])
+        CM.guardar(a["usuario"], a["grupo"], st.session_state.get("chat_history") or [],
+                   sumar=not st.session_state.get(_RECORDADA))
 
 
 def opciones_foto(rol) -> dict:

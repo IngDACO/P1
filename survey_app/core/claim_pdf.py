@@ -46,6 +46,7 @@ logger = logging.getLogger(__name__)
 
 
 from core.pdf_texto import esc_pdf       # v653 · el texto de la hoja, escapado
+from core.fallos import LecturaFallida
 
 
 def _money(v) -> str:
@@ -107,6 +108,8 @@ def generate_claim_pdf(rec: dict, variaciones: list = None, cliente: dict = None
     try:
         from core import contable
         _ident = contable.identidad(_grp)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
     except Exception as e:
         logger.warning("claim_pdf: no se pudo leer la identidad fiscal de %s: %s", _grp, e)
     marca = str(_ident.get("legal") or "").strip() or grupo_nombre or _grp

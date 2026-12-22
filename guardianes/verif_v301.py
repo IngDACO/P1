@@ -40,7 +40,8 @@ check("ya no queda el padding-left viejo", "padding-left:11px" not in src)
 
 print("\n== 2) planificar VARIOS dias de una ==")
 GUARDADO = {}
-R.guardar_persona = lambda g, l, u, sem: (GUARDADO.update({u: sem}), (True, "ok"))[1]
+# ⚠️ v769 · al día (HOR-04): `solo` = los días que cambian; los demás salen de la fila FRESCA (lo prueba verif_v769)
+R.guardar_persona = lambda g, l, u, sem, solo=None: (GUARDADO.update({u: sem}), (True, "ok"))[1]
 DATOS = {"ana": {"lun": {"items": [{"a": "OFF", "i": "", "f": ""}], "nota": ""}}}
 _items = [{"asig": "PRJ-1", "ini": "07:00", "fin": "15:30"}]
 

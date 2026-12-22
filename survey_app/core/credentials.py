@@ -50,11 +50,8 @@ def _libro_de(_hoja) -> str:
     inquilinos. No se usa dentro: `hojas.registros` resuelve el libro por su
     cuenta; aquí solo hace falta que el VALOR entre en la clave.
     """
-    try:
-        from core import timeclock
-        return timeclock.sheet_id_para(_hoja)
-    except Exception:
-        return ""
+    from core import timeclock
+    return timeclock.libro_de(_hoja)          # v769 · una sola definición: sin poder saberlo, lanza
 
 def is_configured() -> bool:
     return timeclock._secrets_present()
@@ -372,6 +369,7 @@ def delete(cred_id) -> tuple:
     if w is None:
         return False, t("Google Sheets is not configured.")
     from core import hojas
+    did = None
     with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
             recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
@@ -380,19 +378,21 @@ def delete(cred_id) -> tuple:
         for i, r in enumerate(recs):
             if str(r.get("ID", "")) == str(cred_id):
                 did = str(r.get("DriveID", "")).strip()
-                if did:
-                    try:
-                        from core import drive_store
-                        drive_store.delete(did)
-                    except Exception:
-                        pass
                 try:
                     w.delete_rows(i + 2)
                 except Exception as e:
                     return False, f"Error: {e}"
                 _invalidate()
-                return True, t("Credential deleted.")
-    return False, t("Credential not found.")
+                break
+    if did is None:
+        return False, t("Credential not found.")
+    if did:                               # v769 · DAT-08: fuera del cerrojo (con Drive lento, nadie más podía guardar)
+        try:
+            from core import drive_store
+            drive_store.delete(did)
+        except Exception as e:
+            logger.warning("credentials.delete: el archivo %s se queda en Drive: %s", did, e)
+    return True, t("Credential deleted.")
 
 
 _FOLDER = "COPEX Credenciales"

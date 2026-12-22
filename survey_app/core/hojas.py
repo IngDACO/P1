@@ -39,6 +39,8 @@ import streamlit as st
 from core import columnas
 from core import valores
 from core import timeclock
+from core import fallos
+from core.fallos import HojaOcupada, LecturaFallida, texto_lectura      # v769 · también se usan como `hojas.X`
 
 logger = logging.getLogger(__name__)
 
@@ -90,10 +92,6 @@ def valores_para_id(w) -> list:
 CERROJO_S = 30
 _CERROJOS_LOCK = threading.Lock()
 _CERROJOS = {}                    # (libro, hoja) → RLock (reentrante: la misma pasada puede volver a entrar)
-
-
-class HojaOcupada(Exception):
-    """Otra escritura de la app lleva más de `CERROJO_S` s con esa hoja: no se escribe sin saber dónde."""
 
 
 def _clave_cerrojo(w) -> tuple:
@@ -176,6 +174,9 @@ HOJAS_LECTURA = (
     "Login", "Groups", "Credentials", "Expenses", "Clients", "Invoices",
     "Payroll", "Assets", "AssetCategories", "AssetMovements", "Absences",
     "Roster", "Jobs", "ToolRuns", "Rails",
+    # v769 · HOR-09: el Pre-Start. `requisitos_salida`, el Home y sus avisos decían «sale del lote, 0 llamadas» y no iba:
+    # una llamada suelta por libro cada 2 minutos, y bastaba con que fallara ESA para bloquear la salida a todos.
+    "PreStarts",
     "AuditTrail", "PurchaseOrders",
     "Catalogue", "Quotes",   # v352/v353 — cotizaciones     # v342 — si no entra aquí, sería una llamada suelta
     # ⚠️ v461: si NO entra aquí, `registros(SHEET)` sin cabeceras devuelve None y
@@ -231,6 +232,21 @@ HOJAS_LECTURA = (
 def _libro(sheet_id: str = ""):
     """El Spreadsheet del libro que toque (v359: uno por cliente)."""
     return timeclock._abrir(sheet_id or timeclock.sheet_id_para("Sheet1"))
+
+
+def _reales_del_lote(sheet_id: str) -> dict:
+    """{título real: nombre canónico} de las hojas del lote que EXISTEN en ese libro. ⚠️ v769 · LANZA si no se puede leer
+    el índice: con el conjunto vacío de `_existentes` el lote salía `{}` y se guardaba como «este libro no tiene hojas»."""
+    hay = set(timeclock._libro(sheet_id)[0] or {})
+    # v465: se pide el titulo que EXISTE (el nuevo o, mientras el libro no se haya renombrado, el viejo) y se devuelve
+    # bajo el nombre CANONICO, para que `registros("Projects")` funcione con el libro en cualquiera de los dos estados.
+    # Sin esto el lote se saltaria esas hojas y cada una costaria una llamada suelta — lo que v339 vino a quitar.
+    out = {}
+    for h in HOJAS_LECTURA:
+        r = timeclock.titulo_real(h, sheet_id)
+        if r.strip().lower() in hay:
+            out[r] = h
+    return out
 
 
 def _existentes(sheet_id: str = "") -> set:
@@ -302,43 +318,56 @@ def _aparecio(sheet_id: str, titulo: str) -> bool:
 
 
 @st.cache_data(ttl=120, show_spinner=False)
-def _lote(sheet_id: str = "") -> dict:
+def _lote_leido(sheet_id: str) -> dict:
     """UNA llamada `values:batchGet` con todas las hojas → {titulo: [[celdas]]}.
 
     ⚠️ Devuelve valores CRUDOS (como `get_all_values`), no registros: así este
     módulo no impone un formato y cada lector arma lo suyo con `registros()`.
+    ⚠️ v769 · Si Google falla, LANZA: Streamlit no guarda una excepción. Hasta v768 devolvía `{}` y ese «vacío» valía
+    120 s para todos (auditoría, DAT-03). Lo recoge `_lote`.
+    ⚠️ v359: se cachea POR LIBRO, y desde v769 el libro es obligatorio: con «» entraban todos en la misma entrada.
     """
-    # ⚠️ v359: el lote se cachea POR LIBRO. Con una sola entrada, el segundo cliente
-    # leería los datos del primero — justo lo que este cambio viene a impedir.
-    sheet_id = sheet_id or timeclock.sheet_id_para("Sheet1")
     lib = _libro(sheet_id)
     if lib is None:
         return {}
+    _reales = _reales_del_lote(sheet_id)
+    if not _reales:
+        return {}
+    # `values_batch_get` acepta A1 por hoja. Sin límite de columna: trae lo que haya.
+    rangos = [f"'{r}'" for r in _reales]
+    r = lib.values_batch_get(rangos)
+    out = {}
+    for tramo in (r.get("valueRanges") or []):
+        # el rango vuelve como "'Hoja'!A1:Z99" → recuperamos el título
+        rng = str(tramo.get("range", ""))
+        titulo = rng.split("!")[0].strip("'")
+        out[_reales.get(titulo, titulo)] = tramo.get("values") or []
+    return out
+
+
+# ⚠️ v769 · Tras un fallo, unos segundos sin insistir: una pantalla pide 10-20 hojas, y con Google caído cada una esperaría
+# sus dos reintentos (2,1 s): 40 s de página parada. {libro: cuándo falló}, del lote y de las lecturas sueltas.
+LOTE_SIN_INSISTIR_S = 15
+SUELTA_SIN_INSISTIR_S = 5
+_FALLO_LOTE, _FALLO_SUELTA = {}, {}
+
+
+def _hace_poco(cuando: dict, sheet_id: str, seg: float) -> bool:
+    _t0 = cuando.get(sheet_id)
+    return _t0 is not None and time.monotonic() - _t0 < seg
+
+
+def _lote(sheet_id: str = "") -> dict:
+    """El lote del libro, o `{}` si AHORA no se puede leer (y entonces `registros` prueba con la hoja suelta)."""
+    sheet_id = sheet_id or timeclock.sheet_id_para("Sheet1")
+    if _hace_poco(_FALLO_LOTE, sheet_id, LOTE_SIN_INSISTIR_S):
+        return {}
     try:
-        hay = _existentes(sheet_id)
-        # v465: se pide el titulo que EXISTE (el nuevo o, mientras el libro no se
-        # haya renombrado, el viejo) y se devuelve bajo el nombre CANONICO, para
-        # que `registros("Projects")` funcione con el libro en cualquiera de los
-        # dos estados. Sin esto el lote se saltaria esas hojas y cada una costaria
-        # una llamada suelta — el problema que v339 vino a quitar.
-        _reales = {}
-        for h in HOJAS_LECTURA:
-            r = timeclock.titulo_real(h, sheet_id)
-            if r.strip().lower() in hay:
-                _reales[r] = h
-        if not _reales:
-            return {}
-        # `values_batch_get` acepta A1 por hoja. Sin límite de columna: trae lo que haya.
-        rangos = [f"'{r}'" for r in _reales]
-        r = lib.values_batch_get(rangos)
-        out = {}
-        for tramo in (r.get("valueRanges") or []):
-            # el rango vuelve como "'Hoja'!A1:Z99" → recuperamos el título
-            rng = str(tramo.get("range", ""))
-            titulo = rng.split("!")[0].strip("'")
-            out[_reales.get(titulo, titulo)] = tramo.get("values") or []
+        out = _lote_leido(sheet_id)
+        _FALLO_LOTE.pop(sheet_id, None)
         return out
     except Exception as e:
+        _FALLO_LOTE[sheet_id] = time.monotonic()
         # Si el lote falla (una hoja que aún no existe, un hipo de la API), NO se
         # rompe nada: `registros()` cae al lector de siempre, hoja por hoja.
         logger.warning("hojas: el lote falló, se lee hoja por hoja: %s", e)
@@ -354,6 +383,16 @@ def _lote(sheet_id: str = "") -> dict:
         except Exception:
             pass
         return {}
+
+
+def _olvidar_lote(*sheet_id) -> None:
+    """Quien invalida quiere leer YA: se olvida también el fallo de hace un momento. Con un libro, solo el suyo."""
+    _lote_leido.clear(*sheet_id)
+    for d in (_FALLO_LOTE, _FALLO_SUELTA):
+        d.pop(sheet_id[0], None) if sheet_id else d.clear()
+
+
+_lote.clear = _olvidar_lote              # lo usan `invalidar` y `_aparecio`
 
 
 def invalidar(titulo: str = "", grupo: str = None):
@@ -405,6 +444,9 @@ def registros(titulo: str, cabeceras=None, grupo: str = None):
     rellenan con "" hasta la cabecera.
 
     Si la hoja no vino en el lote, cae al camino de siempre (una llamada suya).
+
+    ⚠️ v769 · Tres respuestas distintas, y antes eran la misma: las filas; `[]` (o `None` sin cabeceras) si la hoja está
+    vacía o no existe; y `LecturaFallida` si NO SE PUDO LEER.
     """
     sid = timeclock.sheet_id_para(titulo, grupo)
     datos = _lote(sid).get(titulo)
@@ -413,28 +455,35 @@ def registros(titulo: str, cabeceras=None, grupo: str = None):
     if datos is None and cabeceras is None and _aparecio(sid, titulo):
         datos = _lote(sid).get(titulo)
     if datos is None:
+        return _suelta(sid, titulo, cabeceras, grupo)
+    # ⚠️ v468: se canoniza la CABECERA (una vez), no fila a fila: asi el codigo ve siempre el nombre nuevo, tenga el libro
+    # el viejo o el nuevo. ⚠️ v469: y despues los VALORES, solo en las columnas de negocio (`valores.canonizar` espera
+    # las claves ya canonizadas).
+    return _a_registros(datos, titulo)
+
+
+def _suelta(sid: str, titulo: str, cabeceras, grupo):
+    """v769 · La hoja que no vino en el lote, leída por su cuenta. `None` (sin cabeceras) = no existe todavía."""
+    if _hace_poco(_FALLO_SUELTA, sid, SUELTA_SIN_INSISTIR_S):
+        fallos.anotar(titulo)
+        raise LecturaFallida(texto_lectura())
+    try:
         if cabeceras is None:
-            return None                   # que el llamador use su propio lector
-        try:
-            w = timeclock.get_sheet(titulo, tuple(cabeceras), grupo=grupo)
-            return valores.canonizar(
-                columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), titulo)
-        except Exception as e:
-            logger.warning("hojas: lectura suelta de %s falló: %s", titulo, e)
-            return []
-    if not datos:
-        return []
-    # ⚠️ v468: se canoniza la CABECERA (una vez), no fila a fila: asi el codigo ve
-    # siempre el nombre nuevo, tenga el libro el viejo o el nuevo.
-    cab = [columnas.canon(str(c)) for c in datos[0]]
-    n = len(cab)
-    out = []
-    for fila in datos[1:]:
-        vals = [str(v) for v in fila[:n]] + [""] * max(0, n - len(fila))
-        out.append(dict(zip(cab, vals)))
-    # ⚠️ v469: y despues los VALORES, solo en las columnas de negocio. El orden
-    # importa: `valores.canonizar` espera las claves ya canonizadas.
-    return valores.canonizar(out, titulo)
+            # ⚠️ Sin cabeceras NO se crea la pestaña (v145, v590): solo se lee si ya existe. Hasta v768 se contestaba
+            # `None` sin mirar, así que bastaba con que fallara el LOTE para que Absences, StageProgress o Claims
+            # salieran vacías con el resto de la app bien.
+            w = (timeclock._libro(sid)[0] or {}).get(timeclock.titulo_real(titulo, sid).strip().lower())
+            if w is None:
+                return None
+            return _a_registros(w.get_all_values(), titulo)
+        w = timeclock.get_sheet(titulo, tuple(cabeceras), grupo=grupo)
+        return valores.canonizar(
+            columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), titulo)
+    except Exception as e:
+        _FALLO_SUELTA[sid] = time.monotonic()
+        fallos.anotar(titulo)
+        logger.warning("hojas: lectura suelta de %s falló: %s", titulo, e)
+        raise LecturaFallida(texto_lectura()) from e
 
 
 # ── Leer y escribir VARIAS hojas en una llamada, para GUARDAR (v528) ──────────
@@ -567,7 +616,7 @@ def ids_referenciados(prefijo: str, propia: str = "", sheet_id: str = "") -> set
 
     ⚠️ v581 · **TODAS las hojas del libro, no una lista.** Hasta aquí se miraban las del
     lote (`HOJAS_LECTURA`) más la auditoría, y la lista envejeció exactamente como avisa
-    el párrafo de arriba: `PreStarts` no está en el lote (su lector va aparte) y apunta
+    el párrafo de arriba: `PreStarts` no estaba en el lote (hasta v769) y apunta
     a obras (PS-0002 → PRJ-0015 en cliente1). Borrada la obra, el ID se habría
     reutilizado y la obra nueva habría heredado el Pre-Start de otra. Los títulos salen
     del índice del libro (0 llamadas), así que la hoja que se añada mañana entra sola.

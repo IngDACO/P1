@@ -23,6 +23,7 @@ import streamlit as st
 
 from core import clock
 from core import flash
+from core.fallos import LecturaFallida
 from core import theme as T
 from core.i18n import t
 from core.num import dmy, num as _num
@@ -137,7 +138,11 @@ def _hacer(acc, grupo) -> tuple:
         if not ok:
             return ok, msg
         from core.projects_ui import _ir_a_facturar
-        _ir_a_facturar(acc["id"], grupo)
+        try:
+            _ir_a_facturar(acc["id"], grupo)
+        except LecturaFallida as e:          # v769 · el trabajo YA está cerrado: no se dice que falló
+            logger.warning("necesita_ui: la factura de %s: %s", acc["id"], e)
+            return True, t("Job {j} closed. Its invoice could not be prepared just now: open the job to invoice it.", j=acc["id"])
         return True, t("Job {j} closed. Its invoice, ready to check:", j=acc["id"])
     if a == "programar":
         from core import jobs as J
@@ -685,7 +690,7 @@ def _panel(x, grupo, filas, eq, abiertas) -> None:
 def render(grupo, filas, d, eq=None) -> None:
     from core import operaciones_ui as OU
     _hacer_pendiente(grupo)
-    items, limpio = OU.necesita(grupo, filas, d or {})
+    items, limpio, sin_ver = OU.revisar(grupo, filas, d)
     slugs = [x["slug"] for x in items]
     abierta = st.session_state.get(ABIERTA)
     if abierta not in slugs:
@@ -702,8 +707,14 @@ def render(grupo, filas, d, eq=None) -> None:
             for x in vis) + "</style>", unsafe_allow_html=True)
         _r = sum(1 for x in items if x["tono"] == "rojo")
         OU._titulo(t("Needs you today"), t("{r} urgent · {n} in all", r=_r, n=len(items)) if items else "")
+        if sin_ver:                    # v769 · INI-07: lo que no se pudo mirar se dice; no cuenta como «todo bien»
+            st.caption(t(":material/sync_problem: Could not check: {l}. Try again in a minute.", l=" · ".join(sin_ver)))
         if not items:
-            st.success(t(":material/check_circle: Nothing needs you right now."))
+            if not sin_ver:
+                st.success(t(":material/check_circle: Nothing needs you right now."))
+            elif limpio:
+                st.markdown(f"<div class='ops-ok'>✓ {OU._esc(t('All clear'))}: {OU._esc(' · '.join(limpio))}</div>",
+                            unsafe_allow_html=True)
             return
         for x in vis:
             s = x["slug"]
