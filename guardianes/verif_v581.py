@@ -5,6 +5,7 @@
      siguiente heredaba lo que apuntara al viejo. Visto en cliente1: la auditoría guarda
      COT-0001…0003 de cotizaciones de prueba borradas, y la primera REAL habría sido otra
      vez la COT-0001. → todos por `hojas.siguiente_id_libre` (v427), con su respaldo.
+     ⚠️ v768 · A16 (Codex): SIN respaldo: sin la lectura fresca no hay ID (§1 lo afirma así desde entonces).
   2. ⚠️ `ids_referenciados` miraba una LISTA de hojas (las del lote + la auditoría) y la
      lista envejeció: `PreStarts` no va en el lote y apunta a obras (PS-0002 → PRJ-0015 en
      cliente1). → TODAS las hojas del libro, por su título real.
@@ -15,6 +16,9 @@
      cotizaciones contaban desde CERO y emitían un ID que existe (FAC-0001 otra vez) → a la
      caché. Y los movimientos de inventario y las nóminas sacaban el máximo de la caché
      (regla v323) → fresco.
+     ⚠️ v768 · A16 (Codex): tampoco a la caché, que también puede ir atrasada (un ID ya usado): sin la
+     lectura fresca NO hay ID (`hojas.SinIDs`) y la pantalla dice «Could not check the existing IDs;
+     try again», sin escribir nada.
   5. StageProgress: `SP-<obra>-<etapa>-<posición en el lote>` se repetía entre dos
      confirmaciones de la misma etapa → sigue al mayor de la obra.
   6. ⚠️ La tarjeta que caía sola a la última fila se estiraba a TODO el ancho (medido en
@@ -73,42 +77,58 @@ from core import projects as P, stage_progress as SP                        # no
 _HELPERS = ("siguiente_id_libre", "siguientes_ids_libres")
 
 # ═════════════════════════════════════════════════════════════════
-print("1. Barrido: ningún ID numerado sale de `max + 1` fuera del respaldo")
+print("1. Barrido: ningún ID numerado se arma fuera de `hojas.py` (v768 · A16: tampoco de respaldo)")
 # Un ID numerado es un f-string que EMPIEZA por «PREFIJO-» y sigue con un número con
 # ceros (`{…:04d}`). Fuera de `hojas.py` solo puede vivir dentro de un `except` cuyo `try`
-# llama al helper: es el respaldo de cuando la comprobación falla, nada más.
-_vistos, _malos = 0, []
-for _f in sorted(os.listdir(os.path.join(RAIZ, "core"))):
-    if not _f.endswith(".py") or _f == "hojas.py":
-        continue
-    _a = ast.parse(_src("core/" + _f))
-    _padre = {h: n for n in ast.walk(_a) for h in ast.iter_child_nodes(n)}
-    for n in ast.walk(_a):
-        if not (isinstance(n, ast.JoinedStr) and len(n.values) > 1):
-            continue
-        v0, v1 = n.values[0], n.values[1]
-        if not (isinstance(v0, ast.Constant) and isinstance(v0.value, str)
-                and re.fullmatch(r"[A-Z]{1,4}-", v0.value)
-                and isinstance(v1, ast.FormattedValue) and v1.format_spec is not None):
-            continue
-        _spec = "".join(c.value for c in v1.format_spec.values if isinstance(c, ast.Constant))
-        if not re.fullmatch(r"0\d+d", _spec):
-            continue
-        _vistos += 1
-        x, _bien = n, False
-        while x in _padre:
-            x = _padre[x]
-            if isinstance(x, ast.ExceptHandler):
-                _try = _padre.get(x)
-                _bien = isinstance(_try, ast.Try) and any(
-                    isinstance(c, ast.Call)
-                    and getattr(c.func, "attr", getattr(c.func, "id", "")) in _HELPERS
-                    for b in _try.body for c in ast.walk(b))
-                break
-        if not _bien:
-            _malos.append("%s:%d %s" % (_f, n.lineno, ast.unparse(n)))
-chk("el barrido ve los generadores (>= 18 IDs numerados)", _vistos >= 18, _vistos)
-chk("⚠️ TODOS son el respaldo de un `try` que llama al helper", not _malos, _malos)
+# llama al helper: es el respaldo de cuando la comprobación falla, nada más (hasta v767: desde v768, A16, ni ahí).
+def _barre(fuentes):
+    """[(nombre, fuente)] → (vistos, malos): los IDs numerados armados a mano, y los que NO son el respaldo de un
+    `try` que llama al helper."""
+    vistos, malos = [], []
+    for _f, _s in fuentes:
+        _a = ast.parse(_s)
+        _padre = {h: n for n in ast.walk(_a) for h in ast.iter_child_nodes(n)}
+        for n in ast.walk(_a):
+            if not (isinstance(n, ast.JoinedStr) and len(n.values) > 1):
+                continue
+            v0, v1 = n.values[0], n.values[1]
+            if not (isinstance(v0, ast.Constant) and isinstance(v0.value, str)
+                    and re.fullmatch(r"[A-Z]{1,4}-", v0.value)
+                    and isinstance(v1, ast.FormattedValue) and v1.format_spec is not None):
+                continue
+            _spec = "".join(c.value for c in v1.format_spec.values if isinstance(c, ast.Constant))
+            if not re.fullmatch(r"0\d+d", _spec):
+                continue
+            _txt = "%s:%d %s" % (_f, n.lineno, ast.unparse(n))
+            vistos.append(_txt)
+            x, _bien = n, False
+            while x in _padre:
+                x = _padre[x]
+                if isinstance(x, ast.ExceptHandler):
+                    _try = _padre.get(x)
+                    _bien = isinstance(_try, ast.Try) and any(
+                        isinstance(c, ast.Call)
+                        and getattr(c.func, "attr", getattr(c.func, "id", "")) in _HELPERS
+                        for b in _try.body for c in ast.walk(b))
+                    break
+            if not _bien:
+                malos.append(_txt)
+    return vistos, malos
+
+
+_vistos, _malos = _barre([(_f, _src("core/" + _f)) for _f in sorted(os.listdir(os.path.join(RAIZ, "core")))
+                          if _f.endswith(".py") and _f != "hojas.py"])
+# ⚠️ v768 · A16 (Codex; caducado A PROPÓSITO, decisión del usuario): «el barrido ve los generadores (>= 18)» contaba
+# los RESPALDOS, el `max + 1` de un `except` cuyo `try` llamaba al helper. Ese respaldo daba un ID sin haber leído
+# la hoja (o de la caché, que puede ir atrasada); ahora sin la lectura fresca no hay ID (`hojas.SinIDs`), así que
+# fuera de `hojas.py` no se arma NINGUNO, tampoco de respaldo. La sonda prueba que el barrido los sigue viendo.
+_SONDA = ('def g(ws, mx):\n    try:\n        return siguiente_id_libre("TRB-", mx)\n'
+          '    except Exception:\n        return f"TRB-{mx + 1:04d}"\n'
+          'def k(mx):\n    return f"COT-{mx + 1:04d}"\n')
+_sv, _sm = _barre([("sonda.py", _SONDA)])
+chk("la sonda: el barrido ve los IDs armados a mano (el de respaldo y el suelto) y señala el suelto",
+    len(_sv) == 2 and len(_sm) == 1 and _sm[0].startswith("sonda.py:7 "), (_sv, _sm))
+chk("⚠️ v768 · A16: fuera de `hojas.py` no se arma NINGÚN ID numerado, ni de respaldo", not _vistos, _vistos)
 
 # ═════════════════════════════════════════════════════════════════
 print("\n2. `siguientes_ids_libres`: N IDs, UNA lectura")
@@ -185,6 +205,17 @@ chk("los títulos salen del índice del libro (0 llamadas)",
 
 # ═════════════════════════════════════════════════════════════════
 print("\n4. Cada generador salta lo referenciado (hojas falsas)")
+
+
+def _sin_ids(f):
+    """v768 · A16: (True, …) si `f()` se NIEGA con `hojas.SinIDs`; (False, lo que dio) si da un ID o falla de otra
+    forma (un `RuntimeError` del 429 que se escapa tampoco vale: la pantalla no sabría decirlo)."""
+    try:
+        return False, f()
+    except H.SinIDs:
+        return True, "SinIDs"
+    except Exception as e:
+        return False, "%s: %s" % (type(e).__name__, e)
 
 
 class _WS:
@@ -287,8 +318,10 @@ try:
     _wp2 = _WS(["NOM-0003"], rompe=True)
     PR._ws = lambda: (_wp2, None)
     _poner(PR, "_records", lambda: [{"ID": "NOM-0009"}])
-    chk("NOM: si la lectura fresca falla, el máximo sale de la caché (9), no de cero",
-        PR._max_num() == 9, PR._max_num())
+    # ⚠️ v768 · CADUCADO a propósito (A16): sin la lectura fresca, NINGÚN número (`hojas.SinIDs`); la caché sigue
+    # sustituida: si se volviera a ella, saldría 9 y esto se pondría rojo.
+    _ok, _r = _sin_ids(PR._max_num)
+    chk("NOM: si la lectura fresca falla, NINGÚN número (`SinIDs`), ni el de la caché (9) ni desde cero", _ok, _r)
 
     # Roster en lote: filas 0003 y 0004 (dos filas) — con `len(vals)` salía ROS-0004, que EXISTE
     _wr = _WS(["ROS-0003", "ROS-0004"])
@@ -306,28 +339,36 @@ finally:
     H.ids_referenciados = _oir
 
 # ═════════════════════════════════════════════════════════════════
-print("\n5. ⚠️ Si la lectura fresca falla: a la CACHÉ, nunca desde cero")
+print("\n5. ⚠️ Si la lectura fresca falla: NINGÚN ID (`hojas.SinIDs`), ni de la caché ni desde cero")
+# ⚠️ v768 · CADUCADO a propósito (A16, Codex AFL05/AJL05/AKL05/ALL05): hasta v767, con la lectura fresca fallida se
+# caía a la caché de 120 s, que también puede ir atrasada (un ID ya usado). Ahora no se da ID y la pantalla dice «Could
+# not check the existing IDs; try again», sin escribir nada. La caché sigue sustituida a propósito: si un generador
+# volviera a ella, saldría su ID (FAC-0008…) y esto se pondría rojo.
 H.ids_referenciados = lambda *a, **k: set()
 try:
     _poner(INVC, "_ws", lambda: (_WS([], rompe=True), None))
     _poner(INVC, "_records", lambda: [{"ID": "FAC-0007"}])
-    chk("FAC: con 0007 en la caché → FAC-0008 (antes FAC-0001, que existe)",
-        INVC._next_id() == "FAC-0008", INVC._next_id())
+    _ok, _r = _sin_ids(INVC._next_id)
+    chk("FAC: sin leer la hoja, NINGÚN ID (ni FAC-0008 de la caché ni FAC-0001, que existe)", _ok, _r)
     _poner(INV, "_ws", lambda title=None: (_WS([], rompe=True), None))
     _poner(INV, "_records", lambda title: [{"ID": "ACT-0005"}] if title == INV.ACTIVOS_SHEET
            else [{"ID": "MOV-0011"}])
-    chk("ACT → ACT-0006", INV._next_id() == "ACT-0006", INV._next_id())
-    chk("MOV → MOV-0012", INV._next_mov_id() == "MOV-0012", INV._next_mov_id())
+    _ok, _r = _sin_ids(INV._next_id)
+    chk("ACT: ninguno (ni ACT-0006 de la caché)", _ok, _r)
+    _ok, _r = _sin_ids(INV._next_mov_id)
+    chk("MOV: ninguno (ni MOV-0012)", _ok, _r)
     _poner(ORD, "_ws", lambda: _WS([], rompe=True))
     _poner(ORD, "_records", lambda: [{"ID": "ORD-00004"}])
-    chk("ORD → ORD-00005", ORD._next_id() == "ORD-00005", ORD._next_id())
+    _ok, _r = _sin_ids(ORD._next_id)
+    chk("ORD: ninguno (ni ORD-00005)", _ok, _r)
     _poner(CAT, "_ws", lambda: _WS([], rompe=True))
     _poner(CAT, "_records", lambda: [{"ID": "CAT-00009"}])
-    chk("CAT → CAT-00010", CAT._next_id() == "CAT-00010", CAT._next_id())
+    _ok, _r = _sin_ids(CAT._next_id)
+    chk("CAT: ninguno (ni CAT-00010)", _ok, _r)
     _poner(Q, "_ws", lambda: _WS([], rompe=True))
     _poner(Q, "_records", lambda: [{"ID": "COT-0006", "Number": "0004"}])
-    chk("COT: el ID y el número salen de la caché (6 y 4), no de cero",
-        Q._ids_frescos() == (6, 4), Q._ids_frescos())
+    _ok, _r = _sin_ids(Q._ids_frescos)
+    chk("COT: ni el ID ni el número (ni los de la caché, 6 y 4, ni desde cero)", _ok, _r)
     # ⚠️ El NÚMERO de factura (el impreso y el de Xero) salía de la caché: atrasada, dos
     # facturas con el mismo número. La hoja dice 0005 y la caché aún 0004 → 0006.
     class _WSF(_WS):
@@ -342,8 +383,8 @@ try:
     chk("⚠️ número de factura: FRESCO (la hoja ya tiene la 0005 → 6), no la caché (→ 5)",
         INVC._next_numero("g") == 6, INVC._next_numero("g"))
     INVC._ws = lambda: (_WSF([], rompe=True), None)
-    chk("...y si la lectura falla, la caché (5), no desde cero",
-        INVC._next_numero("g") == 5, INVC._next_numero("g"))
+    _ok, _r = _sin_ids(lambda: INVC._next_numero("g"))
+    chk("...y si la lectura falla, NINGÚN número (ni el 5 de la caché ni desde cero)", _ok, _r)
     _mv = _func("core/inventory.py", "_next_mov_id")
     chk("MOV lee FRESCO (`_ids_frescos`), no la caché de 120 s (v323)",
         "_ids_frescos" in ast.unparse(_mv) and "_records" not in ast.unparse(_mv))

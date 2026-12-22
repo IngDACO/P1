@@ -330,11 +330,9 @@ def _next_id(recs) -> str:
         if _v.startswith("FC-"):
             mx = max(mx, int(_num(_v[3:]) or 0))
     from core import hojas
-    try:
-        return hojas.siguiente_id_libre("FC-", mx, propia=SHEET)
-    except Exception as e:                       # nunca impedir registrarlo
-        logger.warning("falsecar._next_id: %s", e)
-        return "FC-%04d" % (mx + 1)
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    return hojas.siguiente_id_libre("FC-", mx, propia=SHEET)
 
 
 def filename_for(fecha, iniciales="") -> str:
@@ -380,67 +378,75 @@ def submit(data: dict) -> dict:
     if w is None:
         res["error"] = t("Could not open the false car sheet.")
         return res
-    try:
-        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-    except Exception as e:
-        res["error"] = f"{t('Could not record the checklist')}: {e}"
-        return res
-    # Uno por obra y día: el segundo que llega lo firma, no lo rehace.
-    if any(str(r.get("ProjectID", "")).strip() == pid and _parse_date(r.get("Date")) == dia
-           for r in recs):
-        res["error"] = t("This project already has the checklist for that day.")
-        return res
-    cid = _next_id(recs)
-    nombre, iniciales = str(data.get("nombre", "")), str(data.get("iniciales", ""))
-    usuario = str(data.get("usuario", ""))
-    hora = str(data.get("hora", "") or clock.now(grupo).strftime("%H:%M"))
-    fallos = [_NUMERO[k] for k, _x in CHECKS if resultados[k]["res"] == FALLA]
-    res["fallos"] = fallos
+    from core import hojas
+    # ⚠️ v768 · D3 (Codex AAL05): la obra y el día quedan APARTADOS mientras se guarda (`hojas.en_curso`): la comprobación
+    # de abajo es FRESCA, pero entre ella y la fila sube el PDF a Drive, y un doble envío sacaba dos del mismo día.
+    with hojas.en_curso(w, ("falsecar", pid, str(dia))) as _libre:
+        if not _libre:
+            res["error"] = t("This checklist is being recorded right now (it was just sent): wait a moment and look "
+                             "at the list.")
+            return res
+        try:
+            recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+        except Exception as e:
+            res["error"] = f"{t('Could not record the checklist')}: {e}"
+            return res
+        # Uno por obra y día: el segundo que llega lo firma, no lo rehace.
+        if any(str(r.get("ProjectID", "")).strip() == pid and _parse_date(r.get("Date")) == dia
+               for r in recs):
+            res["error"] = t("This project already has the checklist for that day.")
+            return res
+        cid = _next_id(recs)
+        nombre, iniciales = str(data.get("nombre", "")), str(data.get("iniciales", ""))
+        usuario = str(data.get("usuario", ""))
+        hora = str(data.get("hora", "") or clock.now(grupo).strftime("%H:%M"))
+        fallos = [_NUMERO[k] for k, _x in CHECKS if resultados[k]["res"] == FALLA]
+        res["fallos"] = fallos
 
-    try:
-        from core import falsecar_pdf
-        pdf = falsecar_pdf.generate_pdf({**data, "id": cid, "fecha": dia, "hora": hora})
-    except Exception as e:
-        res["error"] = f"{t('Could not generate the PDF')}: {e}"
-        return res
-    fname = filename_for(dia, iniciales)
-    try:                                         # v694 · H9: el mismo nombre en Files, no
-        from core import projects as _Pn
-        fname = _Pn.nombre_libre(pid, fname)
-    except Exception as e:
-        logger.warning("falsecar: no se pudo comprobar el nombre: %s", e)
-    res["pdf"], res["filename"] = pdf, fname
+        try:
+            from core import falsecar_pdf
+            pdf = falsecar_pdf.generate_pdf({**data, "id": cid, "fecha": dia, "hora": hora})
+        except Exception as e:
+            res["error"] = f"{t('Could not generate the PDF')}: {e}"
+            return res
+        fname = filename_for(dia, iniciales)
+        try:                                         # v694 · H9: el mismo nombre en Files, no
+            from core import projects as _Pn
+            fname = _Pn.nombre_libre(pid, fname)
+        except Exception as e:
+            logger.warning("falsecar: no se pudo comprobar el nombre: %s", e)
+        res["pdf"], res["filename"] = pdf, fname
 
-    drive_id = ""
-    try:
-        from core import drive_store
-        from core import projects
-        if pid and drive_store.is_available():
-            drive_id = drive_store.upload(pid, fname, pdf, "application/pdf")
-            # v742 · en Drive y en la fila, pero sin su línea en Files: se dice (`sin_files`), no se calla
-            _okd, _md = projects.add_document(pid, fname, "falsecar", drive_id, usuario)
-            if not _okd:
-                logger.warning("falsecar: %s está en Drive pero no en Files: %s", drive_id, _md)
-                res["sin_files"] = True
-    except Exception as e:
-        logger.warning("falsecar: archivado en Drive falló: %s", e)
-    res["drive_id"] = drive_id
+        drive_id = ""
+        try:
+            from core import drive_store
+            from core import projects
+            if pid and drive_store.is_available():
+                drive_id = drive_store.upload(pid, fname, pdf, "application/pdf")
+                # v742 · en Drive y en la fila, pero sin su línea en Files: se dice (`sin_files`), no se calla
+                _okd, _md = projects.add_document(pid, fname, "falsecar", drive_id, usuario)
+                if not _okd:
+                    logger.warning("falsecar: %s está en Drive pero no en Files: %s", drive_id, _md)
+                    res["sin_files"] = True
+        except Exception as e:
+            logger.warning("falsecar: archivado en Drive falló: %s", e)
+        res["drive_id"] = drive_id
 
-    _firma = {"name": nombre, "initial": iniciales, "firmado": bool(data.get("firma")), "hora": hora}
-    if usuario:
-        _firma["usuario"] = usuario
-    try:
-        # ⚠️ La firma va solo al PDF, como en el Pre-Start (v383): en la hoja, QUE firmó.
-        w.append_row([cid, pid, grupo, dia.strftime("%Y-%m-%d"), hora,
-                      json.dumps(resultados, ensure_ascii=False),
-                      ",".join(str(n) for n in fallos),
-                      json.dumps([_firma], ensure_ascii=False), fname, drive_id, usuario,
-                      clock.now(grupo).strftime("%Y-%m-%d %H:%M")], value_input_option="RAW")
-    except Exception as e:
-        res["error"] = f"{t('Could not record the checklist')}: {e}"
-        return res
-    _invalidate()
-    res["ok"], res["id"] = True, cid
+        _firma = {"name": nombre, "initial": iniciales, "firmado": bool(data.get("firma")), "hora": hora}
+        if usuario:
+            _firma["usuario"] = usuario
+        try:
+            # ⚠️ La firma va solo al PDF, como en el Pre-Start (v383): en la hoja, QUE firmó.
+            w.append_row([cid, pid, grupo, dia.strftime("%Y-%m-%d"), hora,
+                          json.dumps(resultados, ensure_ascii=False),
+                          ",".join(str(n) for n in fallos),
+                          json.dumps([_firma], ensure_ascii=False), fname, drive_id, usuario,
+                          clock.now(grupo).strftime("%Y-%m-%d %H:%M")], value_input_option="RAW")
+        except Exception as e:
+            res["error"] = f"{t('Could not record the checklist')}: {e}"
+            return res
+        _invalidate()
+        res["ok"], res["id"] = True, cid
 
     # ⚠️ UNA alarma con todos los puntos, no una por punto: `report_problem` también avisa (v373).
     if fallos:
@@ -470,67 +476,69 @@ def firmar(cid: str, grupo: str, nombre: str, iniciales: str = "", firma_png=Non
     if w is None:
         res["error"] = t("Could not open the false car sheet.")
         return res
-    filas = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))   # FRESCO (v323)
-    idx = next((i for i, r in enumerate(filas) if str(r.get("ID", "")).strip() == cid), -1)
-    if idx < 0:
-        res["error"] = t("Checklist not found.")
-        return res
-    fila = filas[idx]
-    hora = clock.now(grupo).strftime("%H:%M")
-    pid, drive_id = str(fila.get("ProjectID", "")), str(fila.get("DriveID", "") or "")
-    try:
-        asist = json.loads(fila.get("Signers", "") or "[]")
-    except Exception:
-        asist = []
-    # v637 · Ya consta: es un sí, sin otra fila ni otro anexo (un doble toque).
-    from core.prestart import ya_firmo
-    if ya_firmo(asist, nombre, usuario):
-        res["ok"], res["archivado"] = True, True
-        return res
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        filas = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))   # FRESCO (v323)
+        idx = next((i for i, r in enumerate(filas) if str(r.get("ID", "")).strip() == cid), -1)
+        if idx < 0:
+            res["error"] = t("Checklist not found.")
+            return res
+        fila = filas[idx]
+        hora = clock.now(grupo).strftime("%H:%M")
+        pid, drive_id = str(fila.get("ProjectID", "")), str(fila.get("DriveID", "") or "")
+        try:
+            asist = json.loads(fila.get("Signers", "") or "[]")
+        except Exception:
+            asist = []
+        # v637 · Ya consta: es un sí, sin otra fila ni otro anexo (un doble toque).
+        from core.prestart import ya_firmo
+        if ya_firmo(asist, nombre, usuario):
+            res["ok"], res["archivado"] = True, True
+            return res
 
-    # El PDF nuevo ANTES de tocar la fila, y el viejo se borra DESPUÉS (lección de v343).
-    nuevo_id = ""
-    _reg = True                     # v742 · ¿el PDF nuevo tiene su línea en Files?
-    try:
-        from core import drive_store
-        from core import prestart_pdf
-        from core import projects
-        anexo = prestart_pdf.generate_anexo_firmas_pdf({
-            "marca": grupo, "ps_id": cid, "fecha": str(fila.get("Date", "")), "proyecto": pid,
-            "location": "", "etiqueta": d("False car"),
-            "titulo": d("SIGNATURE ADDENDUM — people who signed after this check"),
-            "sub": d("These people arrived after this daily check and signed it on arrival."),
-            "nota": d("This addendum does not modify the original checklist: it is attached to "
-                      "it. Each signature keeps the time it was taken."),
-            "firmas": [{"name": nombre, "initial": iniciales, "sig": firma_png, "hora": hora}]})
-        if drive_id and drive_store.is_available():
-            from pypdf import PdfReader, PdfWriter
-            wr = PdfWriter()
-            for _b in (drive_store.download(drive_id), anexo):
-                for p in PdfReader(io.BytesIO(_b)).pages:
-                    wr.add_page(p)
-            out = io.BytesIO()
-            wr.write(out)
-            fname = str(fila.get("File", "")) or f"{cid}.pdf"
-            nuevo_id = drive_store.upload(pid, fname, out.getvalue(), "application/pdf")
-            _reg, _md = projects.add_document(pid, fname, "falsecar", nuevo_id, usuario or nombre)
-            if not _reg:          # v742 · el viejo se queda en Files (abajo)
-                logger.warning("falsecar.firmar: el PDF nuevo %s no entró en Files: %s", nuevo_id, _md)
-    except Exception as e:                                        # noqa: BLE001
-        logger.warning("falsecar.firmar: no se pudo rehacer el PDF: %s", e)
+        # El PDF nuevo ANTES de tocar la fila, y el viejo se borra DESPUÉS (lección de v343).
+        nuevo_id = ""
+        _reg = True                     # v742 · ¿el PDF nuevo tiene su línea en Files?
+        try:
+            from core import drive_store
+            from core import prestart_pdf
+            from core import projects
+            anexo = prestart_pdf.generate_anexo_firmas_pdf({
+                "marca": grupo, "ps_id": cid, "fecha": str(fila.get("Date", "")), "proyecto": pid,
+                "location": "", "etiqueta": d("False car"),
+                "titulo": d("SIGNATURE ADDENDUM — people who signed after this check"),
+                "sub": d("These people arrived after this daily check and signed it on arrival."),
+                "nota": d("This addendum does not modify the original checklist: it is attached to "
+                          "it. Each signature keeps the time it was taken."),
+                "firmas": [{"name": nombre, "initial": iniciales, "sig": firma_png, "hora": hora}]})
+            if drive_id and drive_store.is_available():
+                from pypdf import PdfReader, PdfWriter
+                wr = PdfWriter()
+                for _b in (drive_store.download(drive_id), anexo):
+                    for p in PdfReader(io.BytesIO(_b)).pages:
+                        wr.add_page(p)
+                out = io.BytesIO()
+                wr.write(out)
+                fname = str(fila.get("File", "")) or f"{cid}.pdf"
+                nuevo_id = drive_store.upload(pid, fname, out.getvalue(), "application/pdf")
+                _reg, _md = projects.add_document(pid, fname, "falsecar", nuevo_id, usuario or nombre)
+                if not _reg:          # v742 · el viejo se queda en Files (abajo)
+                    logger.warning("falsecar.firmar: el PDF nuevo %s no entró en Files: %s", nuevo_id, _md)
+        except Exception as e:                                        # noqa: BLE001
+            logger.warning("falsecar.firmar: no se pudo rehacer el PDF: %s", e)
 
-    _nuevo = {"name": str(nombre), "initial": str(iniciales or ""), "firmado": bool(firma_png),
-              "hora": hora, "tarde": True}
-    if str(usuario or "").strip():
-        _nuevo["usuario"] = str(usuario).strip()
-    asist.append(_nuevo)
-    try:
-        w.update_cell(idx + 2, _COL["Signers"], json.dumps(asist, ensure_ascii=False))
-        if nuevo_id:
-            w.update_cell(idx + 2, _COL["DriveID"], nuevo_id)
-    except Exception as e:                                        # noqa: BLE001
-        res["error"] = f"{t('Could not save the signature')}: {e}"
-        return res
+        _nuevo = {"name": str(nombre), "initial": str(iniciales or ""), "firmado": bool(firma_png),
+                  "hora": hora, "tarde": True}
+        if str(usuario or "").strip():
+            _nuevo["usuario"] = str(usuario).strip()
+        asist.append(_nuevo)
+        try:
+            w.update_cell(idx + 2, _COL["Signers"], json.dumps(asist, ensure_ascii=False))
+            if nuevo_id:
+                w.update_cell(idx + 2, _COL["DriveID"], nuevo_id)
+        except Exception as e:                                        # noqa: BLE001
+            res["error"] = f"{t('Could not save the signature')}: {e}"
+            return res
     _invalidate()
 
     # ⚠️ v742 · como el Pre-Start: solo si el nuevo entró en Files, y el archivo viejo solo si su línea se fue
@@ -558,10 +566,12 @@ def borrar_de_obra(pid) -> int:
     w = _ws()
     if w is None:
         return 0
-    filas = [i + 2 for i, r in enumerate(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])))
-             if str(r.get("ProjectID", "")).strip() == str(pid)]
-    for f in sorted(filas, reverse=True):         # de abajo arriba: borrar desplaza lo de debajo
-        w.delete_rows(f)
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        filas = [i + 2 for i, r in enumerate(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])))
+                 if str(r.get("ProjectID", "")).strip() == str(pid)]
+        for f in sorted(filas, reverse=True):         # de abajo arriba: borrar desplaza lo de debajo
+            w.delete_rows(f)
     if filas:
         _invalidate()
     return len(filas)

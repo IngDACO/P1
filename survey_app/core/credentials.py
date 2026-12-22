@@ -304,12 +304,10 @@ def _next_id(recs) -> str:
                 mx = max(mx, int(i.split("-")[1]))
             except Exception:
                 pass
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("CR-", mx, propia=SHEET)
-    except Exception as e:
-        logger.warning("credentials: no se pudo comprobar IDs referenciados: %s", e)
-        return f"CR-{mx + 1:04d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("CR-", mx, propia=SHEET)
 
 
 def add(usuario, grupo, tipo, numero="", clase="", emision="", vencimiento="",
@@ -342,28 +340,30 @@ def update(cred_id, fields: dict) -> tuple:
     w = _ws()
     if w is None:
         return False, t("Google Sheets is not configured.")
-    try:
-        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-    except Exception as e:
-        return False, t("Error reading: {e}", e=e)
-    for i, r in enumerate(recs):
-        if str(r.get("ID", "")) == str(cred_id):
-            # v633 · Solo si se tocan estos datos: `notify_expiring` también pasa por aquí.
-            if {"Type", "Number", "ExpiryDate"} & set(fields):
-                _n = {**r, **fields}
-                _falta = falta_dato(_n.get("Type"), _n.get("Number"), _n.get("ExpiryDate"))
-                if _falta:
-                    return False, _falta
-            row = i + 2
-            batch = [{"range": f"{_col_letter(_col(k))}{row}", "values": [[str(v)]]}
-                     for k, v in fields.items() if k in HEADERS]
-            if batch:
-                try:
-                    w.batch_update(batch, value_input_option="RAW")
-                except Exception as e:
-                    return False, f"{t('Error updating')}: {e}"
-            _invalidate()
-            return True, t("Credential updated.")
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+        except Exception as e:
+            return False, t("Error reading: {e}", e=e)
+        for i, r in enumerate(recs):
+            if str(r.get("ID", "")) == str(cred_id):
+                # v633 · Solo si se tocan estos datos: `notify_expiring` también pasa por aquí.
+                if {"Type", "Number", "ExpiryDate"} & set(fields):
+                    _n = {**r, **fields}
+                    _falta = falta_dato(_n.get("Type"), _n.get("Number"), _n.get("ExpiryDate"))
+                    if _falta:
+                        return False, _falta
+                row = i + 2
+                batch = [{"range": f"{_col_letter(_col(k))}{row}", "values": [[str(v)]]}
+                         for k, v in fields.items() if k in HEADERS]
+                if batch:
+                    try:
+                        w.batch_update(batch, value_input_option="RAW")
+                    except Exception as e:
+                        return False, f"{t('Error updating')}: {e}"
+                _invalidate()
+                return True, t("Credential updated.")
     return False, t("Credential not found.")
 
 
@@ -371,25 +371,27 @@ def delete(cred_id) -> tuple:
     w = _ws()
     if w is None:
         return False, t("Google Sheets is not configured.")
-    try:
-        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-    except Exception as e:
-        return False, t("Error reading: {e}", e=e)
-    for i, r in enumerate(recs):
-        if str(r.get("ID", "")) == str(cred_id):
-            did = str(r.get("DriveID", "")).strip()
-            if did:
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+        except Exception as e:
+            return False, t("Error reading: {e}", e=e)
+        for i, r in enumerate(recs):
+            if str(r.get("ID", "")) == str(cred_id):
+                did = str(r.get("DriveID", "")).strip()
+                if did:
+                    try:
+                        from core import drive_store
+                        drive_store.delete(did)
+                    except Exception:
+                        pass
                 try:
-                    from core import drive_store
-                    drive_store.delete(did)
-                except Exception:
-                    pass
-            try:
-                w.delete_rows(i + 2)
-            except Exception as e:
-                return False, f"Error: {e}"
-            _invalidate()
-            return True, t("Credential deleted.")
+                    w.delete_rows(i + 2)
+                except Exception as e:
+                    return False, f"Error: {e}"
+                _invalidate()
+                return True, t("Credential deleted.")
     return False, t("Credential not found.")
 
 
@@ -465,19 +467,28 @@ def notify_expiring(grupo, days=DIAS_AVISO) -> int:
                 pass
         if sent_any:
             enviados += 1
-            marcar.append(i + 2)
+            marcar.append(str(r.get("ID", "")))      # v768 · D3: por su ID, no por la fila (se sella al final)
 
     # ⚠️ v323: esto era UN `update_cell` por credencial DENTRO del bucle, y
     # `notify_expiring` corre en CADA login de administrador (v187). Con varias
     # credenciales venciendo a la vez eran N llamadas seguidas a Sheets justo al
     # entrar — el escenario del 429 que v80 arregló en proyectos, contra un techo
     # DURO de 60 lecturas/min. Ahora es **1 batch_update** pase lo que pase.
+    # ⚠️ v768 · D3 (Codex A17): entre la lectura de arriba y aquí van los avisos (correo y Telegram, segundos), y en ese
+    # rato otra pestaña puede BORRAR una credencial: sellar las filas leídas arriba sellaría la de debajo. Se sellan por
+    # su ID, con una lectura fresca justo antes y bajo el cerrojo de la hoja (`hojas.cerrojo`).
     if marcar:
         col = _col_letter(_col("LastNotice"))
         sello = hoy.strftime(FMT_FECHA)
         try:
-            w.batch_update([{"range": f"{col}{f}", "values": [[sello]]}
-                            for f in marcar])
+            from core import hojas
+            with hojas.cerrojo(w):
+                _ids = set(marcar)
+                _filas = [i + 2 for i, _r in enumerate(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])))
+                          if str(_r.get("ID", "")) in _ids]
+                if _filas:
+                    w.batch_update([{"range": f"{col}{f}", "values": [[sello]]}
+                                    for f in _filas])
         except Exception as e:
             logger.warning("credentials: no se pudo sellar UltimoAviso: %s", e)
     if enviados:

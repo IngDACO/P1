@@ -42,10 +42,11 @@ ROTURAS = [
      '        _info = []'),
 
     # ── (b) acreditar ─────────────────────────────────────────────────────────
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("marcar una informativa TOCA su etapa (reescribe el avance con el mismo numero)",
      "core/stage_progress.py",
-     "        if (_et, _ac) in _validas:\n            _tocadas.add(_et)",
-     "        _tocadas.add(_et)"),
+     '            if (_et, _ac) in _validas:\n                _tocadas.add(_et)',
+     '            _tocadas.add(_et)'),
 
     ("`acreditar` rechaza las informativas (no se podrian marcar)",
      "core/stage_progress.py",

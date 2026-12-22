@@ -42,8 +42,12 @@ ROTURAS = [
     ("la pantalla no dice que es el campo", U,
      [('"forzar": bool(_forzar), "gestor": _gestor,', '"forzar": bool(_forzar),')]),
     ("la oficina puede poner un día futuro", U, [('max_value=hoy, key=f"ps_fecha_{kp}"', 'key=f"ps_fecha_{kp}"')]),
+    # v768 · D3: re-anclada (casaba dos veces: el Pre-Start lo comprueba otra vez, FRESCO y bajo su reserva): «solo hoy» en las DOS comprobaciones, la de la caché y la fresca; la misma rotura
     ("⚠️ el duplicado vuelve a mirar solo hoy", M,
-     [('               and _parse_date(r.get("Date")) == _dia]\n', '               and _parse_date(r.get("Date")) == _hoy]\n')]),
+     [('        _ya = [r for r in _records()\n               if str(r.get("ProjectID", "")).strip() == _pid0\n               and _parse_date(r.get("Date")) == _dia]\n',
+       '        _ya = [r for r in _records()\n               if str(r.get("ProjectID", "")).strip() == _pid0\n               and _parse_date(r.get("Date")) == _hoy]\n'),
+      ('            _ya = [r for r in _fr if str(r.get("ProjectID", "")).strip() == _pid0\n                   and _parse_date(r.get("Date")) == _dia]\n',
+       '            _ya = [r for r in _fr if str(r.get("ProjectID", "")).strip() == _pid0\n                   and _parse_date(r.get("Date")) == _hoy]\n')]),
     ("⚠️ el número vuelve a calcularse después del PDF", M,
      [('    data = {**data, "id": aid}\n', "")]),
     ("el PDF no lleva el número", PD, [('[_esc(data.get("id"))] if data.get("id") else [])', "[])")]),

@@ -33,12 +33,14 @@ ROTURAS = [
      "core/invoices.py",
      "        ahora = round(_num(dato.get(\"cobrado\")), 2)",
      "        ahora = round(antes + _num(dato.get(\"cobrado\")), 2)"),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("apunta en el historial aunque no cambie nada", "core/invoices.py",
-     "        if abs(ahora - antes) < 0.005:\n            res[\"iguales\"].append(fid)\n            continue",
-     "        if abs(ahora - antes) < 0.005:\n            res[\"iguales\"].append(fid)"),
+     '            if abs(ahora - antes) < 0.005:\n                res["iguales"].append(fid)\n                continue',
+     '            if abs(ahora - antes) < 0.005:\n                res["iguales"].append(fid)'),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("escribe factura a factura en vez de por lote", "core/invoices.py",
-     "    if not rangos:\n        return True, res\n    try:\n        w.batch_update(rangos, value_input_option=\"RAW\")",
-     "    if not rangos:\n        return True, res\n    try:\n        for _r in rangos:\n            w.batch_update([_r], value_input_option=\"RAW\")"),
+     '        if not rangos:\n            return True, res\n        try:\n            w.batch_update(rangos, value_input_option="RAW")',
+     '        if not rangos:\n            return True, res\n        try:\n            for _r in rangos:\n                w.batch_update([_r], value_input_option="RAW")'),
     ("se consultan también las anuladas de COPEX", "core/xero.py",
      '                        and _norm(f.get("Status")) != "anulada"]',
      "                        ]"),

@@ -21,8 +21,10 @@ QU = "core/quotes_ui.py"
 APP = "app.py"
 
 ROTURAS = [
+    # v768 · A17 (AHL05): re-anclada (casaba dos veces: `anotar_motivo_baja` pide el motivo igual): la de la baja; la misma rotura
     ("⚠️ la baja sin motivo otra vez", IN,
-     [('    if not str(motivo or "").strip():\n        return False, t("Give the reason for the write-off.")\n', "")]),
+     [('    if not str(motivo or "").strip():\n        return False, t("Give the reason for the write-off.")\n    a = get_activo(aid)\n    if not a:\n        return False, t("Asset not found.")\n    if str(a.get("Status", "")) == BAJA:\n',
+       '    a = get_activo(aid)\n    if not a:\n        return False, t("Asset not found.")\n    if str(a.get("Status", "")) == BAJA:\n')]),
     ("⚠️ la baja no suelta al responsable", IN,
      [('{"Active": "NO", "Status": BAJA, "AssignedTo": "", "ReturnDate": ""}', '{"Active": "NO", "Status": BAJA}')]),
     ("la baja no guarda quién lo tenía", IN,

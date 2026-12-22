@@ -341,114 +341,117 @@ def acreditar(pid, grupo, prj, creditos_nuevos, quien="", origen=MANUAL, fecha=N
     pws, _e_prj = P._projects_ws()
     if _e_act or _e_prj:
         return False, _e_act or _e_prj
-    try:
-        _leido = hojas.frescas({SHEET: w, P.ACTIVITIES_SHEET: aws, P.PROJECTS_SHEET: pws})
-    except Exception as e:
-        # Sin lectura no se sabe dónde escribir: no se escribe NADA.
-        return False, "%s: %s" % (t("Error saving"), e)
-
-    _ahora = clock.now(grupo).strftime("%Y-%m-%d %H:%M")
-    _hoy = clock.now(grupo).strftime("%Y-%m-%d")[:10]
-    _dia = _fecha_trabajo(fecha, grupo)
-    # ⚠️ El mapa NUEVO se arma en memoria, no releyendo la hoja después de escribir.
-    # Releer costaba una lectura extra por acreditación —con el techo de 60/min que ya
-    # nos mordió en v511— y ataba la corrección a que la invalidación de caché hubiera
-    # funcionado. Lo que se acaba de escribir ya se sabe: no hay que preguntárselo a
-    # Google. Lo destapó el guardián, que con la hoja sustituida veía el 0 que la
-    # relectura tapaba.
-    # ⚠️ v525 · Y por lo mismo las fechas de trabajo de lo YA acreditado se toman de la
-    # lectura de ANTES de escribir. v528 · Esa lectura es la fresca, no la caché.
-    _filas, _despues, _fechas = _indice(_leido.get(SHEET), pid)
-    _tocadas, _nuevas, _lote_sp = set(), [], []
-    # v695 · H14 del ciclo 6: la ÚLTIMA fila de cada actividad, para saber si lo que se deshace vino de un parte
-    _ult = {(int(_num(r.get("StageOrder"))), str(r.get("Activity", ""))): r
-            for r in (_leido.get(SHEET) or []) if str(r.get("ProjectID", "")) == str(pid)}
-    _deshechos = []
-    # ⚠️ v581 · el sufijo del ID sigue al MAYOR de la obra. Era la posición dentro de ESTE
-    # lote, así que dos confirmaciones de la misma etapa en días distintos emitían las
-    # dos `SP-<obra>-<etapa>-0`: el ID es la identidad, aunque hoy nadie lo lea.
-    _sp_n = 0
-    for _r in (_leido.get(SHEET) or []):
-        _sid = str(_r.get("ID", ""))
-        if _sid.startswith("SP-%s-" % pid):
-            try:
-                _sp_n = max(_sp_n, int(_sid.rsplit("-", 1)[1]) + 1)
-            except Exception:
-                pass
-    for c in (creditos_nuevos or []):
-        _et = int(_num(c.get("etapa")))
-        _ac = str(c.get("actividad", ""))
-        _pc = max(0.0, min(100.0, _num(c.get("pct"))))
-        # ⚠️ Solo una actividad CON PESO toca su etapa. Marcar una informativa guarda el
-        # hecho y nada más: sin esto, su etapa se recalculaba y se reescribía en
-        # `Activities.Progress` con el MISMO número — una escritura inútil contra la
-        # cuota y, peor, una que haría creer que la informativa movió algo.
-        if (_et, _ac) in _validas:
-            _tocadas.add(_et)
-        _despues[(_et, _ac)] = _pc
-        _fechas[(_et, _ac)] = _dia
-        # v695 · D2: las plantas de una actividad por plantas A MEDIAS; entera o a 0, ninguna
-        _nv = (",".join(str(x) for x in sorted({int(_num(x)) for x in c.get("niveles") or []}))
-               if c.get("niveles") and 0 < _pc < 100 else "")
-        # v695 · H14 del ciclo 6: deshacer A MANO lo que vino de un parte corrige la memoria del agente (aprendió
-        # «did the doors on levels 3 and 4» → «Install door panels» de un toque equivocado, y desmarcarlo no lo quitaba)
-        _pr = _ult.get((_et, _ac))
-        if (origen == MANUAL and _pc <= 0 and _pr and str(_pr.get("Source", "")) == PARTE
-                and _num(_pr.get("Pct")) > 0 and str(_pr.get("Note", "")).strip()):
-            _deshechos.append((str(_pr.get("Note", "")).strip(), _ac))
-        row = _filas.get((_et, _ac))
-        if row is None:
-            _nuevas.append(["SP-%s-%d-%d" % (pid, _et, _sp_n + len(_nuevas)), str(grupo),
-                            str(pid), str(_et), _ac, str(_pc),
-                            str(c.get("nota", "")), str(origen), str(quien), _ahora, _dia, _nv])
-        else:
-            _lote_sp += [{"range": "%s%d" % (_col_letter(_COL[k]), row), "values": [[str(v)]]}
-                         for k, v in (("Pct", _pc), ("Note", c.get("nota", "")),
-                                      ("Source", origen), ("UpdatedBy", quien),
-                                      ("Updated", _ahora), ("WorkDate", _dia), ("Levels", _nv))]
-
-    # ── y ahora el número que lee todo lo demás ──────────────────────────────
-    _det = {e["orden"]: e for e in _sobre(_plan, _despues)}
-    _cambios = []
-    for o in sorted(_tocadas):
-        if o not in _det:
-            continue
-        # ⚠️ v525 · Las fechas REALES de la etapa salen de TODOS sus créditos con peso, no
-        # del de ahora: el inicio es el primer día en que se hizo algo de ella y el fin el
-        # último. Un parte del lunes confirmado el jueves no fecha la etapa el jueves.
-        _ds = sorted(f for f in (_fechas.get((o, a["nombre"])) for a in _det[o]["actividades"]
-                                 if _despues.get((o, a["nombre"]), 0) > 0) if f)
-        _cambios.append({"orden": o, "avance": _det[o]["pct"],
-                         "inicio": _ds[0] if _ds else "",
-                         "fin": _ds[-1] if (_ds and _det[o]["pct"] >= 100) else ""})
-    _lote_act, _acts = P._lote_avance(_leido.get(P.ACTIVITIES_SHEET), pid, _cambios, _hoy)
-    _lote_prj, _antes, _escritos = [], {}, {}
-    if _lote_act:
-        # ⚠️ Es el `_recompute_project_avance` de siempre, sin sus dos lecturas: la obra se
-        # recalcula con las actividades que se van a escribir, no releyéndolas después.
-        _lote_prj, _antes, _escritos = P._lote_obra(_leido.get(P.PROJECTS_SHEET), pid, _acts)
-        if _lote_prj is None:
-            # ⚠️ ANTES de escribir nada: hasta v527 los créditos quedaban guardados y la
-            # obra sin recalcular, porque el fallo de `update_project` no se miraba.
-            return False, t("Project not found.")
-
-    if _nuevas:
+    # v768 · D3: las tres hojas, leídas FRESCAS y escritas bajo sus cerrojos (`hojas.cerrojos`):
+    # nada de la app mueve sus filas en medio.
+    with hojas.cerrojos(w, aws, pws):
         try:
-            w.append_rows(_nuevas, value_input_option="RAW")
+            _leido = hojas.frescas({SHEET: w, P.ACTIVITIES_SHEET: aws, P.PROJECTS_SHEET: pws})
         except Exception as e:
+            # Sin lectura no se sabe dónde escribir: no se escribe NADA.
             return False, "%s: %s" % (t("Error saving"), e)
-    try:
-        hojas.escribir([(w, _lote_sp), (aws, _lote_act), (pws, _lote_prj)])
-    except Exception as e:
-        _invalidate()
-        P._invalidate()
-        if _nuevas and _cambios:
-            # ⚠️ Se dice, no se traga: el crédito nuevo quedó guardado pero la etapa no se
-            # movió, y sin aviso el usuario vería su trabajo registrado y el avance quieto.
-            return False, "%s (%s)" % (t("The activity was saved but the stage progress "
-                                         "could not be updated"), e)
-        # Sin filas nuevas, lo que falló era TODO lo que había que escribir.
-        return False, "%s: %s" % (t("Error saving"), e)
+
+        _ahora = clock.now(grupo).strftime("%Y-%m-%d %H:%M")
+        _hoy = clock.now(grupo).strftime("%Y-%m-%d")[:10]
+        _dia = _fecha_trabajo(fecha, grupo)
+        # ⚠️ El mapa NUEVO se arma en memoria, no releyendo la hoja después de escribir.
+        # Releer costaba una lectura extra por acreditación —con el techo de 60/min que ya
+        # nos mordió en v511— y ataba la corrección a que la invalidación de caché hubiera
+        # funcionado. Lo que se acaba de escribir ya se sabe: no hay que preguntárselo a
+        # Google. Lo destapó el guardián, que con la hoja sustituida veía el 0 que la
+        # relectura tapaba.
+        # ⚠️ v525 · Y por lo mismo las fechas de trabajo de lo YA acreditado se toman de la
+        # lectura de ANTES de escribir. v528 · Esa lectura es la fresca, no la caché.
+        _filas, _despues, _fechas = _indice(_leido.get(SHEET), pid)
+        _tocadas, _nuevas, _lote_sp = set(), [], []
+        # v695 · H14 del ciclo 6: la ÚLTIMA fila de cada actividad, para saber si lo que se deshace vino de un parte
+        _ult = {(int(_num(r.get("StageOrder"))), str(r.get("Activity", ""))): r
+                for r in (_leido.get(SHEET) or []) if str(r.get("ProjectID", "")) == str(pid)}
+        _deshechos = []
+        # ⚠️ v581 · el sufijo del ID sigue al MAYOR de la obra. Era la posición dentro de ESTE
+        # lote, así que dos confirmaciones de la misma etapa en días distintos emitían las
+        # dos `SP-<obra>-<etapa>-0`: el ID es la identidad, aunque hoy nadie lo lea.
+        _sp_n = 0
+        for _r in (_leido.get(SHEET) or []):
+            _sid = str(_r.get("ID", ""))
+            if _sid.startswith("SP-%s-" % pid):
+                try:
+                    _sp_n = max(_sp_n, int(_sid.rsplit("-", 1)[1]) + 1)
+                except Exception:
+                    pass
+        for c in (creditos_nuevos or []):
+            _et = int(_num(c.get("etapa")))
+            _ac = str(c.get("actividad", ""))
+            _pc = max(0.0, min(100.0, _num(c.get("pct"))))
+            # ⚠️ Solo una actividad CON PESO toca su etapa. Marcar una informativa guarda el
+            # hecho y nada más: sin esto, su etapa se recalculaba y se reescribía en
+            # `Activities.Progress` con el MISMO número — una escritura inútil contra la
+            # cuota y, peor, una que haría creer que la informativa movió algo.
+            if (_et, _ac) in _validas:
+                _tocadas.add(_et)
+            _despues[(_et, _ac)] = _pc
+            _fechas[(_et, _ac)] = _dia
+            # v695 · D2: las plantas de una actividad por plantas A MEDIAS; entera o a 0, ninguna
+            _nv = (",".join(str(x) for x in sorted({int(_num(x)) for x in c.get("niveles") or []}))
+                   if c.get("niveles") and 0 < _pc < 100 else "")
+            # v695 · H14 del ciclo 6: deshacer A MANO lo que vino de un parte corrige la memoria del agente (aprendió
+            # «did the doors on levels 3 and 4» → «Install door panels» de un toque equivocado, y desmarcarlo no lo quitaba)
+            _pr = _ult.get((_et, _ac))
+            if (origen == MANUAL and _pc <= 0 and _pr and str(_pr.get("Source", "")) == PARTE
+                    and _num(_pr.get("Pct")) > 0 and str(_pr.get("Note", "")).strip()):
+                _deshechos.append((str(_pr.get("Note", "")).strip(), _ac))
+            row = _filas.get((_et, _ac))
+            if row is None:
+                _nuevas.append(["SP-%s-%d-%d" % (pid, _et, _sp_n + len(_nuevas)), str(grupo),
+                                str(pid), str(_et), _ac, str(_pc),
+                                str(c.get("nota", "")), str(origen), str(quien), _ahora, _dia, _nv])
+            else:
+                _lote_sp += [{"range": "%s%d" % (_col_letter(_COL[k]), row), "values": [[str(v)]]}
+                             for k, v in (("Pct", _pc), ("Note", c.get("nota", "")),
+                                          ("Source", origen), ("UpdatedBy", quien),
+                                          ("Updated", _ahora), ("WorkDate", _dia), ("Levels", _nv))]
+
+        # ── y ahora el número que lee todo lo demás ──────────────────────────────
+        _det = {e["orden"]: e for e in _sobre(_plan, _despues)}
+        _cambios = []
+        for o in sorted(_tocadas):
+            if o not in _det:
+                continue
+            # ⚠️ v525 · Las fechas REALES de la etapa salen de TODOS sus créditos con peso, no
+            # del de ahora: el inicio es el primer día en que se hizo algo de ella y el fin el
+            # último. Un parte del lunes confirmado el jueves no fecha la etapa el jueves.
+            _ds = sorted(f for f in (_fechas.get((o, a["nombre"])) for a in _det[o]["actividades"]
+                                     if _despues.get((o, a["nombre"]), 0) > 0) if f)
+            _cambios.append({"orden": o, "avance": _det[o]["pct"],
+                             "inicio": _ds[0] if _ds else "",
+                             "fin": _ds[-1] if (_ds and _det[o]["pct"] >= 100) else ""})
+        _lote_act, _acts = P._lote_avance(_leido.get(P.ACTIVITIES_SHEET), pid, _cambios, _hoy)
+        _lote_prj, _antes, _escritos = [], {}, {}
+        if _lote_act:
+            # ⚠️ Es el `_recompute_project_avance` de siempre, sin sus dos lecturas: la obra se
+            # recalcula con las actividades que se van a escribir, no releyéndolas después.
+            _lote_prj, _antes, _escritos = P._lote_obra(_leido.get(P.PROJECTS_SHEET), pid, _acts)
+            if _lote_prj is None:
+                # ⚠️ ANTES de escribir nada: hasta v527 los créditos quedaban guardados y la
+                # obra sin recalcular, porque el fallo de `update_project` no se miraba.
+                return False, t("Project not found.")
+
+        if _nuevas:
+            try:
+                w.append_rows(_nuevas, value_input_option="RAW")
+            except Exception as e:
+                return False, "%s: %s" % (t("Error saving"), e)
+        try:
+            hojas.escribir([(w, _lote_sp), (aws, _lote_act), (pws, _lote_prj)])
+        except Exception as e:
+            _invalidate()
+            P._invalidate()
+            if _nuevas and _cambios:
+                # ⚠️ Se dice, no se traga: el crédito nuevo quedó guardado pero la etapa no se
+                # movió, y sin aviso el usuario vería su trabajo registrado y el avance quieto.
+                return False, "%s (%s)" % (t("The activity was saved but the stage progress "
+                                             "could not be updated"), e)
+            # Sin filas nuevas, lo que falló era TODO lo que había que escribir.
+            return False, "%s: %s" % (t("Error saving"), e)
     _invalidate()
     if _deshechos:                               # v695 · H14: después de escribir, y sin tumbar el guardado
         try:
@@ -522,55 +525,58 @@ def migrar_catalogo(pid, grupo, prj, quien="") -> tuple:
     pws, _e_prj = P._projects_ws()
     if w is None or _e_act or _e_prj:
         return False, _e_act or _e_prj or timeclock.motivo_sin_hoja()
-    try:
-        _leido = hojas.frescas({SHEET: w, P.ACTIVITIES_SHEET: aws, P.PROJECTS_SHEET: pws})
-    except Exception as e:
-        return False, "%s: %s" % (t("Error saving"), e)
-    _filas, _mapa, _fechas = _indice(_leido.get(SHEET) or [], pid)
-    _validas = {(i, a["nombre"]) for i, e in enumerate(_plan, start=1) for a in e["actividades"]}
-    _validas |= {(i, n) for i, e in enumerate(_plan, start=1)
-                 for n in S.informativas(e.get("pista"), e.get("numero"))}
-    _huerfanos = [k for k, pc in _mapa.items() if pc > 0 and k not in _validas]
-    if _huerfanos:
-        return False, t("Credits that the current catalogue does not have: {x}",
-                        x=", ".join("#%d %s" % k for k in _huerfanos[:3]))
-    _orden = {(e.get("pista"), e.get("numero")): i for i, e in enumerate(_plan, start=1)}
-    # 1) las etapas que cambian de pesos, recalculadas con lo ya acreditado
-    _det = {e["orden"]: e for e in _sobre(_plan, _mapa)}
-    _cambios = []
-    for k in _mig.get("etapas") or ():
-        o = _orden.get(k)
-        if o is None or o not in _det:
-            continue                         # la obra no lleva esa etapa (un desmontaje solo)
-        _dias = sorted(f for f in (_fechas.get((o, a["nombre"])) for a in _det[o]["actividades"]
-                                 if _mapa.get((o, a["nombre"]), 0) > 0) if f)
-        _cambios.append({"orden": o, "avance": _det[o]["pct"], "inicio": _dias[0] if _dias else "",
-                         "fin": _dias[-1] if (_dias and _det[o]["pct"] >= 100) else ""})
-    _hoy = clock.now(grupo).strftime("%Y-%m-%d")[:10]
-    _lote_act, _filas_obra = P._lote_avance(_leido.get(P.ACTIVITIES_SHEET), pid, _cambios, _hoy)
-    # 2) el nombre nuevo de la etapa en SU cronograma
-    for (pista, num), (viejo, nuevo) in (_mig.get("renombres") or {}).items():
-        o = _orden.get((pista, num))
-        for i, r in enumerate(_leido.get(P.ACTIVITIES_SHEET) or []):
-            if (str(r.get("ProjectID", "")) == str(pid) and str(r.get("Order", "")) == str(o)
-                    and str(r.get("Name", "")) == viejo):
-                _lote_act.append({"range": "%s%d" % (_col_letter(P._ACOL["Name"]), i + 2),
-                                  "values": [[nuevo]]})
-    # 3) la obra: su avance con las etapas de ahora y el plan con la versión de hoy
-    _lote_prj, _antes, _nuevos = P._lote_obra(_leido.get(P.PROJECTS_SHEET), pid, _filas_obra)
-    if _lote_prj is None:
-        return False, t("Project not found.")
-    _fila = next(i + 2 for i, r in enumerate(_leido.get(P.PROJECTS_SHEET) or [])
-                 if str(r.get("ID", "")) == str(pid))
-    _nuevo_plan = _json.dumps(dict(_pl, version=S.VERSION), ensure_ascii=False)
-    _lote_prj.append({"range": "%s%d" % (_col_letter(P._PCOL["StagePlanJSON"]), _fila),
-                      "values": [[_nuevo_plan]]})
-    _nuevos = dict(_nuevos, StagePlanJSON=_nuevo_plan)
-    try:
-        hojas.escribir([(aws, _lote_act), (pws, _lote_prj)])
-    except Exception as e:
-        P._invalidate()
-        return False, "%s: %s" % (t("Error saving"), e)
+    # v768 · D3: las tres hojas, leídas FRESCAS y escritas bajo sus cerrojos (`hojas.cerrojos`):
+    # nada de la app mueve sus filas en medio.
+    with hojas.cerrojos(w, aws, pws):
+        try:
+            _leido = hojas.frescas({SHEET: w, P.ACTIVITIES_SHEET: aws, P.PROJECTS_SHEET: pws})
+        except Exception as e:
+            return False, "%s: %s" % (t("Error saving"), e)
+        _filas, _mapa, _fechas = _indice(_leido.get(SHEET) or [], pid)
+        _validas = {(i, a["nombre"]) for i, e in enumerate(_plan, start=1) for a in e["actividades"]}
+        _validas |= {(i, n) for i, e in enumerate(_plan, start=1)
+                     for n in S.informativas(e.get("pista"), e.get("numero"))}
+        _huerfanos = [k for k, pc in _mapa.items() if pc > 0 and k not in _validas]
+        if _huerfanos:
+            return False, t("Credits that the current catalogue does not have: {x}",
+                            x=", ".join("#%d %s" % k for k in _huerfanos[:3]))
+        _orden = {(e.get("pista"), e.get("numero")): i for i, e in enumerate(_plan, start=1)}
+        # 1) las etapas que cambian de pesos, recalculadas con lo ya acreditado
+        _det = {e["orden"]: e for e in _sobre(_plan, _mapa)}
+        _cambios = []
+        for k in _mig.get("etapas") or ():
+            o = _orden.get(k)
+            if o is None or o not in _det:
+                continue                         # la obra no lleva esa etapa (un desmontaje solo)
+            _dias = sorted(f for f in (_fechas.get((o, a["nombre"])) for a in _det[o]["actividades"]
+                                     if _mapa.get((o, a["nombre"]), 0) > 0) if f)
+            _cambios.append({"orden": o, "avance": _det[o]["pct"], "inicio": _dias[0] if _dias else "",
+                             "fin": _dias[-1] if (_dias and _det[o]["pct"] >= 100) else ""})
+        _hoy = clock.now(grupo).strftime("%Y-%m-%d")[:10]
+        _lote_act, _filas_obra = P._lote_avance(_leido.get(P.ACTIVITIES_SHEET), pid, _cambios, _hoy)
+        # 2) el nombre nuevo de la etapa en SU cronograma
+        for (pista, num), (viejo, nuevo) in (_mig.get("renombres") or {}).items():
+            o = _orden.get((pista, num))
+            for i, r in enumerate(_leido.get(P.ACTIVITIES_SHEET) or []):
+                if (str(r.get("ProjectID", "")) == str(pid) and str(r.get("Order", "")) == str(o)
+                        and str(r.get("Name", "")) == viejo):
+                    _lote_act.append({"range": "%s%d" % (_col_letter(P._ACOL["Name"]), i + 2),
+                                      "values": [[nuevo]]})
+        # 3) la obra: su avance con las etapas de ahora y el plan con la versión de hoy
+        _lote_prj, _antes, _nuevos = P._lote_obra(_leido.get(P.PROJECTS_SHEET), pid, _filas_obra)
+        if _lote_prj is None:
+            return False, t("Project not found.")
+        _fila = next(i + 2 for i, r in enumerate(_leido.get(P.PROJECTS_SHEET) or [])
+                     if str(r.get("ID", "")) == str(pid))
+        _nuevo_plan = _json.dumps(dict(_pl, version=S.VERSION), ensure_ascii=False)
+        _lote_prj.append({"range": "%s%d" % (_col_letter(P._PCOL["StagePlanJSON"]), _fila),
+                          "values": [[_nuevo_plan]]})
+        _nuevos = dict(_nuevos, StagePlanJSON=_nuevo_plan)
+        try:
+            hojas.escribir([(aws, _lote_act), (pws, _lote_prj)])
+        except Exception as e:
+            P._invalidate()
+            return False, "%s: %s" % (t("Error saving"), e)
     _invalidate()
     P._invalidate()
     # ⚠️ Fuera del guardado, como en `acreditar` (v342): si la anotación falla, la migración

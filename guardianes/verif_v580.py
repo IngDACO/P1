@@ -126,8 +126,13 @@ try:
     Q.crear = _cr
     Q.nueva_version("COT-3")
     chk("⚠️ el MISMO número («0003», no uno nuevo)", _LL.get("numero") == "0003", _LL.get("numero"))
+    # ⚠️ v768 · CADUCADO a propósito (D3, Codex): la versión la calcula `crear` (`version=None`) BAJO el cerrojo de
+    # la hoja, con la lectura fresca: calculada antes, dos «New version» a la vez salían las dos v2. Aquí, la cuenta
+    # (`_version_siguiente`, con la misma hoja falsa); verif_v768, las dos a la vez con hilos.
+    chk("…y la versión la pone `crear`, bajo el cerrojo (`version=None`)",
+        "version" in _LL and _LL.get("version") is None, _LL.get("version"))
     chk("…con la versión siguiente a la más alta de ESE número y grupo (v3: ya había una v2)",
-        _LL.get("version") == 3, _LL.get("version"))
+        Q._version_siguiente("G", "0003") == 3, Q._version_siguiente("G", "0003"))
     chk("…y dice de cuál sale", _LL.get("origen") == "COT-3", _LL.get("origen"))
 finally:
     for _n, _v in _o.items():

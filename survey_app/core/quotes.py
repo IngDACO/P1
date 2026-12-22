@@ -637,17 +637,10 @@ def rechazos_por_motivo(grupo) -> dict:
 def _ids_frescos() -> tuple:
     """IDs y números LEÍDOS DE LA HOJA, saltándose la caché: un ID sacado de datos de
     hasta 120 s puede salir REPETIDO, y el ID es la identidad (v323)."""
-    w = _ws()
-    if w is None:
-        return 0, 0
-    try:
-        recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
-    except Exception as e:
-        logger.warning("quotes._ids_frescos: %s", e)
-        # ⚠️ v581 · a la CACHÉ, no a la lista vacía: vacía es «no hay ninguno», el
-        # siguiente salía 0001 (ID y número) y el alta pisaba un ID que EXISTE. La caché puede ir
-        # atrasada, pero en un solo proceso se tira en cada escritura.
-        recs = _records()
+    from core import hojas
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    recs = hojas.filas_para_id(_ws(), SHEET)
     mx_id = mx_num = 0
     for r in recs:
         i = str(r.get("ID", ""))
@@ -670,12 +663,10 @@ def _id_libre(mx_id: int) -> str:
     ya borradas, y con `max + 1` la primera cotización REAL habría sido otra vez la
     COT-0001 — con el historial de cambios de aquellas pegado.
     """
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("COT-", mx_id, propia=SHEET)
-    except Exception as e:
-        logger.warning("quotes: no se pudo comprobar IDs referenciados: %s", e)
-        return f"COT-{mx_id + 1:04d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("COT-", mx_id, propia=SHEET)
 
 
 def _plano_json(plano) -> str:
@@ -714,26 +705,36 @@ def crear(grupo, cliente_id, cliente_nombre, lineas, impuesto_pct=0.0,
     if w is None:
         return False, timeclock.motivo_sin_hoja()   # v510: no mientas, puede ser un 429
     _tot = totales(lineas, impuesto_pct)
-    mx_id, mx_num = _ids_frescos()
-    cid = _id_libre(mx_id)
-    # v580 · una VERSIÓN nueva conserva el número de la cotización (la «0003 v2»); antes
-    # sacaba otro y la v2 de la 0003 salía como «0005 v2»
-    num = str(numero) if numero else f"{mx_num + 1:04d}"
-    hoy = clock.today(grupo)
-    val = validez or (hoy + timedelta(days=VALIDEZ_DIAS))
-    try:
-        w.append_row([cid, str(grupo), str(cliente_id), str(cliente_nombre), num,
-                      hoy.isoformat(), str(val), json.dumps(lineas, ensure_ascii=False),
-                      str(_tot["subtotal"]), str(_num(impuesto_pct)), str(_tot["impuesto"]),
-                      str(_tot["total"]), str(_tot["margen_pct"]), BORRADOR, "",
-                      str(int(_num(version, 1)) or 1),
-                      str(origen), str(nota), str(creado_por),
-                      clock.now(grupo).strftime("%Y-%m-%d %H:%M"),
-                      _plano_json(plano),                          # v664
-                      ""],                                         # v689 · RejectReason (H16)
-                     value_input_option="RAW")
-    except Exception as e:
-        return False, f"{t('Error saving the quote')}: {e}"
+    from core import hojas
+    # ⚠️ v768 · D3: el NÚMERO de la cotización (y la versión de una nueva, `version=None`) no tiene reserva como el ID
+    # (v654): leídos FRESCOS y escritos bajo el cerrojo de la hoja, dos altas a la vez no salen con el mismo número, ni
+    # sacar la v2 dos veces a la vez da dos «v2».
+    with hojas.cerrojo(w):
+        try:
+            mx_id, mx_num = _ids_frescos()
+            cid = _id_libre(mx_id)
+            if version is None:
+                version = _version_siguiente(grupo, numero)
+        except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+            return False, hojas.aviso_sin_ids()
+        # v580 · una VERSIÓN nueva conserva el número de la cotización (la «0003 v2»); antes
+        # sacaba otro y la v2 de la 0003 salía como «0005 v2»
+        num = str(numero) if numero else f"{mx_num + 1:04d}"
+        hoy = clock.today(grupo)
+        val = validez or (hoy + timedelta(days=VALIDEZ_DIAS))
+        try:
+            w.append_row([cid, str(grupo), str(cliente_id), str(cliente_nombre), num,
+                          hoy.isoformat(), str(val), json.dumps(lineas, ensure_ascii=False),
+                          str(_tot["subtotal"]), str(_num(impuesto_pct)), str(_tot["impuesto"]),
+                          str(_tot["total"]), str(_tot["margen_pct"]), BORRADOR, "",
+                          str(int(_num(version, 1)) or 1),
+                          str(origen), str(nota), str(creado_por),
+                          clock.now(grupo).strftime("%Y-%m-%d %H:%M"),
+                          _plano_json(plano),                          # v664
+                          ""],                                         # v689 · RejectReason (H16)
+                         value_input_option="RAW")
+        except Exception as e:
+            return False, f"{t('Error saving the quote')}: {e}"
     _invalidate()
     return True, cid
 
@@ -910,11 +911,13 @@ def nueva_version(cid, creado_por="") -> tuple:
             _cli = str(_f.get("Name"))
     except Exception as e:
         logger.warning("quotes.nueva_version: el nombre del cliente de %s: %s", cid, e)
+    # ⚠️ v768 · D3: la versión la calcula `crear` (`version=None`), bajo el cerrojo de la hoja con el alta: sacar la v2
+    # dos veces a la vez daba dos «v2». Y sin leer la hoja, `crear` contesta `aviso_sin_ids` (A16).
     ok, nuevo = crear(c.get("Group"), c.get("ClientID"), _cli,
                       lineas_de(c), _num(c.get("TaxPct")),
                       nota=str(c.get("Note", "")), creado_por=creado_por,
                       origen=str(c.get("ID", "")), numero=str(c.get("Number", "")) or None,
-                      version=_version_siguiente(c.get("Group"), c.get("Number")),
+                      version=None,
                       plano=str(c.get("DrawingJSON") or ""))         # v664: el plano sigue con ella
     if not ok:
         return False, nuevo
@@ -924,15 +927,12 @@ def nueva_version(cid, creado_por="") -> tuple:
 def _version_siguiente(grupo, numero) -> int:
     """La versión que le toca a una cotización nueva de ese NÚMERO (v580): la más alta que
     exista + 1, leída FRESCA — sacar la v2 dos veces de la v1 daría dos «v2»."""
-    w = _ws()
+    from core import hojas
     mx = 1
-    if w is None or not str(numero or "").strip():
+    if not str(numero or "").strip():
         return mx + 1
-    try:
-        recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
-    except Exception as e:
-        logger.warning("quotes._version_siguiente: %s", e)
-        return mx + 1
+    # ⚠️ v768 · A16: sin la lectura FRESCA no hay versión (`hojas.SinIDs`): devolvía la 2 aunque la v2 ya existiera.
+    recs = hojas.filas_para_id(_ws(), SHEET)
     for r in recs:
         if str(r.get("Group", "")) == str(grupo) and str(r.get("Number", "")) == str(numero):
             mx = max(mx, int(_num(r.get("Version"), 1)))

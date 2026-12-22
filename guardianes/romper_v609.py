@@ -55,9 +55,10 @@ ROTURAS = [
     ("⚠️ el plan de la obra no pasa a la versión de hoy (sigue en solo lectura)", SPR,
      [('    _nuevo_plan = _json.dumps(dict(_pl, version=S.VERSION), ensure_ascii=False)\n',
        '    _nuevo_plan = _json.dumps(dict(_pl), ensure_ascii=False)\n')]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ en una obra combinada se toca la etapa 6 de la lista, no la suya", SPR,
-     [('        o = _orden.get(k)\n        if o is None or o not in _det:\n',
-       '        o = k[1]\n        if o is None or o not in _det:\n')]),
+     [('            o = _orden.get(k)\n            if o is None or o not in _det:\n',
+       '            o = k[1]\n            if o is None or o not in _det:\n')]),
     ("una obra ya al día se vuelve a «migrar»", SPR,
      [('    if _v == S.VERSION:\n        return True, t("Already on the current catalogue.")\n', '')]),
     ("⚠️ el plan de la obra vuelve a cambiar SIN rastro en la auditoría", AUD,

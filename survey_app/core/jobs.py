@@ -155,22 +155,21 @@ def pide_prestart(tp) -> bool:
 
 
 def _next_tipo_id(ws) -> str:
+    from core import hojas
     mx = 0
-    try:
-        for r in ws.get_all_values()[1:]:
-            _id = str(r[0] if r else "")
-            if _id.startswith("JT-"):
-                try:
-                    mx = max(mx, int(_id.split("-")[1]))
-                except Exception:
-                    pass
-    except Exception:
-        pass
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("JT-", mx, propia=TIPOS_SHEET)
-    except Exception:
-        return f"JT-{mx + 1:04d}"
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    for r in hojas.valores_para_id(ws)[1:]:
+        _id = str(r[0] if r else "")
+        if _id.startswith("JT-"):
+            try:
+                mx = max(mx, int(_id.split("-")[1]))
+            except Exception:
+                pass
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("JT-", mx, propia=TIPOS_SHEET)
 
 
 def _valida_tipo(grupo, nombre, modo, excluir="") -> str:
@@ -194,7 +193,11 @@ def crear_tipo(grupo, nombre, color="#2e6da4", modo=MODO_OBRA, certs="", checkli
     if ws is None:
         return False, t("Google Sheets is not configured.")
     from core import roster as R
-    tid = _next_tipo_id(ws)
+    from core import hojas
+    try:
+        tid = _next_tipo_id(ws)
+    except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+        return False, hojas.aviso_sin_ids()
     fila = [tid, str(grupo), str(nombre).strip(), R.color_seguro(color), modo,
             ";".join(c for c in (certs if isinstance(certs, (list, tuple)) else str(certs or "").split(";"))
                      if str(c).strip()),

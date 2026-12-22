@@ -35,9 +35,9 @@ ROTURAS = [
      [("    if not _EMAIL_RE.match(e):\n", "    if False:\n")]),
     ("las erratas («hotmai.com») dejan de detectarse", AU,
      [("cutoff=0.78)", "cutoff=0.99)")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ set_contact vuelve a guardar lo que no es un correo", AU,
-     [('    if email is not None and str(email).strip() and not revisar_email(email)["ok"]:\n'
-       '        return False, revisar_email(email)["motivo"]\n', '')]),
+     [('        if email is not None and str(email).strip() and not revisar_email(email)["ok"]:\n            return False, revisar_email(email)["motivo"]\n', '')]),
     ("⚠️ add_user vuelve a aceptar contraseñas cortas", AU,
      [('    if len(str(pw)) < MIN_PW:                 # v557 · tras rol y grupo\n'
        '        return False, t("The password must have at least {n} characters.", n=MIN_PW)\n', '')]),

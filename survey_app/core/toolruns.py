@@ -195,27 +195,21 @@ def _next_id() -> str:
     y saltando los que otra hoja referencie (v427). Un cálculo se enlaza a su PDF por
     `DriveID` y a su proyecto, así que reutilizar el número mezclaría dos registros.
     """
-    w = _ws()
-    if w is None:
-        return "CAL-0001"
+    from core import hojas
     mx = 0
-    try:
-        for fila in w.get_all_values()[1:]:
-            cid = str(fila[0] if fila else "")
-            if cid.startswith("CAL-"):
-                try:
-                    mx = max(mx, int(cid.split("-")[1]))
-                except Exception:
-                    pass
-    except Exception as e:
-        logger.warning("toolruns._next_id: %s", e)
-        return "CAL-0001"
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("CAL-", mx, propia=SHEET)
-    except Exception as e:
-        logger.warning("toolruns: no se pudo comprobar IDs referenciados: %s", e)
-        return f"CAL-{mx + 1:04d}"
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    for fila in hojas.valores_para_id(_ws())[1:]:
+        cid = str(fila[0] if fila else "")
+        if cid.startswith("CAL-"):
+            try:
+                mx = max(mx, int(cid.split("-")[1]))
+            except Exception:
+                pass
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("CAL-", mx, propia=SHEET)
 
 
 def registrar(pid: str, grupo: str, herramienta: str, resumen: str,
@@ -228,6 +222,19 @@ def registrar(pid: str, grupo: str, herramienta: str, resumen: str,
     res = {"ok": False, "id": "", "drive_id": "", "error": ""}
     if not pid:
         res["error"] = t("The project is missing.")
+        return res
+
+    # ⚠️ v768 · A16: la hoja y el ID ANTES de archivar el PDF: sin leer la hoja no hay ID, y un PDF en Drive
+    # sin su fila no lo encuentra nadie (como el Pre-Start desde v623).
+    from core import hojas
+    w = _ws()
+    if w is None:
+        res["error"] = t("Could not open the calculations sheet.")
+        return res
+    try:
+        cid = _next_id()
+    except hojas.SinIDs:
+        res["error"] = hojas.aviso_sin_ids()
         return res
 
     # 1) Archivar el PDF (best-effort: si Drive falla, el registro igual se guarda)
@@ -247,12 +254,7 @@ def registrar(pid: str, grupo: str, herramienta: str, resumen: str,
     res["drive_id"] = drive_id
 
     # 2) Fila en la hoja
-    w = _ws()
-    if w is None:
-        res["error"] = t("Could not open the calculations sheet.")
-        return res
     try:
-        cid = _next_id()
         w.append_row(
             [cid, str(pid), str(grupo), str(herramienta),
              clock.now().strftime("%Y-%m-%d %H:%M"), str(usuario),

@@ -121,20 +121,18 @@ def _ids_frescos(col: str = "ID") -> list:
     devolver un ID **ya usado**. El ID es la identidad: dos clientes con el mismo
     CLI-#### se pisan y los proyectos enlazados apuntan al equivocado.
     """
+    from core import hojas
     w, err = _ws()
-    if err or w is None:
-        return []
-    try:
-        vals = w.get_all_values()
-    except Exception as e:
-        logger.warning("clientes: lectura fresca de IDs falló: %s", e)
-        return []
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    vals = hojas.valores_para_id(None if err else w)
     if not vals:
         return []
     try:
         i = vals[0].index(col)
     except ValueError:
-        return []
+        # v768 · A16: una hoja SIN la columna del ID no dice qué IDs hay (no es «ninguno»): nada se da de alta
+        raise hojas.SinIDs(col) from None
     return [f[i] for f in vals[1:] if len(f) > i]
 
 
@@ -153,12 +151,10 @@ def _next_id() -> str:
                 mx = max(mx, int(cid.split("-")[1]))
             except Exception:
                 pass
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("CLI-", mx, propia=CLIENTES_SHEET)
-    except Exception as e:
-        logger.warning("clientes: no se pudo comprobar IDs referenciados: %s", e)
-        return f"CLI-{mx + 1:04d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("CLI-", mx, propia=CLIENTES_SHEET)
 
 
 def email_valido(email) -> bool:
@@ -208,11 +204,21 @@ def create_cliente(grupo, nombre, contacto="", telefono="", email="",
     for r in _records():
         if str(r.get("Group", "")) == str(grupo) and _norm(r.get("Name")) == _norm(nombre):
             return False, t("A client with that name already exists in this group.")
-    cid = _next_id()
-    row = [cid, grupo, nombre, str(contacto or ""), str(telefono or ""),
-           str(email or ""), str(direccion or ""), str(notas or ""),
-           "SI", str(creado_por or ""), clock.now().strftime("%Y-%m-%d %H:%M:%S")]
-    w.append_row(row, value_input_option="RAW")
+    from core import hojas
+    # ⚠️ v768 · D3 (Codex AAL05): el nombre, otra vez contra la hoja FRESCA, y el alta, juntas bajo el cerrojo de la
+    # hoja: dos altas del mismo cliente a la vez pasaban las dos la comprobación de la caché de arriba.
+    with hojas.cerrojo(w):
+        try:
+            if any(str(r.get("Group", "")) == str(grupo) and _norm(r.get("Name")) == _norm(nombre)
+                   for r in hojas.filas_para_id(w, CLIENTES_SHEET)):
+                return False, t("A client with that name already exists in this group.")
+            cid = _next_id()
+        except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+            return False, hojas.aviso_sin_ids()
+        row = [cid, grupo, nombre, str(contacto or ""), str(telefono or ""),
+               str(email or ""), str(direccion or ""), str(notas or ""),
+               "SI", str(creado_por or ""), clock.now().strftime("%Y-%m-%d %H:%M:%S")]
+        w.append_row(row, value_input_option="RAW")
     _invalidate()
     return True, cid
 
@@ -366,6 +372,34 @@ def ficha_de(grupo, clave) -> dict:
         if _norm(f.get("Name")) == _norm(clave):
             return f
     return {}
+
+
+def cliente_de_factura(grupo):
+    """v768 · A17 (Codex ADL05): una función `f → (clave, nombre)` para agrupar FACTURAS por cliente: por su `ClientID`
+    (el ID es la identidad) y con el nombre de HOY de su ficha. Una factura sin ID (las de antes) va por el nombre, a la
+    ficha si UNA sola de la empresa se llama así (la regla de `es_del_cliente`). El resumen partía en dos a un cliente
+    renombrado entre dos facturas (110 y 55 en vez de 165), y la ficha, que va por el ID, decía 165."""
+    try:
+        fichas = list_clientes(grupo, incluir_inactivos=True)
+    except Exception as e:
+        logger.warning("clientes.cliente_de_factura(%s): %s", grupo, e)
+        fichas = []
+    por_id = {str(x.get("ID", "")).strip(): str(x.get("Name", "") or "").strip()
+              for x in fichas if str(x.get("ID", "")).strip()}
+    por_nombre = {}
+    for x in fichas:
+        if str(x.get("ID", "")).strip():
+            por_nombre.setdefault(_norm(x.get("Name")), []).append(str(x.get("ID", "")).strip())
+
+    def clave(f):
+        cid = str(f.get("ClientID", "") or "").strip()
+        nom = str(f.get("ClientName", "") or "").strip()
+        if not cid and nom and len(por_nombre.get(_norm(nom)) or []) == 1:
+            cid = por_nombre[_norm(nom)][0]
+        if cid:
+            return "id:" + cid, por_id.get(cid) or nom
+        return "name:" + _norm(nom), nom          # (una clave interna: en inglés, las redes de idioma la leían como texto)
+    return clave
 
 
 # ── Enlace cliente↔proyecto (ID-primero, nombre-de-respaldo) ─────

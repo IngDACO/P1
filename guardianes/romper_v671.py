@@ -66,9 +66,10 @@ ROTURAS = [
     # v766 · re-anclada: el super se recalcula con `_redondeo` y guarda su `pct` (Codex ATL04); la misma rotura
     ("H15 · al saldar no se recalcula el super", PR,
      [("                c[\"monto\"], c[\"pct\"] = _redondeo(bruto * sup_pct / 100.0), sup_pct\n", "                pass\n")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ H15 · se suman horas a una colilla YA pagada", PR,
-     [('    if str(n.get("Status", "")).lower() != "pagada":\n        con = conceptos_de(n)\n',
-       "    if True:\n        con = conceptos_de(n)\n")]),
+     [('        if str(n.get("Status", "")).lower() != "pagada":\n            con = conceptos_de(n)\n',
+       '        if True:\n            con = conceptos_de(n)\n')]),
     ("⚠️ H15 · «Generate» vuelve a proponer el periodo ya generado", PI,
      [("        _d0 = _ult + timedelta(days=1)\n", "        _d0 = _d0\n")]),
     ("H15 · la vista previa deja de decir «already on»", PI,

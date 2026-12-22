@@ -129,7 +129,7 @@ if st.button("guardar", key="b"):
     st.session_state.pop("k", None)
     st.rerun()
 '''
-    at = AppTest.from_string(VIEJO)
+    at = AppTest.from_string(VIEJO, default_timeout=120)
     at.run()
     at.text_area(key="k").input("hola").run()
     at.button(key="b").click().run()

@@ -60,8 +60,10 @@ ROTURAS = [
      SPR, [("pid, _acts)", "pid, [r for r in _leido.get(P.ACTIVITIES_SHEET) "
                            "if str(r.get('ProjectID')) == str(pid)])")]),
 
+    # v768 · D3: re-anclada (casaba dos veces: la de `migrar_catalogo`, ahora +4, la contenía): la de `acreditar`, bajo sus cerrojos (+4); la misma rotura
     ("⚠️ sin la guarda de la obra: se escribe aunque no este en Projects",
-     SPR, [("        if _lote_prj is None:", "        if False:")]),
+     SPR, [('            if _lote_prj is None:\n                # ⚠️ ANTES de escribir nada',
+            '            if False:\n                # ⚠️ ANTES de escribir nada')]),
 
     ("un fallo SIN filas nuevas se cuenta como «guardado a medias»",
      SPR, [("        if _nuevas and _cambios:", "        if _nuevas or _cambios:")]),

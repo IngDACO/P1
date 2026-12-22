@@ -76,9 +76,9 @@ ROTURAS = [
      "DL.marcar_revisado(lid, usuario,\n"),
 
     # ── (c) donde y como se escribe ──────────────────────────────────────────
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("el registro no se escribe (se revisa sin guardarlo)",
-     DLG, '                {"range": "%s%d" % (col_letter(_COL["Proposals"]), i + 2),\n'
-          '                 "values": [[str(propuestas or "")]]},\n', ""),
+     DLG, '                    {"range": "%s%d" % (col_letter(_COL["Proposals"]), i + 2),\n                     "values": [[str(propuestas or "")]]},\n', ''),
 
     ("el registro se escribe ENCIMA del texto del parte",
      DLG, 'col_letter(_COL["Proposals"])', 'col_letter(_COL["Text"])'),

@@ -20,9 +20,10 @@ CA = "core/chat_agent.py"
 ROTURAS = [
     ("⚠️ las 33,39 h: el motor vuelve a cerrar un olvido «ahora»", TC,
      [("    if out_ts is None and _de_otro_dia(target_in):\n        return False, _msg_olvido()\n", "")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ se ficha con un olvido abierto", TC,
-     [('           and _de_otro_dia(r.get("Clock In")) for r in records):\n        return False, _msg_olvido()\n',
-       '           and _de_otro_dia(r.get("Clock In")) for r in records):\n        pass\n')]),
+     [('               and _de_otro_dia(r.get("Clock In")) for r in records):\n            return False, _msg_olvido()\n',
+       '               and _de_otro_dia(r.get("Clock In")) for r in records):\n            pass\n')]),
     ("una entrada de hoy cuenta como olvido", TC,
      [("            < datetime.strptime(_now(), FMT).date()\n", "            <= datetime.strptime(_now(), FMT).date()\n")]),
     ("⚠️ la jornada se cierra aunque la obra no se pueda cerrar", TC,

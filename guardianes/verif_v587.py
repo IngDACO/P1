@@ -53,7 +53,7 @@ from core import projects_ui as PU
 st.session_state["_PEND"] = len(PU._pregunta_etapas(st.session_state.get("_T", "Ripout + Installation"), "adm"))
 st.session_state["_COND"] = PU._cond_elegidas("adm")
 '''
-at = AppTest.from_string(G1).run()
+at = AppTest.from_string(G1, default_timeout=120).run()
 r = _w(at, "radio", "np_demol_adm")
 # ⚠️ v636 · CADUCADO por un cambio deliberado: las obras que instalan preguntan además «False car?»
 # (obligatoria, decisión del usuario), así que aquí hay DOS pendientes; la pregunta, en verif_v636.
@@ -67,7 +67,7 @@ at.run()
 at.run()
 chk("⚠️ …y dos pasadas después la respuesta sigue (antes volvía vacía)",
     at.session_state["_COND"] == (TRAC,) and at.session_state["_PEND"] == 0, at.session_state["_COND"])
-at = AppTest.from_string(G1)
+at = AppTest.from_string(G1, default_timeout=120)
 at.session_state["_T"] = "Installation"
 at.run()
 chk("una instalación no pregunta la demolición, solo el false car (v636)", _w(at, "radio", "np_demol_adm") is None

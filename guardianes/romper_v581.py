@@ -31,26 +31,42 @@ def _sin_helper(pref, mx, hoja, mod, ancho=4, extra=""):
 ROTURAS = [
     ("⚠️ COT vuelve a `max + 1` (la primera cotización real sería otra vez la COT-0001)",
      "core/quotes.py", [("    cid = _id_libre(mx_id)\n", '    cid = f"COT-{mx_id + 1:04d}"\n')]),
-    ("ALR vuelve a `max + 1`", "core/alerts.py", [('    try:\n        from core import hojas\n        return hojas.siguiente_id_libre("ALR-", mx, propia=ALERTS_SHEET)\n    except Exception as e:\n        logger.warning("alerts: no se pudo comprobar IDs referenciados: %s", e)\n        return f"ALR-{mx + 1:04d}"\n', '    return f"ALR-{mx + 1:04d}"\n')]),
-    ("PS vuelve a `max + 1`", "core/prestart.py", [('    try:\n        from core import hojas\n        return hojas.siguiente_id_libre("PS-", mx, propia=SHEET)\n    except Exception as e:\n        logger.warning("prestart: no se pudo comprobar IDs referenciados: %s", e)\n        return f"PS-{mx + 1:04d}"\n', '    return f"PS-{mx + 1:04d}"\n')]),
+    # v768 · A16: re-anclada: el generador ya no lleva `try` (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura
+    ("ALR vuelve a `max + 1`", "core/alerts.py", [('    return hojas.siguiente_id_libre("ALR-", mx, propia=ALERTS_SHEET)\n',
+                                                   '    return f"ALR-{mx + 1:04d}"\n')]),
+    # v768 · A16: re-anclada: el generador ya no lleva `try` (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura
+    ("PS vuelve a `max + 1`", "core/prestart.py", [('    return hojas.siguiente_id_libre("PS-", mx, propia=SHEET)\n',
+                                                    '    return f"PS-{mx + 1:04d}"\n')]),
+    # v768 · A16: re-anclada: el generador ya no lleva `try` (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura
     ("CAT vuelve a `max + 1`", "core/catalogo.py",
-     [('    try:\n        from core import hojas\n        return hojas.siguiente_id_libre("CAT-", mx, propia=SHEET, ancho=5)\n    except Exception as e:\n        logger.warning("catalogo: no se pudo comprobar IDs referenciados: %s", e)\n        return f"CAT-{mx + 1:05d}"\n', '    return f"CAT-{mx + 1:05d}"\n')]),
-    ("ORD vuelve a `max + 1`", "core/orders.py", [('    try:\n        from core import hojas\n        return hojas.siguiente_id_libre("ORD-", mx, propia=SHEET, ancho=5)\n    except Exception as e:\n        logger.warning("orders: no se pudo comprobar IDs referenciados: %s", e)\n        return f"ORD-{mx + 1:05d}"\n', '    return f"ORD-{mx + 1:05d}"\n')]),
+     [('    return hojas.siguiente_id_libre("CAT-", mx, propia=SHEET, ancho=5)\n',
+       '    return f"CAT-{mx + 1:05d}"\n')]),
+    # v768 · A16: re-anclada: el generador ya no lleva `try` (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura
+    ("ORD vuelve a `max + 1`", "core/orders.py", [('    return hojas.siguiente_id_libre("ORD-", mx, propia=SHEET, ancho=5)\n',
+                                                   '    return f"ORD-{mx + 1:05d}"\n')]),
+    # v768 · A16: re-anclada: el generador ya no lleva `try` (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura
     ("FAC vuelve a `max + 1`", "core/invoices.py",
-     [('    try:\n        from core import hojas\n        return hojas.siguiente_id_libre("FAC-", mx, propia=FACTURAS_SHEET)\n    except Exception as e:\n        logger.warning("invoices: no se pudo comprobar IDs referenciados: %s", e)\n        return f"FAC-{mx + 1:04d}"\n', '    return f"FAC-{mx + 1:04d}"\n')]),
+     [('    return hojas.siguiente_id_libre("FAC-", mx, propia=FACTURAS_SHEET)\n',
+       '    return f"FAC-{mx + 1:04d}"\n')]),
+    # v768 · A16: re-anclada: el generador ya no lleva `try` (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura
     ("ACT vuelve a `max + 1`", "core/inventory.py",
-     [('    try:\n        from core import hojas\n        return hojas.siguiente_id_libre("ACT-", mx, propia=ACTIVOS_SHEET)\n    except Exception as e:\n        logger.warning("inventory: no se pudo comprobar IDs referenciados: %s", e)\n        return f"ACT-{mx + 1:04d}"\n', '    return f"ACT-{mx + 1:04d}"\n')]),
+     [('    return hojas.siguiente_id_libre("ACT-", mx, propia=ACTIVOS_SHEET)\n',
+       '    return f"ACT-{mx + 1:04d}"\n')]),
+    # v768 · A16: re-anclada: el generador ya no lleva `try` (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura
     ("MOV vuelve a `max + 1`", "core/inventory.py",
-     [('    try:\n        from core import hojas\n        return hojas.siguiente_id_libre("MOV-", mx, propia=MOV_SHEET)\n    except Exception as e:\n        logger.warning("inventory: no se pudo comprobar IDs referenciados: %s", e)\n        return f"MOV-{mx + 1:04d}"\n', '    return f"MOV-{mx + 1:04d}"\n')]),
+     [('    return hojas.siguiente_id_libre("MOV-", mx, propia=MOV_SHEET)\n',
+       '    return f"MOV-{mx + 1:04d}"\n')]),
+    # v768 · A16: re-anclada: el generador ya no lleva `try` (sin leer la hoja no hay ID, `hojas.SinIDs`), -4 de sangría; la misma rotura
     ("⚠️ las nóminas vuelven a numerar fila a fila sin comprobar", "core/payroll.py",
-     [('        return hojas.siguientes_ids_libres("NOM-", mx, n, propia=NOMINAS_SHEET)\n',
-       '        return [f"NOM-{mx + k:04d}" for k in range(1, n + 1)]\n')]),
+     [('    return hojas.siguientes_ids_libres("NOM-", mx, n, propia=NOMINAS_SHEET)\n',
+       '    return [f"NOM-{mx + k:04d}" for k in range(1, n + 1)]\n')]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ el roster en lote vuelve a numerar por NÚMERO DE FILAS", "core/roster.py",
-     [("    next_n = 0\n    for _r in vals[1:]:\n", "    next_n = len(vals) - 1\n    for _r in []:\n")]),
+     [('        next_n = 0\n        for _r in vals[1:]:\n', '        next_n = len(vals) - 1\n        for _r in []:\n')]),
+    # v768 · A16: re-anclada: sin el `try` (sin leer la hoja no hay ID) y casa en `autopoblar_proyecto` (la que mira verif_v581; `anadir_trabajo` ya lleva la misma línea); la misma rotura
     ("…o sin saltar los referenciados", "core/roster.py",
-     [('            _ids = hojas.siguientes_ids_libres("ROS-", next_n, len(nuevas),\n'
-       '                                               propia=ROSTER_SHEET)\n',
-       '            _ids = [f"ROS-{next_n + k:04d}" for k in range(1, len(nuevas) + 1)]\n')]),
+     [('str(u), payload])\n\n        if nuevas:\n            from core import hojas\n            # ⚠️ v768 · A16: sin el `except` de los `max + k` (sin la reserva de v654): `siguientes_ids_libres` tiene su red\n            _ids = hojas.siguientes_ids_libres("ROS-", next_n, len(nuevas), propia=ROSTER_SHEET)\n',
+       'str(u), payload])\n\n        if nuevas:\n            from core import hojas\n            # ⚠️ v768 · A16: sin el `except` de los `max + k` (sin la reserva de v654): `siguientes_ids_libres` tiene su red\n            _ids = [f"ROS-{next_n + k:04d}" for k in range(1, len(nuevas) + 1)]\n')]),
     ("⚠️ `siguientes_ids_libres` da UNO aunque se pidan varios", "core/hojas.py",
      [("    for _k in range(max(1, int(cuantos or 1))):\n", "    for _k in range(1):\n")]),
     ("⚠️ `ids_referenciados` vuelve a la LISTA (sin PreStarts)", "core/hojas.py",
@@ -63,25 +79,34 @@ ROTURAS = [
     ("…o excluye la propia por el nombre NUEVO (con el viejo, se colaría)", "core/hojas.py",
      [("            propia_l = timeclock.titulo_real(str(propia).strip(), sheet_id).strip().lower()\n",
        "            pass\n")]),
+    # v768 · A16: re-anclada: ya no hay respaldo en la caché (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura: la lectura fallida se traga y se cuenta desde CERO
     ("⚠️ facturas: lectura fresca fallida → desde CERO (FAC-0001, que existe)", "core/invoices.py",
-     [('        return [str(r.get(col, "")) for r in _records()]\n', "        return []\n")]),
+     [('    vals = hojas.valores_para_id(None if err else w)\n',
+       '    try:\n        vals = hojas.valores_para_id(None if err else w)\n    except hojas.SinIDs:\n        vals = []\n')]),
+    # v768 · A16: re-anclada: ya no hay respaldo en la caché (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura: la lectura fallida se traga y se cuenta desde CERO
     ("…inventario", "core/inventory.py",
-     [('        return [str(r.get(col, "")) for r in _records(title)]\n', "        return []\n")]),
+     [('    vals = hojas.valores_para_id(None if err else w)\n',
+       '    try:\n        vals = hojas.valores_para_id(None if err else w)\n    except hojas.SinIDs:\n        vals = []\n')]),
+    # v768 · A16: re-anclada: ya no hay respaldo en la caché (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura: la lectura fallida se traga y se cuenta desde CERO
     ("…órdenes", "core/orders.py",
-     [('        for r in _records():\n            i = str(r.get("ID", ""))\n            if i.startswith("ORD-"):\n',
-       '        for r in []:\n            i = str(r.get("ID", ""))\n            if i.startswith("ORD-"):\n')]),
+     [('    for r in hojas.filas_para_id(_ws(), SHEET):\n',
+       '    try:\n        _fr = hojas.filas_para_id(_ws(), SHEET)\n    except hojas.SinIDs:\n        _fr = []\n    for r in _fr:\n')]),
+    # v768 · A16: re-anclada: ya no hay respaldo en la caché (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura: la lectura fallida se traga y se cuenta desde CERO
     ("…catálogo", "core/catalogo.py",
-     [('        for r in _records():\n            i = str(r.get("ID", ""))\n            if i.startswith("CAT-"):\n',
-       '        for r in []:\n            i = str(r.get("ID", ""))\n            if i.startswith("CAT-"):\n')]),
-    ("…cotizaciones", "core/quotes.py", [("        recs = _records()\n", "        return 0, 0\n")]),
+     [('    for r in hojas.filas_para_id(_ws(), SHEET):\n',
+       '    try:\n        _fr = hojas.filas_para_id(_ws(), SHEET)\n    except hojas.SinIDs:\n        _fr = []\n    for r in _fr:\n')]),
+    # v768 · A16: re-anclada: ya no hay respaldo en la caché (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura: la lectura fallida se traga y se cuenta desde CERO
+    ("…cotizaciones", "core/quotes.py", [('    recs = hojas.filas_para_id(_ws(), SHEET)\n    mx_id = mx_num = 0\n',
+                                            '    try:\n        recs = hojas.filas_para_id(_ws(), SHEET)\n    except hojas.SinIDs:\n        recs = []\n    mx_id = mx_num = 0\n')]),
+    # v768 · A16: re-anclada: ya no hay respaldo en la caché (sin leer la hoja no hay ID, `hojas.SinIDs`); la misma rotura: la lectura fallida se traga y se cuenta desde CERO
     ("…nóminas", "core/payroll.py",
-     [('        ids = [r.get("ID", "") for r in _records()]\n', "        ids = []\n")]),
+     [('    ids = [str(f[0]) for f in hojas.valores_para_id(w)[1:] if f]\n',
+       '    try:\n        ids = [str(f[0]) for f in hojas.valores_para_id(w)[1:] if f]\n    except hojas.SinIDs:\n        ids = []\n')]),
+    # v768 · A16: re-anclada: la lectura fresca va por `hojas.filas_para_id` (sin `except`); la misma rotura (el número, de la caché)
     ("⚠️ el NÚMERO de factura vuelve a salir de la caché (dos facturas con el mismo)",
      "core/invoices.py",
-     [("        recs = columnas.canonizar(w.get_all_records(numericise_ignore=[\"all\"]))\n"
-       "    except Exception as e:\n        logger.warning(\"invoices._next_numero:",
-       "        recs = _records()\n"
-       "    except Exception as e:\n        logger.warning(\"invoices._next_numero:")]),
+     [('    recs = hojas.filas_para_id(None if _err else w)\n',
+       '    recs = _records()\n')]),
     ("⚠️ MOV vuelve a sacar el máximo de la CACHÉ", "core/inventory.py",
      [("    for mid in _ids_frescos(MOV_SHEET):\n",
        '    for mid in [r.get("ID", "") for r in _records(MOV_SHEET)]:\n')]),

@@ -40,8 +40,9 @@ ROTURAS = [
     ("core/correcciones_ui.py", "         theme.AMBAR if pend else theme.AZUL),",
      "         None),",
      "el acento del KPI vuelve a poder ser None"),
-    ("core/correcciones.py", '        return hojas.siguiente_id_libre("COR-", n, propia=SHEET)',  # v575 · re-anclada (la forma vieja ya no existía: no probaba nada)
-     '        return "COR-%04d" % len(usados)',
+    # v768 · A16: re-anclada: el generador ya no lleva `try` (sin leer la hoja no hay ID, `hojas.SinIDs`), -4 de sangría; la misma rotura
+    ("core/correcciones.py", '    return hojas.siguiente_id_libre("COR-", n, propia=SHEET)',  # v575 · re-anclada (la forma vieja ya no existía: no probaba nada)
+     '    return "COR-%04d" % len(usados)',
      "el ID se deriva del NÚMERO de filas (el fallo real de v428)"),
     ("core/correcciones_ui.py", '        _nota = st.text_input(t("Note (optional)"), key=f"cor_nota_{_id}")',
      '        _nota = st.text_input("Nota (opcional)", key=f"cor_nota_{_id}")',

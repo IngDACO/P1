@@ -201,6 +201,7 @@ def horas_sin_pagar(grupo: str) -> list:
         _ref = (_sin or ns)[-1]
         out.append({"nid": str(_ref.get("ID", "")), "usuario": u, "nombre": str(_ref.get("Name", "") or u),
                     "desde": d, "hasta": h, "en_colilla": round(en, 2), "ahora": round(ahora, 2), "dif": dif,
+                    "en_exactas": en,          # v768 · D3: lo que «Settle» manda para comprobar que nada cambió
                     "dif_exactas": round(ahora - en, 4),          # v766 · lo que se paga (`dif` es para leer)
                     "aus_dif": aus_dif, "aus_en": round(aus_en, 2),
                     "pagada": not _sin, "tarifa": _num(_ref.get("HourlyRate"))})
@@ -335,7 +336,7 @@ def _recortar_ausencia(con: list, aus_h: float, tarifa: float) -> float:
     return round(aus_h - quedan, 4)
 
 
-def saldar_horas(nid: str, horas, creado_por: str = "", aus_horas=0.0) -> tuple:
+def saldar_horas(nid: str, horas, creado_por: str = "", aus_horas=0.0, en_colilla=None) -> tuple:
     """Paga las horas que faltan de un periodo (v671, H15): a una colilla SIN pagar se le suman (horas, base, super y
     retención a su mismo %); si está pagada, va una colilla de AJUSTE del mismo periodo, solo con esas horas. `(ok, msg)`.
 
@@ -349,84 +350,106 @@ def saldar_horas(nid: str, horas, creado_por: str = "", aus_horas=0.0) -> tuple:
     if h <= 0:
         return False, t("There are no hours to add.")
     aus_h = max(0.0, -round(_num(aus_horas), 2))          # horas de ausencia que se QUITAN
-    tarifa = _num(n.get("HourlyRate"))
-    sup_pct, ret_pct = _pcts(n)
     w, err = _ws()
     if err:
         return False, err
-    _pcts_txt = t("super {s}% · withholding {r}%", s=f"{sup_pct:g}", r=f"{ret_pct:g}")
-    if str(n.get("Status", "")).lower() != "pagada":
-        con = conceptos_de(n)
-        quitadas = _recortar_ausencia(con, aus_h, tarifa) if aus_h > 0 else 0.0
-        _horas_nuevas = round(_num(n.get("Hours")) + h, 4)
-        base = round(_horas_nuevas * tarifa, 2)
-        bruto = base + sum(_num(c.get("monto")) for c in con if str(c.get("tipo", "")).lower() == "devengo")
-        for c in con:
-            if es_super(c):
-                c["monto"], c["pct"] = _redondeo(bruto * sup_pct / 100.0), sup_pct
-            elif es_retencion(c):
-                c["monto"], c["pct"] = _redondeo(bruto * ret_pct / 100.0), ret_pct
-        row = _find_row(w, nid)
-        if row is None:
-            return False, t("Payslip not found.")
+    from core import hojas
+    # ⚠️ v768 · D3 (Codex AAL05/ABL03): la colilla y sus horas, otra vez FRESCAS y bajo el cerrojo de la hoja con lo que
+    # se escribe: dos «Settle» a la vez (un doble toque, dos personas de la oficina) sumaban las horas dos veces o hacían
+    # dos colillas de ajuste. Quien llama dice lo que vio (`en_colilla`); si ya no es eso, no se toca nada.
+    with hojas.cerrojo(w):
+        if en_colilla is not None:
+            _invalidate()
+            n = get_nomina(nid)
+            if not n:
+                return False, t("Payslip not found.")
+            if abs(horas_en_colillas(n) - _num(en_colilla)) > 0.005:
+                return False, t("These hours were settled or changed since you looked: nothing was added. Check them "
+                                "and try again.")
+        tarifa = _num(n.get("HourlyRate"))
+        sup_pct, ret_pct = _pcts(n)
+        _pcts_txt = t("super {s}% · withholding {r}%", s=f"{sup_pct:g}", r=f"{ret_pct:g}")
+        if str(n.get("Status", "")).lower() != "pagada":
+            con = conceptos_de(n)
+            quitadas = _recortar_ausencia(con, aus_h, tarifa) if aus_h > 0 else 0.0
+            _horas_nuevas = round(_num(n.get("Hours")) + h, 4)
+            base = round(_horas_nuevas * tarifa, 2)
+            bruto = base + sum(_num(c.get("monto")) for c in con if str(c.get("tipo", "")).lower() == "devengo")
+            for c in con:
+                if es_super(c):
+                    c["monto"], c["pct"] = _redondeo(bruto * sup_pct / 100.0), sup_pct
+                elif es_retencion(c):
+                    c["monto"], c["pct"] = _redondeo(bruto * ret_pct / 100.0), ret_pct
+            row = _find_row(w, nid)
+            if row is None:
+                return False, t("Payslip not found.")
+            try:
+                w.batch_update([
+                    {"range": f"{_col_letter(_NCOL['Hours'])}{row}", "values": [[str(_horas_nuevas)]]},
+                    {"range": f"{_col_letter(_NCOL['Base'])}{row}", "values": [[str(base)]]},
+                    {"range": f"{_col_letter(_NCOL['ConceptsJSON'])}{row}",
+                     "values": [[json.dumps(con, ensure_ascii=False)]]},
+                    {"range": f"{_col_letter(_NCOL['Net'])}{row}", "values": [[str(neto(base, con))]]},
+                ], value_input_option="RAW")
+            except Exception as e:
+                return False, str(e)
+            _invalidate()
+            if quitadas > 0:
+                return True, t("{h} h added to payslip {n}, and {a} h less of paid absence on the same days (one working "
+                               "day is paid per day) · {p}.", h=f"{h:.2f}", n=nid, a=f"{quitadas:.2f}", p=_pcts_txt)
+            return True, t("{h} h added to payslip {n} · {p}.", h=f"{h:.2f}", n=nid, p=_pcts_txt)
+        # pagada: colilla de ajuste
+        base = round(h * tarifa, 2)
+        con = []
+        if aus_h > 0:
+            # en el ajuste, la ausencia ya pagada que esas horas reemplazan va RESTANDO (un devengo negativo)
+            con.append({"concepto": f"Paid absence replaced by clocked hours — -{aus_h:g} h", "tipo": "devengo",
+                        "monto": -round(aus_h * tarifa, 2), "origen": "ausencia", "horas": -aus_h})
+        bruto = round(base + sum(_num(c.get("monto")) for c in con), 2)
+        if ret_pct > 0 and _redondeo(bruto * ret_pct / 100.0) != 0:
+            con.append({"concepto": "Income tax withheld (PAYG)", "tipo": "deduccion",
+                        "monto": _redondeo(bruto * ret_pct / 100.0), "pct": ret_pct})
+        if sup_pct > 0 and _redondeo(bruto * sup_pct / 100.0) != 0:
+            con.append({"concepto": "Superannuation", "tipo": "aporte",
+                        "monto": _redondeo(bruto * sup_pct / 100.0), "pct": sup_pct})
         try:
-            w.batch_update([
-                {"range": f"{_col_letter(_NCOL['Hours'])}{row}", "values": [[str(_horas_nuevas)]]},
-                {"range": f"{_col_letter(_NCOL['Base'])}{row}", "values": [[str(base)]]},
-                {"range": f"{_col_letter(_NCOL['ConceptsJSON'])}{row}",
-                 "values": [[json.dumps(con, ensure_ascii=False)]]},
-                {"range": f"{_col_letter(_NCOL['Net'])}{row}", "values": [[str(neto(base, con))]]},
-            ], value_input_option="RAW")
+            nuevo = _ids_nuevos(_max_num(), 1)[0]
+        except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+            return False, hojas.aviso_sin_ids()
+        try:
+            w.append_rows([[nuevo, str(n.get("Group", "")), str(n.get("User", "")), str(n.get("Name", "")),
+                            str(n.get("PeriodFrom", "")), str(n.get("PeriodTo", "")), str(h), str(tarifa), str(base),
+                            json.dumps(con, ensure_ascii=False), str(neto(base, con)), "", "emitida",
+                            f"Adjustment to {nid}: hours clocked after it was paid", str(creado_por or ""),
+                            clock.now().strftime("%Y-%m-%d %H:%M:%S")]], value_input_option="RAW")
         except Exception as e:
             return False, str(e)
         _invalidate()
-        if quitadas > 0:
-            return True, t("{h} h added to payslip {n}, and {a} h less of paid absence on the same days (one working "
-                           "day is paid per day) · {p}.", h=f"{h:.2f}", n=nid, a=f"{quitadas:.2f}", p=_pcts_txt)
-        return True, t("{h} h added to payslip {n} · {p}.", h=f"{h:.2f}", n=nid, p=_pcts_txt)
-    # pagada: colilla de ajuste
-    base = round(h * tarifa, 2)
-    con = []
-    if aus_h > 0:
-        # en el ajuste, la ausencia ya pagada que esas horas reemplazan va RESTANDO (un devengo negativo)
-        con.append({"concepto": f"Paid absence replaced by clocked hours — -{aus_h:g} h", "tipo": "devengo",
-                    "monto": -round(aus_h * tarifa, 2), "origen": "ausencia", "horas": -aus_h})
-    bruto = round(base + sum(_num(c.get("monto")) for c in con), 2)
-    if ret_pct > 0 and _redondeo(bruto * ret_pct / 100.0) != 0:
-        con.append({"concepto": "Income tax withheld (PAYG)", "tipo": "deduccion",
-                    "monto": _redondeo(bruto * ret_pct / 100.0), "pct": ret_pct})
-    if sup_pct > 0 and _redondeo(bruto * sup_pct / 100.0) != 0:
-        con.append({"concepto": "Superannuation", "tipo": "aporte",
-                    "monto": _redondeo(bruto * sup_pct / 100.0), "pct": sup_pct})
-    nuevo = _ids_nuevos(_max_num(), 1)[0]
-    try:
-        w.append_rows([[nuevo, str(n.get("Group", "")), str(n.get("User", "")), str(n.get("Name", "")),
-                        str(n.get("PeriodFrom", "")), str(n.get("PeriodTo", "")), str(h), str(tarifa), str(base),
-                        json.dumps(con, ensure_ascii=False), str(neto(base, con)), "", "emitida",
-                        f"Adjustment to {nid}: hours clocked after it was paid", str(creado_por or ""),
-                        clock.now().strftime("%Y-%m-%d %H:%M:%S")]], value_input_option="RAW")
-    except Exception as e:
-        return False, str(e)
-    _invalidate()
-    if aus_h > 0:
-        return True, t("Adjustment payslip {n} created: +{h} h worked and −{a} h of paid absence on the same days ({x} "
-                       "was already paid) — net {m} · {p}.", n=nuevo, h=f"{h:.2f}", a=f"{aus_h:.2f}", x=nid,
-                       m=f"${neto(base, con):,.2f}", p=_pcts_txt)
-    return True, t("Adjustment payslip {n} created for {h} h ({x} was already paid) · {p}.", n=nuevo, h=f"{h:.2f}",
-                   x=nid, p=_pcts_txt)
+        if aus_h > 0:
+            return True, t("Adjustment payslip {n} created: +{h} h worked and −{a} h of paid absence on the same days ({x} "
+                           "was already paid) — net {m} · {p}.", n=nuevo, h=f"{h:.2f}", a=f"{aus_h:.2f}", x=nid,
+                           m=f"${neto(base, con):,.2f}", p=_pcts_txt)
+        return True, t("Adjustment payslip {n} created for {h} h ({x} was already paid) · {p}.", n=nuevo, h=f"{h:.2f}",
+                       x=nid, p=_pcts_txt)
+
+
+def horas_en_colillas(n: dict) -> float:
+    """v768 · D3: las horas de TODAS las colillas (sin anular) de esa persona y ese periodo, leídas de la lista: lo que
+    `horas_sin_pagar` llama `en_colilla` (sus `en_exactas`)."""
+    _k = (str(n.get("User", "")), str(n.get("PeriodFrom", "")), str(n.get("PeriodTo", "")))
+    return round(sum(_num(x.get("Hours")) for x in list_nominas(str(n.get("Group", "")))
+                     if (str(x.get("User", "")), str(x.get("PeriodFrom", "")), str(x.get("PeriodTo", ""))) == _k), 4)
 
 
 # ── Escrituras ───────────────────────────────────────────────────
 def _max_num() -> int:
     """El mayor NOM- en uso, leído FRESCO (v581): es ruta de ESCRITURA, y un número
     sacado de la caché de 120 s puede salir repetido — el ID es la identidad (v323)."""
+    from core import hojas
     w, _err = _ws()
-    try:
-        ids = w.col_values(1)[1:]               # sin hoja (`w` None) también cae abajo
-    except Exception as e:
-        # ⚠️ a la caché solo si la lectura FRESCA falla: contar desde cero repetiría seguro
-        logger.warning("payroll._max_num: lectura fresca falló: %s", e)
-        ids = [r.get("ID", "") for r in _records()]
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    ids = [str(f[0]) for f in hojas.valores_para_id(w)[1:] if f]
     mx = 0
     for nid in ids:
         nid = str(nid)
@@ -440,12 +463,9 @@ def _max_num() -> int:
 
 def _ids_nuevos(mx: int, n: int) -> list:
     """`n` IDs NOM- libres a partir de `mx`, con una sola lectura (v581)."""
-    try:
-        from core import hojas
-        return hojas.siguientes_ids_libres("NOM-", mx, n, propia=NOMINAS_SHEET)
-    except Exception as e:
-        logger.warning("payroll: no se pudo comprobar IDs referenciados: %s", e)
-        return [f"NOM-{mx + k:04d}" for k in range(1, n + 1)]
+    from core import hojas
+    # ⚠️ v768 · A16: sin el `except` de los `max + k` (sin la reserva de v654): `siguientes_ids_libres` tiene su red
+    return hojas.siguientes_ids_libres("NOM-", mx, n, propia=NOMINAS_SHEET)
 
 
 def solapes_de(grupo, d_iso, h_iso) -> dict:
@@ -507,121 +527,130 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
     # que poder rehacerse (el principio de v340 con lo archivado). La fila anulada se
     # queda como rastro de lo que se corrigió; `list_nominas` la oculta por defecto y
     # ni `resumen` ni el `costo_nomina` del P&L la cuentan, así que no se duplica nada.
-    existentes = {(str(f.get("User", "")), str(f.get("PeriodFrom", "")), str(f.get("PeriodTo", "")))
-                  for f in list_nominas(grupo)}
-
-    # ⚠️ v364: el salto de duplicados de arriba compara la TERNA EXACTA, así que un
-    # periodo que SOLAPA con otro ya emitido pasaba sin que nada avisara — y esas horas
-    # se pagan DOS VECES. No es hipotético: salió con datos reales cuando dos personas
-    # generaron nóminas a la vez (quincenas 20/07-02/08 y 03/08-16/08 contra un
-    # 21/07-19/08); a `campo1` se le pagaron 567 h habiendo trabajado 354.
-    # La conciliación de v313 lo detectaba («sin explicar −$36.035»), pero DESPUÉS de
-    # emitir: aquí se corta antes.
-    solapes = solapes_de(grupo, d_iso, h_iso)      # v704 · una definición, la usa también la vista previa
-
-    # ⚠️ v430: las AUSENCIAS PAGADAS. La base sale de las horas FICHADAS, y quien está
-    # de vacaciones o de baja no ficha: sin esto, aprobarle unas vacaciones a alguien
-    # significaba pagarle $0 esa quincena — y si estuvo fuera el periodo ENTERO, ni
-    # siquiera aparecía en `horas`, así que **no se le generaba nómina en absoluto**.
-    # Por eso las claves se unen abajo en vez de recorrer solo lo fichado.
-    aus = {}
-    try:
-        from core import ausencias as AU
-        aus = AU.horas_pagadas_grupo(grupo, desde, hasta)
-    except Exception as e:
-        # Best-effort: un fallo leyendo ausencias no puede impedir pagar lo trabajado.
-        logger.warning("payroll.generar: no se pudieron leer las ausencias: %s", e)
-
-    # v432: días en que la ausencia se recortó porque además se fichó. Se informan
-    # para que el ajuste NO sea silencioso (ver `ausencias.horas_pagadas_grupo`).
-    recortes = []
-    for _k, _v in (aus or {}).items():
-        for _r in _v.get("recortados", []):
-            recortes.append({"nombre": _v.get("nombre") or _k, "usuario": _k,
-                             "fecha": str(_r["fecha"]), "fichadas": _r["fichadas"],
-                             "pagadas": _r["pagadas"]})
-
-    rows, creadas, omitidas, sin_tarifa, solapadas = [], 0, 0, [], []
-    fuera_largas = []
-    base_num = _max_num()
-    for clave in sorted(set(horas) | set(aus)):
-        info = horas.get(clave) or {
-            "horas": 0.0,
-            "nombre": str((aus.get(clave) or {}).get("nombre") or clave)}
-        if (clave, d_iso, h_iso) in existentes:
-            omitidas += 1
-            continue
-        if clave in largas:
-            _j = largas[clave]
-            fuera_largas.append(f"{_j['nombre']} ({_j['horas']:.2f} h, {_j['entrada'][8:10]}/{_j['entrada'][5:7]})")
-            continue
-        if clave in solapes:
-            # ⚠️ NO se emite: pagar dos veces las mismas horas es un error de dinero y
-            # es MUY difícil de ver después (la colilla individual sale correcta; solo
-            # el total del periodo delata). Se nombra el periodo que estorba para que
-            # se pueda anular o cambiar el rango.
-            for s in solapes[clave]:
-                solapadas.append({"nombre": s["nombre"], "usuario": clave,
-                                  "id": s["id"], "desde": s["desde"], "hasta": s["hasta"]})
-            continue
-        tarifa = _num(rates.get(clave, 0))
-        if tarifa <= 0:
-            # ⚠️ v346: se SALTA, no se crea con $0 (ver el docstring).
-            sin_tarifa.append((str(info.get("nombre") or clave), clave))
-            continue
-        # ⚠️ v766 · Codex AYL05: el dinero de las horas EXACTAS (sin redondear), redondeado una vez: 451 min a 48 $/h
-        # son 360.80 (con 7.52 h, 360.96). `Hours` guarda 4 decimales para que horas × tarifa = base.
-        _exactas = _num(info.get("exactas", info["horas"]))
-        base = round(_exactas * tarifa, 2)
-        conceptos = []
-
-        # ⚠️ v430: la ausencia pagada va como DEVENGO, **no sumada a `Base`**. `Base` y
-        # la columna `Horas` son «lo trabajado», y es contra eso que `conciliacion_mo`
-        # (v313) contrasta la jornada fichada: meterlo dentro haría que cada vacación
-        # aprobada apareciera como un descuadre («sin explicar») que no existe.
-        _a = aus.get(clave) or {}
-        _ah = _num(_a.get("horas"))
-        monto_aus = round(_ah * tarifa, 2) if _ah > 0 else 0.0
-        if monto_aus > 0:
-            from core import ausencias as _AU
-            conceptos.append({
-                # ⚠️ En idioma BASE, sin `t()`: es el concepto de la COLILLA, que se
-                # imprime y se guarda en la hoja — un documento, no una pantalla (v436).
-                "concepto": (_AU.etiqueta_ausencias(_a.get("por_tipo"))
-                             or "Paid absence") + f" — {_ah:g} h",
-                "tipo": "devengo", "monto": monto_aus, "origen": "ausencia", "horas": _ah})   # v766 · sus horas
-
-        # ⚠️ La retención y el aporte se calculan sobre base + ausencia pagada: un día
-        # de vacaciones es salario ordinario, y dejarlo fuera lo pagaría sin impuesto
-        # ni superannuation. Los dos porcentajes siguen siendo editables después.
-        bruto = round(base + monto_aus, 2)
-        if ret_pct > 0:
-            # ⚠️ v436: el texto se GUARDA en `ConceptosJSON`, así que esto solo afecta a
-            # las nóminas NUEVAS; las ya emitidas conservan el suyo en español (son
-            # datos históricos). Nadie compara este texto — se comparan `tipo` y
-            # `origen`, que siguen igual.
-            # v766 · Codex ATL04: el % VA en el concepto (`pct`): un ajuste lo usa en vez de deducirlo del importe
-            conceptos.append({"concepto": "Income tax withheld (PAYG)",
-                              "tipo": "deduccion", "monto": _redondeo(bruto * ret_pct / 100.0), "pct": float(ret_pct)})
-        if super_pct > 0:
-            conceptos.append({"concepto": "Superannuation",
-                              "tipo": "aporte", "monto": _redondeo(bruto * super_pct / 100.0), "pct": float(super_pct)})
-        nt = neto(base, conceptos)
-        rows.append([
-            "", grupo, clave, str(info["nombre"]), d_iso, h_iso,   # el ID, abajo (v581)
-            str(round(_exactas, 4)), str(tarifa), str(base),
-            json.dumps(conceptos, ensure_ascii=False), str(nt),
-            "", "emitida", "", str(creado_por or ""),
-            clock.now().strftime("%Y-%m-%d %H:%M:%S"),
-        ])
-        creadas += 1
-    if rows:
-        # ⚠️ v581 · los IDs, TODOS de una vez y saltando los que otra hoja referencia:
-        # numerar `base + 1, + 2…` fila a fila se saltaba la comprobación de v427.
-        for _f, _nid in zip(rows, _ids_nuevos(base_num, len(rows))):
-            _f[0] = _nid
-        w.append_rows(rows, value_input_option="RAW")
+    from core import hojas
+    # ⚠️ v768 · D3 (Codex AAL05): lo que ya hay (leído FRESCO), los solapes y el alta, juntos bajo el cerrojo de la hoja:
+    # dos «Generate» del mismo periodo a la vez no se veían el uno al otro y pagaban dos veces (lo que v364 vio con dos
+    # periodos que se solapaban, generados por dos personas a la vez).
+    with hojas.cerrojo(w):
         _invalidate()
+        existentes = {(str(f.get("User", "")), str(f.get("PeriodFrom", "")), str(f.get("PeriodTo", "")))
+                      for f in list_nominas(grupo)}
+
+        # ⚠️ v364: el salto de duplicados de arriba compara la TERNA EXACTA, así que un
+        # periodo que SOLAPA con otro ya emitido pasaba sin que nada avisara — y esas horas
+        # se pagan DOS VECES. No es hipotético: salió con datos reales cuando dos personas
+        # generaron nóminas a la vez (quincenas 20/07-02/08 y 03/08-16/08 contra un
+        # 21/07-19/08); a `campo1` se le pagaron 567 h habiendo trabajado 354.
+        # La conciliación de v313 lo detectaba («sin explicar −$36.035»), pero DESPUÉS de
+        # emitir: aquí se corta antes.
+        solapes = solapes_de(grupo, d_iso, h_iso)      # v704 · una definición, la usa también la vista previa
+
+        # ⚠️ v430: las AUSENCIAS PAGADAS. La base sale de las horas FICHADAS, y quien está
+        # de vacaciones o de baja no ficha: sin esto, aprobarle unas vacaciones a alguien
+        # significaba pagarle $0 esa quincena — y si estuvo fuera el periodo ENTERO, ni
+        # siquiera aparecía en `horas`, así que **no se le generaba nómina en absoluto**.
+        # Por eso las claves se unen abajo en vez de recorrer solo lo fichado.
+        aus = {}
+        try:
+            from core import ausencias as AU
+            aus = AU.horas_pagadas_grupo(grupo, desde, hasta)
+        except Exception as e:
+            # Best-effort: un fallo leyendo ausencias no puede impedir pagar lo trabajado.
+            logger.warning("payroll.generar: no se pudieron leer las ausencias: %s", e)
+
+        # v432: días en que la ausencia se recortó porque además se fichó. Se informan
+        # para que el ajuste NO sea silencioso (ver `ausencias.horas_pagadas_grupo`).
+        recortes = []
+        for _k, _v in (aus or {}).items():
+            for _r in _v.get("recortados", []):
+                recortes.append({"nombre": _v.get("nombre") or _k, "usuario": _k,
+                                 "fecha": str(_r["fecha"]), "fichadas": _r["fichadas"],
+                                 "pagadas": _r["pagadas"]})
+
+        rows, creadas, omitidas, sin_tarifa, solapadas = [], 0, 0, [], []
+        fuera_largas = []
+        try:
+            base_num = _max_num()
+        except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+            return {"error": hojas.aviso_sin_ids()}
+        for clave in sorted(set(horas) | set(aus)):
+            info = horas.get(clave) or {
+                "horas": 0.0,
+                "nombre": str((aus.get(clave) or {}).get("nombre") or clave)}
+            if (clave, d_iso, h_iso) in existentes:
+                omitidas += 1
+                continue
+            if clave in largas:
+                _j = largas[clave]
+                fuera_largas.append(f"{_j['nombre']} ({_j['horas']:.2f} h, {_j['entrada'][8:10]}/{_j['entrada'][5:7]})")
+                continue
+            if clave in solapes:
+                # ⚠️ NO se emite: pagar dos veces las mismas horas es un error de dinero y
+                # es MUY difícil de ver después (la colilla individual sale correcta; solo
+                # el total del periodo delata). Se nombra el periodo que estorba para que
+                # se pueda anular o cambiar el rango.
+                for s in solapes[clave]:
+                    solapadas.append({"nombre": s["nombre"], "usuario": clave,
+                                      "id": s["id"], "desde": s["desde"], "hasta": s["hasta"]})
+                continue
+            tarifa = _num(rates.get(clave, 0))
+            if tarifa <= 0:
+                # ⚠️ v346: se SALTA, no se crea con $0 (ver el docstring).
+                sin_tarifa.append((str(info.get("nombre") or clave), clave))
+                continue
+            # ⚠️ v766 · Codex AYL05: el dinero de las horas EXACTAS (sin redondear), redondeado una vez: 451 min a 48 $/h
+            # son 360.80 (con 7.52 h, 360.96). `Hours` guarda 4 decimales para que horas × tarifa = base.
+            _exactas = _num(info.get("exactas", info["horas"]))
+            base = round(_exactas * tarifa, 2)
+            conceptos = []
+
+            # ⚠️ v430: la ausencia pagada va como DEVENGO, **no sumada a `Base`**. `Base` y
+            # la columna `Horas` son «lo trabajado», y es contra eso que `conciliacion_mo`
+            # (v313) contrasta la jornada fichada: meterlo dentro haría que cada vacación
+            # aprobada apareciera como un descuadre («sin explicar») que no existe.
+            _a = aus.get(clave) or {}
+            _ah = _num(_a.get("horas"))
+            monto_aus = round(_ah * tarifa, 2) if _ah > 0 else 0.0
+            if monto_aus > 0:
+                from core import ausencias as _AU
+                conceptos.append({
+                    # ⚠️ En idioma BASE, sin `t()`: es el concepto de la COLILLA, que se
+                    # imprime y se guarda en la hoja — un documento, no una pantalla (v436).
+                    "concepto": (_AU.etiqueta_ausencias(_a.get("por_tipo"))
+                                 or "Paid absence") + f" — {_ah:g} h",
+                    "tipo": "devengo", "monto": monto_aus, "origen": "ausencia", "horas": _ah})   # v766 · sus horas
+
+            # ⚠️ La retención y el aporte se calculan sobre base + ausencia pagada: un día
+            # de vacaciones es salario ordinario, y dejarlo fuera lo pagaría sin impuesto
+            # ni superannuation. Los dos porcentajes siguen siendo editables después.
+            bruto = round(base + monto_aus, 2)
+            if ret_pct > 0:
+                # ⚠️ v436: el texto se GUARDA en `ConceptosJSON`, así que esto solo afecta a
+                # las nóminas NUEVAS; las ya emitidas conservan el suyo en español (son
+                # datos históricos). Nadie compara este texto — se comparan `tipo` y
+                # `origen`, que siguen igual.
+                # v766 · Codex ATL04: el % VA en el concepto (`pct`): un ajuste lo usa en vez de deducirlo del importe
+                conceptos.append({"concepto": "Income tax withheld (PAYG)",
+                                  "tipo": "deduccion", "monto": _redondeo(bruto * ret_pct / 100.0), "pct": float(ret_pct)})
+            if super_pct > 0:
+                conceptos.append({"concepto": "Superannuation",
+                                  "tipo": "aporte", "monto": _redondeo(bruto * super_pct / 100.0), "pct": float(super_pct)})
+            nt = neto(base, conceptos)
+            rows.append([
+                "", grupo, clave, str(info["nombre"]), d_iso, h_iso,   # el ID, abajo (v581)
+                str(round(_exactas, 4)), str(tarifa), str(base),
+                json.dumps(conceptos, ensure_ascii=False), str(nt),
+                "", "emitida", "", str(creado_por or ""),
+                clock.now().strftime("%Y-%m-%d %H:%M:%S"),
+            ])
+            creadas += 1
+        if rows:
+            # ⚠️ v581 · los IDs, TODOS de una vez y saltando los que otra hoja referencia:
+            # numerar `base + 1, + 2…` fila a fila se saltaba la comprobación de v427.
+            for _f, _nid in zip(rows, _ids_nuevos(base_num, len(rows))):
+                _f[0] = _nid
+            w.append_rows(rows, value_input_option="RAW")
+            _invalidate()
     # ⚠️ v348: desempatar HOMÓNIMOS. En producción salió `['Bobo', 'fijiofgjei',
     # 'fijiofgjei']`: dos personas distintas con el mismo nombre, en el aviso que
     # justamente te dice a quién ponerle la tarifa. El login solo se añade cuando el

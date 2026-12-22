@@ -123,13 +123,15 @@ def guardar(usuario, grupo, mensajes) -> bool:
     try:
         txt = json.dumps(recortar(mensajes, clock.today(grupo)), ensure_ascii=False)
         _ahora = clock.now(grupo).strftime("%Y-%m-%d %H:%M")
-        f, _r = _fila_de(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), usuario, grupo)
-        if f is None:
-            w.append_row([str(usuario), str(grupo), txt, _ahora], value_input_option="RAW")
-        else:
-            _c = col_letter(_COL["Messages"])
-            _u = col_letter(_COL["Updated"])
-            w.batch_update([{"range": f"{_c}{f}:{_u}{f}", "values": [[txt, _ahora]]}], value_input_option="RAW")
+        from core import hojas
+        with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+            f, _r = _fila_de(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), usuario, grupo)
+            if f is None:
+                w.append_row([str(usuario), str(grupo), txt, _ahora], value_input_option="RAW")
+            else:
+                _c = col_letter(_COL["Messages"])
+                _u = col_letter(_COL["Updated"])
+                w.batch_update([{"range": f"{_c}{f}:{_u}{f}", "values": [[txt, _ahora]]}], value_input_option="RAW")
     except Exception as e:
         logger.warning("chat_memoria.guardar(%s): %s", usuario, e)
         return False
@@ -143,10 +145,12 @@ def borrar(usuario, grupo) -> bool:
     if w is None:
         return False
     try:
-        f, _r = _fila_de(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), usuario, grupo)
-        if f is not None:
-            w.delete_rows(f)
-            _invalidate()
+        from core import hojas
+        with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+            f, _r = _fila_de(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), usuario, grupo)
+            if f is not None:
+                w.delete_rows(f)
+                _invalidate()
     except Exception as e:
         logger.warning("chat_memoria.borrar(%s): %s", usuario, e)
         return False

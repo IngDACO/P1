@@ -42,18 +42,16 @@ ROTURAS = [
         wc = _ws_com()
 """, """        wc = _ws_com()
 """)]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ un doble toque duplica", M,
-     [("""        if _ya is not None:
-            return True, str(_ya.get("ID", ""))
-""", "")]),
+     [('            if _ya is not None:\n                return True, str(_ya.get("ID", ""))\n', '')]),
     # v767 · re-anclada: el freno solo vale con `unico` (la nota de reabrir pasa `unico=False`); la misma rotura
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("otro autor no puede decir lo mismo", M,
-     [("""                    and str(c.get("CreatedBy", "")) == str(autor)
-                    and normaliza(c.get("Text")) == normaliza(_txt)), None) if unico else None
-""", """                    and normaliza(c.get("Text")) == normaliza(_txt)), None) if unico else None
-""")]),
+     [('                        and str(c.get("CreatedBy", "")) == str(autor)\n                        and normaliza(c.get("Text")) == normaliza(_txt)), None) if unico else None\n', '                        and normaliza(c.get("Text")) == normaliza(_txt)), None) if unico else None\n')]),
+    # v768 · A16: re-anclada: el generador ya no lleva `try` (sin leer la hoja no hay ID, `hojas.SinIDs`), -4 de sangría; la misma rotura
     ("⚠️ el ID no pasa por el generador común", M,
-     [('        return hojas.siguiente_id_libre("TKC-", n, propia=SHEET_COM)\n', '        return "TKC-%04d" % (n + 1)\n')]),
+     [('    return hojas.siguiente_id_libre("TKC-", n, propia=SHEET_COM)\n', '    return "TKC-%04d" % (n + 1)\n')]),
     ("no queda cuándo", M,
      [("""        wc.append_row([cid, str(grupo or ""), str(pid), str(tid), _txt, str(autor or ""), _ahora,
 """, """        wc.append_row([cid, str(grupo or ""), str(pid), str(tid), _txt, str(autor or ""), "",
@@ -76,20 +74,12 @@ ROTURAS = [
 """, """        lista.sort(key=lambda c: (str(c.get("Created", "")), str(c.get("ID", ""))), reverse=True)
 """)]),
     # ── Borrar ──
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ cualquiera borra", M,
-     [("""        return False, t("That comment is no longer there.")
-    if not puede_borrar(r, quien, gestor):
-        return False, t("Only the person who wrote it (or the office) can delete it.")
-""", """        return False, t("That comment is no longer there.")
-""")]),
+     [('            return False, t("That comment is no longer there.")\n        if not puede_borrar(r, quien, gestor):\n            return False, t("Only the person who wrote it (or the office) can delete it.")\n', '            return False, t("That comment is no longer there.")\n')]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ borrar elimina la fila en vez de ocultarla", M,
-     [("""            {"range": "%s%d" % (col_letter(_COL_COM["Active"]), fila), "values": [["NO"]]},
-            {"range": "%s%d" % (col_letter(_COL_COM["DeletedBy"]), fila), "values": [[str(quien)]]},
-            {"range": "%s%d" % (col_letter(_COL_COM["DeletedAt"]), fila), "values": [[_ahora]]},
-        ], value_input_option="RAW")
-""", """        ], value_input_option="RAW")
-        wc.delete_rows(fila)
-""")]),
+     [('                {"range": "%s%d" % (col_letter(_COL_COM["Active"]), fila), "values": [["NO"]]},\n                {"range": "%s%d" % (col_letter(_COL_COM["DeletedBy"]), fila), "values": [[str(quien)]]},\n                {"range": "%s%d" % (col_letter(_COL_COM["DeletedAt"]), fila), "values": [[_ahora]]},\n            ], value_input_option="RAW")\n', '            ], value_input_option="RAW")\n            wc.delete_rows(fila)\n')]),
     ("no queda quién lo borró", M,
      [("""            {"range": "%s%d" % (col_letter(_COL_COM["DeletedBy"]), fila), "values": [[str(quien)]]},\n""", "")]),
     ("⚠️ borrar la obra deja los comentarios", M,

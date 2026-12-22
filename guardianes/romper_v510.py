@@ -33,11 +33,10 @@ ROTURAS = [
     ('⚠️ la liberacion RETIENE un 5% (se cobraria de menos)', "core/claims.py",
      '                      "0", "0",                   # una liberación no retiene nada',
      '                      "5", "100",'),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ('⚠️ la liberacion mueve la base de trabajo ejecutado', "core/claims.py",
-     '                      str(_num(_prev.get("VariationsValue"))),' + N
-     + '                      str(_num(_prev.get("WorkDone"))),',
-     '                      str(_num(_prev.get("VariationsValue"))),' + N
-     + '                      "0",'),
+     '                          str(_num(_prev.get("VariationsValue"))),\n                          str(_num(_prev.get("WorkDone"))),',
+     '                          str(_num(_prev.get("VariationsValue"))),\n                          "0",'),
 
     # ── la aritmetica de lo retenido ──
     ('las liberaciones cuentan como retencion (el pendiente no baja)',

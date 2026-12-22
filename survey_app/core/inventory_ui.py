@@ -397,6 +397,18 @@ def _detalle(grupo, aid):
         st.warning(t(":material/block: This asset is **written off**: it does not appear in the inventory unless you tick «Show written-off ones too».")
                    + (" " + t("Reason: {x}", x=literal_md(_motivo_baja_txt(_mk) + (f" — {_mn}" if _mn else "")))
                       if _mot else ""))
+        if not _mot:
+            # ⚠️ v768 · A17 (Codex AHL05): la baja sin su movimiento (el historial no se guardó): se apunta aquí, sin
+            # que la ficha tome el motivo de una baja anterior
+            with st.expander(t(":material/edit_note: Reason not recorded: record it"), key=f"exp_inv_anot_{aid}"):
+                _amk = st.selectbox(t("Reason"), list(INV.MOTIVOS_BAJA), index=None, format_func=_motivo_baja_txt,
+                                    placeholder=t("— choose the reason —"), key=f"inv_anot_mk_{aid}")
+                _amn = st.text_input(t("Note (optional)"), key=f"inv_anot_mot_{aid}")
+                if st.button(t(":material/save: Record the reason"), key=f"inv_anot_{aid}", disabled=not _amk):
+                    _am = str(_amk or "") + (f" — {' '.join(str(_amn).split())}" if str(_amn).strip() else "")
+                    ok, msg = INV.anotar_motivo_baja(aid, grupo, _am, _cp)
+                    (flash.exito if ok else flash.error)(msg)
+                    st.rerun()
         # v691 · vuelve a un ALMACÉN y sin responsable (ciclo 5, H11: volvía «available» y en manos de alguien)
         _bod_r = st.text_input(t("Back to (store location)"), value=INV.ultima_bodega(grupo, aid) or "Store",
                                key=f"inv_react_bod_{aid}")
@@ -951,6 +963,10 @@ def _registro(grupo):
                 flash.aviso(t(":material/warning: The asset is registered, but **the photo could not be uploaded** to Drive. Add it later from its record."))
             st.rerun()
         else:
+            # ⚠️ v768 · A16: la foto subió y el activo no (p. ej. sin leer los IDs): se dice, como en Library
+            if foto_id:
+                st.warning(t("The file went up to Drive but the entry was not saved. "
+                             "Check Drive maintenance."))
             st.error(res)
 
 
@@ -1063,11 +1079,22 @@ def _categorias_expander(grupo):
                                          disabled=bool(_uso) and not _dest):
             _movidos = [str(a.get("ID", "")) for a in _uso]
             ok, msg = INV.del_categoria(grupo, _quitar, mover_a=_dest or "")
+            # ⚠️ v768 · A17 (Codex AHL02): un intento cortado a medias deja MOVIDOS algunos (el mensaje dice cuáles), y
+            # el reintento solo ve los que faltan: las etiquetas nuevas salían de esos, sin los de antes del corte.
+            # Los movidos se recuerdan por categoría hasta que se termina.
+            _prev = st.session_state.setdefault("_inv_cat_movidos", {})
+            if not ok and _movidos:
+                try:
+                    _siguen = {str(a.get("ID", "")) for a in INV.en_uso_categoria(grupo, _quitar)}
+                except Exception:
+                    _siguen = set(_movidos)
+                _prev[_quitar] = sorted(set(_prev.get(_quitar, [])) | (set(_movidos) - _siguen))
             (flash.exito if ok else st.error)(msg)
             if ok:
-                if _movidos:
+                _todos = sorted(set(_prev.pop(_quitar, [])) | set(_movidos))
+                if _todos:
                     # v744 · B5: sus etiquetas pegadas dicen la categoría vieja → las nuevas, arriba
-                    st.session_state["_inv_cat_etiq"] = {"ids": _movidos, "cat": _dest}
+                    st.session_state["_inv_cat_etiq"] = {"ids": _todos, "cat": _dest}
                 st.rerun()
 
 

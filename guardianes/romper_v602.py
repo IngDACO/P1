@@ -46,9 +46,10 @@ ROTURAS = [
        '    return True, msg\n')]),
     ("⚠️ los dígitos del teléfono conservan los espacios", CL,
      [('    return "".join(ch for ch in str(s or "") if ch.isdigit())\n', '    return str(s or "")\n')]),
+    # v768 · A17 (ADL05): re-anclada (casaba dos veces: `cliente_de_factura` también lee todas las fichas): la de buscar por la clave; la misma rotura
     ("⚠️ la ficha vuelve a buscar solo entre las ACTIVAS", CL,
-     [('    fichas = list_clientes(grupo, incluir_inactivos=True)\n',
-       '    fichas = list_clientes(grupo, incluir_inactivos=False)\n')]),
+     [('    clave = str(clave or "").strip()\n    fichas = list_clientes(grupo, incluir_inactivos=True)\n',
+       '    clave = str(clave or "").strip()\n    fichas = list_clientes(grupo, incluir_inactivos=False)\n')]),
     ("la ficha deja de encontrarse por su ID", CL,
      [('    for f in fichas:\n        if str(f.get("ID", "")) == clave:\n            return f\n', '')]),
     ("la ficha deja de encontrarse por el NOMBRE (lo que llega de Invoices)", CL,

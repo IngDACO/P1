@@ -112,20 +112,24 @@ def suscribir(grupo, usuario, idioma, si=True) -> tuple:
     w = _ws()
     if w is None:
         return False, timeclock.motivo_sin_hoja()
+    from core import hojas
     try:
-        # ⚠️ FRESCO: para decidir DÓNDE escribir, nunca la caché (v323)
-        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-        ahora = clock.now(grupo).strftime("%Y-%m-%d %H:%M")
-        fila = next((i + 2 for i, r in enumerate(recs) if _es(r, grupo, usuario)), None)
-        if fila is None:
-            if si:
-                w.append_row([str(usuario), str(grupo), idioma, SI, ahora, "", ahora], value_input_option="RAW")
-        else:
-            _c = {"Language": idioma, "Active": SI if si else "NO", "Updated": ahora}
-            if si and not _activa(recs[fila - 2]):
-                _c["Since"] = ahora
-            w.batch_update([{"range": "%s%d" % (_col_letter(_COL[k]), fila), "values": [[v]]} for k, v in _c.items()],
-                           value_input_option="RAW")
+        # ⚠️ v768 · D3: la fila de la persona (leída FRESCA) y la escritura, juntas bajo el cerrojo de la hoja: un doble
+        # toque daba de alta dos filas suyas (y dos correos cada mañana).
+        with hojas.cerrojo(w):
+            # ⚠️ FRESCO: para decidir DÓNDE escribir, nunca la caché (v323)
+            recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+            ahora = clock.now(grupo).strftime("%Y-%m-%d %H:%M")
+            fila = next((i + 2 for i, r in enumerate(recs) if _es(r, grupo, usuario)), None)
+            if fila is None:
+                if si:
+                    w.append_row([str(usuario), str(grupo), idioma, SI, ahora, "", ahora], value_input_option="RAW")
+            else:
+                _c = {"Language": idioma, "Active": SI if si else "NO", "Updated": ahora}
+                if si and not _activa(recs[fila - 2]):
+                    _c["Since"] = ahora
+                w.batch_update([{"range": "%s%d" % (_col_letter(_COL[k]), fila), "values": [[v]]}
+                                for k, v in _c.items()], value_input_option="RAW")
     except Exception as e:
         logger.warning("resumen_envio.suscribir: %s", e)
         return False, timeclock.motivo_sin_hoja()

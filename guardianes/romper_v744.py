@@ -97,8 +97,10 @@ ROTURAS = [
     ("⚠️ Contacts vuelve a decir «Clients» (Q01)",
      CL, [('t("## :material/contacts: Contacts")', 't("## :material/contacts: Clients")')]),
     # ── B5 · las etiquetas nuevas ──
+    # v768 · A17 (AHL02): re-anclada: las etiquetas son de TODOS los movidos (`_todos`: los del corte y los de ahora); la misma rotura
     ("⚠️ al retirar una categoría no se apuntan los activos movidos",
-     IU, [('                    st.session_state["_inv_cat_etiq"] = {"ids": _movidos, "cat": _dest}', "                    pass")]),
+     IU, [('                    st.session_state["_inv_cat_etiq"] = {"ids": _todos, "cat": _dest}',
+           '                    pass')]),
     ("el aviso se pinta tras el `return` de «sin categorías propias»",
      IU, [('        if st.session_state.get("_inv_cat_etiq"):\n            _etiquetas_nuevas(grupo, st.session_state["_inv_cat_etiq"])\n',
            ""),

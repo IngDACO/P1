@@ -121,6 +121,7 @@ def _ps_descartar():
 
 @st.dialog(t(":material/health_and_safety: Today's Pre-Start is missing"), width="small",
            on_dismiss=_ps_descartar)
+@ui.avisa_si_ocupada                    # ⚠️ v768 · D3: una hoja ocupada más de `hojas.CERROJO_S` (`HojaOcupada`) dice «try again in a minute» aquí, no una traza (`ui.avisa_si_ocupada`)
 def _dialogo_prestart(obra: str):
     """Pop-up tras fichar cuando la obra no tiene Pre-Start del día (v374/v375)."""
     st.markdown(t("You have just clocked in to **{o}** and there is still **no Pre-Start** "
@@ -151,6 +152,7 @@ def _pend_firma_de(pid, grupo) -> dict:
 
 @st.dialog(t(":material/draw: Sign today's Pre-Start"), width="small",
            on_dismiss=_ps_descartar)
+@ui.avisa_si_ocupada                    # v768 · D3: `HojaOcupada` → el aviso
 def _dialogo_firmar(obra: str, quien: str = ""):
     """Pop-up cuando la charla YA está hecha pero tú no la has firmado (v403)."""
     st.markdown(t("You have just clocked in to **{o}**. Today's safety talk is already recorded, "
@@ -267,6 +269,7 @@ def _falsecar_toca(pid, grupo) -> str:
 
 @st.dialog(t(":material/verified: Today's false car check"), width="small",
            on_dismiss=_fc_descartar)
+@ui.avisa_si_ocupada                    # v768 · D3: `HojaOcupada` → el aviso
 def _dialogo_falsecar(obra: str, toca: str):
     """Pop-up del checklist diario (v636), igual que el del Pre-Start."""
     if toca == falsecar.FIRMAR:
@@ -347,6 +350,7 @@ def _chip_falsecar(pid, grupo):
             _ir_a_falsecar(pid)
 
 
+@ui.avisa_si_ocupada                    # v768 · D3: fichar con la hoja ocupada → el aviso, no una traza
 def render_sidebar_chrono():
     """FICHAJE en el sidebar: cronómetros en vivo + fichar y cerrar desde aquí (v374).
 

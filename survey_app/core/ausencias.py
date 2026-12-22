@@ -404,7 +404,7 @@ def exceso(grupo, usuario, tipo, dias) -> int:
     return 0 if s["ilimitado"] else max(0, int(dias - max(s["disponibles"], 0)))
 
 
-def solapadas(grupo, usuario, desde, hasta, excluir=None) -> list:
+def solapadas(grupo, usuario, desde, hasta, excluir=None, recs=None) -> list:
     """Ausencias VIGENTES de esa persona que pisan el rango pedido.
 
     ⚠️ Mismo criterio que v364 con las nóminas: comprobar la terna exacta no basta,
@@ -415,7 +415,8 @@ def solapadas(grupo, usuario, desde, hasta, excluir=None) -> list:
     if not d0 or not d1:
         return []
     out = []
-    for r in _records():
+    # v768 · D3: `recs` = una lectura FRESCA (la de `solicitar`, bajo el cerrojo); sin ella, la caché
+    for r in (_records() if recs is None else recs):
         if (str(r.get("Group", "")) != str(grupo)
                 or str(r.get("User", "")) != str(usuario)
                 or str(r.get("Status", "")) not in VIGENTES):
@@ -734,18 +735,16 @@ def _next_id(recs) -> str:
                 mx = max(mx, int(i.split("-")[1]))
             except Exception:
                 pass
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("AUS-", mx, propia=SHEET)
-    except Exception as e:
-        logger.warning("ausencias: no se pudo comprobar IDs referenciados: %s", e)
-        return f"AUS-{mx + 1:04d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("AUS-", mx, propia=SHEET)
 
 
-def msg_solape(grupo, usuario, desde, hasta) -> str:
+def msg_solape(grupo, usuario, desde, hasta, recs=None) -> str:
     """Por qué esas fechas pisan otra ausencia VIGENTE de esa persona, o "" (v677, H12 del ciclo 3). Aparte para que la
     vista previa de «My absences» lo diga ANTES de enviar: prometía «17 left after this» y el motor la paraba."""
-    _sol = solapadas(grupo, usuario, desde, hasta)
+    _sol = solapadas(grupo, usuario, desde, hasta, recs=recs)
     if not _sol:
         return ""
     _r = _sol[0]
@@ -812,23 +811,35 @@ def solicitar(grupo, usuario, nombre, tipo, desde, hasta, motivo="",
     cfg = TIPOS[tipo]
     estado = PENDIENTE if (cfg["aprobacion"] and not por_oficina) else APROBADA
     hoy = clock.now(grupo).strftime("%Y-%m-%d %H:%M")
-    fila = [_next_id(valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)),
-            str(grupo), str(usuario), str(nombre or usuario), str(tipo),
-            _d0.strftime("%Y-%m-%d"), _d1.strftime("%Y-%m-%d"), str(len(dias)),
-            str(motivo or ""), estado,
-            # una que nace aprobada la «resuelve» el propio sistema, y se dice; la de la oficina, quien la registró
-            (str(por_oficina) if por_oficina else t("(automatic)") if estado == APROBADA else ""),
-            (hoy if estado == APROBADA else ""),
-            "", str(por_oficina or usuario), hoy,
-            ("SI" if incluir_findes else "NO"), ""]
-    if len(fila) != len(HEADERS):
-        return False, (f"{t('Internal error: the row has')} {len(fila)} "
-                       f"{t('values and the header has')} "
-                       f"{len(HEADERS)} {t('columns.')}")
-    try:
-        w.append_row(fila, value_input_option="RAW")
-    except Exception as e:
-        return False, f"{t('Error saving')}: {e}"
+    from core import hojas
+    # ⚠️ v768 · D3 (Codex AAL05, el mismo caso): el solape, otra vez contra la hoja FRESCA, y el alta, juntos bajo el
+    # cerrojo de la hoja: dos envíos a la vez (un doble toque, o la persona y la oficina) pasaban los dos la comprobación
+    # de arriba, que es de la caché, y la misma ausencia salía dos veces (y el saldo bajaba dos veces).
+    with hojas.cerrojo(w):
+        try:
+            _fr = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
+        except Exception as e:
+            return False, f"{t('Error saving')}: {e}"
+        _sol = msg_solape(grupo, usuario, desde, hasta, recs=_fr)
+        if _sol:
+            return False, _sol
+        fila = [_next_id(_fr),
+                str(grupo), str(usuario), str(nombre or usuario), str(tipo),
+                _d0.strftime("%Y-%m-%d"), _d1.strftime("%Y-%m-%d"), str(len(dias)),
+                str(motivo or ""), estado,
+                # una que nace aprobada la «resuelve» el propio sistema, y se dice; la de la oficina, quien la registró
+                (str(por_oficina) if por_oficina else t("(automatic)") if estado == APROBADA else ""),
+                (hoy if estado == APROBADA else ""),
+                "", str(por_oficina or usuario), hoy,
+                ("SI" if incluir_findes else "NO"), ""]
+        if len(fila) != len(HEADERS):
+            return False, (f"{t('Internal error: the row has')} {len(fila)} "
+                           f"{t('values and the header has')} "
+                           f"{len(HEADERS)} {t('columns.')}")
+        try:
+            w.append_row(fila, value_input_option="RAW")
+        except Exception as e:
+            return False, f"{t('Error saving')}: {e}"
     _invalidate()
     return True, fila[0]
 

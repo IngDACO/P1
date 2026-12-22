@@ -76,12 +76,11 @@ ROTURAS = [
     ("el tope de longitud se cae (un documento pegado ensucia el corpus)",
      "core/daily_log.py", "if len(_txt) > MAX_TEXTO:", "if len(_txt) > MAX_TEXTO * 1000:"),
 
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("cualquiera puede borrar el parte de OTRO",
      "core/daily_log.py",
-     '        if str(r.get("Author", "")) != str(quien):\n'
-     '            return False, t("Only the person who wrote it can delete it.")',
-     '        if False:\n'
-     '            return False, t("Only the person who wrote it can delete it.")'),
+     '            if str(r.get("Author", "")) != str(quien):\n                return False, t("Only the person who wrote it can delete it.")',
+     '            if False:\n                return False, t("Only the person who wrote it can delete it.")'),
 
     ("se puede borrar el parte de OTRO DIA (reescribir el registro de la obra)",
      "core/daily_log.py", 'if str(r.get("Date", "")) != _hoy:', "if False:"),

@@ -81,9 +81,10 @@ ROTURAS = [
     # ── D7 la persona ──
     ("⚠️ se guarda un oficio de OTRA empresa", AU,
      [('        if not it or str(it.get("Group", "")) != str(_antes.get("Group", "")):', '        if not it:')]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ se guarda un oficio SIN precio de venta", AU,
-     [('        if CAT.tarifa_venta(it) <= 0:\n            return False, t("That service has no sell price',
-       '        if False:\n            return False, t("That service has no sell price')]),
+     [('            if CAT.tarifa_venta(it) <= 0:\n                return False, t("That service has no sell price',
+       '            if False:\n                return False, t("That service has no sell price')]),
     ("el oficio no deja rastro", AU,
      [('        auditoria.registrar("usuario", usuario, auditoria.diff(_antes, {"Trade": _val}),',
        '        (lambda *a, **k: None)("usuario", usuario, auditoria.diff(_antes, {"Trade": _val}),')]),

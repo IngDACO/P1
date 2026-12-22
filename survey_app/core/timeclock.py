@@ -712,47 +712,49 @@ def clock_in(nombre: str, proyecto: str, ubicacion: str, grupo: str = "",
     if not nombre:
         return False, t("No user is signed in.")
 
-    try:
-        records = columnas.canonizar(ws.get_all_records(numericise_ignore=['all']))
-    except Exception as e:
-        return False, f"{t('Error reading the sheet')}: {e}"
-
-    # ⚠️ v621 · Con una entrada de un día anterior abierta no se ficha: una obra de hoy colgada de
-    # la jornada de ayer se queda sin jornada al cerrar el olvido, y esas horas no se pagan.
-    if any(_matches(r, usuario, nombre, grupo)
-           and str(r.get("Status", "")).strip().upper() == "ABIERTO"
-           and _de_otro_dia(r.get("Clock In")) for r in records):
-        return False, _msg_olvido()
-
-    # ¿Ya hay una sesión abierta del MISMO tipo para este usuario+grupo?
-    for r in records:
-        if (_matches(r, usuario, nombre, grupo)
-                and str(r.get("Status", "")).strip().upper() == "ABIERTO"
-                and _tipo_of(r) == tipo):
-            etq = t("workday") if tipo == TIPO_GENERAL else t("project")
-            return False, (f"{t('You already have a clock in for')} {etq} "
-                           f"{t('open since')} {r.get('Clock In')}.")
-
-    # ⚠️ La hora se normaliza ANTES de escribir: la fila es POSICIONAL y este
-    # valor va a la columna «Clock In», que es la que todo lo demás parsea.
-    if in_ts is None:
-        in_ts = _now()
-    else:
-        in_ts = in_ts.strftime(FMT) if hasattr(in_ts, "strftime") else str(in_ts)
-        # Solo una hora PASADA puede pisar otra entrada: «ahora» va siempre después.
+    from core import hojas
+    with hojas.cerrojo(ws):                # v768 · D3 (AAL05): la comprobación de «ya está» y el alta, juntas (`hojas.cerrojo`)
         try:
-            _r = _choca(records, usuario, nombre, grupo, tipo, datetime.strptime(in_ts, FMT))
-        except ValueError:
-            _r = None
-        if _r:
-            return False, _msg_choque(_r, tipo)
-    try:
-        ws.append_row([nombre, "", proyecto or "", ubicacion or "",
-                       in_ts, "", "", "ABIERTO", grupo, tipo, usuario or "",
-                       str(proyecto_id or "")],
-                      value_input_option="RAW")
-    except Exception as e:
-        return False, f"{t('Error writing the timeclock entry')}: {e}"
+            records = columnas.canonizar(ws.get_all_records(numericise_ignore=['all']))
+        except Exception as e:
+            return False, f"{t('Error reading the sheet')}: {e}"
+
+        # ⚠️ v621 · Con una entrada de un día anterior abierta no se ficha: una obra de hoy colgada de
+        # la jornada de ayer se queda sin jornada al cerrar el olvido, y esas horas no se pagan.
+        if any(_matches(r, usuario, nombre, grupo)
+               and str(r.get("Status", "")).strip().upper() == "ABIERTO"
+               and _de_otro_dia(r.get("Clock In")) for r in records):
+            return False, _msg_olvido()
+
+        # ¿Ya hay una sesión abierta del MISMO tipo para este usuario+grupo?
+        for r in records:
+            if (_matches(r, usuario, nombre, grupo)
+                    and str(r.get("Status", "")).strip().upper() == "ABIERTO"
+                    and _tipo_of(r) == tipo):
+                etq = t("workday") if tipo == TIPO_GENERAL else t("project")
+                return False, (f"{t('You already have a clock in for')} {etq} "
+                               f"{t('open since')} {r.get('Clock In')}.")
+
+        # ⚠️ La hora se normaliza ANTES de escribir: la fila es POSICIONAL y este
+        # valor va a la columna «Clock In», que es la que todo lo demás parsea.
+        if in_ts is None:
+            in_ts = _now()
+        else:
+            in_ts = in_ts.strftime(FMT) if hasattr(in_ts, "strftime") else str(in_ts)
+            # Solo una hora PASADA puede pisar otra entrada: «ahora» va siempre después.
+            try:
+                _r = _choca(records, usuario, nombre, grupo, tipo, datetime.strptime(in_ts, FMT))
+            except ValueError:
+                _r = None
+            if _r:
+                return False, _msg_choque(_r, tipo)
+        try:
+            ws.append_row([nombre, "", proyecto or "", ubicacion or "",
+                           in_ts, "", "", "ABIERTO", grupo, tipo, usuario or "",
+                           str(proyecto_id or "")],
+                          value_input_option="RAW")
+        except Exception as e:
+            return False, f"{t('Error writing the timeclock entry')}: {e}"
     _invalidate_records()
     # v621 · Dice DÓNDE: «Clock IN Project at 16:18» no decía a qué obra.
     if tipo == TIPO_GENERAL:
@@ -1501,27 +1503,32 @@ def anadir_jornada(grupo, usuario, nombre, entrada, salida, proyecto="", proyect
     grupo, nombre = (grupo or "").strip(), (nombre or "").strip()
     if not nombre:
         return False, t("Pick the person.")
-    try:
-        registros = columnas.canonizar(ws.get_all_records(numericise_ignore=['all']))
-    except Exception as e:
-        return False, f"{t('Error reading the sheet')}: {e}"
-    _con = bool(str(proyecto_id or "").strip() or str(proyecto or "").strip())
-    _no = problema_jornada(registros, usuario, nombre, grupo, entrada, salida, con_obra=_con)
-    if _no:
-        return False, _no
-    _e, _s = entrada.strftime(FMT), salida.strftime(FMT)
-    _h = round((salida - entrada).total_seconds() / 3600.0, 2)
-    filas = [[nombre, "", "", "", _e, _s, str(_h), "CERRADO", grupo, TIPO_GENERAL, usuario or "", ""]]
-    if _con:
-        filas.append([nombre, "", proyecto or "", "", _e, _s, str(_h), "CERRADO", grupo, TIPO_PROYECTO,
-                      usuario or "", str(proyecto_id or "")])
-    # ⚠️ La fila es POSICIONAL (v363): si no casa con HEADERS, cada dato cae en la columna de al lado
-    if any(len(f) != len(HEADERS) for f in filas):
-        return False, f"internal: the row does not match the {len(HEADERS)} columns"
-    try:
-        ws.append_rows(filas, value_input_option="RAW")
-    except Exception as e:
-        return False, f"{t('Error writing the timeclock entry')}: {e}"
+    from core import hojas
+    # ⚠️ v768 · D3 (Codex AAL05, el mismo caso): la lectura que decide el solape y el alta, juntas bajo el cerrojo de la
+    # hoja: dos «Add» a la vez (un doble toque) pasaban los dos `problema_jornada` y el día salía dos veces (y se pagaba
+    # dos veces).
+    with hojas.cerrojo(ws):
+        try:
+            registros = columnas.canonizar(ws.get_all_records(numericise_ignore=['all']))
+        except Exception as e:
+            return False, f"{t('Error reading the sheet')}: {e}"
+        _con = bool(str(proyecto_id or "").strip() or str(proyecto or "").strip())
+        _no = problema_jornada(registros, usuario, nombre, grupo, entrada, salida, con_obra=_con)
+        if _no:
+            return False, _no
+        _e, _s = entrada.strftime(FMT), salida.strftime(FMT)
+        _h = round((salida - entrada).total_seconds() / 3600.0, 2)
+        filas = [[nombre, "", "", "", _e, _s, str(_h), "CERRADO", grupo, TIPO_GENERAL, usuario or "", ""]]
+        if _con:
+            filas.append([nombre, "", proyecto or "", "", _e, _s, str(_h), "CERRADO", grupo, TIPO_PROYECTO,
+                          usuario or "", str(proyecto_id or "")])
+        # ⚠️ La fila es POSICIONAL (v363): si no casa con HEADERS, cada dato cae en la columna de al lado
+        if any(len(f) != len(HEADERS) for f in filas):
+            return False, f"internal: the row does not match the {len(HEADERS)} columns"
+        try:
+            ws.append_rows(filas, value_input_option="RAW")
+        except Exception as e:
+            return False, f"{t('Error writing the timeclock entry')}: {e}"
     _invalidate_records()
     return True, _h
 

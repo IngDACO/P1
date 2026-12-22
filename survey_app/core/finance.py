@@ -579,7 +579,7 @@ def pnl(grupo: str, desde=None, hasta=None) -> dict:
             "compras_sin_gst": _sin_gst,
             "ganancia": ganancia, "por_pagar": round(por_pagar, 2), "pagado": round(pagado, 2),
             # v309: de dónde sale, para el desglose de la pantalla
-            "por_cliente": _por_cliente(facs)}
+            "por_cliente": _por_cliente(facs, grupo)}
 
 
 def conciliacion_mo(grupo: str, desde=None, hasta=None) -> dict:
@@ -758,7 +758,7 @@ def _por_obra(grupo: str, clave: str) -> list:
     return sorted(out, key=lambda x: -x[2])
 
 
-def _por_cliente(facs) -> list:
+def _por_cliente(facs, grupo=None) -> list:
     """[(cliente, facturado)] ordenado desc. Del lado del INGRESO se puede desglosar
     honestamente porque la factura lleva cliente.
 
@@ -767,8 +767,13 @@ def _por_cliente(facs) -> list:
     desglose de costo que se muestra es su composición (nóminas vs compras) y no un
     reparto por proyecto.
     """
-    agg = {}
+    # ⚠️ v768 · A17 (Codex ADL05): por el ID del cliente, con el nombre de hoy (`clientes.cliente_de_factura`): por el
+    # NOMBRE de cada factura, un cliente renombrado salía dos veces (110 y 55) y su ficha decía 165.
+    from core import clientes as _CL
+    _clave = _CL.cliente_de_factura(grupo)
+    agg, nombre = {}, {}
     for f in facs:
-        k = str(f.get("ClientName", "")).strip() or t("(no client)")
+        k, nom = _clave(f)
         agg[k] = agg.get(k, 0.0) + _num(f.get("Total"))
-    return sorted(((k, round(v, 2)) for k, v in agg.items() if v), key=lambda x: -x[1])
+        nombre.setdefault(k, nom)
+    return sorted(((nombre[k] or t("(no client)"), round(v, 2)) for k, v in agg.items() if v), key=lambda x: -x[1])

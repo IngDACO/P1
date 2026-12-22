@@ -115,26 +115,18 @@ def _next_id() -> str:
     """⚠️ Lee FRESCO y salta los IDs ya referenciados (v323/v427): decidir qué ID se
     emite con una caché es como se corrompe la identidad."""
     from core import hojas
-    ws = _ws()
-    try:
-        usados = {str(r[0]).strip() for r in ws.get_all_values()[1:] if r and r[0]}
-    except Exception:
-        usados = set()
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    usados = {str(r[0]).strip() for r in hojas.valores_para_id(_ws())[1:] if r and r[0]}
     n = 0
     for u in usados:
         try:
             n = max(n, int(str(u).split("-")[-1]))
         except Exception:
             pass
-    try:
-        # ⚠️ La firma es (prefijo, maximo, propia=…): asi estaba con los argumentos
-        # CAMBIADOS —«TimeCorrections» como prefijo y la cadena "COR" donde va un
-        # entero—, y lanzaba `ValueError` que este mismo `except` se tragaba. Efecto:
-        # el salto de IDs de v427 **no se aplicaba nunca aqui** y siempre caia al
-        # `max+1`, que es justo lo que v427 vino a arreglar. En silencio.
-        return hojas.siguiente_id_libre("COR-", n, propia=SHEET)
-    except Exception:
-        return f"COR-{n + 1:04d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    return hojas.siguiente_id_libre("COR-", n, propia=SHEET)
 
 
 # ── Lectura ──────────────────────────────────────────────────────
@@ -214,7 +206,11 @@ def registrar(grupo, usuario, nombre, tipo, proyecto, campo,
     ws = _ws()
     if ws is None:
         return False, t("The timeclock is not configured.")
-    cid = _next_id()
+    from core import hojas
+    try:
+        cid = _next_id()
+    except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+        return False, hojas.aviso_sin_ids()
     fila = [cid, str(grupo or ""), str(usuario or ""), str(nombre or ""),
             str(tipo or ""), str(proyecto or ""), str(campo or ""),
             str(valor_anterior or ""), str(valor_nuevo or ""), str(motivo or ""),

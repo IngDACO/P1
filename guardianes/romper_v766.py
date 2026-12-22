@@ -118,14 +118,19 @@ ROTURAS = [
     ("⚠️ el pago tardío SIN pagar suma las horas y deja la ausencia entera (550 en vez de 400)", PR,
      [("        quitadas = _recortar_ausencia(con, aus_h, tarifa) if aus_h > 0 else 0.0",
        "        quitadas = 0.0")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ el ajuste de una PAGADA no resta la ausencia (150 de más)", PR,
-     [("    if aus_h > 0:\n        # en el ajuste", "    if False:\n        # en el ajuste")]),
+     [('        if aus_h > 0:\n            # en el ajuste', '        if False:\n            # en el ajuste')]),
     ("el pago tardío redondea las horas a 2 decimales", PR,
      [("    h = round(_num(horas), 4)                 # v766", "    h = round(_num(horas), 2)                 # v766")]),
+    # v768 · D3: re-anclada: «Settle» pasa también lo que se vio (`en_colilla=`, en otra línea); la misma rotura
     ("el botón «Settle» no pasa la ausencia", NU,
-     [('aus_horas=_acc.get("aus", 0))', 'aus_horas=0)')]),
+     [('aus_horas=_acc.get("aus", 0),',
+       'aus_horas=0,')]),
+    # v768 · D3: re-anclada: la acción lleva también lo que se vio (`"en"`, en otra línea); la misma rotura
     ("el botón «Settle» paga las horas redondeadas", NU,
-     [('"horas": x.get("dif_exactas", x["dif"]), "aus": _aus}', '"horas": x["dif"], "aus": _aus}')]),
+     [('"horas": x.get("dif_exactas", x["dif"]), "aus": _aus,',
+       '"horas": x["dif"], "aus": _aus,')]),
     ("la pantalla no dice que la ausencia baja", NU,
      [("        if _aus < 0:\n", "        if False:\n")]),
     # ── A12 · ATL04 / ATL05 ──

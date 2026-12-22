@@ -104,7 +104,9 @@ def render_facturas(grupo):
     # v669 · quitar el último cobro (H10) y resolver lo cobrado de una ANULADA (H20): también diferidas
     _qui = st.session_state.pop("_fac_quitar", None)
     if _qui:
-        _ok, _msg = I.quitar_ultimo_cobro(_qui, quien=_creado_por())
+        # v768 · D3: con el cobro que se confirmó (un reintento no quita otro)
+        _qf, _qi = (_qui if isinstance(_qui, (tuple, list)) else (_qui, None))
+        _ok, _msg = I.quitar_ultimo_cobro(_qf, quien=_creado_por(), indice=_qi)
         (flash.exito if _ok else flash.error)(_msg)
         st.rerun()
     _sac = st.session_state.pop("_fac_sacar", None)
@@ -350,15 +352,19 @@ def _detalle_factura(grupo, fid):
                       help=t("Collected {c} of {t}").replace("{c}", _T.dinero(cob))
                       .replace("{t}", _T.dinero(total)))
         if not _anulada and cob < total:
+            # v768 · D3 (Codex ABL03): una marca por cobro; solo cambia cuando sale bien (un reintento lleva la misma)
+            _mk = f"_cobro_marca_{fid}"
+            _marca = st.session_state.setdefault(_mk, I.marca_cobro())
             with st.form(f"cob_{fid}", enter_to_submit=False):
                 _m = st.number_input(t("Record payment ($)"), min_value=0.0,
                                      max_value=float(round(total - cob, 2)),
                                      value=float(round(total - cob, 2)), step=50.0)
                 _fch = st.date_input(t("Payment date"), value=clock.today(), format="DD/MM/YYYY")
                 if st.form_submit_button(t(":material/check: Record payment"), type="primary"):
-                    ok, msg = I.registrar_cobro(fid, _m, _fch.isoformat())
+                    ok, msg = I.registrar_cobro(fid, _m, _fch.isoformat(), marca=_marca)
                     (flash.exito if ok else st.error)(msg)
                     if ok:
+                        st.session_state.pop(_mk, None)
                         st.rerun()
         elif est == "cobrada":
             st.success(t(":material/check_circle: Invoice fully collected."))
@@ -381,7 +387,7 @@ def _detalle_factura(grupo, fid):
                 _y, _k = st.columns(2)
                 if _y.button(t(":material/undo: Yes, remove it"), key=f"fac_qui_si_{fid}", type="primary"):
                     st.session_state.pop("_fac_quitar_conf", None)
-                    st.session_state["_fac_quitar"] = fid
+                    st.session_state["_fac_quitar"] = (fid, _iq)
                     st.rerun()
                 if _k.button(t("Keep it"), key=f"fac_qui_no_{fid}"):
                     st.session_state.pop("_fac_quitar_conf", None)

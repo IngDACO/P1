@@ -36,8 +36,9 @@ ROTURAS = [
     ("⚠️ los que esperan, de todas las empresas", DL,
      [("""    out = [r for r in _records() if str(r.get("Group", "")) == str(grupo) and para_la_oficina(r, hoy)]\n""",
        """    out = [r for r in _records() if para_la_oficina(r, hoy)]\n""")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ se pisa un parte ya revisado", DL,
-     [("""        if revisado(r):\n            # v646 · ya lo revisó otro (su autor o la oficina): no se pisa quién ni lo acreditado\n            return False, t("This log was already reviewed.")\n""", "")]),
+     [('            if revisado(r):\n                # v646 · ya lo revisó otro (su autor o la oficina): no se pisa quién ni lo acreditado\n                return False, t("This log was already reviewed.")\n', '')]),
     ("⚠️ la oficina de otra empresa", DL,
      [("""                oficina and str(r.get("Group", "")) == str(oficina)\n""", """                oficina\n""")]),
     ("⚠️ la oficina sin esperar los 2 días", DL,

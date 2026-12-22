@@ -288,23 +288,25 @@ def delete_manual(manual_id) -> bool:
     w = _index_ws()
     if w is None:
         return False
-    try:
-        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-    except Exception:
-        return False
-    for i, rec in enumerate(recs):
-        if str(rec.get("ID", "")) == str(manual_id):
-            did = rec.get("DriveID", "")
-            if did:
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+        except Exception:
+            return False
+        for i, rec in enumerate(recs):
+            if str(rec.get("ID", "")) == str(manual_id):
+                did = rec.get("DriveID", "")
+                if did:
+                    try:
+                        from core import drive_store
+                        drive_store.delete(did)
+                    except Exception:
+                        pass
                 try:
-                    from core import drive_store
-                    drive_store.delete(did)
+                    w.delete_rows(i + 2)  # +1 encabezado, +1 base-1
                 except Exception:
-                    pass
-            try:
-                w.delete_rows(i + 2)  # +1 encabezado, +1 base-1
-            except Exception:
-                return False
-            _refresh()
-            return True
+                    return False
+                _refresh()
+                return True
     return False

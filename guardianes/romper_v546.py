@@ -36,8 +36,9 @@ ROTURAS = [
     ("⚠️ el solape no se detecta nunca (las horas cuentan dos veces)",
      TC, [("        if ini < r1 and r0 < _fin:\n", "        if False:\n")]),
 
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("abrir a una hora pasada no comprueba el solape",
-     TC, [("        if _r:\n            return False, _msg_choque(_r, tipo)\n", "")]),
+     TC, [('            if _r:\n                return False, _msg_choque(_r, tipo)\n', '')]),
 
     ("corregir una hora no comprueba el solape",
      TC, [("    if _r:\n        return False, _msg_choque(_r, _tipo_of(actual))\n", "")]),

@@ -246,39 +246,24 @@ def resumen(grupo) -> dict:
 def _next_id() -> str:
     """⚠️ FRESCO, nunca de la caché: un ID sacado de datos de hasta 120 s puede salir
     REPETIDO, y el ID es la identidad (v323)."""
-    w = _ws()
-    if w is None:
-        return "CAT-00001"
+    from core import hojas
     mx = 0
-    try:
-        for r in valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET):
-            i = str(r.get("ID", ""))
-            if i.startswith("CAT-"):
-                try:
-                    mx = max(mx, int(i.split("-")[1]))
-                except Exception:
-                    pass
-    except Exception as e:
-        logger.warning("catalogo._next_id: %s", e)
-        # ⚠️ v581 · a la CACHÉ, no a la lista vacía: vacía es «no hay ninguno», el
-        # siguiente salía 0001 y el alta pisaba un ID que EXISTE. La caché puede ir
-        # atrasada, pero en un solo proceso se tira en cada escritura.
-        for r in _records():
-            i = str(r.get("ID", ""))
-            if i.startswith("CAT-"):
-                try:
-                    mx = max(mx, int(i.split("-")[1]))
-                except Exception:
-                    pass
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    for r in hojas.filas_para_id(_ws(), SHEET):
+        i = str(r.get("ID", ""))
+        if i.startswith("CAT-"):
+            try:
+                mx = max(mx, int(i.split("-")[1]))
+            except Exception:
+                pass
     # ⚠️ v581 · saltando los IDs que otra hoja aún referencia (la auditoría incluida),
     # igual que los otros generadores desde v427: borrar la fila del ID más alto lo
     # liberaba y el alta siguiente heredaba el historial ajeno.
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("CAT-", mx, propia=SHEET, ancho=5)
-    except Exception as e:
-        logger.warning("catalogo: no se pudo comprobar IDs referenciados: %s", e)
-        return f"CAT-{mx + 1:05d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("CAT-", mx, propia=SHEET, ancho=5)
 
 
 def _valida(tipo, nombre, costo_unit, horas_est, tarifa_hora, tarifa_venta_=None) -> str:
@@ -320,7 +305,11 @@ def crear(grupo, nombre, tipo=PRODUCTO, costo_unit="", horas_est="", tarifa_hora
         unidad = ""
     # v757 · D7: un producto no lleva precio de venta por hora
     _venta = str(_num(tarifa_venta_)) if (tipo == SERVICIO and _num(tarifa_venta_) > 0) else ""
-    cid = _next_id()
+    from core import hojas
+    try:
+        cid = _next_id()
+    except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+        return False, hojas.aviso_sin_ids()
     try:
         w.append_row([cid, str(grupo), str(tipo), str(nombre).strip(), str(descripcion),
                       str(unidad), str(categoria), str(_num(costo_unit)),

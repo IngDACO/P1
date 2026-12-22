@@ -76,7 +76,8 @@ def _accion_pendiente():
         _ok, _msg = payroll.anular(_acc.get("nid", ""))
     elif _acc.get("accion") == "saldar":          # v671 · H15: las horas fichadas tras la colilla
         _ok, _msg = payroll.saldar_horas(_acc.get("nid", ""), _acc.get("horas", 0), _creado_por(),
-                                         aus_horas=_acc.get("aus", 0))      # v766 · ATL03: la ausencia que reemplazan
+                                         aus_horas=_acc.get("aus", 0),      # v766 · ATL03: la ausencia que reemplazan
+                                         en_colilla=_acc.get("en"))         # v768 · D3: lo que se vio, se comprueba
     else:
         _ok, _msg = payroll.deshacer_pago(_acc.get("nid", ""))
     (flash.exito if _ok else flash.error)(_msg)
@@ -113,7 +114,8 @@ def horas_sin_pagar_section(grupo, pref, desde=None, hasta=None):
                 else t(":material/add: Add +{h} h to {p}", h=f"{x['dif']:.2f}", p=x["nid"]))
         if c2.button(_lbl, key=f"{pref}_saldar_{i}", width="stretch"):
             st.session_state["_nom_accion"] = {"accion": "saldar", "nid": x["nid"],
-                                               "horas": x.get("dif_exactas", x["dif"]), "aus": _aus}
+                                               "horas": x.get("dif_exactas", x["dif"]), "aus": _aus,
+                                               "en": x.get("en_exactas")}
             st.session_state.pop("_nom_gen", None)
             st.rerun()
 

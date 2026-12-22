@@ -444,7 +444,7 @@ payroll.horas_sin_pagar = lambda g: [{"nid": "NOM-1", "usuario": "u1", "nombre":
                                       "dif_exactas": 2.9967, "aus_dif": -3.0, "aus_en": 8.0, "pagada": False,
                                       "tarifa": 50.0}]
 
-def _saldar(nid, horas, creado_por="", aus_horas=0.0):
+def _saldar(nid, horas, creado_por="", aus_horas=0.0, en_colilla=None):     # v768 · D3: y lo que vio
     st.session_state["_LLAMADA"] = {"nid": nid, "horas": horas, "aus": aus_horas}
     return True, "ok"
 payroll.saldar_horas = _saldar

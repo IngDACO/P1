@@ -151,7 +151,19 @@ def add_categoria(grupo: str, nombre: str) -> tuple:
     w, err = _ws(CAT_SHEET)
     if err:
         return False, err
-    w.append_row([grupo, nombre], value_input_option="RAW")
+    from core import hojas
+    # ⚠️ v768 · D3 (Codex AAL05): otra vez contra la hoja FRESCA y bajo su cerrojo, con el alta (la de arriba es la
+    # de la caché: dos altas iguales a la vez pasaban las dos)
+    with hojas.cerrojo(w):
+        try:
+            # (con sus VALORES canonizados, como toda lectura cruda de una hoja con valores: v469)
+            _fr = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), CAT_SHEET)
+        except Exception as e:
+            return False, t("Error reading: {e}", e=e)
+        if any(str(r.get("Group", "")) == str(grupo)
+               and " ".join(str(r.get("Name", "")).split()).casefold() == nombre.casefold() for r in _fr):
+            return False, t("That category already exists.")
+        w.append_row([grupo, nombre], value_input_option="RAW")
     _invalidate()
     return True, t("Category added.")
 
@@ -185,11 +197,13 @@ def del_categoria(grupo: str, nombre: str, mover_a: str = "") -> tuple:
     w, err = _ws(CAT_SHEET)
     if err:
         return False, err
-    for i, r in enumerate(valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), CAT_SHEET)):
-        if str(r.get("Group", "")) == str(grupo) and str(r.get("Name", "")).strip() == str(nombre).strip():
-            w.delete_rows(i + 2)
-            _invalidate()
-            return True, t("Category deleted.")
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        for i, r in enumerate(valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), CAT_SHEET)):
+            if str(r.get("Group", "")) == str(grupo) and str(r.get("Name", "")).strip() == str(nombre).strip():
+                w.delete_rows(i + 2)
+                _invalidate()
+                return True, t("Category deleted.")
     return False, t("Not found (is it a default one? those cannot be removed).")
 
 
@@ -237,23 +251,18 @@ def _ids_frescos(title: str, col: str = "ID") -> list:
     el activo apunta al ID, así que dos activos con el mismo ACT-#### comparten
     etiqueta física y su historial de movimientos se mezcla.
     """
+    from core import hojas
     w, err = _ws(title)
-    if err or w is None:
-        return []
-    try:
-        vals = w.get_all_values()
-    except Exception as e:
-        logger.warning("inventory: lectura fresca de IDs de %s falló: %s", title, e)
-        # ⚠️ v581 · a la CACHÉ, no a la lista vacía: vacía es «no hay ninguno», el
-        # siguiente salía 0001 y el alta pisaba un ID que EXISTE. La caché puede ir
-        # atrasada, pero en un solo proceso se tira en cada escritura.
-        return [str(r.get(col, "")) for r in _records(title)]
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    vals = hojas.valores_para_id(None if err else w)
     if not vals:
         return []
     try:
         i = vals[0].index(col)
     except ValueError:
-        return []
+        # v768 · A16: una hoja SIN la columna del ID no dice qué IDs hay (no es «ninguno»): nada se da de alta
+        raise hojas.SinIDs(col) from None
     return [f[i] for f in vals[1:] if len(f) > i]
 
 
@@ -269,12 +278,10 @@ def _next_id() -> str:
     # ⚠️ v581 · saltando los IDs que otra hoja aún referencia (la auditoría incluida),
     # igual que los otros generadores desde v427: borrar la fila del ID más alto lo
     # liberaba y el alta siguiente heredaba el historial ajeno.
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("ACT-", mx, propia=ACTIVOS_SHEET)
-    except Exception as e:
-        logger.warning("inventory: no se pudo comprobar IDs referenciados: %s", e)
-        return f"ACT-{mx + 1:04d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("ACT-", mx, propia=ACTIVOS_SHEET)
 
 
 def create_activo(grupo, nombre, categoria="", marca="", modelo="", serie="",
@@ -290,7 +297,11 @@ def create_activo(grupo, nombre, categoria="", marca="", modelo="", serie="",
     w, err = _ws(ACTIVOS_SHEET)
     if err:
         return False, err
-    aid = _next_id()
+    from core import hojas
+    try:
+        aid = _next_id()
+    except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+        return False, hojas.aviso_sin_ids()
     row = [aid, grupo, str(nombre).strip(), str(categoria or ""), str(marca or ""),
            str(modelo or ""), str(serie or ""), str(foto_id or ""),
            str(fecha_compra or ""), str(_num(valor_compra)), str(_num(vida_util)),
@@ -325,28 +336,30 @@ def update_activo(aid: str, fields: dict) -> tuple:
     if err:
         return False, err
     row, actual = None, {}
-    for i, r in enumerate(valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), ACTIVOS_SHEET)):
-        if str(r.get("ID", "")) == str(aid):
-            row, actual = i + 2, r
-            break
-    if row is None:
-        return False, t("Asset not found.")
-    # ⚠️ v600 · «written off» ⇔ Active=NO, SIEMPRE. El formulario de edición de un activo de
-    # baja ofrecía «available» y lo dejaba oculto pero «available», sin movimiento de vuelta
-    # (visto verificando v599). Solo la baja y la reactivación cambian las dos cosas a la vez.
-    if "Status" in fields or "Active" in fields:
-        _act = str(fields.get("Active", actual.get("Active", "SI")) or "SI").upper()
-        _est = str(fields.get("Status", actual.get("Status", "")) or "")
-        if (_est == BAJA) != (_act in ("NO", "FALSE", "0")):
-            return False, t("A written-off asset only comes back with «Reactivate», and an asset is "
-                            "only written off with «Write off».")
-    batch = [{"range": f"{_col_letter(_ACOL[k])}{row}", "values": [[str(v)]]}
-             for k, v in fields.items() if k in _ACOL]
-    if batch:
-        try:
-            w.batch_update(batch, value_input_option="RAW")
-        except Exception as e:
-            return False, str(e)
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        for i, r in enumerate(valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), ACTIVOS_SHEET)):
+            if str(r.get("ID", "")) == str(aid):
+                row, actual = i + 2, r
+                break
+        if row is None:
+            return False, t("Asset not found.")
+        # ⚠️ v600 · «written off» ⇔ Active=NO, SIEMPRE. El formulario de edición de un activo de
+        # baja ofrecía «available» y lo dejaba oculto pero «available», sin movimiento de vuelta
+        # (visto verificando v599). Solo la baja y la reactivación cambian las dos cosas a la vez.
+        if "Status" in fields or "Active" in fields:
+            _act = str(fields.get("Active", actual.get("Active", "SI")) or "SI").upper()
+            _est = str(fields.get("Status", actual.get("Status", "")) or "")
+            if (_est == BAJA) != (_act in ("NO", "FALSE", "0")):
+                return False, t("A written-off asset only comes back with «Reactivate», and an asset is "
+                                "only written off with «Write off».")
+        batch = [{"range": f"{_col_letter(_ACOL[k])}{row}", "values": [[str(v)]]}
+                 for k, v in fields.items() if k in _ACOL]
+        if batch:
+            try:
+                w.batch_update(batch, value_input_option="RAW")
+            except Exception as e:
+                return False, str(e)
     _invalidate()
     return True, t("Asset updated.")
 
@@ -366,6 +379,10 @@ def dar_de_baja(aid: str, grupo: str = "", motivo: str = "", creado_por: str = "
     if not a:
         return False, t("Asset not found.")
     if str(a.get("Status", "")) == BAJA:
+        # ⚠️ v768 · A17 (Codex AHL05): si la baja se hizo pero su historial NO se guardó, el reintento apunta el motivo
+        # (antes se rechazaba, y la ficha enseñaba el de una baja ANTERIOR)
+        if not motivo_baja(grupo or str(a.get("Group", "")), aid):
+            return anotar_motivo_baja(aid, grupo, motivo, creado_por)
         return False, t("This asset is already written off.")       # v600 · un 2º toque
     # ⚠️ v599 · SIN tocar la nota: el motivo la pisaba («Prueba de inventario…» pasó a ser el
     # motivo, visto en producción) y ya queda en el historial, de donde lo lee la ficha.
@@ -398,11 +415,54 @@ def reactivar(aid: str, grupo: str = "", creado_por: str = "", bodega: str = "")
     return ok, msg
 
 
-def motivo_baja(grupo: str, aid: str) -> str:
-    """v599 · El motivo de la ÚLTIMA baja (la nota de su movimiento), para la ficha."""
-    _b = [m for m in list_movimientos(grupo, aid) if str(m.get("Type", "")) == "written off"]
-    _b.sort(key=lambda m: str(m.get("Created", "")))
+def _motivo_de(movs) -> str:
+    """El motivo de la baja de AHORA en unos movimientos: el de una baja DESPUÉS de la última reactivación, o ""."""
+    _m = sorted(movs, key=lambda m: str(m.get("Created", "")))
+    _ult = max((i for i, m in enumerate(_m) if str(m.get("Type", "")) == "reactivated"), default=-1)
+    _b = [m for m in _m[_ult + 1:] if str(m.get("Type", "")) == "written off"]
     return str(_b[-1].get("Note", "") or "").strip() if _b else ""
+
+
+def motivo_baja(grupo: str, aid: str) -> str:
+    """v599 · El motivo de la ÚLTIMA baja (la nota de su movimiento), para la ficha.
+
+    ⚠️ v768 · A17 (Codex AHL05): solo una baja DESPUÉS de la última reactivación. Perdido → reactivado → vendido, con el
+    historial de la venta caído, la ficha decía «Lost»: la causa de una baja anterior. Ahora queda vacío y la ficha
+    deja apuntarlo (`anotar_motivo_baja`)."""
+    return _motivo_de(list_movimientos(grupo, aid))
+
+
+def anotar_motivo_baja(aid: str, grupo: str = "", motivo: str = "", creado_por: str = "") -> tuple:
+    """v768 · A17 (Codex AHL05): apunta el motivo de una baja YA hecha cuyo historial no se guardó (el movimiento
+    «written off» que falta), sin tocar el activo. Si ya tiene motivo, no se cambia: es el de esa baja."""
+    if not str(motivo or "").strip():
+        return False, t("Give the reason for the write-off.")
+    a = get_activo(aid)
+    if not a:
+        return False, t("Asset not found.")
+    if str(a.get("Status", "")) != BAJA:
+        return False, t("This asset is not written off.")
+    _g = grupo or str(a.get("Group", ""))
+    w, err = _ws(MOV_SHEET)
+    if err:
+        return False, err
+    from core import hojas
+    # el «ya tiene motivo», contra la hoja FRESCA y bajo su cerrojo, con el alta: un doble toque no lo apunta dos veces
+    with hojas.cerrojo(w):
+        try:
+            # ⚠️ con los VALORES canonizados (v469): un «baja» de las filas viejas ES un «written off», y sin esto
+            # `_motivo_de` no lo veía y el motivo se apuntaba otra vez (lo cazó verif_v469 en la suite de v768)
+            _fr = [m for m in valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])),
+                                                MOV_SHEET)
+                   if str(m.get("Group", "")) == str(_g) and str(m.get("AssetID", "")) == str(aid)]
+        except Exception as e:
+            return False, t("Error reading: {e}", e=e)
+        if _motivo_de(_fr):
+            return False, t("This write-off already has its reason.")
+        _m = _log_mov(_g, aid, "written off", ubic_str(a), BAJA, "", "", motivo, creado_por=creado_por)
+    if not _m[0]:
+        return False, _m[1]
+    return True, t("The write-off was already done: its reason is recorded now.")
 
 
 # ── Valor / depreciación (línea recta) ───────────────────────────
@@ -556,12 +616,10 @@ def _next_mov_id() -> str:
     # ⚠️ v581 · saltando los IDs que otra hoja aún referencia (la auditoría incluida),
     # igual que los otros generadores desde v427: borrar la fila del ID más alto lo
     # liberaba y el alta siguiente heredaba el historial ajeno.
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("MOV-", mx, propia=MOV_SHEET)
-    except Exception as e:
-        logger.warning("inventory: no se pudo comprobar IDs referenciados: %s", e)
-        return f"MOV-{mx + 1:04d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("MOV-", mx, propia=MOV_SHEET)
 
 
 def _log_mov(grupo, aid, tipo, desde="", hacia="", usuario="", costo="", nota="",
@@ -571,12 +629,15 @@ def _log_mov(grupo, aid, tipo, desde="", hacia="", usuario="", costo="", nota=""
         return False, err
     # ⚠️ v742 · NO lanza (una caída llegaba como traza roja), y quien llama MIRA el `ok` (verif_v742): el aviso del
     # campo decía «Sent: the office has your note» con la hoja caída y la nota se perdía (PL12 de Codex).
+    from core import hojas
     try:
         row = [_next_mov_id(), grupo, aid, tipo, str(fecha or clock.today().isoformat()),
                str(desde or ""), str(hacia or ""), str(usuario or ""),
                (str(_num(costo)) if str(costo).strip() != "" else ""), str(nota or ""),
                str(creado_por or ""), clock.now().strftime("%Y-%m-%d %H:%M:%S")]
         w.append_row(row, value_input_option="RAW")
+    except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+        return False, hojas.aviso_sin_ids()
     except Exception as e:
         logger.warning("inventory._log_mov(%s, %s): %s", aid, tipo, e)
         return False, f"{t('Error saving')}: {e}"

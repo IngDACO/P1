@@ -96,16 +96,17 @@ ROTURAS = [
     ("T1 · un enlace viejo a la PRJ convertida no encuentra su trabajo", JB,
      [('        if datos(j).get("desde") == pid:', "        if False:")]),
     # ── el tablero ──
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ poner un trabajo en el tablero PISA lo que la persona tenía ese día", RO,
-     [('            items = [{"a": it["asig"], "i": it["ini"], "f": it["fin"]} for it in cell["items"]]\n'
-       '            items.append({"a": str(jid)',
-       '            items = []\n            items.append({"a": str(jid)')]),
+     [('                items = [{"a": it["asig"], "i": it["ini"], "f": it["fin"]} for it in cell["items"]]\n                items.append({"a": str(jid)',
+       '                items = []\n                items.append({"a": str(jid)')]),
     ("se ponen los días ya pasados", RO,
      [("ini0, ini = ini, max(ini, _hoy)", "ini0, ini = ini, ini")]),
     ("el sábado entra aunque el trabajo no empiece ni acabe en él", RO,
      [("if f.weekday() < 5 or f in (ini0, fin):", "if True:")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("lo mismo otra vez: se pone dos veces", RO,
-     [('            if str(jid) in cell["asigs"]:\n                ya += 1\n                continue\n', "")]),
+     [('                if str(jid) in cell["asigs"]:\n                    ya += 1\n                    continue\n', '')]),
     ("⚠️ copiar la semana arrastra los trabajos (repetiría una entrega hecha)", RO,
      [('                 and not str(proyecto_de(it["asig"], tidx) or it["asig"]).startswith("JOB-")]', "]")]),
     ("el tablero no pinta el trabajo con el color de su tipo", RO,

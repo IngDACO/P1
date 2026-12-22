@@ -359,18 +359,20 @@ def set_group_timezone(grupo: str, zona: str) -> tuple:
     gws, err = _get_groups_ws()
     if err:
         return False, err
-    try:
-        col = gws.row_values(1).index("TimeZone") + 1
-    except ValueError:
-        return False, t("The Zona column does not exist yet in the Groups sheet.")
-    for i, r in enumerate(valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET)):
-        if str(r.get("Group", "")).strip().lower() == (grupo or "").strip().lower():
-            try:
-                gws.update_cell(i + 2, col, str(zona or "").strip())
-                _invalidate_groups()
-                return True, t("Time zone updated.")
-            except Exception as e:
-                return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(gws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            col = gws.row_values(1).index("TimeZone") + 1
+        except ValueError:
+            return False, t("The Zona column does not exist yet in the Groups sheet.")
+        for i, r in enumerate(valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET)):
+            if str(r.get("Group", "")).strip().lower() == (grupo or "").strip().lower():
+                try:
+                    gws.update_cell(i + 2, col, str(zona or "").strip())
+                    _invalidate_groups()
+                    return True, t("Time zone updated.")
+                except Exception as e:
+                    return False, f"Error: {e}"
     return False, t("Company not found.")
 
 
@@ -402,18 +404,20 @@ def set_group_margin_default(grupo: str, pct) -> tuple:
     gws, err = _get_groups_ws()
     if err:
         return False, err
-    try:
-        col = gws.row_values(1).index("DefaultMargin") + 1
-    except ValueError:
-        return False, t("The MargenDefault column does not exist yet in the Groups sheet.")
-    for i, r in enumerate(valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET)):
-        if str(r.get("Group", "")).strip().lower() == (grupo or "").strip().lower():
-            try:
-                gws.update_cell(i + 2, col, str(pct))
-                _invalidate_groups()
-                return True, t("Default margin updated.")
-            except Exception as e:
-                return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(gws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            col = gws.row_values(1).index("DefaultMargin") + 1
+        except ValueError:
+            return False, t("The MargenDefault column does not exist yet in the Groups sheet.")
+        for i, r in enumerate(valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET)):
+            if str(r.get("Group", "")).strip().lower() == (grupo or "").strip().lower():
+                try:
+                    gws.update_cell(i + 2, col, str(pct))
+                    _invalidate_groups()
+                    return True, t("Default margin updated.")
+                except Exception as e:
+                    return False, f"Error: {e}"
     return False, t("Company not found.")
 
 
@@ -448,19 +452,21 @@ def set_group_setting(grupo: str, field: str, val) -> tuple:
     gws, err = _get_groups_ws()
     if err:
         return False, err
-    try:
-        col = gws.row_values(1).index(field) + 1
-    except ValueError:
-        return False, f"{t('The column')} {field} {t('does not exist yet in the Groups sheet.')}"
-    fila, _r = _grupo_fresco(gws, grupo)
-    if fila is None:
-        return False, t("Company not found.")
-    try:
-        gws.update_cell(fila, col, str(val))
-        _invalidate_groups()
-        return True, f"{field} actualizado."
-    except Exception as e:
-        return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(gws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            col = gws.row_values(1).index(field) + 1
+        except ValueError:
+            return False, f"{t('The column')} {field} {t('does not exist yet in the Groups sheet.')}"
+        fila, _r = _grupo_fresco(gws, grupo)
+        if fila is None:
+            return False, t("Company not found.")
+        try:
+            gws.update_cell(fila, col, str(val))
+            _invalidate_groups()
+            return True, f"{field} actualizado."
+        except Exception as e:
+            return False, f"Error: {e}"
 
 
 def _grupo_fresco(gws, grupo: str):
@@ -532,18 +538,20 @@ def set_group_tax_default(grupo: str, pct) -> tuple:
     gws, err = _get_groups_ws()
     if err:
         return False, err
-    try:
-        col = gws.row_values(1).index("DefaultTax") + 1
-    except ValueError:
-        return False, t("The ImpuestoDefault column does not exist yet in the Groups sheet.")
-    for i, r in enumerate(valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET)):
-        if str(r.get("Group", "")).strip().lower() == (grupo or "").strip().lower():
-            try:
-                gws.update_cell(i + 2, col, str(pct))
-                _invalidate_groups()
-                return True, t("Default tax updated.")
-            except Exception as e:
-                return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(gws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            col = gws.row_values(1).index("DefaultTax") + 1
+        except ValueError:
+            return False, t("The ImpuestoDefault column does not exist yet in the Groups sheet.")
+        for i, r in enumerate(valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET)):
+            if str(r.get("Group", "")).strip().lower() == (grupo or "").strip().lower():
+                try:
+                    gws.update_cell(i + 2, col, str(pct))
+                    _invalidate_groups()
+                    return True, t("Default tax updated.")
+                except Exception as e:
+                    return False, f"Error: {e}"
     return False, t("Company not found.")
 
 
@@ -554,13 +562,15 @@ def add_group(nombre: str, descripcion: str = "", zona: str = "") -> tuple:
     nombre = (nombre or "").strip()
     if not nombre:
         return False, t("The group name is required.")
-    for r in valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET):
-        if str(r.get("Group", "")).strip().lower() == nombre.lower():
-            return False, f"{t('Group')} '{nombre}' {t('already exists.')}"
-    try:
-        gws.append_row([nombre, descripcion, "SI", zona], value_input_option="RAW")
-    except Exception as e:
-        return False, t("Error creating the group: {e}", e=e)
+    from core import hojas
+    with hojas.cerrojo(gws):                # v768 · D3 (AAL05): la comprobación de «ya está» y el alta, juntas (`hojas.cerrojo`)
+        for r in valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET):
+            if str(r.get("Group", "")).strip().lower() == nombre.lower():
+                return False, f"{t('Group')} '{nombre}' {t('already exists.')}"
+        try:
+            gws.append_row([nombre, descripcion, "SI", zona], value_input_option="RAW")
+        except Exception as e:
+            return False, t("Error creating the group: {e}", e=e)
     _invalidate_groups()
     return True, f"Grupo '{nombre}' creado."
 
@@ -569,14 +579,16 @@ def delete_group(nombre: str) -> tuple:
     gws, err = _get_groups_ws()
     if err:
         return False, err
-    for i, r in enumerate(valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET)):
-        if str(r.get("Group", "")).strip().lower() == (nombre or "").strip().lower():
-            try:
-                gws.delete_rows(i + 2)
-                _invalidate_groups()
-                return True, f"{t('Group')} '{nombre}' {t('deleted.')}"
-            except Exception as e:
-                return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(gws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        for i, r in enumerate(valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET)):
+            if str(r.get("Group", "")).strip().lower() == (nombre or "").strip().lower():
+                try:
+                    gws.delete_rows(i + 2)
+                    _invalidate_groups()
+                    return True, f"{t('Group')} '{nombre}' {t('deleted.')}"
+                except Exception as e:
+                    return False, f"Error: {e}"
     return False, t("Company not found.")
 
 
@@ -702,22 +714,24 @@ def start_session(usuario: str) -> tuple:
     lws, err = _get_login_ws()
     if err:
         return False, err
-    try:
-        row, rec = _find_row(lws, usuario)
-    except Exception:
-        # Sin leer la hoja no se puede saber si la cuenta ya tiene sesión activa.
-        # Se BLOQUEA (no se abre a ciegas) pero con un mensaje accionable.
-        return False, t("Could not verify the session (the sheet did not respond). Try again in a few seconds.")
-    if row is None:
-        return False, t("User not found.")
-    if _session_active(rec):
-        return False, SESION_OCUPADA
-    token = uuid.uuid4().hex
-    try:
-        lws.update_cell(row, _COL["SessionToken"], token)
-        lws.update_cell(row, _COL["SessionTime"], str(int(time.time())))
-    except Exception as e:
-        return False, f"{t('Could not sign in')}: {e}"
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            row, rec = _find_row(lws, usuario)
+        except Exception:
+            # Sin leer la hoja no se puede saber si la cuenta ya tiene sesión activa.
+            # Se BLOQUEA (no se abre a ciegas) pero con un mensaje accionable.
+            return False, t("Could not verify the session (the sheet did not respond). Try again in a few seconds.")
+        if row is None:
+            return False, t("User not found.")
+        if _session_active(rec):
+            return False, SESION_OCUPADA
+        token = uuid.uuid4().hex
+        try:
+            lws.update_cell(row, _COL["SessionToken"], token)
+            lws.update_cell(row, _COL["SessionTime"], str(int(time.time())))
+        except Exception as e:
+            return False, f"{t('Could not sign in')}: {e}"
     return True, token
 
 
@@ -731,25 +745,27 @@ def _heartbeat_con(lws, err, usuario: str, token: str) -> bool:
     """El cuerpo de `heartbeat` con la hoja ya abierta (v528): lo que corre en el hilo."""
     if err:
         return True   # error transitorio de la API → no expulsar
-    try:
-        row, rec = _find_row(lws, usuario)
-    except Exception:
-        # Misma razón que el `if err` de arriba: la lectura también puede fallar
-        # por un 429/503 de Google. Sin esta guarda el traceback subía hasta app.py
-        # y tumbaba la app entera — y el heartbeat es la PRIMERA llamada a Sheets
-        # de cada carga de página, así que era siempre la que se comía el fallo.
-        return True
-    if row is None:
-        return False
-    if not _token_igual(rec.get("SessionToken", ""), token):
-        return False
-    try:
-        lws.update_cell(row, _COL["SessionTime"], str(int(time.time())))
-    except Exception as e:
-        # El silencio es DELIBERADO (v289: un hipo de la API no puede tumbar la
-        # app, y el heartbeat es la primera llamada de cada carga). Pero mudo del
-        # todo tampoco: sin rastro, una racha de 429 parece "la sesión se cae sola".
-        logger.warning("auth: heartbeat de %s no pudo escribir: %s", usuario, e)
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            row, rec = _find_row(lws, usuario)
+        except Exception:
+            # Misma razón que el `if err` de arriba: la lectura también puede fallar
+            # por un 429/503 de Google. Sin esta guarda el traceback subía hasta app.py
+            # y tumbaba la app entera — y el heartbeat es la PRIMERA llamada a Sheets
+            # de cada carga de página, así que era siempre la que se comía el fallo.
+            return True
+        if row is None:
+            return False
+        if not _token_igual(rec.get("SessionToken", ""), token):
+            return False
+        try:
+            lws.update_cell(row, _COL["SessionTime"], str(int(time.time())))
+        except Exception as e:
+            # El silencio es DELIBERADO (v289: un hipo de la API no puede tumbar la
+            # app, y el heartbeat es la primera llamada de cada carga). Pero mudo del
+            # todo tampoco: sin rastro, una racha de 429 parece "la sesión se cae sola".
+            logger.warning("auth: heartbeat de %s no pudo escribir: %s", usuario, e)
     return True
 
 
@@ -867,22 +883,24 @@ def set_contact(usuario: str, email: str = None, telegram: str = None) -> tuple:
     lws, err = _get_login_ws()
     if err:
         return False, err
-    row, _ = _find_row(lws, usuario)
-    if row is None:
-        return False, t("User not found.")
-    # ⚠️ v557 · se validaba NADA: había guardados «driver 1» y «x@hotmai.commomo», y
-    # con ellos los avisos no llegan a nadie sin que la pantalla lo diga. Vacío vale
-    # (borrar el correo); lo que NO es un correo, no. La sospecha de errata no se
-    # impone aquí: la decide quien lo escribe, en la pantalla.
-    if email is not None and str(email).strip() and not revisar_email(email)["ok"]:
-        return False, revisar_email(email)["motivo"]
-    try:
-        if email is not None:
-            lws.update_cell(row, _COL["Email"], str(email).strip())
-        if telegram is not None:
-            lws.update_cell(row, _COL["TelegramChatID"], str(telegram).strip())
-    except Exception as e:
-        return False, f"{t('Error saving contact')}: {e}"
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row, _ = _find_row(lws, usuario)
+        if row is None:
+            return False, t("User not found.")
+        # ⚠️ v557 · se validaba NADA: había guardados «driver 1» y «x@hotmai.commomo», y
+        # con ellos los avisos no llegan a nadie sin que la pantalla lo diga. Vacío vale
+        # (borrar el correo); lo que NO es un correo, no. La sospecha de errata no se
+        # impone aquí: la decide quien lo escribe, en la pantalla.
+        if email is not None and str(email).strip() and not revisar_email(email)["ok"]:
+            return False, revisar_email(email)["motivo"]
+        try:
+            if email is not None:
+                lws.update_cell(row, _COL["Email"], str(email).strip())
+            if telegram is not None:
+                lws.update_cell(row, _COL["TelegramChatID"], str(telegram).strip())
+        except Exception as e:
+            return False, f"{t('Error saving contact')}: {e}"
     _invalidate_login()
     return True, t("Contact updated.")
 
@@ -892,19 +910,21 @@ def end_session(usuario: str, token: str = None):
     lws, err = _get_login_ws()
     if err:
         return
-    row, rec = _find_row(lws, usuario)
-    if row is None:
-        return
-    if token is None or _token_igual(rec.get("SessionToken", ""), token):
-        try:
-            lws.update_cell(row, _COL["SessionToken"], "")
-            lws.update_cell(row, _COL["SessionTime"], "")
-        except Exception as e:
-            # ⚠️ Si esto falla, el token sigue vivo en la hoja y la sesión única
-            # (v75) BLOQUEA el siguiente login durante 180 s: el usuario cierra
-            # sesión, vuelve a entrar y le dice "ya hay una sesión activa".
-            logger.warning("auth: no se pudo liberar la sesión de %s: %s "
-                           "→ su próximo login puede salir bloqueado", usuario, e)
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row, rec = _find_row(lws, usuario)
+        if row is None:
+            return
+        if token is None or _token_igual(rec.get("SessionToken", ""), token):
+            try:
+                lws.update_cell(row, _COL["SessionToken"], "")
+                lws.update_cell(row, _COL["SessionTime"], "")
+            except Exception as e:
+                # ⚠️ Si esto falla, el token sigue vivo en la hoja y la sesión única
+                # (v75) BLOQUEA el siguiente login durante 180 s: el usuario cierra
+                # sesión, vuelve a entrar y le dice "ya hay una sesión activa".
+                logger.warning("auth: no se pudo liberar la sesión de %s: %s "
+                               "→ su próximo login puede salir bloqueado", usuario, e)
 
 
 # ── Gestión de usuarios ──────────────────────────────────────
@@ -972,15 +992,17 @@ def set_login_setting(usuario: str, campo: str, valor) -> tuple:
     lws, err = _get_login_ws()
     if err:
         return False, err
-    row, rec = _find_row(lws, usuario)
-    if row is None:
-        return False, t("User not found.")
-    _antes = dict(rec or {})
-    _val = "" if valor is None else str(valor).strip()
-    try:
-        lws.update_cell(row, _COL[campo], _val)
-    except Exception as e:
-        return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row, rec = _find_row(lws, usuario)
+        if row is None:
+            return False, t("User not found.")
+        _antes = dict(rec or {})
+        _val = "" if valor is None else str(valor).strip()
+        try:
+            lws.update_cell(row, _COL[campo], _val)
+        except Exception as e:
+            return False, f"Error: {e}"
     _invalidate_login()
     # ⚠️ El apunte va DESPUÉS de escribir y fuera del try del guardado: el cambio ya
     # se hizo y no se puede deshacer porque falle el rastro (v343).
@@ -999,15 +1021,17 @@ def set_fecha_ingreso(usuario: str, fecha) -> tuple:
     lws, err = _get_login_ws()
     if err:
         return False, err
-    row, rec = _find_row(lws, usuario)
-    if row is None:
-        return False, t("User not found.")
-    _antes = dict(rec or {})
-    _val = "" if not fecha else str(fecha)[:10]
-    try:
-        lws.update_cell(row, _COL["StartedOn"], _val)
-    except Exception as e:
-        return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row, rec = _find_row(lws, usuario)
+        if row is None:
+            return False, t("User not found.")
+        _antes = dict(rec or {})
+        _val = "" if not fecha else str(fecha)[:10]
+        try:
+            lws.update_cell(row, _COL["StartedOn"], _val)
+        except Exception as e:
+            return False, f"Error: {e}"
     _invalidate_login()
     # v342: mueve el saldo de vacaciones de esa persona → deja rastro.
     try:
@@ -1025,14 +1049,16 @@ def set_rate(usuario: str, tarifa) -> tuple:
     lws, err = _get_login_ws()
     if err:
         return False, err
-    row, rec = _find_row(lws, usuario)
-    if row is None:
-        return False, t("User not found.")
-    _antes = dict(rec or {})            # v342: el ANTES, de la fila que ya se leyó
-    try:
-        lws.update_cell(row, _COL["HourlyRate"], str(tarifa))
-    except Exception as e:
-        return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row, rec = _find_row(lws, usuario)
+        if row is None:
+            return False, t("User not found.")
+        _antes = dict(rec or {})            # v342: el ANTES, de la fila que ya se leyó
+        try:
+            lws.update_cell(row, _COL["HourlyRate"], str(tarifa))
+        except Exception as e:
+            return False, f"Error: {e}"
     _invalidate_login()
     # ⚠️ v342: la tarifa decide lo que se le paga a una persona y lo que se le cobra
     # al cliente. Es el cambio que más merece dejar rastro.
@@ -1076,23 +1102,25 @@ def set_trade(usuario: str, servicio_id) -> tuple:
     lws, err = _get_login_ws()
     if err:
         return False, err
-    row, rec = _find_row(lws, usuario)
-    if row is None:
-        return False, t("User not found.")
-    _antes = dict(rec or {})
-    _val = str(servicio_id or "").strip()
-    # ⚠️ del Catálogo de SU empresa, y con precio de venta: un ID ajeno o sin precio no se guarda
-    if _val:
-        from core import catalogo as CAT
-        it = CAT.get_item(_val)
-        if not it or str(it.get("Group", "")) != str(_antes.get("Group", "")):
-            return False, t("That trade is not in this company's catalogue.")
-        if CAT.tarifa_venta(it) <= 0:
-            return False, t("That service has no sell price per hour: set it in Finance → Catalogue first.")
-    try:
-        lws.update_cell(row, _COL["Trade"], _val)
-    except Exception as e:
-        return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row, rec = _find_row(lws, usuario)
+        if row is None:
+            return False, t("User not found.")
+        _antes = dict(rec or {})
+        _val = str(servicio_id or "").strip()
+        # ⚠️ del Catálogo de SU empresa, y con precio de venta: un ID ajeno o sin precio no se guarda
+        if _val:
+            from core import catalogo as CAT
+            it = CAT.get_item(_val)
+            if not it or str(it.get("Group", "")) != str(_antes.get("Group", "")):
+                return False, t("That trade is not in this company's catalogue.")
+            if CAT.tarifa_venta(it) <= 0:
+                return False, t("That service has no sell price per hour: set it in Finance → Catalogue first.")
+        try:
+            lws.update_cell(row, _COL["Trade"], _val)
+        except Exception as e:
+            return False, f"Error: {e}"
     _invalidate_login()
     # v342: decide lo que se le cobra al cliente → deja rastro, como la tarifa
     try:
@@ -1164,15 +1192,17 @@ def add_user(usuario: str, pw: str, rol: str, nombre: str = "",
         return False, t("Administrator and field users must belong to a group.")
     if len(str(pw)) < MIN_PW:                 # v557 · tras rol y grupo
         return False, t("The password must have at least {n} characters.", n=MIN_PW)
-    row, _ = _find_row(lws, usuario)
-    if row is not None:
-        return False, f"{t('User')} '{usuario}' {t('already exists.')}"
-    try:
-        lws.append_row([usuario, hash_password(pw), rol, nombre or usuario,
-                        "SI" if activo else "NO", (grupo or "").strip()],
-                       value_input_option="RAW")
-    except Exception as e:
-        return False, f"{t('Error creating user')}: {e}"
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3 (AAL05): la comprobación de «ya está» y el alta, juntas (`hojas.cerrojo`)
+        row, _ = _find_row(lws, usuario)
+        if row is not None:
+            return False, f"{t('User')} '{usuario}' {t('already exists.')}"
+        try:
+            lws.append_row([usuario, hash_password(pw), rol, nombre or usuario,
+                            "SI" if activo else "NO", (grupo or "").strip()],
+                           value_input_option="RAW")
+        except Exception as e:
+            return False, f"{t('Error creating user')}: {e}"
     _invalidate_login()
     return True, f"{t('User')} '{usuario}' {t('created')} ({rol})."
 
@@ -1181,13 +1211,15 @@ def set_group(usuario: str, grupo: str) -> tuple:
     lws, err = _get_login_ws()
     if err:
         return False, err
-    row, _ = _find_row(lws, usuario)
-    if row is None:
-        return False, t("User not found.")
-    try:
-        lws.update_cell(row, _COL["Group"], (grupo or "").strip())
-    except Exception as e:
-        return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row, _ = _find_row(lws, usuario)
+        if row is None:
+            return False, t("User not found.")
+        try:
+            lws.update_cell(row, _COL["Group"], (grupo or "").strip())
+        except Exception as e:
+            return False, f"Error: {e}"
     _invalidate_login()
     return True, f"{t('Group for')} '{usuario}' → {grupo or t('(no group)')}."
 
@@ -1200,13 +1232,15 @@ def set_password(usuario: str, pw: str) -> tuple:
         return False, t("The password cannot be empty.")
     if len(str(pw)) < MIN_PW:                 # v557
         return False, t("The password must have at least {n} characters.", n=MIN_PW)
-    row, _ = _find_row(lws, usuario)
-    if row is None:
-        return False, t("User not found.")
-    try:
-        lws.update_cell(row, 2, hash_password(pw))
-    except Exception as e:
-        return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row, _ = _find_row(lws, usuario)
+        if row is None:
+            return False, t("User not found.")
+        try:
+            lws.update_cell(row, 2, hash_password(pw))
+        except Exception as e:
+            return False, f"Error: {e}"
     _invalidate_login()
     return True, f"{t('Password for')} '{usuario}' {t('updated.')}"
 
@@ -1217,13 +1251,15 @@ def set_role(usuario: str, rol: str) -> tuple:
     lws, err = _get_login_ws()
     if err:
         return False, err
-    row, _ = _find_row(lws, usuario)
-    if row is None:
-        return False, t("User not found.")
-    try:
-        lws.update_cell(row, 3, rol)
-    except Exception as e:
-        return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row, _ = _find_row(lws, usuario)
+        if row is None:
+            return False, t("User not found.")
+        try:
+            lws.update_cell(row, 3, rol)
+        except Exception as e:
+            return False, f"Error: {e}"
     _invalidate_login()
     return True, f"{t('Role for')} '{usuario}' → {rol}."
 
@@ -1232,13 +1268,15 @@ def set_active(usuario: str, activo: bool) -> tuple:
     lws, err = _get_login_ws()
     if err:
         return False, err
-    row, _ = _find_row(lws, usuario)
-    if row is None:
-        return False, t("User not found.")
-    try:
-        lws.update_cell(row, 5, "SI" if activo else "NO")
-    except Exception as e:
-        return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row, _ = _find_row(lws, usuario)
+        if row is None:
+            return False, t("User not found.")
+        try:
+            lws.update_cell(row, 5, "SI" if activo else "NO")
+        except Exception as e:
+            return False, f"Error: {e}"
     _invalidate_login()
     return True, f"'{usuario}' {'activado' if activo else 'desactivado'}."
 
@@ -1247,13 +1285,15 @@ def delete_user(usuario: str) -> tuple:
     lws, err = _get_login_ws()
     if err:
         return False, err
-    row, _ = _find_row(lws, usuario)
-    if row is None:
-        return False, t("User not found.")
-    try:
-        lws.delete_rows(row)
-    except Exception as e:
-        return False, f"Error: {e}"
+    from core import hojas
+    with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row, _ = _find_row(lws, usuario)
+        if row is None:
+            return False, t("User not found.")
+        try:
+            lws.delete_rows(row)
+        except Exception as e:
+            return False, f"Error: {e}"
     _invalidate_login()
     return True, f"{t('User')} '{usuario}' {t('deleted.')}"
 
@@ -1295,23 +1335,25 @@ def set_group_sheet_id(grupo: str, sheet_id) -> tuple:
         if otros:
             # dos clientes en el mismo libro es justo lo que este cambio viene a evitar
             return False, f"{t('That workbook already belongs to')}: {', '.join(otros)}."
-    try:
-        recs = valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET)
-    except Exception as e:
-        return False, t("Error reading: {e}", e=e)
-    for i, g in enumerate(recs):
-        if str(g.get("Group", "")).strip().casefold() == str(grupo).strip().casefold():
-            try:
-                gws.update_cell(i + 2, GROUPS_HEADERS.index("SheetID") + 1, sid)
-            except Exception as e:
-                return False, f"{t('Error saving')}: {e}"
-            _invalidate_groups()
-            try:
-                from core import timeclock
-                timeclock.invalidar_libros()
-            except Exception:
-                pass
-            return True, (t("Workbook linked.") if sid else t("Group returned to the master workbook."))
+    from core import hojas
+    with hojas.cerrojo(gws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            recs = valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET)
+        except Exception as e:
+            return False, t("Error reading: {e}", e=e)
+        for i, g in enumerate(recs):
+            if str(g.get("Group", "")).strip().casefold() == str(grupo).strip().casefold():
+                try:
+                    gws.update_cell(i + 2, GROUPS_HEADERS.index("SheetID") + 1, sid)
+                except Exception as e:
+                    return False, f"{t('Error saving')}: {e}"
+                _invalidate_groups()
+                try:
+                    from core import timeclock
+                    timeclock.invalidar_libros()
+                except Exception:
+                    pass
+                return True, (t("Workbook linked.") if sid else t("Group returned to the master workbook."))
     return False, t("Company not found.")
 
 

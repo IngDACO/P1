@@ -518,8 +518,12 @@ NU.render("G", FILAS, {}, EQ)
     at = nuevo(**{NU.ABIERTA: "facturas"})
     at.number_input(key="opsn_facturas_0_m").set_value(100.0)
     at = clic(at, "opsn_facturas_0_ok")
-    chk("factura: Record payment → `invoices.registrar_cobro(id, importe, fecha)` (la de Invoices)",
-        ll(at, "registrar_cobro") == [(("F6", 100.0, "2026-12-08"), {})], ll(at, "registrar_cobro"))
+    # ⚠️ v768 · al día con su razón (ABL03, Codex): el cobro lleva su MARCA (`marca=`), para que un reintento no lo
+    # sume dos veces; el resto, lo mismo
+    _rc = ll(at, "registrar_cobro")
+    chk("factura: Record payment → `invoices.registrar_cobro(id, importe, fecha, marca=…)` (la de Invoices)",
+        len(_rc) == 1 and _rc[0][0] == ("F6", 100.0, "2026-12-08") and list(_rc[0][1]) == ["marca"]
+        and len(str(_rc[0][1]["marca"])) == 32, _rc)
     chk("…con un solo caso, el enlace es el suyo", str(boton(at, "opsn_ir_facturas").label) == "Open the project ›")
 
     # Sin cuadrilla

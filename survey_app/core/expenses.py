@@ -577,12 +577,10 @@ def _next_id(recs) -> str:
                 mx = max(mx, int(i.split("-")[1]))
             except Exception:
                 pass
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("G-", mx, propia=SHEET, ancho=5)
-    except Exception as e:
-        logger.warning("expenses: no se pudo comprobar IDs referenciados: %s", e)
-        return f"G-{mx + 1:05d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("G-", mx, propia=SHEET, ancho=5)
 
 
 def upload_receipt(pid, filename, data, mime="application/octet-stream") -> str:
@@ -657,24 +655,26 @@ def asignar_proyecto(gid, pid, grupo) -> tuple:
     # v727 · también a un TRABAJO (JOB-####): el mismo conjunto que `huerfanos`
     _ids = {str(p.get("ID", "")) for p in P.list_projects(grupo=grupo, incluir_archivados=True,
                                                           incluir_internos=True, incluir_trabajos=True)}
-    try:
-        recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
-    except Exception as e:
-        return False, t("Error reading: {e}").replace("{e}", str(e))
-    for i, r in enumerate(recs):
-        if str(r.get("ID", "")) != str(gid):
-            continue
-        if str(r.get("Group", "")) != str(grupo):
-            return False, t("Receipt not found.")
-        if str(r.get("ProjectID", "")) in _ids:
-            return False, t("That purchase already belongs to a project or job.")
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
-            w.update_cell(i + 2, _ECOL["ProjectID"], str(pid))
+            recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
         except Exception as e:
-            return False, t("Error saving") + f": {e}"
-        _invalidate()
-        return True, (t("Purchase {g} assigned to {p}.").replace("{g}", str(gid))
-                      .replace("{p}", str(prj.get("Name") or pid)))
+            return False, t("Error reading: {e}").replace("{e}", str(e))
+        for i, r in enumerate(recs):
+            if str(r.get("ID", "")) != str(gid):
+                continue
+            if str(r.get("Group", "")) != str(grupo):
+                return False, t("Receipt not found.")
+            if str(r.get("ProjectID", "")) in _ids:
+                return False, t("That purchase already belongs to a project or job.")
+            try:
+                w.update_cell(i + 2, _ECOL["ProjectID"], str(pid))
+            except Exception as e:
+                return False, t("Error saving") + f": {e}"
+            _invalidate()
+            return True, (t("Purchase {g} assigned to {p}.").replace("{g}", str(gid))
+                          .replace("{p}", str(prj.get("Name") or pid)))
     return False, t("Receipt not found.")
 
 
@@ -686,21 +686,23 @@ def adjuntar(gid, drive_id, archivo) -> tuple:
         return False, t("Google Sheets is not configured.")
     if not str(drive_id or "").strip():
         return False, t("The file could not be uploaded.")
-    try:
-        recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
-    except Exception as e:
-        return False, t("Error reading: {e}", e=e)
-    for i, r in enumerate(recs):
-        if str(r.get("ID", "")) == str(gid):
-            try:
-                w.batch_update([
-                    {"range": f"{_col_letter(_ECOL['DriveID'])}{i + 2}", "values": [[str(drive_id)]]},
-                    {"range": f"{_col_letter(_ECOL['File'])}{i + 2}", "values": [[str(archivo)]]},
-                ], value_input_option="RAW")
-            except Exception as e:
-                return False, t("Error saving") + f": {e}"
-            _invalidate()
-            return True, t("Supplier invoice attached.")
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
+        except Exception as e:
+            return False, t("Error reading: {e}", e=e)
+        for i, r in enumerate(recs):
+            if str(r.get("ID", "")) == str(gid):
+                try:
+                    w.batch_update([
+                        {"range": f"{_col_letter(_ECOL['DriveID'])}{i + 2}", "values": [[str(drive_id)]]},
+                        {"range": f"{_col_letter(_ECOL['File'])}{i + 2}", "values": [[str(archivo)]]},
+                    ], value_input_option="RAW")
+                except Exception as e:
+                    return False, t("Error saving") + f": {e}"
+                _invalidate()
+                return True, t("Supplier invoice attached.")
     return False, t("Receipt not found.")
 
 
@@ -720,25 +722,27 @@ def delete(gid, de_orden=False) -> tuple:
     w = _ws()
     if w is None:
         return False, t("Google Sheets is not configured.")
-    try:
-        recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
-    except Exception as e:
-        return False, t("Error reading: {e}", e=e)
-    for i, r in enumerate(recs):
-        if str(r.get("ID", "")) == str(gid):
-            did = str(r.get("DriveID", "")).strip()
-            if did:
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
+        except Exception as e:
+            return False, t("Error reading: {e}", e=e)
+        for i, r in enumerate(recs):
+            if str(r.get("ID", "")) == str(gid):
+                did = str(r.get("DriveID", "")).strip()
+                if did:
+                    try:
+                        from core import drive_store
+                        drive_store.delete(did)
+                    except Exception:
+                        pass
                 try:
-                    from core import drive_store
-                    drive_store.delete(did)
-                except Exception:
-                    pass
-            try:
-                w.delete_rows(i + 2)
-            except Exception as e:
-                return False, f"Error: {e}"
-            _invalidate()
-            return True, t("Receipt deleted.")
+                    w.delete_rows(i + 2)
+                except Exception as e:
+                    return False, f"Error: {e}"
+                _invalidate()
+                return True, t("Receipt deleted.")
     return False, t("Receipt not found.")
 
 

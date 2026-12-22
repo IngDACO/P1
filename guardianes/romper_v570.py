@@ -70,13 +70,10 @@ ROTURAS = [
        "            if ok:\n"
        "                if False:\n"
        "                    flash.aviso(_msg_vac)\n")]),
+    # v768 · ABL03: re-anclada: tras un cobro bueno se suelta la marca antes de relanzar (`st.session_state.pop(_mk, None)`); la misma rotura (sin el `st.rerun()`)
     ("un aviso de un BOTÓN sin relanzar (el barrido mira toda la app, no solo lo diferido)", IU,
-     [("                    (flash.exito if ok else st.error)(msg)\n"
-       "                    if ok:\n"
-       "                        st.rerun()\n",
-       "                    (flash.exito if ok else st.error)(msg)\n"
-       "                    if ok:\n"
-       "                        pass\n")]),
+     [('                    (flash.exito if ok else st.error)(msg)\n                    if ok:\n                        st.session_state.pop(_mk, None)\n                        st.rerun()\n',
+       '                    (flash.exito if ok else st.error)(msg)\n                    if ok:\n                        st.session_state.pop(_mk, None)\n                        pass\n')]),
     ("⚠️ un guion de prueba vuelve a pintar los avisos DESPUÉS de la sección", V569,
      [('flash.mostrar()\nIU.render_facturas("G")\n',
        'IU.render_facturas("G")\nflash.mostrar()\n')]),

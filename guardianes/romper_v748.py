@@ -51,13 +51,10 @@ ROTURAS = [
      [('    if str(tipo) not in REVISABLES:\n        return False, t("That type of file has no revisions.")\n'
        '    dws, err = _documents_ws()',
        '    if False:\n        return False, t("That type of file has no revisions.")\n    dws, err = _documents_ws()')]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ la revisión de otra obra se encuentra (no se filtra por obra)", PJ,
-     [('        _filas = [r for r in _documentos_frescos(dws) if str(r.get("ProjectID", "")) == str(pid)]\n'
-       '        _d, letra = _siguiente(pid, doc_id, _filas)\n        if _d is None:\n'
-       '            return False, t("That document is no longer in Files.")\n        if str(_d["actual"]',
-       '        _filas = list(_documentos_frescos(dws))\n'
-       '        _d, letra = _siguiente(pid, doc_id, _filas)\n        if _d is None:\n'
-       '            return False, t("That document is no longer in Files.")\n        if str(_d["actual"]')]),
+     [('            _filas = [r for r in _documentos_frescos(dws) if str(r.get("ProjectID", "")) == str(pid)]\n            _d, letra = _siguiente(pid, doc_id, _filas)\n            if _d is None:\n                return False, t("That document is no longer in Files.")\n            if str(_d["actual"]',
+       '            _filas = list(_documentos_frescos(dws))\n            _d, letra = _siguiente(pid, doc_id, _filas)\n            if _d is None:\n                return False, t("That document is no longer in Files.")\n            if str(_d["actual"]')]),
     ("⚠️ lo que acredita en la entrega no pasa a la revisión nueva", PJ,
      [('                        str(_d["actual"].get("HandoverItem", "") or ""),     # lo que acredita es del DOCUMENTO',
        '                        "",')]),

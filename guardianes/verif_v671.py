@@ -327,7 +327,8 @@ auth.group_num_setting = lambda g, k, d: d
 # ⚠️ sustituida: el clic de «Settle» llega a `_accion_pendiente`, y la real ESCRIBIRÍA en la hoja
 st.session_state.setdefault("_LL", [])
 # v766 · al día con su razón: «Settle» pasa también la ausencia que esas horas reemplazan (`aus_horas`, Codex ATL03)
-PR.saldar_horas = lambda nid, h, quien="", aus_horas=0.0: (st.session_state["_LL"].append(("saldar", nid, h)), (True, "ok"))[1]
+# v768 · y lo que se vio en las colillas (`en_colilla`, D3: si otro ya lo saldó, no se suma otra vez)
+PR.saldar_horas = lambda nid, h, quien="", aus_horas=0.0, en_colilla=None: (st.session_state["_LL"].append(("saldar", nid, h)), (True, "ok"))[1]
 AU.excesos_por_decidir = lambda *a, **k: []
 st.session_state.setdefault("_nom_gen", True)
 flash.mostrar()
@@ -359,7 +360,10 @@ _n, _ap = funcion("core/payroll_ui.py", "_accion_pendiente")
 chk("la acción diferida llama a saldar_horas", 'elif _acc.get("accion") == "saldar":' in _ap
     # v766 · al día con su razón: y la ausencia que esas horas reemplazan (`aus_horas`, Codex ATL03)
     and 'payroll.saldar_horas(_acc.get("nid", ""), _acc.get("horas", 0), _creado_por(),' in _ap
-    and 'aus_horas=_acc.get("aus", 0))' in _ap)
+    and 'aus_horas=_acc.get("aus", 0),' in _ap
+    # v768 · al día con su razón: y lo que la persona vio en las colillas (`en_colilla`, D3: si otro ya lo saldó,
+    # no se suma otra vez)
+    and 'en_colilla=_acc.get("en"))' in _ap)
 _n, _rn = funcion("core/payroll_ui.py", "render_nominas")
 chk("la lista de nóminas también avisa de las horas sin pagar", 'horas_sin_pagar_section(grupo, "nom_lst")' in _rn)
 _n, _gn = funcion("core/payroll_ui.py", "_generar")

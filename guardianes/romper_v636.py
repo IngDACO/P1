@@ -84,12 +84,9 @@ ROTURAS = [
 """, "")]),
     ("⚠️ el campo registra cualquier día", M,
      [("""    if not data.get("gestor") and dia != _hoy:\n""", """    if False:\n""")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ dos el mismo día", M,
-     [("""    if any(str(r.get("ProjectID", "")).strip() == pid and _parse_date(r.get("Date")) == dia
-           for r in recs):
-        res["error"] = t("This project already has the checklist for that day.")
-        return res
-""", "")]),
+     [('        if any(str(r.get("ProjectID", "")).strip() == pid and _parse_date(r.get("Date")) == dia\n               for r in recs):\n            res["error"] = t("This project already has the checklist for that day.")\n            return res\n', '')]),
     ("⚠️ con X no se abre alarma", M,
      [("""    if fallos:
         try:
@@ -108,13 +105,9 @@ ROTURAS = [
        """            _okd, _md = projects.add_document(pid, fname, "prestart", drive_id, usuario)\n""")]),
     ("no queda qué falló", M,
      [("""                      ",".join(str(n) for n in fallos),\n""", """                      "",\n""")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("sin Drive no se registra", M,
-     [("""    except Exception as e:
-        logger.warning("falsecar: archivado en Drive falló: %s", e)
-""", """    except Exception as e:
-        res["error"] = str(e)
-        return res
-""")]),
+     [('        except Exception as e:\n            logger.warning("falsecar: archivado en Drive falló: %s", e)\n', '        except Exception as e:\n            res["error"] = str(e)\n            return res\n')]),
     # ── El PDF ──
     ("⚠️ el ✓ con su byte: cuadro negro", PDF,
      [("""<font name="ZapfDingbats" size="13">✓</font>""", """<font name="ZapfDingbats" size="13">3</font>""")]),
@@ -295,16 +288,12 @@ ROTURAS = [
      [("""            return RLImage(io.BytesIO(sig), width=ancho, height=alto, kind="proportional")\n""", """            return RLImage(io.BytesIO(sig), width=25 * mm, height=8 * mm, kind="proportional")\n""")]),
     ("⚠️ la firma del Pre-Start cambia de medida", "core/prestart_pdf.py",
      [("""def _celda_firma(a, st, ancho=25 * mm, alto=8 * mm):\n""", """def _celda_firma(a, st, ancho=60 * mm, alto=18 * mm):\n""")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ un doble toque firma dos veces", M,
-     [("""    if ya_firmo(asist, nombre, usuario):
-        res["ok"], res["archivado"] = True, True
-        return res
-""", "")]),
+     [('        if ya_firmo(asist, nombre, usuario):\n            res["ok"], res["archivado"] = True, True\n            return res\n', '')]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ un doble toque firma dos veces en el Pre-Start", "core/prestart.py",
-     [("""    if ya_firmo(_ya, nombre, usuario):
-        res.update(ok=True, archivado=True, drive_id=str(fila.get("DriveID", "") or ""))
-        return res
-""", "")]),
+     [('        if ya_firmo(_ya, nombre, usuario):\n            res.update(ok=True, archivado=True, drive_id=str(fila.get("DriveID", "") or ""))\n            return res\n', '')]),
     ("⚠️ un homónimo con otro login no puede firmar", "core/prestart.py",
      [("""    _sin = [x for x in _a if not str(x.get("usuario", "") or "").strip()] if quien_u else _a\n""", """    _sin = _a\n""")]),
     ("⚠️ el aviso sale sobre otro día", U,

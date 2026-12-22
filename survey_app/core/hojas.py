@@ -29,6 +29,7 @@ llamada que se trae TODAS, y el resto salen de ahí.
 dónde escribir o qué ID toca es como se corrompen los datos (v323). Este módulo es
 solo para LECTURA de display.
 """
+import contextlib
 import logging
 import threading
 import time
@@ -40,6 +41,128 @@ from core import valores
 from core import timeclock
 
 logger = logging.getLogger(__name__)
+
+
+class SinIDs(Exception):
+    """⚠️ v768 · Codex A16 (AFL05, AJL05, AKL05, ALL05): no se pudo LEER la hoja para dar el ID siguiente.
+
+    Sin esa lectura no se da de alta. Con la lista vacía salía el «0001» (CLM, LIB, CLI y el tipo de trabajo, con
+    un ID que YA existía) y con la caché (v581), que puede ir atrasada, uno ya dado. Lo lanza el generador; el alta
+    lo captura y contesta `aviso_sin_ids()` sin escribir nada (lo vigila verif_v768)."""
+
+
+def aviso_sin_ids() -> str:
+    from core.i18n import t
+    return t("Could not check the existing IDs, so nothing was saved. Try again in a minute.")
+
+
+def filas_para_id(w, hoja: str = "") -> list:
+    """Las filas de `w` LEÍDAS AHORA (canonizadas; con `hoja`, también sus valores) para dar un ID.
+    Sin hoja o sin lectura → `SinIDs`: nunca la lista vacía ni la caché."""
+    if w is None:
+        raise SinIDs("no sheet")
+    try:
+        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+    except Exception as e:
+        raise SinIDs(str(e)) from e
+    return valores.canonizar(recs, hoja) if hoja else recs
+
+
+def valores_para_id(w) -> list:
+    """`w.get_all_values()` LEÍDO AHORA para dar un ID, o `SinIDs`."""
+    if w is None:
+        raise SinIDs("no sheet")
+    try:
+        return w.get_all_values()
+    except Exception as e:
+        raise SinIDs(str(e)) from e
+
+
+# ── v768 · D3 (Codex A17) · La lectura que encuentra una fila y la escritura, JUNTAS ─────────────────────────────
+# En una hoja donde la app BORRA filas, las de debajo suben: quien leyó «la fila 7» y escribe un instante después
+# escribe en la que AHORA está en la 7 (ACL05: retirar un parte mientras se revisaba otro marcó el equivocado;
+# AGL05: dos bajas de agrupación a la vez borraron A y C). La app en el Cloud es UN proceso (lo mismo que da por
+# hecho la reserva de IDs de v654), así que basta un cerrojo por hoja: la lectura FRESCA que encuentra la fila por
+# su ID y la escritura van dentro de `with hojas.cerrojo(w):`, y ninguna otra escritura de la app puede mover filas
+# en medio. Lo vigila verif_v768 (en las hojas con borrados, todo `delete_rows`, `update_cell` y `batch_update`
+# va dentro, con su lectura). ⚠️ Dentro, solo ESA hoja: llamar a algo que coja el cerrojo de OTRA podría cruzarse
+# con quien las coge al revés; por eso un cerrojo que no llega en `CERROJO_S` no escribe a ciegas (`HojaOcupada`).
+CERROJO_S = 30
+_CERROJOS_LOCK = threading.Lock()
+_CERROJOS = {}                    # (libro, hoja) → RLock (reentrante: la misma pasada puede volver a entrar)
+
+
+class HojaOcupada(Exception):
+    """Otra escritura de la app lleva más de `CERROJO_S` s con esa hoja: no se escribe sin saber dónde."""
+
+
+def _clave_cerrojo(w) -> tuple:
+    try:
+        libro = str(getattr(getattr(w, "spreadsheet", None), "id", "") or "")
+        hoja = str(getattr(w, "title", "") or "")
+    except Exception:
+        libro = hoja = ""
+    return (libro, hoja) if (libro or hoja) else ("objeto", id(w))
+
+
+def _tomar(clave):
+    with _CERROJOS_LOCK:
+        lk = _CERROJOS.setdefault(clave, threading.RLock())
+    if not lk.acquire(timeout=CERROJO_S):
+        logger.warning("hojas: %s lleva más de %d s ocupada: no se escribe (HojaOcupada)", clave, CERROJO_S)
+        from core.i18n import t
+        raise HojaOcupada(t("Another change to the same sheet is still being saved. Try again in a minute."))
+    return lk
+
+
+@contextlib.contextmanager
+def cerrojo(w):
+    """El cerrojo de la hoja `w` en este proceso (v768 · D3). Dentro van la lectura fresca y la escritura."""
+    lk = _tomar(_clave_cerrojo(w))
+    try:
+        yield w
+    finally:
+        lk.release()
+
+
+@contextlib.contextmanager
+def cerrojos(*hojas_):
+    """Los cerrojos de VARIAS hojas a la vez (lo que lee y escribe en tres, como `stage_progress.acreditar`), siempre
+    en el MISMO orden: dos pasadas que pidan las mismas no pueden quedarse esperando la una a la otra."""
+    _claves = sorted({_clave_cerrojo(w) for w in hojas_ if w is not None}, key=lambda c: tuple(str(x) for x in c))
+    tomados = []
+    try:
+        for c in _claves:
+            tomados.append(_tomar(c))
+        yield
+    finally:
+        for lk in reversed(tomados):
+            lk.release()
+
+
+# ⚠️ v768 · D3 (Codex AAL05): una alta LARGA —sube su PDF a Drive antes de escribir su fila: el Pre-Start, el false car—
+# no va bajo el cerrojo de su hoja (las demás altas esperarían a Drive). Lo que la protege de un doble envío es APARTAR
+# su clave (la obra y el día) mientras está en curso: el segundo envío con la misma clave se para al momento. Del
+# PROCESO, como el cerrojo (la app en el Cloud es uno).
+_EN_CURSO_LOCK = threading.Lock()
+_EN_CURSO = set()
+
+
+@contextlib.contextmanager
+def en_curso(w, clave):
+    """Aparta `clave` en la hoja `w` mientras dura el bloque: da True si queda apartada (se suelta al salir) y False
+    si otra alta con la misma clave está en curso (entonces no se aparta nada y quien llama no escribe)."""
+    k = (_clave_cerrojo(w), clave)
+    with _EN_CURSO_LOCK:
+        libre = k not in _EN_CURSO
+        if libre:
+            _EN_CURSO.add(k)
+    try:
+        yield libre
+    finally:
+        if libre:
+            with _EN_CURSO_LOCK:
+                _EN_CURSO.discard(k)
 
 # Las hojas que la app lee para MOSTRAR. El orden no importa; la lista sí: pedir de
 # más cuesta ancho de banda, no cuota (es 1 petición igual), pero pedir de menos

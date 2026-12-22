@@ -123,7 +123,7 @@ def _hacer(acc, grupo) -> tuple:
         return CUI.hacer({"cid": acc["id"], "accion": acc["accion"], "nota": acc.get("nota", "")}, grupo, yo)
     if a == "cobro":
         from core import invoices as I
-        return I.registrar_cobro(acc["id"], acc["monto"], acc["fecha"])
+        return I.registrar_cobro(acc["id"], acc["monto"], acc["fecha"], marca=acc.get("marca", ""))
     if a == "asignar":
         return _asignar(acc["pid"], acc["usuarios"], grupo)
     if a == "cerrar_job":
@@ -220,6 +220,8 @@ def _hacer_pendiente(grupo) -> None:
     except Exception as e:
         logger.warning("necesita_ui %s: %r", acc.get("a"), e)
         ok, msg = False, t("That could not be saved. Try again in a minute.")
+    if ok and acc.get("marca_k"):
+        st.session_state.pop(acc["marca_k"], None)       # v768 · D3: la marca del cobro cambia solo si salió bien
     (flash.exito if ok else flash.error)(str(msg or "") or t("Done."))
     st.rerun()
 
@@ -467,7 +469,11 @@ def _p_facturas(c, grupo, k, **_):
                            value=float(round(c["_debe"], 2)), step=50.0, key=f"{k}_m")
         fe = b.date_input(t("Payment date"), value=clock.today(grupo), format="DD/MM/YYYY", key=f"{k}_f")
         if st.form_submit_button(t(":material/check: Record payment"), type="primary", key=f"{k}_ok"):
-            _pedir(a="cobro", id=str(c.get("ID", "")), monto=m, fecha=fe.isoformat())
+            # v768 · D3 (Codex ABL03): la marca de ESTE cobro; un reintento tras un error lleva la misma
+            from core import invoices as _I
+            _mk = f"_cobro_marca_{k}"
+            _pedir(a="cobro", id=str(c.get("ID", "")), monto=m, fecha=fe.isoformat(),
+                   marca=st.session_state.setdefault(_mk, _I.marca_cobro()), marca_k=_mk)
 
 
 def _p_sin_asignar(c, grupo, k, **_):

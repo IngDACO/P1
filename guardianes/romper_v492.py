@@ -28,9 +28,10 @@ ROTURAS = [
     ("un editor escribe AccountingJSON por su cuenta", "core/contable_ui.py",
      'ok, msg = contable.guardar_claves(grupo, {"conceptos": {',
      'ok, msg = contable.auth.set_group_setting(grupo, "AccountingJSON", {"conceptos": {'),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("set_group_setting con su propia búsqueda de fila", "core/auth.py",
-     "    fila, _r = _grupo_fresco(gws, grupo)\n    if fila is None:\n        return False, t(\"Company not found.\")",
-     "    fila, _r = next(((i + 2, r) for i, r in enumerate(gws.get_all_records()) if r.get('Group') == grupo), (None, None))\n    if fila is None:\n        return False, t(\"Company not found.\")"),
+     '        fila, _r = _grupo_fresco(gws, grupo)\n        if fila is None:\n            return False, t("Company not found.")',
+     '        fila, _r = next(((i + 2, r) for i, r in enumerate(gws.get_all_records()) if r.get(\'Group\') == grupo), (None, None))\n        if fila is None:\n            return False, t("Company not found.")'),
     ("la lectura fresca devuelve vacío al fallar", "core/auth.py",
      "        raise RuntimeError(err)",
      "        return default"),

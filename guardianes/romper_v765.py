@@ -55,17 +55,22 @@ ROTURAS = [
     ("⚠️ un cobro de 0 (o negativo) se apunta y dice «Payment recorded»", IN,
      [("    if _m <= 0:\n        return False, t(\"A payment has to be more than 0",
        "    if _m < -1e12:\n        return False, t(\"A payment has to be more than 0")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ una factura ANULADA acepta cobros", IN,
-     [('    if estado_cobro(f) == "anulada":\n        return False, t("This invoice is voided',
-       '    if False:\n        return False, t("This invoice is voided')]),
+     [('        if estado_cobro(f) == "anulada":\n            return False, t("This invoice is voided',
+       '        if False:\n            return False, t("This invoice is voided')]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("una cobrada entera apunta un cobro de 0", IN,
-     [("    if real <= 0:\n        return False, t(\"This invoice is already fully collected",
-       "    if real < 0:\n        return False, t(\"This invoice is already fully collected")]),
+     [('        if real <= 0:\n            return False, t("This invoice is already fully collected',
+       '        if real < 0:\n            return False, t("This invoice is already fully collected')]),
+    # v768 · D3: re-anclada (casaba dos veces: quitar un cobro también lee `_fila_fresca`): la de `registrar_cobro`, bajo su cerrojo; la misma rotura
     ("⚠️ el saldo de antes sale de la caché de 120 s (dos cobros seguidos se pisan)", IN,
-     [("        row, f = _fila_fresca(w, fid)\n", "        row, f = _fila_fresca(w, fid)[0], get_factura(fid)\n")]),
+     [('    _marca = str(marca or "").strip()\n    with hojas.cerrojo(w):\n        try:\n            row, f = _fila_fresca(w, fid)\n',
+       '    _marca = str(marca or "").strip()\n    with hojas.cerrojo(w):\n        try:\n            row, f = _fila_fresca(w, fid)[0], get_factura(fid)\n')]),
+    # v768 · D3: re-anclada: la de `registrar_cobro`, bajo su cerrojo (+4 y la marca delante); la misma rotura
     ("⚠️ con la lectura fresca fallida, escribe con lo de la caché", IN,
-     [("        row, f = _fila_fresca(w, fid)\n    except Exception as e:\n        return False, str(e)\n",
-       "        row, f = _fila_fresca(w, fid)\n    except Exception as e:\n        row, f = 2, get_factura(fid)\n")]),
+     [('    _marca = str(marca or "").strip()\n    with hojas.cerrojo(w):\n        try:\n            row, f = _fila_fresca(w, fid)\n        except Exception as e:\n            return False, str(e)\n',
+       '    _marca = str(marca or "").strip()\n    with hojas.cerrojo(w):\n        try:\n            row, f = _fila_fresca(w, fid)\n        except Exception as e:\n            row, f = 2, get_factura(fid)\n')]),
     # ── A9 · el alta de una factura y el cliente ──
     ("⚠️ un cliente preseleccionado que no está: Streamlit elige OTRO sin decirlo", IU,
      [('    if _pre is not None and _pre not in _by_name:\n        st.session_state.pop("fac_cli", None)\n',
@@ -149,8 +154,9 @@ ROTURAS = [
     ("⚠️ sin leer las facturas, se emite sin restar el depósito", CL,
      [('    if d.get("lectura_fallida"):\n        return t("The invoices could not be read',
        '    if False:\n        return t("The invoices could not be read')]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ `crear_reclamacion` no mira `no_se_emite` (solo la pantalla lo para)", CL,
-     [("    _no = no_se_emite(d)\n    if _no:\n        return False, _no\n", "    _no = ''\n")]),
+     [('        _no = no_se_emite(d)\n        if _no:\n            return False, _no\n', "        _no = ''\n")]),
     ("`deposito_de` vuelve a dar 0 cuando la lectura falla", CL,
      [("    for f in _facturas_vivas(grupo, estricta=True):", "    for f in _facturas_vivas(grupo, estricta=False):")]),
     ("`calcular` no marca la lectura fallida", CL,

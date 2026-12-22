@@ -185,19 +185,21 @@ def add_modelo(marca, modelo) -> tuple:
         return False, err
     # ⚠️ FRESCO, no de la caché: decidir si ya existe con un dato de hasta 120 s
     # duplicaría el modelo (regla v323).
-    try:
-        actuales = columnas.canonizar(
-            ws.get_all_records(numericise_ignore=["all"]))
-    except Exception as e:
-        return False, "%s: %s" % (t("Could not read the catalogue"), e)
-    for r in actuales:
-        if str(r.get("Brand", "")).strip().lower() == marca.lower() \
-           and str(r.get("Model", "")).strip().lower() == modelo.lower():
-            return False, t("That brand and model are already in the catalogue.")
-    try:
-        ws.append_row([marca, modelo, "SI"], value_input_option="RAW")
-    except Exception as e:
-        return False, "%s: %s" % (t("Could not save"), e)
+    from core import hojas
+    with hojas.cerrojo(ws):                # v768 · D3 (AAL05): la comprobación de «ya está» y el alta, juntas (`hojas.cerrojo`)
+        try:
+            actuales = columnas.canonizar(
+                ws.get_all_records(numericise_ignore=["all"]))
+        except Exception as e:
+            return False, "%s: %s" % (t("Could not read the catalogue"), e)
+        for r in actuales:
+            if str(r.get("Brand", "")).strip().lower() == marca.lower() \
+               and str(r.get("Model", "")).strip().lower() == modelo.lower():
+                return False, t("That brand and model are already in the catalogue.")
+        try:
+            ws.append_row([marca, modelo, "SI"], value_input_option="RAW")
+        except Exception as e:
+            return False, "%s: %s" % (t("Could not save"), e)
     _invalidate()
     return True, t("Added to the catalogue.")
 
@@ -206,25 +208,27 @@ def set_modelo_activo(marca, modelo, activo: bool) -> tuple:
     ws, err = _ws_modelos()
     if err:
         return False, err
-    try:
-        vals = ws.get_all_values()
-    except Exception as e:
-        return False, "%s: %s" % (t("Could not read the catalogue"), e)
-    cab = vals[0] if vals else list(MODELOS_HEADERS)
-    i_b = cab.index("Brand") if "Brand" in cab else 0
-    i_m = cab.index("Model") if "Model" in cab else 1
-    i_a = cab.index("Active") if "Active" in cab else 2
-    marca, modelo = str(marca or "").strip().lower(), str(modelo or "").strip().lower()
-    for n, r in enumerate(vals[1:], start=2):
-        b = (r[i_b] if len(r) > i_b else "").strip().lower()
-        m = (r[i_m] if len(r) > i_m else "").strip().lower()
-        if b == marca and m == modelo:
-            try:
-                ws.update_cell(n, i_a + 1, "SI" if activo else "NO")
-            except Exception as e:
-                return False, "%s: %s" % (t("Could not save"), e)
-            _invalidate()
-            return True, (t("Model reactivated.") if activo else t("Model deactivated."))
+    from core import hojas
+    with hojas.cerrojo(ws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            vals = ws.get_all_values()
+        except Exception as e:
+            return False, "%s: %s" % (t("Could not read the catalogue"), e)
+        cab = vals[0] if vals else list(MODELOS_HEADERS)
+        i_b = cab.index("Brand") if "Brand" in cab else 0
+        i_m = cab.index("Model") if "Model" in cab else 1
+        i_a = cab.index("Active") if "Active" in cab else 2
+        marca, modelo = str(marca or "").strip().lower(), str(modelo or "").strip().lower()
+        for n, r in enumerate(vals[1:], start=2):
+            b = (r[i_b] if len(r) > i_b else "").strip().lower()
+            m = (r[i_m] if len(r) > i_m else "").strip().lower()
+            if b == marca and m == modelo:
+                try:
+                    ws.update_cell(n, i_a + 1, "SI" if activo else "NO")
+                except Exception as e:
+                    return False, "%s: %s" % (t("Could not save"), e)
+                _invalidate()
+                return True, (t("Model reactivated.") if activo else t("Model deactivated."))
     return False, t("That model is not in the catalogue.")
 
 
@@ -241,28 +245,19 @@ def _next_id() -> str:
     todo cae al `max+1` de siempre, en silencio. Le pasaba a `correcciones` desde v461.
     """
     ws, err = _ws()
-    if err:
-        return "LIB-0001"
     mx = 0
-    try:
-        for r in columnas.canonizar(
-                ws.get_all_records(numericise_ignore=["all"])):
-            u = str(r.get("ID", ""))
-            if u.startswith("LIB-"):
-                try:
-                    mx = max(mx, int(u.split("-")[1]))
-                except Exception:
-                    pass
-    except Exception as e:
-        logger.warning("library: no se pudo leer para el ID (%s); se emite el 1", e)
-        return "LIB-0001"
-    try:
-        return hojas.siguiente_id_libre("LIB-", mx, propia=SHEET)
-    except Exception as e:
-        # ⚠️ Un fallo de lectura NO puede impedir dar de alta: se cae al comportamiento
-        # de siempre, que es peor pero funciona.
-        logger.warning("library: sin comprobar IDs referenciados (%s)", e)
-        return "LIB-%04d" % (mx + 1)
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    for r in hojas.filas_para_id(None if err else ws):
+        u = str(r.get("ID", ""))
+        if u.startswith("LIB-"):
+            try:
+                mx = max(mx, int(u.split("-")[1]))
+            except Exception:
+                pass
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    return hojas.siguiente_id_libre("LIB-", mx, propia=SHEET)
 
 
 def add_item(titulo, seccion, tipo, marca="", modelo="", notas="",
@@ -277,7 +272,10 @@ def add_item(titulo, seccion, tipo, marca="", modelo="", notas="",
     ws, err = _ws()
     if err:
         return False, err
-    lid = _next_id()
+    try:
+        lid = _next_id()
+    except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+        return False, hojas.aviso_sin_ids()
     # ⚠️ La fila es POSICIONAL: si no casa con HEADERS, cada dato cae en la columna de
     # al lado. Olvidar un valor al añadir una columna dejó `create_project` muerto tres
     # versiones (v363), así que se comprueba antes de escribir.
@@ -302,20 +300,22 @@ def delete_item(lid) -> tuple:
     ws, err = _ws()
     if err:
         return False, err
-    try:
-        vals = ws.get_all_values()
-    except Exception as e:
-        return False, "%s: %s" % (t("Could not read the library"), e)
-    cab = vals[0] if vals else list(HEADERS)
-    i = cab.index("ID") if "ID" in cab else 0
-    for n, r in enumerate(vals[1:], start=2):
-        if (r[i] if len(r) > i else "").strip() == str(lid).strip():
-            try:
-                ws.delete_rows(n)
-            except Exception as e:
-                return False, "%s: %s" % (t("Could not delete"), e)
-            _invalidate()
-            return True, t("Removed from the library.")
+    from core import hojas
+    with hojas.cerrojo(ws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            vals = ws.get_all_values()
+        except Exception as e:
+            return False, "%s: %s" % (t("Could not read the library"), e)
+        cab = vals[0] if vals else list(HEADERS)
+        i = cab.index("ID") if "ID" in cab else 0
+        for n, r in enumerate(vals[1:], start=2):
+            if (r[i] if len(r) > i else "").strip() == str(lid).strip():
+                try:
+                    ws.delete_rows(n)
+                except Exception as e:
+                    return False, "%s: %s" % (t("Could not delete"), e)
+                _invalidate()
+                return True, t("Removed from the library.")
     return False, t("That item is not in the library.")
 
 

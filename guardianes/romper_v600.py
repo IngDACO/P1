@@ -62,12 +62,14 @@ ROTURAS = [
      [('    if str(a.get("Status", "")) != DISPONIBLE:\n', "    if False:\n")]),
     ("…de devolución", IN,
      [('    if str(a.get("Status", "")) in (DISPONIBLE, BAJA):\n', "    if False:\n")]),
+    # v768 · A17 (AHL05): re-anclada: con la baja ya hecha, el reintento apunta el motivo si falta y si no se niega; la misma rotura (el segundo toque pasa)
     ("…de baja", IN,
-     [('    if str(a.get("Status", "")) == BAJA:\n        return False, t("This asset is already written off.")',
-       '    if False:\n        return False, t("This asset is already written off.")')]),
+     [('    if str(a.get("Status", "")) == BAJA:\n',
+       '    if False:\n')]),
+    # v768 · A17 (AHL05): re-anclada (casaba dos veces: `anotar_motivo_baja` lleva la misma guarda): la de reactivar, por su comentario; la misma rotura
     ("…de reactivar", IN,
-     [('    if str(a.get("Status", "")) != BAJA:\n        return False, t("This asset is not written off.")',
-       '    if False:\n        return False, t("This asset is not written off.")')]),
+     [('    if str(a.get("Status", "")) != BAJA:\n        return False, t("This asset is not written off.")             # v600 · un 2º toque',
+       '    if False:\n        return False, t("This asset is not written off.")             # v600 · un 2º toque')]),
     ("⚠️ trasladar a donde ya está vuelve a valer", IN,
      [('    if (str(hacia_tipo) == str(a.get("LocationType", ""))\n', "    if False and (str(hacia_tipo) == str(a.get(\"LocationType\", \"\"))\n")]),
     ("⚠️ un servicio sin nada que anotar vuelve a valer", IN,

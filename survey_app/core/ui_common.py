@@ -14,6 +14,8 @@ Piezas de UI compartidas.
 real. NO se usa en los desplegables de CONFIGURACIÓN (Marca, Tipo, Categoría,
 Rol…), donde el valor por defecto sí ayuda y no dispara ninguna acción.
 """
+import functools
+
 import streamlit as st
 
 # ⚠️ NO se envuelve en `t()`: es una CONSTANTE de módulo, evaluada al importar, y el
@@ -120,3 +122,24 @@ def si_no(v) -> str:
     """«N» → No, «Y» → Yes (para `format_func` de un `st.radio`)."""
     from core.i18n import t
     return {"N": t("No"), "Y": t("Yes")}.get(str(v), str(v))
+
+
+# ── v768 · D3: una hoja OCUPADA no enseña una traza ───────────────────────────────────────────────────────────────
+# Un cambio de UNA fila espera el cerrojo de su hoja (`hojas.cerrojo`) como mucho `hojas.CERROJO_S` (30 s); si otra
+# escritura no la suelta, `hojas.HojaOcupada` y no se escribe a ciegas. Muchas funciones toman el cerrojo FUERA de su
+# `try`, y entonces la excepción subía hasta Streamlit, que pinta una traza roja. Esta red va en las ENTRADAS de
+# pantalla (el contenido de cada sección, el fichaje del menú lateral, los diálogos, el asistente, la entrada y la
+# salida): ahí se dice que se reintente en un minuto, donde se cortó, y el resto de la pasada sigue. Solo
+# `HojaOcupada`: cualquier otro error sube como siempre. `functools.wraps` conserva el `__qualname__`, que es lo que
+# identifica a un diálogo (un fragmento) entre pasadas.
+def avisa_si_ocupada(fn):
+    """Decorador: si `fn` choca con una hoja ocupada (`hojas.HojaOcupada`), un aviso en vez de la traza; devuelve None."""
+    @functools.wraps(fn)
+    def envuelta(*a, **k):
+        from core import hojas
+        try:
+            return fn(*a, **k)
+        except hojas.HojaOcupada as e:
+            st.warning(str(e))
+            return None
+    return envuelta

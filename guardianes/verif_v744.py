@@ -363,7 +363,11 @@ _iu = fuente("core/inventory_ui.py")
 _ce = func("core/inventory_ui.py", "_categorias_expander")
 chk("al retirar: se apuntan los activos ANTES de moverlos, y la marca solo si había alguno",
     '_movidos = [str(a.get("ID", "")) for a in _uso]\n            ok, msg = INV.del_categoria(' in _ce
-    and 'st.session_state["_inv_cat_etiq"] = {"ids": _movidos, "cat": _dest}' in _ce)
+    # v768 · A17 (Codex AHL02; al día con su razón): la marca lleva TODOS los movidos, también los de un intento
+    # cortado a medias (`_todos`), y sigue saliendo solo si hay alguno
+    and '_todos = sorted(set(_prev.pop(_quitar, [])) | set(_movidos))' in _ce
+    and 'if _todos:' in _ce
+    and 'st.session_state["_inv_cat_etiq"] = {"ids": _todos, "cat": _dest}' in _ce)
 chk("⚠️ el aviso se pinta ANTES del `return` de «no tienes categorías propias» (retirar la última también lo deja)",
     0 < _ce.find("_etiquetas_nuevas(grupo") < _ce.find("if not _propias:"))
 

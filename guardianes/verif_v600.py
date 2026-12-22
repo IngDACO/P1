@@ -123,11 +123,19 @@ INV.ubic_ref_label = lambda r: str(r)
 
 
 def _log(grupo, aid, tipo, desde="", hacia="", usuario="", costo="", nota="", fecha="", creado_por=""):
-    MOVS.append({"AssetID": aid, "Type": tipo, "From": desde, "To": hacia, "Cost": costo})
+    MOVS.append({"AssetID": aid, "Type": tipo, "From": desde, "To": hacia, "Cost": costo,
+                 "Note": nota, "Group": grupo, "Created": "%06d" % len(MOVS)})
     return True, "ok"
 
 
 INV._log_mov = _log
+# ⚠️ v768 · A17 (Codex AHL05; al día con su razón): el 2º toque de baja se rechaza si la baja YA tiene su motivo
+# en el historial (`motivo_baja`); si el historial no se guardó, el reintento lo apunta. El historial de este
+# guardián era solo `MOVS`, que `list_movimientos` no leía (contestaba vacío): ahora lo lee, con la nota y el orden.
+_LM0 = INV.list_movimientos
+INV.list_movimientos = lambda grupo=None, activo_id=None: [
+    dict(m) for m in MOVS
+    if (activo_id is None or m["AssetID"] == activo_id) and (grupo is None or m["Group"] == grupo)]
 FILAS[:] = [_fila(ID="A1", Name="Taladro", Status="available", LocationType="warehouse", LocationRef="Store",
                   NextService="2027-01-01"),
             _fila(ID="A2", Name="Viejo", Status="written off", Active="NO", LocationType="warehouse")]
@@ -169,6 +177,7 @@ chk("⚠️ un 2º toque de baja se rechaza", INV.dar_de_baja("A1", "G", "roto")
 chk("reactivar, bien, y su origen «written off» (era «baja»)",
     INV.reactivar("A1", "G")[0] is True and MOVS[-1]["From"] == "written off", MOVS[-1])
 chk("⚠️ un 2º toque de reactivar se rechaza", INV.reactivar("A1", "G")[0] is False)
+INV.list_movimientos = _LM0          # lo real otra vez: los guiones de abajo corren en este proceso (trampa 48)
 _cs = cadenas("core/inventory.py")
 chk("⚠️ el motor ya no ESCRIBE «baja» ni «bodega…» (ninguna cadena del código)",
     "baja" not in _cs and not any(str(c).startswith("bodega") for c in _cs),

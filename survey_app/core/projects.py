@@ -542,21 +542,21 @@ def _next_project_id(pws, prefijo: str = "PRJ-") -> str:
     pre-starts, alarmas, cálculos, órdenes, roster, inventario, cotizaciones y las
     líneas de factura), así que es donde más duele.
     """
+    from core import hojas
     mx = 0
-    for r in valores.canonizar(columnas.canonizar(pws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET):
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    for r in hojas.filas_para_id(pws, PROJECTS_SHEET):
         pid = str(r.get("ID", ""))
         if pid.startswith(prefijo):
             try:
                 mx = max(mx, int(pid.split("-")[1]))
             except Exception:
                 pass
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre(prefijo, mx, propia=PROJECTS_SHEET)
-    except Exception as e:
-        # Un fallo aquí no puede impedir crear: se cae al comportamiento de siempre.
-        logger.warning("projects: no se pudo comprobar IDs referenciados: %s", e)
-        return f"{prefijo}{mx + 1:04d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre(prefijo, mx, propia=PROJECTS_SHEET)
 
 
 def _find_row(ws, header, value):
@@ -582,27 +582,31 @@ def create_grouping(grupo: str, nombre: str, descripcion: str = "") -> tuple:
     gws, err = _groupings_ws()
     if err:
         return False, err
-    existing = valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
-    mx = 0
-    for r in existing:
-        gid = str(r.get("ID", ""))
-        if gid.startswith("AGR-"):
-            try:
-                mx = max(mx, int(gid.split("-")[1]))
-            except Exception:
-                pass
-        if str(r.get("Group", "")) == str(grupo) and str(r.get("Name", "")) == nombre:
-            return False, t("A grouping with that name already exists in this group.")
-    # ⚠️ v428: sin reciclar. `delete_grouping` borra la fila de verdad, así que su ID
-    # queda libre — y los proyectos guardan `AgrupacionID`. Reutilizarlo metería en la
-    # agrupación nueva los elevadores que colgaban de la borrada.
-    try:
+    # ⚠️ v768 · A16: sin la lectura FRESCA no hay ID de agrupación (`hojas.SinIDs`)
+    from core import hojas
+    with hojas.cerrojo(gws):                # v768 · D3 (AAL05): la comprobación de «ya está» y el alta, juntas (`hojas.cerrojo`)
+        try:
+            existing = hojas.filas_para_id(gws, PROJECTS_SHEET)
+        except hojas.SinIDs:
+            return False, hojas.aviso_sin_ids()
+        mx = 0
+        for r in existing:
+            gid = str(r.get("ID", ""))
+            if gid.startswith("AGR-"):
+                try:
+                    mx = max(mx, int(gid.split("-")[1]))
+                except Exception:
+                    pass
+            if str(r.get("Group", "")) == str(grupo) and str(r.get("Name", "")) == nombre:
+                return False, t("A grouping with that name already exists in this group.")
+        # ⚠️ v428: sin reciclar. `delete_grouping` borra la fila de verdad, así que su ID
+        # queda libre — y los proyectos guardan `AgrupacionID`. Reutilizarlo metería en la
+        # agrupación nueva los elevadores que colgaban de la borrada.
+        # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+        # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
         from core import hojas
         gid = hojas.siguiente_id_libre("AGR-", mx, propia=GROUPINGS_SHEET)
-    except Exception as e:
-        logger.warning("projects: no se pudo comprobar IDs de agrupación: %s", e)
-        gid = f"AGR-{mx + 1:04d}"
-    gws.append_row([gid, grupo, nombre, descripcion], value_input_option="RAW")
+        gws.append_row([gid, grupo, nombre, descripcion], value_input_option="RAW")
     _invalidate()
     return True, gid
 
@@ -626,7 +630,15 @@ def delete_grouping(gid: str, grupo: str = None) -> tuple:
         ok, msg = set_grouping_members(gid, {}, grupo)
         if not ok:
             return False, msg
-    gws.delete_rows(row)
+    # ⚠️ v768 · D3 (Codex AGL05: dos bajas a la vez borraron A y C): la fila se vuelve a buscar JUSTO antes de
+    # borrarla, bajo el cerrojo de la hoja; la de arriba es de antes de desagrupar (y desagrupar escribe en OTRA
+    # hoja, la de las obras, que no se toca con este cerrojo puesto).
+    from core import hojas
+    with hojas.cerrojo(gws):
+        row = _find_row(gws, "ID", gid)
+        if row is None:
+            return False, t("Grouping not found.")
+        gws.delete_rows(row)
     _invalidate()
     return True, t("Grouping deleted; {n} lift(s) ungrouped.").replace("{n}", str(n))
 
@@ -651,7 +663,11 @@ def create_project(grupo, nombre, cliente="", ubicacion="", modelo="", ns=0,
     if err2:
         return False, err2
 
-    pid = _next_project_id(pws, prefijo_id)
+    from core import hojas
+    try:
+        pid = _next_project_id(pws, prefijo_id)
+    except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+        return False, hojas.aviso_sin_ids()
     campo = ";".join(campo_asignados or [])
     avance = compute_avance(activities or [])
     estado = estado or derive_estado(avance, "", tipo)      # v422: «Abierta» si es interna; v726: el de un trabajo
@@ -1127,31 +1143,33 @@ def update_project(pid: str, fields: dict) -> tuple:
     pws, err = _projects_ws()
     if err:
         return False, err
-    row = _find_row(pws, "ID", pid)
-    if row is None:
-        return False, t("Project not found.")
-    # v342: el ANTES se captura aquí, antes de escribir. Sale de la caché (0 llamadas).
-    _antes = dict(get_project(pid) or {})
-    # ⚠️ v344: lo que de verdad se va a escribir. Una clave que no está en `_PCOL`
-    # se DESCARTA (un typo, o un nombre de columna que ya no existe), y hasta ahora
-    # eso pasaba en silencio devolviendo «Proyecto actualizado.». Se separa para (a)
-    # auditar solo lo escrito y (b) poder avisar de lo ignorado.
-    _escritos = {k: v for k, v in fields.items() if k in _PCOL}
-    _ignorados = [k for k in fields if k not in _PCOL]
-    if _ignorados:
-        logger.warning("update_project(%s): columnas desconocidas, NO se escriben: %s",
-                       pid, ", ".join(_ignorados))
-    if fields and not _escritos:
-        return False, (t("No recognised field") + ": " + ", ".join(_ignorados)
-                       + ". " + t("Nothing was saved."))
-    # Una sola llamada a la API (batch) en vez de N update_cell → evita rate limit.
-    batch = [{"range": f"{_col_letter(_PCOL[k])}{row}", "values": [[str(v)]]}
-             for k, v in _escritos.items()]
-    if batch:
-        try:
-            pws.batch_update(batch, value_input_option="RAW")
-        except Exception as e:
-            return False, f"{t('Error updating')}: {e}"
+    from core import hojas
+    with hojas.cerrojo(pws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row = _find_row(pws, "ID", pid)
+        if row is None:
+            return False, t("Project not found.")
+        # v342: el ANTES se captura aquí, antes de escribir. Sale de la caché (0 llamadas).
+        _antes = dict(get_project(pid) or {})
+        # ⚠️ v344: lo que de verdad se va a escribir. Una clave que no está en `_PCOL`
+        # se DESCARTA (un typo, o un nombre de columna que ya no existe), y hasta ahora
+        # eso pasaba en silencio devolviendo «Proyecto actualizado.». Se separa para (a)
+        # auditar solo lo escrito y (b) poder avisar de lo ignorado.
+        _escritos = {k: v for k, v in fields.items() if k in _PCOL}
+        _ignorados = [k for k in fields if k not in _PCOL]
+        if _ignorados:
+            logger.warning("update_project(%s): columnas desconocidas, NO se escriben: %s",
+                           pid, ", ".join(_ignorados))
+        if fields and not _escritos:
+            return False, (t("No recognised field") + ": " + ", ".join(_ignorados)
+                           + ". " + t("Nothing was saved."))
+        # Una sola llamada a la API (batch) en vez de N update_cell → evita rate limit.
+        batch = [{"range": f"{_col_letter(_PCOL[k])}{row}", "values": [[str(v)]]}
+                 for k, v in _escritos.items()]
+        if batch:
+            try:
+                pws.batch_update(batch, value_input_option="RAW")
+            except Exception as e:
+                return False, f"{t('Error updating')}: {e}"
     _invalidate()
     # ⚠️ v342: FUERA del try del guardado y DESPUÉS de invalidar. Si la anotación
     # falla, el cambio del usuario ya está hecho y no se va a deshacer por eso.
@@ -1172,17 +1190,21 @@ def delete_project(pid: str) -> tuple:
     pws, err = _projects_ws()
     if err:
         return False, err
-    row = _find_row(pws, "ID", pid)
-    if row is None:
-        return False, t("Project not found.")
-    pws.delete_rows(row)
+    from core import hojas
+    with hojas.cerrojo(pws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        row = _find_row(pws, "ID", pid)
+        if row is None:
+            return False, t("Project not found.")
+        pws.delete_rows(row)
     # borrar sus actividades
     aws, err2 = _activities_ws()
     if not err2:
-        recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
-        for i in range(len(recs) - 1, -1, -1):
-            if str(recs[i].get("ProjectID", "")) == str(pid):
-                aws.delete_rows(i + 2)
+        from core import hojas
+        with hojas.cerrojo(aws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+            recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
+            for i in range(len(recs) - 1, -1, -1):
+                if str(recs[i].get("ProjectID", "")) == str(pid):
+                    aws.delete_rows(i + 2)
     # v514: y sus créditos por actividad, que viven en OTRA hoja.
     # ⚠️ Sin esto quedaban filas huérfanas apuntando a una obra que ya no existe: no
     # dan error, pero ensucian el libro para siempre y reaparecerían pegadas a una obra
@@ -1192,11 +1214,13 @@ def delete_project(pid: str) -> tuple:
         from core import stage_progress as _SP
         _spw = _SP._ws()
         if _spw is not None:
-            _cr = valores.canonizar(columnas.canonizar(
-                _spw.get_all_records(numericise_ignore=["all"])), _SP.SHEET)
-            for i in range(len(_cr) - 1, -1, -1):
-                if str(_cr[i].get("ProjectID", "")) == str(pid):
-                    _spw.delete_rows(i + 2)
+            from core import hojas
+            with hojas.cerrojo(_spw):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+                _cr = valores.canonizar(columnas.canonizar(
+                    _spw.get_all_records(numericise_ignore=["all"])), _SP.SHEET)
+                for i in range(len(_cr) - 1, -1, -1):
+                    if str(_cr[i].get("ProjectID", "")) == str(pid):
+                        _spw.delete_rows(i + 2)
             _SP._invalidate()
     except Exception as e:
         # No impide borrar la obra: dejar un proyecto a medio borrar sería peor que
@@ -1245,21 +1269,23 @@ def update_activity_progress(pid: str, orden, avance, fecha_inicio="", fecha_fin
     if err:
         return False, err
     avance = max(0.0, min(100.0, _num(avance)))
-    recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
-    target = None
-    for i, r in enumerate(recs):
-        if str(r.get("ProjectID", "")) == str(pid) and str(r.get("Order", "")) == str(orden):
-            target = i + 2
-            break
-    if target is None:
-        return False, t("Activity not found.")
-    aws.update_cell(target, _ACOL["Progress"], str(avance))
-    if fecha_inicio:
-        aws.update_cell(target, _ACOL["ActualStartDate"], fecha_inicio)
-    if fecha_fin:
-        aws.update_cell(target, _ACOL["ActualEndDate"], fecha_fin)
-    if nota is not None:
-        aws.update_cell(target, _ACOL["Note"], nota)
+    from core import hojas
+    with hojas.cerrojo(aws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
+        target = None
+        for i, r in enumerate(recs):
+            if str(r.get("ProjectID", "")) == str(pid) and str(r.get("Order", "")) == str(orden):
+                target = i + 2
+                break
+        if target is None:
+            return False, t("Activity not found.")
+        aws.update_cell(target, _ACOL["Progress"], str(avance))
+        if fecha_inicio:
+            aws.update_cell(target, _ACOL["ActualStartDate"], fecha_inicio)
+        if fecha_fin:
+            aws.update_cell(target, _ACOL["ActualEndDate"], fecha_fin)
+        if nota is not None:
+            aws.update_cell(target, _ACOL["Note"], nota)
 
     # Recalcular el avance del proyecto EN MEMORIA (recs ya leídas, sin re-leer)
     proj_acts = []
@@ -1299,11 +1325,21 @@ def add_activity(pid, nombre, duracion=1, peso=0) -> tuple:
     aws, err = _activities_ws()
     if err:
         return False, err
-    acts  = list_activities(pid)
-    orden = int(max([_num(a.get("Order")) for a in acts], default=0) + 1)
-    aws.append_row([pid, str(orden), str(nombre), str(int(_num(duracion) or 1)),
-                    str(_num(peso)), "0", "", "", "", "", ""],
-                   value_input_option="RAW")
+    from core import hojas
+    # ⚠️ v768 · D3: el Orden es la LLAVE de la actividad (`save_activities` y el avance la buscan por él). Salía de la
+    # caché de 30 s y se escribía aparte: dos altas a la vez daban dos actividades con el mismo Orden. Ahora, leído
+    # FRESCO y escrito bajo el cerrojo de la hoja.
+    with hojas.cerrojo(aws):
+        try:
+            _fr = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])),
+                                    ACTIVITIES_SHEET)
+        except Exception as e:
+            return False, t("Error reading: {e}", e=e)
+        orden = int(max([_num(a.get("Order")) for a in _fr if str(a.get("ProjectID", "")) == str(pid)],
+                        default=0) + 1)
+        aws.append_row([pid, str(orden), str(nombre), str(int(_num(duracion) or 1)),
+                        str(_num(peso)), "0", "", "", "", "", ""],
+                       value_input_option="RAW")
     _invalidate()
     _recompute_project_avance(pid)
     return True, t("Activity added.")
@@ -1320,23 +1356,25 @@ def limpiar_predecesoras(pid, orden_borrado) -> None:
     if err or "Predecessors" not in _ACOL:
         return
     try:
-        recs = valores.canonizar(columnas.canonizar(
-            aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
-        batch = []
-        for i, r in enumerate(recs):
-            if str(r.get("ProjectID", "")) != str(pid):
-                continue
-            crudo = str(r.get("Predecessors", "") or "")
-            if not crudo:
-                continue
-            mapa = {o: o for o, _l in plan.parse(crudo) if int(o) != int(_num(orden_borrado))}
-            nuevo = plan.remapear(crudo, mapa)
-            if nuevo != crudo:
-                batch.append({"range": f"{_col_letter(_ACOL['Predecessors'])}{i + 2}",
-                              "values": [[nuevo]]})
-        if batch:
-            aws.batch_update(batch, value_input_option="RAW")
-            _invalidate()
+        from core import hojas
+        with hojas.cerrojo(aws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+            recs = valores.canonizar(columnas.canonizar(
+                aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
+            batch = []
+            for i, r in enumerate(recs):
+                if str(r.get("ProjectID", "")) != str(pid):
+                    continue
+                crudo = str(r.get("Predecessors", "") or "")
+                if not crudo:
+                    continue
+                mapa = {o: o for o, _l in plan.parse(crudo) if int(o) != int(_num(orden_borrado))}
+                nuevo = plan.remapear(crudo, mapa)
+                if nuevo != crudo:
+                    batch.append({"range": f"{_col_letter(_ACOL['Predecessors'])}{i + 2}",
+                                  "values": [[nuevo]]})
+            if batch:
+                aws.batch_update(batch, value_input_option="RAW")
+                _invalidate()
     except Exception as e:
         logger.warning("projects.limpiar_predecesoras: %s", e)
 
@@ -1346,15 +1384,17 @@ def delete_activity(pid, orden) -> tuple:
     aws, err = _activities_ws()
     if err:
         return False, err
-    recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
-    target = None
-    for i, r in enumerate(recs):
-        if str(r.get("ProjectID", "")) == str(pid) and str(r.get("Order", "")) == str(orden):
-            target = i + 2
-            break
-    if target is None:
-        return False, t("Activity not found.")
-    aws.delete_rows(target)
+    from core import hojas
+    with hojas.cerrojo(aws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
+        target = None
+        for i, r in enumerate(recs):
+            if str(r.get("ProjectID", "")) == str(pid) and str(r.get("Order", "")) == str(orden):
+                target = i + 2
+                break
+        if target is None:
+            return False, t("Activity not found.")
+        aws.delete_rows(target)
     _invalidate()
     _recompute_project_avance(pid)
     return True, t("Activity deleted.")
@@ -1463,14 +1503,16 @@ def save_field_progress(pid, cambios) -> tuple:
     if err:
         return False, err
     hoy = clock.today().isoformat()
-    recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
-    batch, _acts = _lote_avance(recs, pid, cambios, hoy)
-    if not batch:
-        return True, t("No changes to save.")
-    try:
-        aws.batch_update(batch, value_input_option="RAW")
-    except Exception as ex:
-        return False, f"{t('Error saving')}: {ex}"
+    from core import hojas
+    with hojas.cerrojo(aws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
+        batch, _acts = _lote_avance(recs, pid, cambios, hoy)
+        if not batch:
+            return True, t("No changes to save.")
+        try:
+            aws.batch_update(batch, value_input_option="RAW")
+        except Exception as ex:
+            return False, f"{t('Error saving')}: {ex}"
     # ⚠️ El ORDEN importa: `_recompute_project_avance` lee `list_activities`, que
     #    está CACHEADA (120 s). Hasta v372 esto corría ANTES de `_invalidate()`, así
     #    que el % del proyecto se recalculaba con las actividades VIEJAS — y la
@@ -1490,50 +1532,52 @@ def save_activities(pid, edits) -> tuple:
     aws, err = _activities_ws()
     if err:
         return False, err
-    recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
-    rowmap = {str(r.get("Order", "")): i + 2
-              for i, r in enumerate(recs) if str(r.get("ProjectID", "")) == str(pid)}
-    # ⚠️ v499: si cambian los números de orden, «detrás de la 3» pasaría a apuntar a
-    # OTRA actividad sin que nada avise. Se remapea con el mapa viejo→nuevo, y una
-    # referencia a algo que ya no está se cae de la lista (`plan.remapear`).
-    # ⚠️ El mapa se construye con TODAS las actividades de la obra y los `edits` solo
-    # SOBRESCRIBEN: si saliera de los edits, un guardado PARCIAL (el patrón de
-    # `save_field_progress`, v162) dejaría fuera del mapa a las que no se tocaron y
-    # `remapear` las tiraría de la lista — el plan entero reescrito, sin ningún error.
-    mapa = {}
-    for r in recs:
-        if str(r.get("ProjectID", "")) == str(pid):
+    from core import hojas
+    with hojas.cerrojo(aws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
+        rowmap = {str(r.get("Order", "")): i + 2
+                  for i, r in enumerate(recs) if str(r.get("ProjectID", "")) == str(pid)}
+        # ⚠️ v499: si cambian los números de orden, «detrás de la 3» pasaría a apuntar a
+        # OTRA actividad sin que nada avise. Se remapea con el mapa viejo→nuevo, y una
+        # referencia a algo que ya no está se cae de la lista (`plan.remapear`).
+        # ⚠️ El mapa se construye con TODAS las actividades de la obra y los `edits` solo
+        # SOBRESCRIBEN: si saliera de los edits, un guardado PARCIAL (el patrón de
+        # `save_field_progress`, v162) dejaría fuera del mapa a las que no se tocaron y
+        # `remapear` las tiraría de la lista — el plan entero reescrito, sin ningún error.
+        mapa = {}
+        for r in recs:
+            if str(r.get("ProjectID", "")) == str(pid):
+                try:
+                    mapa[int(_num(r.get("Order")))] = int(_num(r.get("Order")))
+                except Exception:
+                    pass
+        for e in edits:
+            if str(e.get("orden0", "")).strip() != "":
+                mapa[int(_num(e.get("orden0")))] = int(_num(e.get("Order", e.get("orden0"))))
+        batch = []
+        for e in edits:
+            row = rowmap.get(str(e.get("orden0")))
+            if row is None:
+                continue
+            if "Predecessors" in _ACOL:
+                _p = e.get("Predecessors")
+                if _p is None:                       # no se editó: se conserva y se remapea
+                    _p = next((r.get("Predecessors", "") for r in recs
+                               if str(r.get("ProjectID", "")) == str(pid)
+                               and str(r.get("Order", "")) == str(e.get("orden0"))), "")
+                batch.append({"range": f"{_col_letter(_ACOL['Predecessors'])}{row}",
+                              "values": [[plan.remapear(_p, mapa)]]})
+            # v502: «Owner» entra en el bucle simple — solo se escribe si el edit lo trae,
+            # así que un guardado PARCIAL no borra el responsable de las filas que no viajan.
+            for field in ("Name", "DurationDays", "Weight", "Order", "Owner"):
+                if field in e and field in _ACOL:
+                    batch.append({"range": f"{_col_letter(_ACOL[field])}{row}",
+                                  "values": [[str(e[field])]]})
+        if batch:
             try:
-                mapa[int(_num(r.get("Order")))] = int(_num(r.get("Order")))
-            except Exception:
-                pass
-    for e in edits:
-        if str(e.get("orden0", "")).strip() != "":
-            mapa[int(_num(e.get("orden0")))] = int(_num(e.get("Order", e.get("orden0"))))
-    batch = []
-    for e in edits:
-        row = rowmap.get(str(e.get("orden0")))
-        if row is None:
-            continue
-        if "Predecessors" in _ACOL:
-            _p = e.get("Predecessors")
-            if _p is None:                       # no se editó: se conserva y se remapea
-                _p = next((r.get("Predecessors", "") for r in recs
-                           if str(r.get("ProjectID", "")) == str(pid)
-                           and str(r.get("Order", "")) == str(e.get("orden0"))), "")
-            batch.append({"range": f"{_col_letter(_ACOL['Predecessors'])}{row}",
-                          "values": [[plan.remapear(_p, mapa)]]})
-        # v502: «Owner» entra en el bucle simple — solo se escribe si el edit lo trae,
-        # así que un guardado PARCIAL no borra el responsable de las filas que no viajan.
-        for field in ("Name", "DurationDays", "Weight", "Order", "Owner"):
-            if field in e and field in _ACOL:
-                batch.append({"range": f"{_col_letter(_ACOL[field])}{row}",
-                              "values": [[str(e[field])]]})
-    if batch:
-        try:
-            aws.batch_update(batch, value_input_option="RAW")
-        except Exception as ex:
-            return False, f"{t('Error saving activities')}: {ex}"
+                aws.batch_update(batch, value_input_option="RAW")
+            except Exception as ex:
+                return False, f"{t('Error saving activities')}: {ex}"
     _invalidate()
     _recompute_project_avance(pid)
     return True, t("Activities updated.")
@@ -1908,13 +1952,15 @@ def delete_document_record(pid, drive_id, rev=None) -> tuple:
     dws, err = _documents_ws()
     if err:
         return False, err
-    recs = _documentos_frescos(dws)
-    for i, r in enumerate(recs):
-        if str(r.get("ProjectID", "")) == str(pid) and str(r.get("DriveID", "")) == str(drive_id) \
-                and (rev is None or str(r.get("Rev", "") or "").strip() == str(rev or "").strip()):
-            dws.delete_rows(i + 2)
-            _invalidate()
-            return True, t("Document deleted.")
+    from core import hojas
+    with hojas.cerrojo(dws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        recs = _documentos_frescos(dws)
+        for i, r in enumerate(recs):
+            if str(r.get("ProjectID", "")) == str(pid) and str(r.get("DriveID", "")) == str(drive_id) \
+                    and (rev is None or str(r.get("Rev", "") or "").strip() == str(rev or "").strip()):
+                dws.delete_rows(i + 2)
+                _invalidate()
+                return True, t("Document deleted.")
     return False, t("Record not found.")
 
 
@@ -1996,16 +2042,20 @@ def add_revision(pid, doc_id, nombre, tipo, drive_id, subido_por="") -> tuple:
     dws, err = _documents_ws()
     if err:
         return False, err
+    from core import hojas
     try:
-        _filas = [r for r in _documentos_frescos(dws) if str(r.get("ProjectID", "")) == str(pid)]
-        _d, letra = _siguiente(pid, doc_id, _filas)
-        if _d is None:
-            return False, t("That document is no longer in Files.")
-        if str(_d["actual"].get("Type", "")) not in REVISABLES:
-            return False, t("That type of file has no revisions.")
-        dws.append_row([pid, nombre, tipo, drive_id, subido_por, clock.now().strftime("%Y-%m-%d %H:%M:%S"),
-                        str(_d["actual"].get("HandoverItem", "") or ""),     # lo que acredita es del DOCUMENTO
-                        _d["id"], letra], value_input_option="RAW")
+        # ⚠️ v768 · D3: la letra (leída FRESCA) y la fila, juntas bajo el cerrojo de la hoja: dos revisiones del mismo
+        # documento a la vez salían con la misma letra.
+        with hojas.cerrojo(dws):
+            _filas = [r for r in _documentos_frescos(dws) if str(r.get("ProjectID", "")) == str(pid)]
+            _d, letra = _siguiente(pid, doc_id, _filas)
+            if _d is None:
+                return False, t("That document is no longer in Files.")
+            if str(_d["actual"].get("Type", "")) not in REVISABLES:
+                return False, t("That type of file has no revisions.")
+            dws.append_row([pid, nombre, tipo, drive_id, subido_por, clock.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            str(_d["actual"].get("HandoverItem", "") or ""),     # lo que acredita es del DOCUMENTO
+                            _d["id"], letra], value_input_option="RAW")
     except Exception as e:
         logger.warning("projects.add_revision(%s, %s): %s", pid, doc_id, e)
         return False, t("The file is in Drive, but it could not be registered in Files: {e}", e=e)
@@ -2020,17 +2070,19 @@ def make_current(pid, doc_id, rev, usuario="") -> tuple:
     if err:
         return False, err
     try:
-        _filas = [r for r in _documentos_frescos(dws) if str(r.get("ProjectID", "")) == str(pid)]
-        _d, letra = _siguiente(pid, doc_id, _filas)
-        if _d is None:
-            return False, t("That document is no longer in Files.")
-        _r = next((r for r in _d["anteriores"] if rev_de(r) == str(rev or "").strip().upper()), None)
-        if _r is None:
-            return False, t("That revision is no longer there, or it is already the current one.")
-        dws.append_row([pid, str(_r.get("Name", "")), str(_r.get("Type", "")), str(_r.get("DriveID", "")),
-                        str(usuario or ""), clock.now().strftime("%Y-%m-%d %H:%M:%S"),
-                        str(_d["actual"].get("HandoverItem", "") or ""), _d["id"], letra],
-                       value_input_option="RAW")
+        from core import hojas
+        with hojas.cerrojo(dws):                # v768 · D3 (AAL05): la comprobación de «ya está» y el alta, juntas (`hojas.cerrojo`)
+            _filas = [r for r in _documentos_frescos(dws) if str(r.get("ProjectID", "")) == str(pid)]
+            _d, letra = _siguiente(pid, doc_id, _filas)
+            if _d is None:
+                return False, t("That document is no longer in Files.")
+            _r = next((r for r in _d["anteriores"] if rev_de(r) == str(rev or "").strip().upper()), None)
+            if _r is None:
+                return False, t("That revision is no longer there, or it is already the current one.")
+            dws.append_row([pid, str(_r.get("Name", "")), str(_r.get("Type", "")), str(_r.get("DriveID", "")),
+                            str(usuario or ""), clock.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            str(_d["actual"].get("HandoverItem", "") or ""), _d["id"], letra],
+                           value_input_option="RAW")
     except Exception as e:
         logger.warning("projects.make_current(%s, %s, %s): %s", pid, doc_id, rev, e)
         return False, t("It could not be saved: {e}", e=e)

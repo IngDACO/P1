@@ -118,7 +118,16 @@ def add_riel(referencia, ancho, altura) -> tuple:
         return False, t("The reference is required.")
     if get_rail(referencia):
         return False, f"{t('Reference')} '{referencia}' {t('already exists.')}"
-    w.append_row([referencia, str(ancho), str(altura)], value_input_option="RAW")
+    from core import hojas
+    # ⚠️ v768 · D3 (Codex AAL05): otra vez contra la hoja FRESCA y bajo su cerrojo, con el alta (`get_rail` es la caché)
+    with hojas.cerrojo(w):
+        try:
+            _fr = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+        except Exception as e:
+            return False, t("Error reading: {e}", e=e)
+        if any(_norm(r.get("Reference", "")) == _norm(referencia) for r in _fr):
+            return False, f"{t('Reference')} '{referencia}' {t('already exists.')}"
+        w.append_row([referencia, str(ancho), str(altura)], value_input_option="RAW")
     _invalidate()
     return True, f"{t('Rail')} '{referencia}' {t('added.')}"
 
@@ -127,16 +136,18 @@ def update_riel(referencia, ancho=None, altura=None) -> tuple:
     w, err = _ws()
     if err:
         return False, err
-    recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-    for i, r in enumerate(recs):
-        if _norm(r.get("Reference", "")) == _norm(referencia):
-            row = i + 2
-            if ancho is not None:
-                w.update_cell(row, 2, str(ancho))
-            if altura is not None:
-                w.update_cell(row, 3, str(altura))
-            _invalidate()
-            return True, t("Rail updated.")
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+        for i, r in enumerate(recs):
+            if _norm(r.get("Reference", "")) == _norm(referencia):
+                row = i + 2
+                if ancho is not None:
+                    w.update_cell(row, 2, str(ancho))
+                if altura is not None:
+                    w.update_cell(row, 3, str(altura))
+                _invalidate()
+                return True, t("Rail updated.")
     return False, t("Reference not found.")
 
 
@@ -144,10 +155,12 @@ def delete_riel(referencia) -> tuple:
     w, err = _ws()
     if err:
         return False, err
-    recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-    for i, r in enumerate(recs):
-        if _norm(r.get("Reference", "")) == _norm(referencia):
-            w.delete_rows(i + 2)
-            _invalidate()
-            return True, t("Rail deleted.")
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+        for i, r in enumerate(recs):
+            if _norm(r.get("Reference", "")) == _norm(referencia):
+                w.delete_rows(i + 2)
+                _invalidate()
+                return True, t("Rail deleted.")
     return False, t("Reference not found.")

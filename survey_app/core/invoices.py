@@ -404,23 +404,18 @@ def _ids_frescos(col: str = "ID") -> list:
     identidad*: dos facturas con el mismo ID se pisan. Es ruta de ESCRITURA, así
     que lee fresco, igual que `toolruns._next_id` y `projects._find_row`.
     """
+    from core import hojas
     w, err = _ws()
-    if err or w is None:
-        return []
-    try:
-        vals = w.get_all_values()
-    except Exception as e:
-        logger.warning("invoices: lectura fresca de IDs falló: %s", e)
-        # ⚠️ v581 · a la CACHÉ, no a la lista vacía: vacía es «no hay ninguno», el
-        # siguiente salía 0001 y el alta pisaba un ID que EXISTE. La caché puede ir
-        # atrasada, pero en un solo proceso se tira en cada escritura.
-        return [str(r.get(col, "")) for r in _records()]
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    vals = hojas.valores_para_id(None if err else w)
     if not vals:
         return []
     try:
         i = vals[0].index(col)
     except ValueError:
-        return []
+        # v768 · A16: una hoja SIN la columna del ID no dice qué IDs hay (no es «ninguno»): nada se da de alta
+        raise hojas.SinIDs(col) from None
     return [f[i] for f in vals[1:] if len(f) > i]
 
 
@@ -436,12 +431,10 @@ def _next_id() -> str:
     # ⚠️ v581 · saltando los IDs que otra hoja aún referencia (la auditoría incluida),
     # igual que los otros generadores desde v427: borrar la fila del ID más alto lo
     # liberaba y el alta siguiente heredaba el historial ajeno.
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("FAC-", mx, propia=FACTURAS_SHEET)
-    except Exception as e:
-        logger.warning("invoices: no se pudo comprobar IDs referenciados: %s", e)
-        return f"FAC-{mx + 1:04d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("FAC-", mx, propia=FACTURAS_SHEET)
 
 
 def _next_numero(grupo: str) -> int:
@@ -449,14 +442,14 @@ def _next_numero(grupo: str) -> int:
 
     ⚠️ Salía de `_records()` (la caché de 120 s), así que con la caché atrasada dos
     facturas podían salir con el MISMO número — el que va impreso y el que se manda a
-    Xero, que rechaza los repetidos. A la caché solo si la lectura fresca falla (v323).
+    Xero, que rechaza los repetidos. ⚠️ v768 · A16: si la lectura fresca falla, NINGÚN número (`hojas.SinIDs`),
+    tampoco el de la caché, que puede ir atrasada (hasta v767 se caía a ella).
     """
+    from core import hojas
     w, _err = _ws()
-    try:
-        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-    except Exception as e:
-        logger.warning("invoices._next_numero: lectura fresca falló: %s", e)
-        recs = _records()
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    recs = hojas.filas_para_id(None if _err else w)
     mx = 0
     for r in recs:
         if str(r.get("Group", "")) == str(grupo):
@@ -479,15 +472,22 @@ def create_factura(grupo, cliente_id, cliente_nombre, lineas, impuesto_pct=0.0,
     subtotal = round(sum(_num(ln.get("importe")) for ln in lineas), 2)
     impuesto = round(subtotal * _num(impuesto_pct) / 100.0, 2)
     total = round(subtotal + impuesto, 2)
-    fid = _next_id()
-    num = str(numero).strip() or f"{_next_numero(grupo):04d}"
-    row = [fid, grupo, str(cliente_id or ""), str(cliente_nombre or ""), num,
-           str(fecha or clock.today().isoformat()), str(vencimiento or ""),
-           json.dumps(lineas, ensure_ascii=False, default=str),
-           str(subtotal), str(_num(impuesto_pct)), str(impuesto), str(total),
-           "0", "", "emitida", str(nota or ""), str(creado_por or ""),
-           clock.now().strftime("%Y-%m-%d %H:%M:%S"), json.dumps([]), "", ""]
-    w.append_row(row, value_input_option="RAW")
+    from core import hojas
+    # ⚠️ v768 · D3: el NÚMERO de la factura (el impreso, el que va a Xero, que rechaza los repetidos) no tiene reserva
+    # como el ID (v654): leído FRESCO y escrito bajo el cerrojo de la hoja, dos facturas a la vez no salen con el mismo.
+    with hojas.cerrojo(w):
+        try:
+            fid = _next_id()
+            num = str(numero).strip() or f"{_next_numero(grupo):04d}"
+        except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+            return False, hojas.aviso_sin_ids()
+        row = [fid, grupo, str(cliente_id or ""), str(cliente_nombre or ""), num,
+               str(fecha or clock.today().isoformat()), str(vencimiento or ""),
+               json.dumps(lineas, ensure_ascii=False, default=str),
+               str(subtotal), str(_num(impuesto_pct)), str(impuesto), str(total),
+               "0", "", "emitida", str(nota or ""), str(creado_por or ""),
+               clock.now().strftime("%Y-%m-%d %H:%M:%S"), json.dumps([]), "", ""]
+        w.append_row(row, value_input_option="RAW")
     _invalidate()
     return True, fid
 
@@ -518,44 +518,60 @@ def _fila_fresca(w, fid):
     return None, {}
 
 
-def registrar_cobro(fid: str, monto, fecha="") -> tuple:
+def registrar_cobro(fid: str, monto, fecha="", marca="") -> tuple:
     """Suma un cobro a la factura (running total, tope = Total).
 
     v765 · A9: un cobro de 0 o menos no se apunta (AB09: decía «Payment recorded»), una factura ANULADA no se cobra
-    (ABL05), una ya cobrada entera tampoco, y el saldo de antes sale de la lectura FRESCA de su fila (ABL04)."""
+    (ABL05), una ya cobrada entera tampoco, y el saldo de antes sale de la lectura FRESCA de su fila (ABL04).
+
+    ⚠️ v768 · D3 (Codex ABL03): `marca` = la del formulario (una por cobro que se está apuntando; la pantalla la cambia
+    solo cuando sale bien). Si la escritura llegó a la hoja y la respuesta se perdió, la persona ve un error y pulsa
+    otra vez: con la misma marca ya escrita, no se suma dos veces. Y la lectura y la escritura van bajo el cerrojo de la
+    hoja (`hojas.cerrojo`): dos cobros a la vez en la app no parten del mismo saldo."""
     _m = round(_num(monto), 2)
     if _m <= 0:
         return False, t("A payment has to be more than 0: nothing was recorded.")
     w, err = _ws()
     if err:
         return False, err
-    try:
-        row, f = _fila_fresca(w, fid)
-    except Exception as e:
-        return False, str(e)
-    if row is None or not f:
-        return False, t("Invoice not found.")
-    if estado_cobro(f) == "anulada":
-        return False, t("This invoice is voided: it cannot take payments.")
-    prev = _num(f.get("Collected"))
-    nuevo = min(_num(f.get("Total")), round(prev + _m, 2))
-    real = round(nuevo - prev, 2)                 # lo efectivamente sumado (respeta el tope)
-    if real <= 0:
-        return False, t("This invoice is already fully collected: nothing was recorded.")
-    _fch = str(fecha or clock.today().isoformat())
-    cobros = cobros_de(f)
-    cobros.append({"fecha": _fch, "monto": real})
-    try:
-        w.batch_update([
-            {"range": f"{_col_letter(_FCOL['Collected'])}{row}", "values": [[str(nuevo)]]},
-            {"range": f"{_col_letter(_FCOL['CollectionDate'])}{row}", "values": [[_fch]]},
-            {"range": f"{_col_letter(_FCOL['CollectionsJSON'])}{row}",
-             "values": [[json.dumps(cobros, ensure_ascii=False)]]},
-        ], value_input_option="RAW")
-    except Exception as e:
-        return False, str(e)
+    from core import hojas
+    _marca = str(marca or "").strip()
+    with hojas.cerrojo(w):
+        try:
+            row, f = _fila_fresca(w, fid)
+        except Exception as e:
+            return False, str(e)
+        if row is None or not f:
+            return False, t("Invoice not found.")
+        cobros = cobros_de(f)
+        if _marca and any(isinstance(c, dict) and str(c.get("marca", "")) == _marca for c in cobros):
+            return True, t("That payment was already recorded: it was not added again.")
+        if estado_cobro(f) == "anulada":
+            return False, t("This invoice is voided: it cannot take payments.")
+        prev = _num(f.get("Collected"))
+        nuevo = min(_num(f.get("Total")), round(prev + _m, 2))
+        real = round(nuevo - prev, 2)                 # lo efectivamente sumado (respeta el tope)
+        if real <= 0:
+            return False, t("This invoice is already fully collected: nothing was recorded.")
+        _fch = str(fecha or clock.today().isoformat())
+        cobros.append({"fecha": _fch, "monto": real, **({"marca": _marca} if _marca else {})})
+        try:
+            w.batch_update([
+                {"range": f"{_col_letter(_FCOL['Collected'])}{row}", "values": [[str(nuevo)]]},
+                {"range": f"{_col_letter(_FCOL['CollectionDate'])}{row}", "values": [[_fch]]},
+                {"range": f"{_col_letter(_FCOL['CollectionsJSON'])}{row}",
+                 "values": [[json.dumps(cobros, ensure_ascii=False)]]},
+            ], value_input_option="RAW")
+        except Exception as e:
+            return False, str(e)
     _invalidate()
     return True, t("Payment recorded.")
+
+
+def marca_cobro() -> str:
+    """Una marca nueva para un formulario de cobro (v768 · D3): única, y nada que diga quién ni cuánto."""
+    import uuid
+    return uuid.uuid4().hex
 
 
 def sincronizar_cobros(cobrado_xero: dict, cuando: str, bajar=None) -> tuple:
@@ -584,56 +600,58 @@ def sincronizar_cobros(cobrado_xero: dict, cuando: str, bajar=None) -> tuple:
     w, err = _ws()
     if err:
         return False, err
-    try:
-        vals = w.get_all_values() or []
-    except Exception as e:
-        return False, str(e)
-    if not vals:
-        return False, t("Invoice not found.")
-    cab = [columnas.canon(h) for h in vals[0]]
-    for col in ("ID", "Collected", "CollectionDate", "CollectionsJSON"):
-        if col not in cab:
-            return False, t("The invoices sheet has no Xero columns yet.")
-    ci, cc = cab.index("ID"), cab.index("Collected")
-    cf, cj = cab.index("CollectionDate"), cab.index("CollectionsJSON")
-    res = {"cambiadas": [], "iguales": [], "no_bajadas": []}
-    _bajar = {str(x) for x in (bajar or ())}
-    rangos = []
-    for n, fila in enumerate(vals[1:], start=2):
-        fid = fila[ci] if ci < len(fila) else ""
-        dato = cobrado_xero.get(fid)
-        if not dato:
-            continue
-        antes = _num(fila[cc] if cc < len(fila) else 0)
-        ahora = round(_num(dato.get("cobrado")), 2)
-        if abs(ahora - antes) < 0.005:
-            res["iguales"].append(fid)
-            continue
-        if ahora < antes and fid not in _bajar:          # v704 · D4: bajar, solo confirmado
-            res["no_bajadas"].append((fid, antes, ahora))
-            continue
-        fch = str(dato.get("fecha") or cuando)[:10]
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
-            hist = json.loads(fila[cj] if cj < len(fila) and fila[cj] else "[]")
-            if not isinstance(hist, list):
-                raise ValueError
-        except Exception:
-            hist = []
-        # el historial guarda el MOVIMIENTO (puede ser negativo si en Xero se deshizo un
-        # pago), con su origen: así se distingue lo que vino de Xero de lo apuntado a mano.
-        hist.append({"fecha": fch, "monto": round(ahora - antes, 2), "origen": "xero"})
-        rangos += [
-            {"range": f"{_col_letter(cc + 1)}{n}", "values": [[str(ahora)]]},
-            {"range": f"{_col_letter(cf + 1)}{n}", "values": [[fch]]},
-            {"range": f"{_col_letter(cj + 1)}{n}", "values": [[json.dumps(hist, ensure_ascii=False)]]},
-        ]
-        res["cambiadas"].append((fid, antes, ahora))
-    if not rangos:
-        return True, res
-    try:
-        w.batch_update(rangos, value_input_option="RAW")
-    except Exception as e:
-        return False, str(e)
+            vals = w.get_all_values() or []
+        except Exception as e:
+            return False, str(e)
+        if not vals:
+            return False, t("Invoice not found.")
+        cab = [columnas.canon(h) for h in vals[0]]
+        for col in ("ID", "Collected", "CollectionDate", "CollectionsJSON"):
+            if col not in cab:
+                return False, t("The invoices sheet has no Xero columns yet.")
+        ci, cc = cab.index("ID"), cab.index("Collected")
+        cf, cj = cab.index("CollectionDate"), cab.index("CollectionsJSON")
+        res = {"cambiadas": [], "iguales": [], "no_bajadas": []}
+        _bajar = {str(x) for x in (bajar or ())}
+        rangos = []
+        for n, fila in enumerate(vals[1:], start=2):
+            fid = fila[ci] if ci < len(fila) else ""
+            dato = cobrado_xero.get(fid)
+            if not dato:
+                continue
+            antes = _num(fila[cc] if cc < len(fila) else 0)
+            ahora = round(_num(dato.get("cobrado")), 2)
+            if abs(ahora - antes) < 0.005:
+                res["iguales"].append(fid)
+                continue
+            if ahora < antes and fid not in _bajar:          # v704 · D4: bajar, solo confirmado
+                res["no_bajadas"].append((fid, antes, ahora))
+                continue
+            fch = str(dato.get("fecha") or cuando)[:10]
+            try:
+                hist = json.loads(fila[cj] if cj < len(fila) and fila[cj] else "[]")
+                if not isinstance(hist, list):
+                    raise ValueError
+            except Exception:
+                hist = []
+            # el historial guarda el MOVIMIENTO (puede ser negativo si en Xero se deshizo un
+            # pago), con su origen: así se distingue lo que vino de Xero de lo apuntado a mano.
+            hist.append({"fecha": fch, "monto": round(ahora - antes, 2), "origen": "xero"})
+            rangos += [
+                {"range": f"{_col_letter(cc + 1)}{n}", "values": [[str(ahora)]]},
+                {"range": f"{_col_letter(cf + 1)}{n}", "values": [[fch]]},
+                {"range": f"{_col_letter(cj + 1)}{n}", "values": [[json.dumps(hist, ensure_ascii=False)]]},
+            ]
+            res["cambiadas"].append((fid, antes, ahora))
+        if not rangos:
+            return True, res
+        try:
+            w.batch_update(rangos, value_input_option="RAW")
+        except Exception as e:
+            return False, str(e)
     _invalidate()
     return True, res
 
@@ -652,28 +670,30 @@ def marcar_xero(marcas: dict, cuando: str) -> tuple:
     w, err = _ws()
     if err:
         return False, err
-    try:
-        vals = w.get_all_values() or []
-    except Exception as e:
-        return False, str(e)
-    if not vals:
-        return False, t("Invoice not found.")
-    cab = [columnas.canon(h) for h in vals[0]]
-    if "XeroInvoiceID" not in cab or "XeroSentAt" not in cab or "ID" not in cab:
-        return False, t("The invoices sheet has no Xero columns yet.")
-    ci, cx, cs = cab.index("ID"), cab.index("XeroInvoiceID"), cab.index("XeroSentAt")
-    rangos = []
-    for n, fila in enumerate(vals[1:], start=2):
-        fid = fila[ci] if ci < len(fila) else ""
-        if fid in marcas:
-            rangos.append({"range": f"{_col_letter(cx + 1)}{n}", "values": [[str(marcas[fid])]]})
-            rangos.append({"range": f"{_col_letter(cs + 1)}{n}", "values": [[str(cuando)]]})
-    if not rangos:
-        return False, t("Invoice not found.")
-    try:
-        w.batch_update(rangos, value_input_option="RAW")
-    except Exception as e:
-        return False, str(e)
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            vals = w.get_all_values() or []
+        except Exception as e:
+            return False, str(e)
+        if not vals:
+            return False, t("Invoice not found.")
+        cab = [columnas.canon(h) for h in vals[0]]
+        if "XeroInvoiceID" not in cab or "XeroSentAt" not in cab or "ID" not in cab:
+            return False, t("The invoices sheet has no Xero columns yet.")
+        ci, cx, cs = cab.index("ID"), cab.index("XeroInvoiceID"), cab.index("XeroSentAt")
+        rangos = []
+        for n, fila in enumerate(vals[1:], start=2):
+            fid = fila[ci] if ci < len(fila) else ""
+            if fid in marcas:
+                rangos.append({"range": f"{_col_letter(cx + 1)}{n}", "values": [[str(marcas[fid])]]})
+                rangos.append({"range": f"{_col_letter(cs + 1)}{n}", "values": [[str(cuando)]]})
+        if not rangos:
+            return False, t("Invoice not found.")
+        try:
+            w.batch_update(rangos, value_input_option="RAW")
+        except Exception as e:
+            return False, str(e)
     _invalidate()
     return True, ""
 
@@ -713,34 +733,49 @@ def _hoy_iso() -> str:
     return clock.today().isoformat()
 
 
-def quitar_ultimo_cobro(fid: str, quien: str = "") -> tuple:
+def quitar_ultimo_cobro(fid: str, quien: str = "", indice=None) -> tuple:
     """Quita el último cobro apuntado a mano (H10, ciclo 2: uno metido por error no tenía arreglo salvo anular la
-    factura entera). Queda en el historial como movimiento contrario, y en el rastro de cambios."""
+    factura entera). Queda en el historial como movimiento contrario, y en el rastro de cambios.
+
+    ⚠️ v768 · D3: lo cobrado y el historial salen de la lectura FRESCA de la fila, bajo el cerrojo de la hoja (salían de
+    la caché de 120 s: con un cobro apuntado hace un momento en otra pestaña, «Collected» se reescribía sin él). Y
+    `indice` = el cobro que la persona vio y confirmó: si ya está quitado (un reintento tras una respuesta perdida), no
+    se quita OTRO; si el último ya no es ese, no se toca nada."""
     w, err = _ws()
     if err:
         return False, err
-    row = _find_row(w, fid)
-    f = get_factura(fid)
-    if row is None or not f:
-        return False, t("Invoice not found.")
-    if estado_cobro(f) == "anulada":
-        return False, t("A voided invoice has no payments to remove.")
-    i, c = ultimo_cobro_quitable(f)
-    if i is None:
-        return False, t("There is no payment recorded by hand to remove.")
-    monto = round(_num(c.get("monto")), 2)
-    prev = _num(f.get("Collected"))
-    nuevo = round(max(0.0, prev - monto), 2)
-    cobros = cobros_de(f) + [{"fecha": _hoy_iso(), "monto": -monto, "origen": QUITADO, "quita": i,
-                               "por": str(quien or "")}]
-    try:
-        w.batch_update([
-            {"range": f"{_col_letter(_FCOL['Collected'])}{row}", "values": [[str(nuevo)]]},
-            {"range": f"{_col_letter(_FCOL['CollectionsJSON'])}{row}",
-             "values": [[json.dumps(cobros, ensure_ascii=False)]]},
-        ], value_input_option="RAW")
-    except Exception as e:
-        return False, str(e)
+    from core import hojas
+    with hojas.cerrojo(w):
+        try:
+            row, f = _fila_fresca(w, fid)
+        except Exception as e:
+            return False, str(e)
+        if row is None or not f:
+            return False, t("Invoice not found.")
+        if estado_cobro(f) == "anulada":
+            return False, t("A voided invoice has no payments to remove.")
+        if indice is not None and any(isinstance(c, dict) and c.get("origen") == QUITADO and c.get("quita") == indice
+                                      for c in cobros_de(f)):
+            return True, t("That payment was already removed: nothing else was removed.")
+        i, c = ultimo_cobro_quitable(f)
+        if i is None:
+            return False, t("There is no payment recorded by hand to remove.")
+        if indice is not None and i != indice:
+            return False, t("The payments of this invoice changed since you looked: nothing was removed. Check them "
+                            "and try again.")
+        monto = round(_num(c.get("monto")), 2)
+        prev = _num(f.get("Collected"))
+        nuevo = round(max(0.0, prev - monto), 2)
+        cobros = cobros_de(f) + [{"fecha": _hoy_iso(), "monto": -monto, "origen": QUITADO, "quita": i,
+                                   "por": str(quien or "")}]
+        try:
+            w.batch_update([
+                {"range": f"{_col_letter(_FCOL['Collected'])}{row}", "values": [[str(nuevo)]]},
+                {"range": f"{_col_letter(_FCOL['CollectionsJSON'])}{row}",
+                 "values": [[json.dumps(cobros, ensure_ascii=False)]]},
+            ], value_input_option="RAW")
+        except Exception as e:
+            return False, str(e)
     _invalidate()
     _rastro(fid, f, {"Collected": [prev, nuevo]}, "quitar_cobro")
     return True, t("Payment of {m} removed.", m=_dinero(monto))
@@ -777,68 +812,70 @@ def sacar_cobros(fid: str, destino: str, quien: str = "", anular_tambien: bool =
     w, err = _ws()
     if err:
         return False, err
-    try:
-        vals = w.get_all_values() or []
-    except Exception as e:
-        return False, str(e)
-    if not vals:
-        return False, t("Invoice not found.")
-    cab = [columnas.canon(h) for h in vals[0]]
-    for col in ("ID", "Collected", "CollectionsJSON", "Status", "Total"):
-        if col not in cab:
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            vals = w.get_all_values() or []
+        except Exception as e:
+            return False, str(e)
+        if not vals:
             return False, t("Invoice not found.")
-    ci, cc, cj, cs = cab.index("ID"), cab.index("Collected"), cab.index("CollectionsJSON"), cab.index("Status")
-    # ⚠️ Lo que se escribe sale de la lectura FRESCA, no de la caché (v323): decide importes y filas.
-    frescas = {}
-    for n, fila in enumerate(vals[1:], start=2):
-        frescas[fila[ci] if ci < len(fila) else ""] = (n, {h: (fila[k] if k < len(fila) else "")
-                                                           for k, h in enumerate(cab)})
-    filas = {k: v[0] for k, v in frescas.items()}
-    f = frescas.get(str(fid), (None, None))[1]
-    if not f:
-        return False, t("Invoice not found.")
-    if not anular_tambien and estado_cobro(f) != "anulada":
-        # en una factura VIVA, lo cobrado se corrige quitando el cobro (`quitar_ultimo_cobro`)
-        return False, t("Only a voided invoice can have its payments moved or refunded.")
-    cob = round(_num(f.get("Collected")), 2)
-    if cob <= 0:
-        if not anular_tambien:
-            return False, t("This invoice has no payments to move.")
-        destino = ""
-    rangos, cobros = [], cobros_de(f)
-    hoy = _hoy_iso()
-    msg_dest = ""
-    if cob > 0:
-        if destino == DEVOLVER:
-            cobros.append({"fecha": hoy, "monto": -cob, "origen": DEVUELTO, "por": str(quien or "")})
-            msg_dest = t("{m} recorded as refunded to the client.", m=_dinero(cob))
-        else:
-            g = frescas.get(str(destino), (None, None))[1]
-            _ok_g = bool(g) and str(destino) != str(fid) and estado_cobro(g) != "anulada" \
-                and str(g.get("Group", "")) == str(f.get("Group", "")) \
-                and str(g.get("ClientID", "")) == str(f.get("ClientID", "")) \
-                and round(_num(g.get("Total")) - _num(g.get("Collected")), 2) + 0.005 >= cob
-            if not _ok_g:
-                return False, t("Choose what happens with the {m} collected: refund it, or move it to another "
-                                "open invoice of this client.", m=_dinero(cob))
-            n_g = filas[str(destino)]
-            prev_g = round(_num(g.get("Collected")), 2)
-            hist_g = cobros_de(g) + [{"fecha": hoy, "monto": cob, "origen": TRASPASO_ENTRA,
-                                      "de": str(f.get("Number", "")), "por": str(quien or "")}]
-            rangos += [{"range": f"{_col_letter(cc + 1)}{n_g}", "values": [[str(round(prev_g + cob, 2))]]},
-                       {"range": f"{_col_letter(cj + 1)}{n_g}", "values": [[json.dumps(hist_g, ensure_ascii=False)]]}]
-            cobros.append({"fecha": hoy, "monto": -cob, "origen": TRASPASO_SALE, "a": str(g.get("Number", "")),
-                           "por": str(quien or "")})
-            msg_dest = t("{m} moved to invoice No. {n}.", m=_dinero(cob), n=str(g.get("Number", "")))
-        n_f = filas[fid]
-        rangos += [{"range": f"{_col_letter(cc + 1)}{n_f}", "values": [["0"]]},
-                   {"range": f"{_col_letter(cj + 1)}{n_f}", "values": [[json.dumps(cobros, ensure_ascii=False)]]}]
-    if anular_tambien:
-        rangos.append({"range": f"{_col_letter(cs + 1)}{filas[fid]}", "values": [["anulada"]]})
-    try:
-        w.batch_update(rangos, value_input_option="RAW")
-    except Exception as e:
-        return False, str(e)
+        cab = [columnas.canon(h) for h in vals[0]]
+        for col in ("ID", "Collected", "CollectionsJSON", "Status", "Total"):
+            if col not in cab:
+                return False, t("Invoice not found.")
+        ci, cc, cj, cs = cab.index("ID"), cab.index("Collected"), cab.index("CollectionsJSON"), cab.index("Status")
+        # ⚠️ Lo que se escribe sale de la lectura FRESCA, no de la caché (v323): decide importes y filas.
+        frescas = {}
+        for n, fila in enumerate(vals[1:], start=2):
+            frescas[fila[ci] if ci < len(fila) else ""] = (n, {h: (fila[k] if k < len(fila) else "")
+                                                               for k, h in enumerate(cab)})
+        filas = {k: v[0] for k, v in frescas.items()}
+        f = frescas.get(str(fid), (None, None))[1]
+        if not f:
+            return False, t("Invoice not found.")
+        if not anular_tambien and estado_cobro(f) != "anulada":
+            # en una factura VIVA, lo cobrado se corrige quitando el cobro (`quitar_ultimo_cobro`)
+            return False, t("Only a voided invoice can have its payments moved or refunded.")
+        cob = round(_num(f.get("Collected")), 2)
+        if cob <= 0:
+            if not anular_tambien:
+                return False, t("This invoice has no payments to move.")
+            destino = ""
+        rangos, cobros = [], cobros_de(f)
+        hoy = _hoy_iso()
+        msg_dest = ""
+        if cob > 0:
+            if destino == DEVOLVER:
+                cobros.append({"fecha": hoy, "monto": -cob, "origen": DEVUELTO, "por": str(quien or "")})
+                msg_dest = t("{m} recorded as refunded to the client.", m=_dinero(cob))
+            else:
+                g = frescas.get(str(destino), (None, None))[1]
+                _ok_g = bool(g) and str(destino) != str(fid) and estado_cobro(g) != "anulada" \
+                    and str(g.get("Group", "")) == str(f.get("Group", "")) \
+                    and str(g.get("ClientID", "")) == str(f.get("ClientID", "")) \
+                    and round(_num(g.get("Total")) - _num(g.get("Collected")), 2) + 0.005 >= cob
+                if not _ok_g:
+                    return False, t("Choose what happens with the {m} collected: refund it, or move it to another "
+                                    "open invoice of this client.", m=_dinero(cob))
+                n_g = filas[str(destino)]
+                prev_g = round(_num(g.get("Collected")), 2)
+                hist_g = cobros_de(g) + [{"fecha": hoy, "monto": cob, "origen": TRASPASO_ENTRA,
+                                          "de": str(f.get("Number", "")), "por": str(quien or "")}]
+                rangos += [{"range": f"{_col_letter(cc + 1)}{n_g}", "values": [[str(round(prev_g + cob, 2))]]},
+                           {"range": f"{_col_letter(cj + 1)}{n_g}", "values": [[json.dumps(hist_g, ensure_ascii=False)]]}]
+                cobros.append({"fecha": hoy, "monto": -cob, "origen": TRASPASO_SALE, "a": str(g.get("Number", "")),
+                               "por": str(quien or "")})
+                msg_dest = t("{m} moved to invoice No. {n}.", m=_dinero(cob), n=str(g.get("Number", "")))
+            n_f = filas[fid]
+            rangos += [{"range": f"{_col_letter(cc + 1)}{n_f}", "values": [["0"]]},
+                       {"range": f"{_col_letter(cj + 1)}{n_f}", "values": [[json.dumps(cobros, ensure_ascii=False)]]}]
+        if anular_tambien:
+            rangos.append({"range": f"{_col_letter(cs + 1)}{filas[fid]}", "values": [["anulada"]]})
+        try:
+            w.batch_update(rangos, value_input_option="RAW")
+        except Exception as e:
+            return False, str(e)
     _invalidate()
     if cob > 0:
         _rastro(fid, f, {"Collected": [cob, 0]}, "devolver_cobro" if destino == DEVOLVER else "pasar_cobro")
@@ -888,12 +925,24 @@ def _anular_factura(f, fid: str, destino_cobros: str = None, quien: str = "") ->
     w, err = _ws()
     if err:
         return False, err
-    row = _find_row(w, fid)
-    if row is None:
-        return False, t("Invoice not found.")
-    try:
-        w.update_cell(row, _FCOL["Status"], "anulada")
-    except Exception as e:
-        return False, str(e)
+    from core import hojas
+    with hojas.cerrojo(w):
+        # ⚠️ v768 · D3: la fila y lo cobrado, de la lectura FRESCA y bajo el cerrojo de la hoja. La `f` de quien llama
+        # puede ser de la caché de 120 s: con un cobro apuntado hace un momento, la factura se anulaba con el dinero
+        # dentro sin decir adónde iba (lo que v669 impide).
+        try:
+            row, _ff = _fila_fresca(w, fid)
+        except Exception as e:
+            return False, str(e)
+        if row is None or not _ff:
+            return False, t("Invoice not found.")
+        if round(_num(_ff.get("Collected")), 2) > 0:
+            return False, t("This invoice has {m} collected: say what happens with that money first (refund it, "
+                            "or move it to another invoice of this client).",
+                            m=_dinero(_num(_ff.get("Collected"))))
+        try:
+            w.update_cell(row, _FCOL["Status"], "anulada")
+        except Exception as e:
+            return False, str(e)
     _invalidate()
     return True, t("Invoice voided.")

@@ -51,17 +51,19 @@ ROTURAS = [
      [('                  key=lambda r: (str(r.get("Created", "")), str(r.get("ID", ""))), reverse=True)\n',
        '                  key=lambda r: (str(r.get("Created", "")), str(r.get("ID", ""))))\n')]),
     # ── marcar ──
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ un doble toque escribe otra vez", TA,
-     [('    if hecha(r) == bool(hecho):\n        return True, ""\n', '')]),
+     [('        if hecha(r) == bool(hecho):\n            return True, ""\n', '')]),
     ("marcar sin decir QUIÉN", TA,
      [('"values": [[str(quien) if hecho else ""]]},', '"values": [[""]]},')]),
     ("⚠️ una tarea de OTRA obra se marca (el ID sin su obra)", TA,
      [('        if str(r.get("ID", "")) == str(tid) and str(r.get("ProjectID", "")) == str(pid):\n',
        '        if str(r.get("ID", "")) == str(tid):\n')]),
     # ── borrar ──
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ el módulo deja borrar la de otro (solo la pantalla lo impedía)", TA,
-     [('        return False, t("That task is no longer on the list.")\n    if not puede_borrar(r, quien, gestor):\n',
-       '        return False, t("That task is no longer on the list.")\n    if False:\n')]),
+     [('            return False, t("That task is no longer on the list.")\n        if not puede_borrar(r, quien, gestor):\n',
+       '            return False, t("That task is no longer on the list.")\n        if False:\n')]),
     ("⚠️ el campo puede borrar cualquiera", TA,
      [('    return bool(gestor) or str((r or {}).get("CreatedBy", "")) == str(quien)\n', '    return True\n')]),
     ("borrar no oculta", TA,

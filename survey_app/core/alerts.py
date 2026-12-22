@@ -204,12 +204,10 @@ def _next_id(recs) -> str:
     # ⚠️ v581 · saltando los IDs que otra hoja aún referencia (la auditoría incluida),
     # igual que los otros generadores desde v427: borrar la fila del ID más alto lo
     # liberaba y el alta siguiente heredaba el historial ajeno.
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("ALR-", mx, propia=ALERTS_SHEET)
-    except Exception as e:
-        logger.warning("alerts: no se pudo comprobar IDs referenciados: %s", e)
-        return f"ALR-{mx + 1:04d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("ALR-", mx, propia=ALERTS_SHEET)
 
 
 def create_alert(pid, grupo, origen, tipo, mensaje, creado_por) -> tuple:

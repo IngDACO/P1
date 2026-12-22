@@ -21,6 +21,7 @@ from core import chat_memoria as CM
 from core import chat_tools as CT
 from core.i18n import t
 from core.maps import literal_md
+from core import ui_common as _ui      # v768 · D3: `avisa_si_ocupada` (una hoja ocupada)
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +202,7 @@ def _rerun_panel() -> None:
         st.rerun()
 
 
+@_ui.avisa_si_ocupada                   # v768 · D3: un Confirm con la hoja ocupada → el aviso, no una traza
 def conversacion(rol, grupo) -> None:
     """La conversación con el asistente (hasta v706, en el desplegable del menú lateral de `app.py`, igual)."""
     from core.chat_agent import get_chat_response

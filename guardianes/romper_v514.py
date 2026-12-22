@@ -53,10 +53,11 @@ ROTURAS = [
      '            return True, "%s (%s)" % (t("The activity was saved but the stage progress "'),
     # ⚠️ v525 · La lista por comprension paso a ser un bucle (cada cambio lleva ahora sus
     # fechas de trabajo). Misma rotura: recorrer TODAS las etapas en vez de las tocadas.
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ('se recalculan TODAS las etapas, no solo las tocadas',
      "core/stage_progress.py",
-     '    for o in sorted(_tocadas):' + N + '        if o not in _det:',
-     '    for o in sorted(_det):' + N + '        if o not in _det:'),
+     '        for o in sorted(_tocadas):\n            if o not in _det:',
+     '        for o in sorted(_det):\n            if o not in _det:'),
     ('⚠️ el recalculo vuelve a depender de releer la hoja', "core/stage_progress.py",
      '        _despues[(_et, _ac)] = _pc', '        pass'),
 

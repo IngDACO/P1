@@ -76,9 +76,10 @@ ROTURAS = [
      [("    if P.es_cancelada(_prj):\n", "    if False:\n")]),
     ("dias_desde cuenta también el pasado", RO,
      [("if _f is not None and _f >= desde and str(pid)", "if _f is not None and str(pid)")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ limpiar_proyecto(desde) borra también el pasado", RO,
-     [("                if _f is None or _f < desde:\n                    continue\n",
-       "                if False:\n                    continue\n")]),
+     [('                    if _f is None or _f < desde:\n                        continue\n',
+       '                    if False:\n                        continue\n')]),
     ("H18 · la lista de lo abierto olvida las facturas", PU,
      [('                if any(str(ln.get("proyecto_id", "")) == str(pid) for ln in _I.lineas_de(f)):\n',
        "                if False:\n")]),

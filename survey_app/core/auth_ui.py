@@ -521,6 +521,7 @@ _RECARGAR_SI_VIEJA = (
     "w.location.reload();}}catch(e){}</script>")
 
 
+@ui.avisa_si_ocupada                    # v768 · D3: entrar con `Login` ocupada → el aviso (y sin sesión: False)
 def render_login() -> bool:
     """True si hay sesión iniciada. Si no, muestra el login y devuelve False."""
     if st.session_state.get("auth"):
@@ -786,6 +787,7 @@ def render_user_info():
     st.markdown(f"**{a.get('nombre','')}**  \n{rol_lbl}  \n:material/business: {grupo}")
 
 
+@ui.avisa_si_ocupada                    # v768 · D3: salir con `Login` ocupada → el aviso, no una traza
 def render_sign_out():
     """«Sign out», al pie del menú lateral (v707)."""
     a = st.session_state.get("auth", {})

@@ -35,14 +35,9 @@ ROTURAS = [
      [("""        if str(r.get("User", "")).strip() == str(usuario).strip() and str(r.get("Group", "")).strip() == str(grupo).strip():\n""", """        if str(r.get("User", "")).strip() == str(usuario).strip():\n""")]),
     ("⚠️ la memoria no mira quién", M,
      [("""        if str(r.get("User", "")).strip() == str(usuario).strip() and str(r.get("Group", "")).strip() == str(grupo).strip():\n""", """        if str(r.get("Group", "")).strip() == str(grupo).strip():\n""")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ cada guardado añade una fila", M,
-     [("""        if f is None:
-            w.append_row([str(usuario), str(grupo), txt, _ahora], value_input_option="RAW")
-        else:
-""", """        if True:
-            w.append_row([str(usuario), str(grupo), txt, _ahora], value_input_option="RAW")
-        else:
-""")]),
+     [('            if f is None:\n                w.append_row([str(usuario), str(grupo), txt, _ahora], value_input_option="RAW")\n            else:\n', '            if True:\n                w.append_row([str(usuario), str(grupo), txt, _ahora], value_input_option="RAW")\n            else:\n')]),
     ("⚠️ guarda sin persona", M,
      [("""    if not str(usuario or "").strip() or not str(grupo or "").strip():
         return False
@@ -72,12 +67,9 @@ ROTURAS = [
     # ── Limpiar ──
     ("⚠️ limpiar no borra", M,
      [("""            w.delete_rows(f)\n""", """            pass\n""")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ limpiar borra la de otro", M,
-     [("""        if f is not None:
-            w.delete_rows(f)
-""", """        if f is not None:
-            w.delete_rows(2)
-""")]),
+     [('            if f is not None:\n                w.delete_rows(f)\n', '            if f is not None:\n                w.delete_rows(2)\n')]),
     ("⚠️ limpiar deja la memoria", U,
      [("""    if _recuerda():
         a = _contexto()

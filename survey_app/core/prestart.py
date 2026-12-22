@@ -386,90 +386,92 @@ def firmar(ps_id: str, grupo: str, nombre: str, iniciales: str = "",
         res["error"] = t("Could not open the pre-starts sheet.")
         return res
     # ⚠️ FRESCO, no de la caché: esto decide en qué FILA se escribe (regla v323).
-    filas = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-    idx = next((i for i, r in enumerate(filas) if str(r.get("ID", "")).strip() == ps_id), -1)
-    if idx < 0:
-        res["error"] = f"{t('Pre-Start not found')}: {ps_id}."
-        return res
-    fila = filas[idx]
-    hora = clock.now(grupo).strftime("%H:%M")
-    # v637 · Ya consta: es un sí, sin otra fila ni otro anexo (un doble toque).
-    try:
-        _ya = json.loads(fila.get("Attendees", "") or "[]")
-    except Exception:
-        _ya = []
-    if ya_firmo(_ya, nombre, usuario):
-        res.update(ok=True, archivado=True, drive_id=str(fila.get("DriveID", "") or ""))
-        return res
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        filas = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+        idx = next((i for i, r in enumerate(filas) if str(r.get("ID", "")).strip() == ps_id), -1)
+        if idx < 0:
+            res["error"] = f"{t('Pre-Start not found')}: {ps_id}."
+            return res
+        fila = filas[idx]
+        hora = clock.now(grupo).strftime("%H:%M")
+        # v637 · Ya consta: es un sí, sin otra fila ni otro anexo (un doble toque).
+        try:
+            _ya = json.loads(fila.get("Attendees", "") or "[]")
+        except Exception:
+            _ya = []
+        if ya_firmo(_ya, nombre, usuario):
+            res.update(ok=True, archivado=True, drive_id=str(fila.get("DriveID", "") or ""))
+            return res
 
-    # 1) el anexo, y el PDF final = original + anexo (pypdf, ya es dependencia)
-    nuevo_pdf, drive_id = None, str(fila.get("DriveID", "") or "")
-    try:
-        from core import drive_store
-        from core import prestart_pdf
-        anexo = prestart_pdf.generate_anexo_firmas_pdf({
-            "marca": grupo, "ps_id": ps_id, "fecha": str(fila.get("Date", "")),
-            "proyecto": str(fila.get("ProjectID", "")),
-            "location": str(fila.get("Location", "")),
-            "firmas": [{"name": nombre, "initial": iniciales,
-                        "sig": firma_png, "hora": hora}]})
-        if drive_id and drive_store.is_available():
-            from pypdf import PdfReader, PdfWriter
-            orig = drive_store.download(drive_id)
-            wr = PdfWriter()
-            for p in PdfReader(io.BytesIO(orig)).pages:
-                wr.add_page(p)
-            for p in PdfReader(io.BytesIO(anexo)).pages:
-                wr.add_page(p)
-            out = io.BytesIO()
-            wr.write(out)
-            nuevo_pdf = out.getvalue()
-        else:
-            nuevo_pdf = anexo          # sin Drive, al menos queda el anexo suelto
-    except Exception as e:                                        # noqa: BLE001
-        logger.warning("prestart.firmar: no se pudo componer el PDF: %s", e)
-    res["pdf"] = nuevo_pdf
+        # 1) el anexo, y el PDF final = original + anexo (pypdf, ya es dependencia)
+        nuevo_pdf, drive_id = None, str(fila.get("DriveID", "") or "")
+        try:
+            from core import drive_store
+            from core import prestart_pdf
+            anexo = prestart_pdf.generate_anexo_firmas_pdf({
+                "marca": grupo, "ps_id": ps_id, "fecha": str(fila.get("Date", "")),
+                "proyecto": str(fila.get("ProjectID", "")),
+                "location": str(fila.get("Location", "")),
+                "firmas": [{"name": nombre, "initial": iniciales,
+                            "sig": firma_png, "hora": hora}]})
+            if drive_id and drive_store.is_available():
+                from pypdf import PdfReader, PdfWriter
+                orig = drive_store.download(drive_id)
+                wr = PdfWriter()
+                for p in PdfReader(io.BytesIO(orig)).pages:
+                    wr.add_page(p)
+                for p in PdfReader(io.BytesIO(anexo)).pages:
+                    wr.add_page(p)
+                out = io.BytesIO()
+                wr.write(out)
+                nuevo_pdf = out.getvalue()
+            else:
+                nuevo_pdf = anexo          # sin Drive, al menos queda el anexo suelto
+        except Exception as e:                                        # noqa: BLE001
+            logger.warning("prestart.firmar: no se pudo componer el PDF: %s", e)
+        res["pdf"] = nuevo_pdf
 
-    # 2) subir el PDF nuevo ANTES de tocar la fila, y borrar el viejo DESPUÉS
-    #    ⚠️ El orden importa (lección de v343): si se borrara primero y algo fallara,
-    #    el Pre-Start se quedaría sin documento. Así, en el peor caso hay un archivo
-    #    de más — visible y recuperable — en vez de uno de menos.
-    nuevo_id = ""
-    _reg = True                     # v742 · ¿el PDF nuevo tiene su línea en Files?
-    try:
-        from core import drive_store
-        from core import projects
-        pid = str(fila.get("ProjectID", ""))
-        fname = str(fila.get("File", "")) or f"{ps_id}.pdf"
-        if nuevo_pdf and pid and drive_store.is_available():
-            nuevo_id = drive_store.upload(pid, fname, nuevo_pdf, "application/pdf")
-            _reg, _md = projects.add_document(pid, fname, "prestart", nuevo_id, usuario or nombre)
-            if not _reg:
-                logger.warning("prestart.firmar: el PDF nuevo %s no entró en Files: %s", nuevo_id, _md)
-    except Exception as e:                                        # noqa: BLE001
-        logger.warning("prestart.firmar: no se pudo archivar el PDF: %s", e)
+        # 2) subir el PDF nuevo ANTES de tocar la fila, y borrar el viejo DESPUÉS
+        #    ⚠️ El orden importa (lección de v343): si se borrara primero y algo fallara,
+        #    el Pre-Start se quedaría sin documento. Así, en el peor caso hay un archivo
+        #    de más — visible y recuperable — en vez de uno de menos.
+        nuevo_id = ""
+        _reg = True                     # v742 · ¿el PDF nuevo tiene su línea en Files?
+        try:
+            from core import drive_store
+            from core import projects
+            pid = str(fila.get("ProjectID", ""))
+            fname = str(fila.get("File", "")) or f"{ps_id}.pdf"
+            if nuevo_pdf and pid and drive_store.is_available():
+                nuevo_id = drive_store.upload(pid, fname, nuevo_pdf, "application/pdf")
+                _reg, _md = projects.add_document(pid, fname, "prestart", nuevo_id, usuario or nombre)
+                if not _reg:
+                    logger.warning("prestart.firmar: el PDF nuevo %s no entró en Files: %s", nuevo_id, _md)
+        except Exception as e:                                        # noqa: BLE001
+            logger.warning("prestart.firmar: no se pudo archivar el PDF: %s", e)
 
-    # 3) la fila: el asistente se AÑADE a los que ya estaban
-    try:
-        asist = json.loads(fila.get("Attendees", "") or "[]")
-    except Exception:
-        asist = []
-    _nuevo = {"name": str(nombre), "initial": str(iniciales or ""),
-              "firmado": bool(firma_png), "hora": hora, "tarde": True}
-    # ⚠️ v623 · Con su LOGIN, como quien firma en la charla (v418). Sin él, `pendiente_de_firma`
-    # casa por nombre: con dos «Mei Chen», que firme una apaga el aviso de la otra.
-    if str(usuario or "").strip():
-        _nuevo["usuario"] = str(usuario).strip()
-    asist.append(_nuevo)
-    try:
-        col_a = HEADERS.index("Attendees") + 1
-        w.update_cell(idx + 2, col_a, json.dumps(asist, ensure_ascii=False))
-        if nuevo_id:
-            w.update_cell(idx + 2, HEADERS.index("DriveID") + 1, nuevo_id)
-        _invalidate()
-    except Exception as e:                                        # noqa: BLE001
-        res["error"] = f"{t('Could not save the signature')}: {e}"
-        return res
+        # 3) la fila: el asistente se AÑADE a los que ya estaban
+        try:
+            asist = json.loads(fila.get("Attendees", "") or "[]")
+        except Exception:
+            asist = []
+        _nuevo = {"name": str(nombre), "initial": str(iniciales or ""),
+                  "firmado": bool(firma_png), "hora": hora, "tarde": True}
+        # ⚠️ v623 · Con su LOGIN, como quien firma en la charla (v418). Sin él, `pendiente_de_firma`
+        # casa por nombre: con dos «Mei Chen», que firme una apaga el aviso de la otra.
+        if str(usuario or "").strip():
+            _nuevo["usuario"] = str(usuario).strip()
+        asist.append(_nuevo)
+        try:
+            col_a = HEADERS.index("Attendees") + 1
+            w.update_cell(idx + 2, col_a, json.dumps(asist, ensure_ascii=False))
+            if nuevo_id:
+                w.update_cell(idx + 2, HEADERS.index("DriveID") + 1, nuevo_id)
+            _invalidate()
+        except Exception as e:                                        # noqa: BLE001
+            res["error"] = f"{t('Could not save the signature')}: {e}"
+            return res
 
     # 4) ya con la fila apuntando al nuevo, el viejo sobra (best-effort)
     # ⚠️ v742 · solo si el nuevo ENTRÓ en Files (si no, Files se quedaba sin ninguno: el viejo se queda), y el archivo
@@ -507,12 +509,10 @@ def _next_id(recs) -> str:
     # ⚠️ v581 · saltando los IDs que otra hoja aún referencia (la auditoría incluida),
     # igual que los otros generadores desde v427: borrar la fila del ID más alto lo
     # liberaba y el alta siguiente heredaba el historial ajeno.
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre("PS-", mx, propia=SHEET)
-    except Exception as e:
-        logger.warning("prestart: no se pudo comprobar IDs referenciados: %s", e)
-        return f"PS-{mx + 1:04d}"
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre("PS-", mx, propia=SHEET)
 
 
 def _asistentes_para_hoja(attendees) -> list:
@@ -583,24 +583,28 @@ def submit(data: dict) -> dict:
     if not data.get("gestor", True) and _dia != _hoy:
         res["error"] = t("The Pre-Start can only be recorded for today.")
         return res
+    def _ya_hay(_ya):
+        # el aviso de «ya hay charla» (v407); ⚠️ v768: también con la hoja FRESCA, abajo
+        _ids = ", ".join(str(r.get("ID", "")) for r in _ya)
+        res["ya_hay"] = _ids
+        res["error"] = (
+            # v728 · el Pre-Start es de una obra o de un trabajo (Cages, Scaffolding…): cada uno con su nombre
+            (t("This job already has today's Pre-Start") if _pid0.startswith("JOB-")
+             else t("This project already has today's Pre-Start")) + f" ({_ids}), "
+            + t("recorded by") + f" {_ya[-1].get('FacilitatedBy') or '—'}. "
+            + t("If you are only missing from the list, sign it instead of "
+                "creating another one. If there really was a SECOND briefing "
+                "(another shift or crew), tick the box and it is recorded "
+                "anyway."))
+        return res
+
     if _pid0 and not data.get("forzar"):
         # v623 · El día del documento, no «hoy»: con otra fecha, la oficina se saltaba el aviso
         _ya = [r for r in _records()
                if str(r.get("ProjectID", "")).strip() == _pid0
                and _parse_date(r.get("Date")) == _dia]
         if _ya:
-            _ids = ", ".join(str(r.get("ID", "")) for r in _ya)
-            res["ya_hay"] = _ids
-            res["error"] = (
-                # v728 · el Pre-Start es de una obra o de un trabajo (Cages, Scaffolding…): cada uno con su nombre
-                (t("This job already has today's Pre-Start") if _pid0.startswith("JOB-")
-                 else t("This project already has today's Pre-Start")) + f" ({_ids}), "
-                + t("recorded by") + f" {_ya[-1].get('FacilitatedBy') or '—'}. "
-                + t("If you are only missing from the list, sign it instead of "
-                    "creating another one. If there really was a SECOND briefing "
-                    "(another shift or crew), tick the box and it is recorded "
-                    "anyway."))
-            return res
+            return _ya_hay(_ya)
 
     # 0b) ⚠️ v623 · La hoja y el número ANTES del PDF: el PDF lleva su número (el anexo de firmas ya
     # lo citaba), y si la hoja no abre no queda un archivo en Drive sin registro.
@@ -608,71 +612,86 @@ def submit(data: dict) -> dict:
     if w is None:
         res["error"] = t("Could not open the pre-starts sheet.")
         return res
-    try:
-        aid = _next_id(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])))
-    except Exception as e:
-        res["error"] = f"{t('Could not record the pre-start')}: {e}"
-        return res
-    data = {**data, "id": aid}
+    from core import hojas
+    # ⚠️ v768 · D3 (Codex AAL05): la obra y el día quedan APARTADOS mientras se guarda (`hojas.en_curso`: el PDF sube a
+    # Drive antes de la fila), y lo de arriba se mira otra vez con la hoja FRESCA: un doble envío, o dos personas a la vez,
+    # sacaban dos Pre-Start del mismo día (arriba se mira la caché, y la fila del primero aún no estaba).
+    with hojas.en_curso(w, ("prestart", _pid0, str(_dia)) if _pid0 else ("prestart", id(res))) as _libre:
+        if not _libre:
+            res["error"] = t("This Pre-Start is being recorded right now (it was just sent): wait a moment and look "
+                             "at the list.")
+            return res
+        try:
+            _fr = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+            aid = _next_id(_fr)
+        except Exception as e:
+            res["error"] = f"{t('Could not record the pre-start')}: {e}"
+            return res
+        if _pid0 and not data.get("forzar"):
+            _ya = [r for r in _fr if str(r.get("ProjectID", "")).strip() == _pid0
+                   and _parse_date(r.get("Date")) == _dia]
+            if _ya:
+                return _ya_hay(_ya)
+        data = {**data, "id": aid}
 
-    # 1) PDF
-    try:
-        from core import prestart_pdf
-        pdf = prestart_pdf.generate_prestart_pdf(data)
-    except Exception as e:
-        res["error"] = f"{t('Could not generate the PDF')}: {e}"
-        return res
-    fname = filename_for(data)
-    # v694 · H9 del ciclo 6: otra charla el mismo día con la misma gente daba el MISMO nombre en Files
-    try:
-        from core import projects as _Pn
-        fname = _Pn.nombre_libre(str(data.get("proyecto_id", "")), fname)
-    except Exception as e:
-        logger.warning("prestart: no se pudo comprobar el nombre: %s", e)
-    res["pdf"] = pdf
-    res["filename"] = fname
+        # 1) PDF
+        try:
+            from core import prestart_pdf
+            pdf = prestart_pdf.generate_prestart_pdf(data)
+        except Exception as e:
+            res["error"] = f"{t('Could not generate the PDF')}: {e}"
+            return res
+        fname = filename_for(data)
+        # v694 · H9 del ciclo 6: otra charla el mismo día con la misma gente daba el MISMO nombre en Files
+        try:
+            from core import projects as _Pn
+            fname = _Pn.nombre_libre(str(data.get("proyecto_id", "")), fname)
+        except Exception as e:
+            logger.warning("prestart: no se pudo comprobar el nombre: %s", e)
+        res["pdf"] = pdf
+        res["filename"] = fname
 
-    pid   = str(data.get("proyecto_id", ""))
-    grupo = str(data.get("grupo", ""))
-    creado_por = str(data.get("creado_por", ""))
+        pid   = str(data.get("proyecto_id", ""))
+        grupo = str(data.get("grupo", ""))
+        creado_por = str(data.get("creado_por", ""))
 
-    # 2) Archivar en Drive + documento del proyecto (best-effort)
-    drive_id = ""
-    try:
-        from core import drive_store
-        from core import projects
-        if pid and drive_store.is_available():
-            drive_id = drive_store.upload(pid, fname, pdf, "application/pdf")
-            # v742 · en Drive y en la fila, pero sin su línea en Files: se dice (`sin_files`), no se calla
-            _okd, _md = projects.add_document(pid, fname, "prestart", drive_id, creado_por)
-            if not _okd:
-                logger.warning("prestart: %s está en Drive pero no en Files: %s", drive_id, _md)
-                res["sin_files"] = True
-    except Exception as e:
-        logger.warning("prestart: archivado en Drive falló: %s", e)
-    res["drive_id"] = drive_id
+        # 2) Archivar en Drive + documento del proyecto (best-effort)
+        drive_id = ""
+        try:
+            from core import drive_store
+            from core import projects
+            if pid and drive_store.is_available():
+                drive_id = drive_store.upload(pid, fname, pdf, "application/pdf")
+                # v742 · en Drive y en la fila, pero sin su línea en Files: se dice (`sin_files`), no se calla
+                _okd, _md = projects.add_document(pid, fname, "prestart", drive_id, creado_por)
+                if not _okd:
+                    logger.warning("prestart: %s está en Drive pero no en Files: %s", drive_id, _md)
+                    res["sin_files"] = True
+        except Exception as e:
+            logger.warning("prestart: archivado en Drive falló: %s", e)
+        res["drive_id"] = drive_id
 
-    # 3) Registro en la hoja
-    try:
-        f = data.get("fecha")
-        fecha_s = f.strftime("%Y-%m-%d") if hasattr(f, "strftime") else str(f)
-        w.append_row([
-            aid, pid, grupo, fecha_s, str(data.get("hora", "")),
-            str(data.get("location", "")), str(data.get("facilitador", "")),
-            str(data.get("activities_notes", "")),
-            str(data.get("near_miss", "NO")), str(data.get("near_miss_desc", "")),
-            json.dumps(data.get("s1", {}), ensure_ascii=False),
-            json.dumps(data.get("s3", {}), ensure_ascii=False),
-            str(data.get("general_notes", "")),
-            json.dumps(_asistentes_para_hoja(data.get("attendees")), ensure_ascii=False),
-            fname, drive_id, creado_por, clock.now().strftime("%Y-%m-%d %H:%M"),
-        ], value_input_option="RAW")
-    except Exception as e:
-        res["error"] = f"{t('Could not record the pre-start')}: {e}"
-        return res
-    _invalidate()
-    res["ok"] = True
-    res["id"] = aid
+        # 3) Registro en la hoja
+        try:
+            f = data.get("fecha")
+            fecha_s = f.strftime("%Y-%m-%d") if hasattr(f, "strftime") else str(f)
+            w.append_row([
+                aid, pid, grupo, fecha_s, str(data.get("hora", "")),
+                str(data.get("location", "")), str(data.get("facilitador", "")),
+                str(data.get("activities_notes", "")),
+                str(data.get("near_miss", "NO")), str(data.get("near_miss_desc", "")),
+                json.dumps(data.get("s1", {}), ensure_ascii=False),
+                json.dumps(data.get("s3", {}), ensure_ascii=False),
+                str(data.get("general_notes", "")),
+                json.dumps(_asistentes_para_hoja(data.get("attendees")), ensure_ascii=False),
+                fname, drive_id, creado_por, clock.now().strftime("%Y-%m-%d %H:%M"),
+            ], value_input_option="RAW")
+        except Exception as e:
+            res["error"] = f"{t('Could not record the pre-start')}: {e}"
+            return res
+        _invalidate()
+        res["ok"] = True
+        res["id"] = aid
 
     # 4) Alarma si hay near miss / hazard
     if str(data.get("near_miss", "")).upper() == "YES":

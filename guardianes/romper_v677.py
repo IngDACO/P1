@@ -35,8 +35,9 @@ ROTURAS = [
      [("    if salida > datetime.strptime(_now(), FMT):\n", "    if False:\n")]),
     ("H9 · una jornada de más de 16 h", TC,
      [("    if _h > JORNADA_MAX_H:\n        return t(\"That is {h} h", "    if False:\n        return t(\"That is {h} h")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ H9 · sin la entrada de obra (el coste de la obra no la ve)", TC,
-     [("    if _con:\n        filas.append(", "    if False:\n        filas.append(")]),
+     [('        if _con:\n            filas.append(', '        if False:\n            filas.append(')]),
     ("H9 · las horas no se escriben (la nómina las recalcula mal)", TC,
      [('    filas = [[nombre, "", "", "", _e, _s, str(_h), "CERRADO"', '    filas = [[nombre, "", "", "", _e, _s, "", "CERRADO"')]),
     ("H9 · la jornada queda ABIERTA (acumula contra el reloj)", TC,

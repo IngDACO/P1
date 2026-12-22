@@ -18,6 +18,7 @@ import datetime as dt
 import io
 import os
 import sys
+import types
 
 RAIZ = os.path.join("C:" + os.sep, "Users", "diego", "P1", "survey_app")
 os.chdir(RAIZ)
@@ -329,7 +330,32 @@ chk("…y la SERIE repetida también avisa (ACT-0001 y 0002 compartían «ZZ-SN-
 print("\n8. Categorías: solo las propias se quitan, sin repetir por mayúsculas, el campo se vacía")
 INV.categorias = lambda grupo: ["Consumable", "Equipment", "Other", "PPE", "Tool", "Vehicle", "Grúas"]
 chk("`categorias_propias` deja fuera las de fábrica", INV.categorias_propias("G") == ["Grúas"], INV.categorias_propias("G"))
-chk("⚠️ «tool» junto a «Tool» NO entra", INV.add_categoria("G", "tool") == (False, "That category already exists."))
+# ⚠️ v768 · con una hoja de MENTIRA. `add_categoria` vuelve a mirar en la hoja fresca, bajo su cerrojo (D3), y sin esto
+# leía la del libro maestro: allí había 5 filas («G», «tool») que esta misma batería escribió de verdad antes de que el
+# arnés parara las escrituras (v643). La segunda comprobación contestaba «ya existe» por esos restos y la rotura de la
+# primera se escapaba (tanda de v768: 35 de 36).
+
+
+class _HojaCat:
+    title, spreadsheet = "AssetCategories", types.SimpleNamespace(id="LIBRO-V599")
+
+    def __init__(self, *filas):
+        self.filas = [{"Group": g, "Name": n_} for g, n_ in filas]
+
+    def get_all_records(self, **k):
+        return [dict(f) for f in self.filas]
+
+    def append_row(self, fila, **k):
+        self.filas.append(dict(zip(("Group", "Name"), fila)))
+
+
+_ws_real, _hc = INV._ws, _HojaCat(("G", "Grúas"))
+INV._ws = lambda titulo: (_hc, None)
+chk("⚠️ «tool» junto a «Tool» NO entra", INV.add_categoria("G", "tool") == (False, "That category already exists.")
+    and len(_hc.filas) == 1, _hc.filas)
+chk("…y una nueva, sí", INV.add_categoria("G", "Andamios") == (True, "Category added.")
+    and _hc.filas[-1] == {"Group": "G", "Name": "Andamios"}, _hc.filas)
+INV._ws = _ws_real
 at = AppTest.from_string(G, default_timeout=300)
 at.run()
 chk("sin categorías propias, no ofrece quitar ninguna", not any(s.key == "inv_cat_del" for s in at.selectbox)

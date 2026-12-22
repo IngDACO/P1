@@ -206,39 +206,44 @@ def aprender(obs, grupo, autor, log_id) -> tuple:
     w = _ws()
     if w is None:
         return False, 0
-    try:
-        from core import columnas
-        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-    except Exception as e:
-        logger.warning("agente_memoria.aprender: %s", e)
-        return False, 0
-    idx = {}
-    for i, r in enumerate(recs):
-        if str(r.get("Active", "")).strip().upper() != "NO":
-            idx.setdefault((normaliza(r.get("Phrase")), str(r.get("Activity", ""))), (i + 2, r))
-    _n = max([int(_num(str(r.get("ID", ""))[4:])) for r in recs if str(r.get("ID", "")).startswith("MEM-")] or [0])
-    lote, nuevas, ahora = [], [], _ahora()
-    for f, a, c, x in obs:
-        hit = idx.get((f, a))
-        if hit:
-            fila, r = hit
-            lote += [{"range": "%s%d" % (_col_letter(_COL["Confirmed"]), fila),
-                      "values": [[str(int(_num(r.get("Confirmed"))) + c)]]},
-                     {"range": "%s%d" % (_col_letter(_COL["Rejected"]), fila),
-                      "values": [[str(int(_num(r.get("Rejected"))) + x)]]},
-                     {"range": "%s%d" % (_col_letter(_COL["Updated"]), fila), "values": [[ahora]]}]
-        else:
-            _n += 1
-            nuevas.append(["MEM-%04d" % _n, f, a, APRENDIDA, str(c), str(x), str(grupo or ""),
-                           str(autor or ""), str(log_id or ""), ahora, ahora, ""])
-    try:
-        if lote:
-            w.batch_update(lote, value_input_option="RAW")
-        if nuevas:
-            w.append_rows(nuevas, value_input_option="RAW")
-    except Exception as e:
-        logger.warning("agente_memoria.aprender: %s", e)
-        return False, 0
+    from core import hojas
+    # ⚠️ v768 · D3: lo leído (las cuentas de cada lección y el último MEM-) y lo escrito, juntos bajo el cerrojo de la
+    # hoja: dos partes confirmados a la vez sumaban sobre la misma cuenta (se perdía uno) y daban el mismo MEM-####.
+    with hojas.cerrojo(w):
+        try:
+            from core import columnas
+            recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+        except Exception as e:
+            logger.warning("agente_memoria.aprender: %s", e)
+            return False, 0
+        idx = {}
+        for i, r in enumerate(recs):
+            if str(r.get("Active", "")).strip().upper() != "NO":
+                idx.setdefault((normaliza(r.get("Phrase")), str(r.get("Activity", ""))), (i + 2, r))
+        _n = max([int(_num(str(r.get("ID", ""))[4:])) for r in recs if str(r.get("ID", "")).startswith("MEM-")]
+                 or [0])
+        lote, nuevas, ahora = [], [], _ahora()
+        for f, a, c, x in obs:
+            hit = idx.get((f, a))
+            if hit:
+                fila, r = hit
+                lote += [{"range": "%s%d" % (_col_letter(_COL["Confirmed"]), fila),
+                          "values": [[str(int(_num(r.get("Confirmed"))) + c)]]},
+                         {"range": "%s%d" % (_col_letter(_COL["Rejected"]), fila),
+                          "values": [[str(int(_num(r.get("Rejected"))) + x)]]},
+                         {"range": "%s%d" % (_col_letter(_COL["Updated"]), fila), "values": [[ahora]]}]
+            else:
+                _n += 1
+                nuevas.append(["MEM-%04d" % _n, f, a, APRENDIDA, str(c), str(x), str(grupo or ""),
+                               str(autor or ""), str(log_id or ""), ahora, ahora, ""])
+        try:
+            if lote:
+                w.batch_update(lote, value_input_option="RAW")
+            if nuevas:
+                w.append_rows(nuevas, value_input_option="RAW")
+        except Exception as e:
+            logger.warning("agente_memoria.aprender: %s", e)
+            return False, 0
     _invalidate()
     return True, len(obs)
 
@@ -253,14 +258,16 @@ def poner_regla(frase, actividad, grupo, autor) -> tuple:
         return False, timeclock.motivo_sin_hoja()
     try:
         from core import columnas
-        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-        if any(normaliza(r.get("Phrase")) == f and str(r.get("Activity")) == a
-               and str(r.get("Kind")) == REGLA and str(r.get("Active", "")).upper() != "NO" for r in recs):
-            return False, t("That rule already exists.")
-        _n = max([int(_num(str(r.get("ID", ""))[4:])) for r in recs if str(r.get("ID", "")).startswith("MEM-")] or [0])
-        ahora = _ahora()
-        w.append_row(["MEM-%04d" % (_n + 1), f, a, REGLA, "0", "0", str(grupo or ""), str(autor or ""),
-                      "", ahora, ahora, ""], value_input_option="RAW")
+        from core import hojas
+        with hojas.cerrojo(w):                # v768 · D3 (AAL05): la comprobación de «ya está» y el alta, juntas (`hojas.cerrojo`)
+            recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+            if any(normaliza(r.get("Phrase")) == f and str(r.get("Activity")) == a
+                   and str(r.get("Kind")) == REGLA and str(r.get("Active", "")).upper() != "NO" for r in recs):
+                return False, t("That rule already exists.")
+            _n = max([int(_num(str(r.get("ID", ""))[4:])) for r in recs if str(r.get("ID", "")).startswith("MEM-")] or [0])
+            ahora = _ahora()
+            w.append_row(["MEM-%04d" % (_n + 1), f, a, REGLA, "0", "0", str(grupo or ""), str(autor or ""),
+                          "", ahora, ahora, ""], value_input_option="RAW")
     except Exception as e:
         logger.warning("agente_memoria.poner_regla: %s", e)
         return False, timeclock.motivo_sin_hoja()

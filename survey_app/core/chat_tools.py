@@ -1023,10 +1023,14 @@ def _por_cliente(g) -> list:
     """Facturado, cobrado, por cobrar y vencido por cliente, de SIEMPRE (v673, H1). Las anuladas no cuentan, y lo que
     se cobró en ellas va aparte (`collected_on_voided_invoices`): es dinero del cliente que no está en ninguna cuenta."""
     from core import invoices as INV
+    from core import clientes as _CL
+    # ⚠️ v768 · A17 (Codex ADL05): por el ID del cliente y con su nombre de hoy, como el resumen de Finance
+    _clave = _CL.cliente_de_factura(g)
     out = {}
     for f in INV.list_facturas(g):
-        c = out.setdefault(str(f.get("ClientName", "") or "—"), {
-            "client": str(f.get("ClientName", "") or "—"), "invoices": 0, "invoiced_incl_tax": 0.0, "collected": 0.0,
+        _k, _n = _clave(f)
+        c = out.setdefault(_k, {
+            "client": _n or "—", "invoices": 0, "invoiced_incl_tax": 0.0, "collected": 0.0,
             "to_collect": 0.0, "overdue": 0.0, "voided_invoices": 0, "collected_on_voided_invoices": 0.0})
         _tot, _cob, _est = _num(f.get("Total")), _num(f.get("Collected")), INV.estado_cobro(f)
         if _est == "anulada":

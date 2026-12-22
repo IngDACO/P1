@@ -62,9 +62,9 @@ ROTURAS = [
      [('    if not anular_tambien and estado_cobro(f) != "anulada":\n', '    if False:\n')]),
     ("⚠️ quitar el cobro deja el cobrado igual", IN,
      [("    nuevo = round(max(0.0, prev - monto), 2)\n", "    nuevo = prev\n")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("quitar el cobro no lo apunta en el historial", IN,
-     [('    cobros = cobros_de(f) + [{"fecha": _hoy_iso(), "monto": -monto, "origen": QUITADO, "quita": i,\n'
-       '                               "por": str(quien or "")}]\n', "    cobros = cobros_de(f)\n")]),
+     [('        cobros = cobros_de(f) + [{"fecha": _hoy_iso(), "monto": -monto, "origen": QUITADO, "quita": i,\n                                   "por": str(quien or "")}]\n', '        cobros = cobros_de(f)\n')]),
     ("quitar un cobro de Xero", IN,
      [('        if _num(c.get("monto")) > 0 and not c.get("origen"):\n',
        '        if _num(c.get("monto")) > 0:\n')]),

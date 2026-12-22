@@ -46,9 +46,9 @@ ROTURAS = [
     ("⚠️ se puede asignar a una obra de OTRA empresa", EX,
      [('    if not prj or str(prj.get("Group", "")) != str(grupo):\n'
        '        return False, t("That project or job is not in this company.")\n', "")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("⚠️ se mueve una compra que YA era de una obra", EX,
-     [('        if str(r.get("ProjectID", "")) in _ids:\n'
-       '            return False, t("That purchase already belongs to a project or job.")\n', "")]),
+     [('            if str(r.get("ProjectID", "")) in _ids:\n                return False, t("That purchase already belongs to a project or job.")\n', '')]),
     ("vuelve «Recibo agregado»", EX,
      # v674 · re-anclada: el importe con «$». La misma rotura
      [('return True, t("Receipt added: {x}.").replace("{x}", "${:,.2f}".format(_num(valor)))',

@@ -254,28 +254,23 @@ def _next_id(ws, prefijo) -> str:
     (v427). Un trabajo se referencia en `Roster.DatosJSON`, así que reutilizar su ID
     reasignaría solo las celdas del histórico.
     """
-    if ws is None:
-        return f"{prefijo}-0001"
+    from core import hojas
     mx = 0
-    try:
-        for fila in ws.get_all_values()[1:]:
-            tid = str(fila[0] if fila else "")
-            if tid.startswith(f"{prefijo}-"):
-                try:
-                    mx = max(mx, int(tid.split("-")[1]))
-                except Exception:
-                    pass
-    except Exception as e:
-        logger.warning("roster._next_id(%s): %s", prefijo, e)
-        return f"{prefijo}-0001"
-    try:
-        from core import hojas
-        return hojas.siguiente_id_libre(f"{prefijo}-", mx,
-                                        propia=(TRAB_SHEET if prefijo == "TRB"
-                                                else ROSTER_SHEET))
-    except Exception as e:
-        logger.warning("roster: no se pudo comprobar IDs referenciados: %s", e)
-        return f"{prefijo}-{mx + 1:04d}"
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    for fila in hojas.valores_para_id(ws)[1:]:
+        tid = str(fila[0] if fila else "")
+        if tid.startswith(f"{prefijo}-"):
+            try:
+                mx = max(mx, int(tid.split("-")[1]))
+            except Exception:
+                pass
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    from core import hojas
+    return hojas.siguiente_id_libre(f"{prefijo}-", mx,
+                                    propia=(TRAB_SHEET if prefijo == "TRB"
+                                            else ROSTER_SHEET))
 
 
 # ── Catálogo de trabajos ─────────────────────────────────────────
@@ -355,7 +350,11 @@ def add_trabajo(grupo, numero, nombre, color, proyecto_id="") -> tuple:
         return False, t("Google Sheets is not configured.")
     if not str(nombre).strip():
         return False, t("The job name is required.")
-    tid = _next_id(w, "TRB")
+    from core import hojas
+    try:
+        tid = _next_id(w, "TRB")
+    except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+        return False, hojas.aviso_sin_ids()
     try:
         w.append_row([tid, str(grupo), str(numero).strip(), str(nombre).strip(),
                       str(color) or _COLOR_DEFECTO, str(proyecto_id or ""), "SI"],
@@ -371,18 +370,20 @@ def update_trabajo(tid, cambios: dict) -> tuple:
     if w is None:
         return False, t("Google Sheets is not configured.")
     try:
-        recs = w.get_all_values()
-        fila = next((i for i, r in enumerate(recs) if r and r[0] == str(tid)), None)
-        if fila is None:
-            return False, t("Job not found.")
-        col = {h: i for i, h in enumerate(TRAB_HEADERS)}
-        peticiones = []
-        for k, v in cambios.items():
-            if k in col:
-                a1 = _a1(fila + 1, col[k] + 1)
-                peticiones.append({"range": a1, "values": [[str(v)]]})
-        if peticiones:
-            w.batch_update(peticiones, value_input_option="RAW")
+        from core import hojas
+        with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+            recs = w.get_all_values()
+            fila = next((i for i, r in enumerate(recs) if r and r[0] == str(tid)), None)
+            if fila is None:
+                return False, t("Job not found.")
+            col = {h: i for i, h in enumerate(TRAB_HEADERS)}
+            peticiones = []
+            for k, v in cambios.items():
+                if k in col:
+                    a1 = _a1(fila + 1, col[k] + 1)
+                    peticiones.append({"range": a1, "values": [[str(v)]]})
+            if peticiones:
+                w.batch_update(peticiones, value_input_option="RAW")
     except Exception as e:
         return False, f"{t('Error updating')}: {e}"
     _invalidate()
@@ -446,11 +447,13 @@ def delete_trabajo(grupo, tid) -> tuple:
     if w is None:
         return False, t("Google Sheets is not configured.")
     try:
-        recs = w.get_all_values()          # FRESCO: ruta de escritura (regla v108)
-        fila = next((i for i, r in enumerate(recs) if r and r[0] == str(tid)), None)
-        if fila is None:
-            return False, t("Job not found.")
-        w.delete_rows(fila + 1)
+        from core import hojas
+        with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+            recs = w.get_all_values()          # FRESCO: ruta de escritura (regla v108)
+            fila = next((i for i, r in enumerate(recs) if r and r[0] == str(tid)), None)
+            if fila is None:
+                return False, t("Job not found.")
+            w.delete_rows(fila + 1)
     except Exception as e:
         return False, f"{t('Error deleting')}: {e}"
     _invalidate()
@@ -602,17 +605,23 @@ def guardar_persona(grupo, lunes, usuario, dias: dict) -> tuple:
     limpio = _compact(dias)
     payload = json.dumps(limpio, ensure_ascii=False)
     try:
-        recs = w.get_all_values()
-        fila = next((i for i, r in enumerate(recs)
-                     if r and str(r[1]) == str(grupo) and str(r[2]) == sem
-                     and str(r[3]) == str(usuario)), None)
-        if fila is None:
-            rid = _next_id(w, "ROS")
-            w.append_row([rid, str(grupo), sem, str(usuario), payload],
-                         value_input_option="RAW")
-        else:
-            w.batch_update([{"range": _a1(fila + 1, 5), "values": [[payload]]}],
-                           value_input_option="RAW")
+        from core import hojas
+        with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+            recs = w.get_all_values()
+            fila = next((i for i, r in enumerate(recs)
+                         if r and str(r[1]) == str(grupo) and str(r[2]) == sem
+                         and str(r[3]) == str(usuario)), None)
+            if fila is None:
+                from core import hojas
+                try:
+                    rid = _next_id(w, "ROS")
+                except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+                    return False, hojas.aviso_sin_ids()
+                w.append_row([rid, str(grupo), sem, str(usuario), payload],
+                             value_input_option="RAW")
+            else:
+                w.batch_update([{"range": _a1(fila + 1, 5), "values": [[payload]]}],
+                               value_input_option="RAW")
     except Exception as e:
         return False, f"{t('Error saving')}: {e}"
     _invalidate()
@@ -851,90 +860,88 @@ def autopoblar_proyecto(grupo, pid, usuarios, fecha_ini, fecha_fin,
         semanas.append(lun)
         lun = lun + timedelta(days=7)
 
-    try:
-        vals = w.get_all_values()
-    except Exception:
-        return vacio
-    existentes = {}                       # (semana, usuario) -> (row_idx0, datos)
-    for i, r in enumerate(vals):
-        if i == 0:                        # cabecera
-            continue
-        r = list(r) + [""] * (5 - len(r))
-        if str(r[1]) != str(grupo):
-            continue
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
-            d = json.loads(r[4] or "{}")
+            vals = w.get_all_values()
         except Exception:
-            d = {}
-        existentes[(str(r[2]), str(r[3]))] = (i, d)
-
-    llenadas = ocupadas = 0
-    updates, nuevas = [], []
-    # ⚠️ v581 · el MAYOR ID en uso, no el número de filas: con `len(vals)`, dos filas
-    # borradas (o dos IDs saltados por `_next_id`) hacían que el siguiente ROS- cayera
-    # sobre uno que EXISTE. Los IDs se ponen abajo, todos de una vez.
-    next_n = 0
-    for _r in vals[1:]:
-        _rid = str(_r[0] if _r else "")
-        if _rid.startswith("ROS-"):
-            try:
-                next_n = max(next_n, int(_rid.split("-")[1]))
-            except Exception:
-                pass
-    for lu in semanas:
-        sem = lu.isoformat()
-        # ⚠️ Los días extra (sáb/dom) NO se rellenan por defecto: la semana normal es
-        # de cinco días y auto-poblar el fin de semana convertiría la excepción en
-        # norma, llenando los sábados de todo el mundo (v390). Pero si en ESA semana
-        # ya hay alguien trabajando ese día, la cuadrilla sí trabaja ese día y dejar
-        # al recién asignado fuera obligaría a añadirlo a mano, persona por persona.
-        # La condición sale del DATO, no de una preferencia que haya que mantener.
-        _dias_sem = list(DIAS) + [
-            d for d in DIAS_EXTRA
-            if any(_norm_cell((dat or {}).get(d))["items"]
-                   for (s, _u), (_i, dat) in existentes.items() if s == sem)]
-        for u in usuarios:
-            idx0, datos = existentes.get((sem, u), (None, {}))
-            datos = dict(datos)
-            cambiado = False
-            for dk in _dias_sem:
-                fdia = lu + timedelta(days=DIAS_TODOS.index(dk))
-                if fdia < ini or fdia > fin:
-                    continue
-                cell = _norm_cell(datos.get(dk))
-                if cell["asigs"]:
-                    if str(pid) not in cell["asigs"]:
-                        ocupadas += 1     # ya tiene asignación(es): no se pisa (solo vacías)
-                    continue
-                datos[dk] = {"items": [{"a": str(pid), "i": "", "f": ""}], "nota": ""}
-                llenadas += 1
-                cambiado = True
-            if not cambiado:
+            return vacio
+        existentes = {}                       # (semana, usuario) -> (row_idx0, datos)
+        for i, r in enumerate(vals):
+            if i == 0:                        # cabecera
                 continue
-            payload = json.dumps(_compact(datos), ensure_ascii=False)
-            if idx0 is not None:
-                updates.append({"range": _a1(idx0 + 1, 5), "values": [[payload]]})
-            else:
-                nuevas.append(["", str(grupo), sem, str(u), payload])
+            r = list(r) + [""] * (5 - len(r))
+            if str(r[1]) != str(grupo):
+                continue
+            try:
+                d = json.loads(r[4] or "{}")
+            except Exception:
+                d = {}
+            existentes[(str(r[2]), str(r[3]))] = (i, d)
 
-    if nuevas:
-        try:
-            from core import hojas
-            _ids = hojas.siguientes_ids_libres("ROS-", next_n, len(nuevas),
-                                               propia=ROSTER_SHEET)
-        except Exception as e:
-            logger.warning("roster: no se pudo comprobar IDs referenciados: %s", e)
-            _ids = [f"ROS-{next_n + k:04d}" for k in range(1, len(nuevas) + 1)]
-        for _f, _rid in zip(nuevas, _ids):
-            _f[0] = _rid
-    try:
-        if updates:
-            w.batch_update(updates, value_input_option="RAW")
+        llenadas = ocupadas = 0
+        updates, nuevas = [], []
+        # ⚠️ v581 · el MAYOR ID en uso, no el número de filas: con `len(vals)`, dos filas
+        # borradas (o dos IDs saltados por `_next_id`) hacían que el siguiente ROS- cayera
+        # sobre uno que EXISTE. Los IDs se ponen abajo, todos de una vez.
+        next_n = 0
+        for _r in vals[1:]:
+            _rid = str(_r[0] if _r else "")
+            if _rid.startswith("ROS-"):
+                try:
+                    next_n = max(next_n, int(_rid.split("-")[1]))
+                except Exception:
+                    pass
+        for lu in semanas:
+            sem = lu.isoformat()
+            # ⚠️ Los días extra (sáb/dom) NO se rellenan por defecto: la semana normal es
+            # de cinco días y auto-poblar el fin de semana convertiría la excepción en
+            # norma, llenando los sábados de todo el mundo (v390). Pero si en ESA semana
+            # ya hay alguien trabajando ese día, la cuadrilla sí trabaja ese día y dejar
+            # al recién asignado fuera obligaría a añadirlo a mano, persona por persona.
+            # La condición sale del DATO, no de una preferencia que haya que mantener.
+            _dias_sem = list(DIAS) + [
+                d for d in DIAS_EXTRA
+                if any(_norm_cell((dat or {}).get(d))["items"]
+                       for (s, _u), (_i, dat) in existentes.items() if s == sem)]
+            for u in usuarios:
+                idx0, datos = existentes.get((sem, u), (None, {}))
+                datos = dict(datos)
+                cambiado = False
+                for dk in _dias_sem:
+                    fdia = lu + timedelta(days=DIAS_TODOS.index(dk))
+                    if fdia < ini or fdia > fin:
+                        continue
+                    cell = _norm_cell(datos.get(dk))
+                    if cell["asigs"]:
+                        if str(pid) not in cell["asigs"]:
+                            ocupadas += 1     # ya tiene asignación(es): no se pisa (solo vacías)
+                        continue
+                    datos[dk] = {"items": [{"a": str(pid), "i": "", "f": ""}], "nota": ""}
+                    llenadas += 1
+                    cambiado = True
+                if not cambiado:
+                    continue
+                payload = json.dumps(_compact(datos), ensure_ascii=False)
+                if idx0 is not None:
+                    updates.append({"range": _a1(idx0 + 1, 5), "values": [[payload]]})
+                else:
+                    nuevas.append(["", str(grupo), sem, str(u), payload])
+
         if nuevas:
-            w.append_rows(nuevas, value_input_option="RAW")
-    except Exception as e:
-        logger.warning("autopoblar_proyecto: %s", e)
-        return vacio
+            from core import hojas
+            # ⚠️ v768 · A16: sin el `except` de los `max + k` (sin la reserva de v654): `siguientes_ids_libres` tiene su red
+            _ids = hojas.siguientes_ids_libres("ROS-", next_n, len(nuevas), propia=ROSTER_SHEET)
+            for _f, _rid in zip(nuevas, _ids):
+                _f[0] = _rid
+        try:
+            if updates:
+                w.batch_update(updates, value_input_option="RAW")
+            if nuevas:
+                w.append_rows(nuevas, value_input_option="RAW")
+        except Exception as e:
+            logger.warning("autopoblar_proyecto: %s", e)
+            return vacio
     _invalidate()
     return {"llenadas": llenadas, "ocupadas": ocupadas,
             "actualizadas": len(updates), "nuevas": len(nuevas), "semanas": len(semanas)}
@@ -955,77 +962,76 @@ def anadir_trabajo(grupo, jid, usuarios, fecha_ini, fecha_fin, h_ini="", h_fin="
         return vacio
     ini0, ini = ini, max(ini, _hoy)
     usuarios = [str(u) for u in usuarios]
-    try:
-        vals = w.get_all_values()
-    except Exception:
-        return vacio
-    existentes, next_n = {}, 0
-    for i, r in enumerate(vals):
-        if i == 0:
-            continue
-        r = list(r) + [""] * (5 - len(r))
-        if str(r[0]).startswith("ROS-"):
-            try:
-                next_n = max(next_n, int(str(r[0]).split("-")[1]))
-            except Exception:
-                pass
-        if str(r[1]) != str(grupo):
-            continue
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
-            d = json.loads(r[4] or "{}")
+            vals = w.get_all_values()
         except Exception:
-            d = {}
-        existentes[(str(r[2]), str(r[3]))] = (i, d)
-    dias = []
-    f = ini
-    while f <= fin and len(dias) < MAX_DIAS_CAMBIO:
-        if f.weekday() < 5 or f in (ini0, fin):
-            dias.append(f)
-        f += timedelta(days=1)
-    anadidas = ya = 0
-    updates, nuevas, tocadas = [], [], {}
-    for u in usuarios:
-        for f in dias:
-            sem = lunes_de(f).isoformat()
-            dk = DIAS_TODOS[f.weekday()]
-            if (sem, u) not in tocadas:
-                idx0, datos = existentes.get((sem, u), (None, {}))
-                tocadas[(sem, u)] = [idx0, dict(datos), False]
-            ent = tocadas[(sem, u)]
-            cell = _norm_cell(ent[1].get(dk))
-            if str(jid) in cell["asigs"]:
-                ya += 1
+            return vacio
+        existentes, next_n = {}, 0
+        for i, r in enumerate(vals):
+            if i == 0:
                 continue
-            items = [{"a": it["asig"], "i": it["ini"], "f": it["fin"]} for it in cell["items"]]
-            items.append({"a": str(jid), "i": str(h_ini or ""), "f": str(h_fin or "")})
-            ent[1][dk] = {"items": items, "nota": cell["nota"]}
-            ent[2] = True
-            anadidas += 1
-    for (sem, u), (idx0, datos, cambiado) in tocadas.items():
-        if not cambiado:
-            continue
-        payload = json.dumps(_compact(datos), ensure_ascii=False)
-        if idx0 is not None:
-            updates.append({"range": _a1(idx0 + 1, 5), "values": [[payload]]})
-        else:
-            nuevas.append(["", str(grupo), sem, u, payload])
-    if nuevas:
-        try:
-            from core import hojas
-            _ids = hojas.siguientes_ids_libres("ROS-", next_n, len(nuevas), propia=ROSTER_SHEET)
-        except Exception as e:
-            logger.warning("roster: no se pudo comprobar IDs referenciados: %s", e)
-            _ids = [f"ROS-{next_n + k:04d}" for k in range(1, len(nuevas) + 1)]
-        for _f, _rid in zip(nuevas, _ids):
-            _f[0] = _rid
-    try:
-        if updates:
-            w.batch_update(updates, value_input_option="RAW")
+            r = list(r) + [""] * (5 - len(r))
+            if str(r[0]).startswith("ROS-"):
+                try:
+                    next_n = max(next_n, int(str(r[0]).split("-")[1]))
+                except Exception:
+                    pass
+            if str(r[1]) != str(grupo):
+                continue
+            try:
+                d = json.loads(r[4] or "{}")
+            except Exception:
+                d = {}
+            existentes[(str(r[2]), str(r[3]))] = (i, d)
+        dias = []
+        f = ini
+        while f <= fin and len(dias) < MAX_DIAS_CAMBIO:
+            if f.weekday() < 5 or f in (ini0, fin):
+                dias.append(f)
+            f += timedelta(days=1)
+        anadidas = ya = 0
+        updates, nuevas, tocadas = [], [], {}
+        for u in usuarios:
+            for f in dias:
+                sem = lunes_de(f).isoformat()
+                dk = DIAS_TODOS[f.weekday()]
+                if (sem, u) not in tocadas:
+                    idx0, datos = existentes.get((sem, u), (None, {}))
+                    tocadas[(sem, u)] = [idx0, dict(datos), False]
+                ent = tocadas[(sem, u)]
+                cell = _norm_cell(ent[1].get(dk))
+                if str(jid) in cell["asigs"]:
+                    ya += 1
+                    continue
+                items = [{"a": it["asig"], "i": it["ini"], "f": it["fin"]} for it in cell["items"]]
+                items.append({"a": str(jid), "i": str(h_ini or ""), "f": str(h_fin or "")})
+                ent[1][dk] = {"items": items, "nota": cell["nota"]}
+                ent[2] = True
+                anadidas += 1
+        for (sem, u), (idx0, datos, cambiado) in tocadas.items():
+            if not cambiado:
+                continue
+            payload = json.dumps(_compact(datos), ensure_ascii=False)
+            if idx0 is not None:
+                updates.append({"range": _a1(idx0 + 1, 5), "values": [[payload]]})
+            else:
+                nuevas.append(["", str(grupo), sem, u, payload])
         if nuevas:
-            w.append_rows(nuevas, value_input_option="RAW")
-    except Exception as e:
-        logger.warning("anadir_trabajo: %s", e)
-        return vacio
+            from core import hojas
+            # ⚠️ v768 · A16: sin el `except` de los `max + k` (sin la reserva de v654): `siguientes_ids_libres` tiene su red
+            _ids = hojas.siguientes_ids_libres("ROS-", next_n, len(nuevas), propia=ROSTER_SHEET)
+            for _f, _rid in zip(nuevas, _ids):
+                _f[0] = _rid
+        try:
+            if updates:
+                w.batch_update(updates, value_input_option="RAW")
+            if nuevas:
+                w.append_rows(nuevas, value_input_option="RAW")
+        except Exception as e:
+            logger.warning("anadir_trabajo: %s", e)
+            return vacio
     _invalidate()
     return {"anadidas": anadidas, "ya": ya, "actualizadas": len(updates), "nuevas": len(nuevas)}
 
@@ -1066,47 +1072,49 @@ def limpiar_proyecto(grupo, pid, usuarios=None, desde=None) -> int:
     if w is None or not pid:
         return 0
     us = set(str(u) for u in usuarios) if usuarios else None
-    try:
-        vals = w.get_all_values()
-    except Exception:
-        return 0
-    updates, quitadas = [], 0
-    for i, r in enumerate(vals):
-        if i == 0:
-            continue
-        r = list(r) + [""] * (5 - len(r))
-        if str(r[1]) != str(grupo):
-            continue
-        if us is not None and str(r[3]) not in us:
-            continue
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
-            datos = json.loads(r[4] or "{}")
+            vals = w.get_all_values()
         except Exception:
-            continue
-        ch = False
-        for dk in list(datos.keys()):
-            if desde is not None:
-                _f = _dia_de_fila(r[2], dk)
-                if _f is None or _f < desde:
-                    continue
-            n = _norm_cell(datos.get(dk))
-            if str(pid) in n["asigs"]:
-                rest = [it for it in n["items"] if it["asig"] != str(pid)]
-                if rest or n["nota"].strip():
-                    datos[dk] = {"items": [{"a": it["asig"], "i": it["ini"], "f": it["fin"]}
-                                          for it in rest], "nota": n["nota"]}
-                else:
-                    datos.pop(dk)
-                ch = True
-                quitadas += 1
-        if ch:
-            updates.append({"range": _a1(i + 1, 5),
-                            "values": [[json.dumps(_compact(datos), ensure_ascii=False)]]})
-    try:
-        if updates:
-            w.batch_update(updates, value_input_option="RAW")
-    except Exception as e:
-        logger.warning("limpiar_proyecto: %s", e)
-        return 0
+            return 0
+        updates, quitadas = [], 0
+        for i, r in enumerate(vals):
+            if i == 0:
+                continue
+            r = list(r) + [""] * (5 - len(r))
+            if str(r[1]) != str(grupo):
+                continue
+            if us is not None and str(r[3]) not in us:
+                continue
+            try:
+                datos = json.loads(r[4] or "{}")
+            except Exception:
+                continue
+            ch = False
+            for dk in list(datos.keys()):
+                if desde is not None:
+                    _f = _dia_de_fila(r[2], dk)
+                    if _f is None or _f < desde:
+                        continue
+                n = _norm_cell(datos.get(dk))
+                if str(pid) in n["asigs"]:
+                    rest = [it for it in n["items"] if it["asig"] != str(pid)]
+                    if rest or n["nota"].strip():
+                        datos[dk] = {"items": [{"a": it["asig"], "i": it["ini"], "f": it["fin"]}
+                                              for it in rest], "nota": n["nota"]}
+                    else:
+                        datos.pop(dk)
+                    ch = True
+                    quitadas += 1
+            if ch:
+                updates.append({"range": _a1(i + 1, 5),
+                                "values": [[json.dumps(_compact(datos), ensure_ascii=False)]]})
+        try:
+            if updates:
+                w.batch_update(updates, value_input_option="RAW")
+        except Exception as e:
+            logger.warning("limpiar_proyecto: %s", e)
+            return 0
     _invalidate()
     return quitadas

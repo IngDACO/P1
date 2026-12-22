@@ -62,10 +62,11 @@ ROTURAS = [
      [('f"{theme.dinero(_amt, 2 if abs(_amt - round(_amt)) > 1e-9 else 0)}")',
        'f"{theme.dinero_html(_amt, 2 if abs(_amt - round(_amt)) > 1e-9 else 0)}")')]),
     # ── los errores ──
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("«Error leyendo» vuelve en los recibos", "core/expenses.py",
      # v670 · re-anclada: `adjuntar` lee la hoja igual (H8 del ciclo 2); esta es la de `delete`
-     [('return False, t("Error reading: {e}", e=e)\n    for i, r in enumerate(recs):\n        if str(r.get("ID", "")) == str(gid):\n            did = ',
-       'return False, f"Error leyendo: {e}"\n    for i, r in enumerate(recs):\n        if str(r.get("ID", "")) == str(gid):\n            did = ')]),
+     [('return False, t("Error reading: {e}", e=e)\n        for i, r in enumerate(recs):\n            if str(r.get("ID", "")) == str(gid):\n                did = ',
+       'return False, f"Error leyendo: {e}"\n        for i, r in enumerate(recs):\n            if str(r.get("ID", "")) == str(gid):\n                did = ')]),
     ("«Error creando grupo» vuelve", "core/auth.py",
      [('return False, t("Error creating the group: {e}", e=e)', 'return False, f"Error creando grupo: {e}"')]),
     ("el mensaje interno vuelve al español", "core/correcciones.py",

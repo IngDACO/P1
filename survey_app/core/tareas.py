@@ -241,11 +241,9 @@ def _next_id(recs) -> str:
         if _v.startswith("TSK-"):
             n = max(n, int(_num(_v[4:]) or 0))
     from core import hojas
-    try:
-        return hojas.siguiente_id_libre("TSK-", n, propia=SHEET)
-    except Exception as e:                       # nunca impedir dar de alta
-        logger.warning("tareas._next_id: %s", e)
-        return "TSK-%04d" % (n + 1)
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    return hojas.siguiente_id_libre("TSK-", n, propia=SHEET)
 
 
 def _frescos(w) -> list:
@@ -291,15 +289,17 @@ def crear(pid, grupo, texto, autor, para="", vence="") -> tuple:
     if w is None:
         return False, timeclock.motivo_sin_hoja()
     try:
-        recs = _frescos(w)
-        if any(str(r.get("ProjectID", "")) == str(pid) and _activa(r) and not hecha(r)
-               and normaliza(r.get("Text")) == normaliza(_txt) for r in recs):
-            return False, t("That task is already on the list.")
-        tid = _next_id(recs)
-        _ahora = clock.now(grupo).strftime("%Y-%m-%d %H:%M:%S")
-        # ⚠️ La fila ENTERA, posicional (v363): lo de «hecha» y «borrada» nace vacío.
-        w.append_row([tid, str(grupo or ""), str(pid), _txt, str(autor or ""), _ahora,
-                      "", "", "", "", "", "", _para, _vence], value_input_option="RAW")
+        from core import hojas
+        with hojas.cerrojo(w):                # v768 · D3 (AAL05): la comprobación de «ya está» y el alta, juntas (`hojas.cerrojo`)
+            recs = _frescos(w)
+            if any(str(r.get("ProjectID", "")) == str(pid) and _activa(r) and not hecha(r)
+                   and normaliza(r.get("Text")) == normaliza(_txt) for r in recs):
+                return False, t("That task is already on the list.")
+            tid = _next_id(recs)
+            _ahora = clock.now(grupo).strftime("%Y-%m-%d %H:%M:%S")
+            # ⚠️ La fila ENTERA, posicional (v363): lo de «hecha» y «borrada» nace vacío.
+            w.append_row([tid, str(grupo or ""), str(pid), _txt, str(autor or ""), _ahora,
+                          "", "", "", "", "", "", _para, _vence], value_input_option="RAW")
     except Exception as e:
         logger.warning("tareas.crear(%s): %s", pid, e)
         return False, timeclock.motivo_sin_hoja()
@@ -322,27 +322,29 @@ def marcar(tid, pid, hecho, quien) -> tuple:
     w = _ws()
     if w is None:
         return False, timeclock.motivo_sin_hoja()
-    try:
-        recs = _frescos(w)
-    except Exception as e:
-        logger.warning("tareas.marcar(%s): %s", tid, e)
-        return False, timeclock.motivo_sin_hoja()
-    fila, r = _fila(recs, tid, pid)
-    if fila is None or not _activa(r):
-        return False, t("That task is no longer on the list.")
-    if hecha(r) == bool(hecho):
-        return True, ""
-    from core.num import col_letter
-    _ahora = clock.now(r.get("Group")).strftime("%Y-%m-%d %H:%M:%S") if hecho else ""
-    try:
-        w.batch_update([
-            {"range": "%s%d" % (col_letter(_COL["Done"]), fila), "values": [[HECHA if hecho else ""]]},
-            {"range": "%s%d" % (col_letter(_COL["DoneBy"]), fila), "values": [[str(quien) if hecho else ""]]},
-            {"range": "%s%d" % (col_letter(_COL["DoneAt"]), fila), "values": [[_ahora]]},
-        ], value_input_option="RAW")
-    except Exception as e:
-        logger.warning("tareas.marcar(%s): %s", tid, e)
-        return False, timeclock.motivo_sin_hoja()
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            recs = _frescos(w)
+        except Exception as e:
+            logger.warning("tareas.marcar(%s): %s", tid, e)
+            return False, timeclock.motivo_sin_hoja()
+        fila, r = _fila(recs, tid, pid)
+        if fila is None or not _activa(r):
+            return False, t("That task is no longer on the list.")
+        if hecha(r) == bool(hecho):
+            return True, ""
+        from core.num import col_letter
+        _ahora = clock.now(r.get("Group")).strftime("%Y-%m-%d %H:%M:%S") if hecho else ""
+        try:
+            w.batch_update([
+                {"range": "%s%d" % (col_letter(_COL["Done"]), fila), "values": [[HECHA if hecho else ""]]},
+                {"range": "%s%d" % (col_letter(_COL["DoneBy"]), fila), "values": [[str(quien) if hecho else ""]]},
+                {"range": "%s%d" % (col_letter(_COL["DoneAt"]), fila), "values": [[_ahora]]},
+            ], value_input_option="RAW")
+        except Exception as e:
+            logger.warning("tareas.marcar(%s): %s", tid, e)
+            return False, timeclock.motivo_sin_hoja()
     _invalidate()
     if not hecho:
         # ⚠️ v744 · B1 (R07 de Codex): reabrir borraba quién la hizo y cuándo, y nadie sabía quién la había reabierto.
@@ -384,27 +386,29 @@ def borrar(tid, pid, quien, gestor) -> tuple:
     w = _ws()
     if w is None:
         return False, timeclock.motivo_sin_hoja()
-    try:
-        recs = _frescos(w)
-    except Exception as e:
-        logger.warning("tareas.borrar(%s): %s", tid, e)
-        return False, timeclock.motivo_sin_hoja()
-    fila, r = _fila(recs, tid, pid)
-    if fila is None or not _activa(r):
-        return False, t("That task is no longer on the list.")
-    if not puede_borrar(r, quien, gestor):
-        return False, t("Only the person who wrote it (or the office) can delete it.")
-    from core.num import col_letter
-    _ahora = clock.now(r.get("Group")).strftime("%Y-%m-%d %H:%M:%S")
-    try:
-        w.batch_update([
-            {"range": "%s%d" % (col_letter(_COL["Active"]), fila), "values": [["NO"]]},
-            {"range": "%s%d" % (col_letter(_COL["DeletedBy"]), fila), "values": [[str(quien)]]},
-            {"range": "%s%d" % (col_letter(_COL["DeletedAt"]), fila), "values": [[_ahora]]},
-        ], value_input_option="RAW")
-    except Exception as e:
-        logger.warning("tareas.borrar(%s): %s", tid, e)
-        return False, timeclock.motivo_sin_hoja()
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            recs = _frescos(w)
+        except Exception as e:
+            logger.warning("tareas.borrar(%s): %s", tid, e)
+            return False, timeclock.motivo_sin_hoja()
+        fila, r = _fila(recs, tid, pid)
+        if fila is None or not _activa(r):
+            return False, t("That task is no longer on the list.")
+        if not puede_borrar(r, quien, gestor):
+            return False, t("Only the person who wrote it (or the office) can delete it.")
+        from core.num import col_letter
+        _ahora = clock.now(r.get("Group")).strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            w.batch_update([
+                {"range": "%s%d" % (col_letter(_COL["Active"]), fila), "values": [["NO"]]},
+                {"range": "%s%d" % (col_letter(_COL["DeletedBy"]), fila), "values": [[str(quien)]]},
+                {"range": "%s%d" % (col_letter(_COL["DeletedAt"]), fila), "values": [[_ahora]]},
+            ], value_input_option="RAW")
+        except Exception as e:
+            logger.warning("tareas.borrar(%s): %s", tid, e)
+            return False, timeclock.motivo_sin_hoja()
     _invalidate()
     return True, t("Task deleted.")
 
@@ -416,11 +420,9 @@ def _next_id_com(recs) -> str:
         if _v.startswith("TKC-"):
             n = max(n, int(_num(_v[4:]) or 0))
     from core import hojas
-    try:
-        return hojas.siguiente_id_libre("TKC-", n, propia=SHEET_COM)
-    except Exception as e:                       # nunca impedir comentar
-        logger.warning("tareas._next_id_com: %s", e)
-        return "TKC-%04d" % (n + 1)
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    return hojas.siguiente_id_libre("TKC-", n, propia=SHEET_COM)
 
 
 def comentar(tid, pid, grupo, texto, autor, unico=True) -> tuple:
@@ -447,17 +449,19 @@ def comentar(tid, pid, grupo, texto, autor, unico=True) -> tuple:
         wc = _ws_com()
         if wc is None:
             return False, timeclock.motivo_sin_hoja()
-        recs = _frescos(wc)
-        _ya = next((c for c in recs if str(c.get("TaskID", "")) == str(tid) and _activa(c)
-                    and str(c.get("CreatedBy", "")) == str(autor)
-                    and normaliza(c.get("Text")) == normaliza(_txt)), None) if unico else None
-        if _ya is not None:
-            return True, str(_ya.get("ID", ""))
-        cid = _next_id_com(recs)
-        _ahora = clock.now(grupo).strftime("%Y-%m-%d %H:%M:%S")
-        # ⚠️ La fila ENTERA, posicional (v363): lo de «borrado» nace vacío.
-        wc.append_row([cid, str(grupo or ""), str(pid), str(tid), _txt, str(autor or ""), _ahora,
-                       "", "", ""], value_input_option="RAW")
+        from core import hojas
+        with hojas.cerrojo(wc):                # v768 · D3 (AAL05): la comprobación de «ya está» y el alta, juntas (`hojas.cerrojo`)
+            recs = _frescos(wc)
+            _ya = next((c for c in recs if str(c.get("TaskID", "")) == str(tid) and _activa(c)
+                        and str(c.get("CreatedBy", "")) == str(autor)
+                        and normaliza(c.get("Text")) == normaliza(_txt)), None) if unico else None
+            if _ya is not None:
+                return True, str(_ya.get("ID", ""))
+            cid = _next_id_com(recs)
+            _ahora = clock.now(grupo).strftime("%Y-%m-%d %H:%M:%S")
+            # ⚠️ La fila ENTERA, posicional (v363): lo de «borrado» nace vacío.
+            wc.append_row([cid, str(grupo or ""), str(pid), str(tid), _txt, str(autor or ""), _ahora,
+                           "", "", ""], value_input_option="RAW")
     except Exception as e:
         logger.warning("tareas.comentar(%s): %s", tid, e)
         return False, timeclock.motivo_sin_hoja()
@@ -471,27 +475,29 @@ def borrar_comentario(cid, pid, quien, gestor) -> tuple:
     wc = _ws_com()
     if wc is None:
         return False, timeclock.motivo_sin_hoja()
-    try:
-        recs = _frescos(wc)
-    except Exception as e:
-        logger.warning("tareas.borrar_comentario(%s): %s", cid, e)
-        return False, timeclock.motivo_sin_hoja()
-    fila, r = _fila(recs, cid, pid)
-    if fila is None or not _activa(r):
-        return False, t("That comment is no longer there.")
-    if not puede_borrar(r, quien, gestor):
-        return False, t("Only the person who wrote it (or the office) can delete it.")
-    from core.num import col_letter
-    _ahora = clock.now(r.get("Group")).strftime("%Y-%m-%d %H:%M:%S")
-    try:
-        wc.batch_update([
-            {"range": "%s%d" % (col_letter(_COL_COM["Active"]), fila), "values": [["NO"]]},
-            {"range": "%s%d" % (col_letter(_COL_COM["DeletedBy"]), fila), "values": [[str(quien)]]},
-            {"range": "%s%d" % (col_letter(_COL_COM["DeletedAt"]), fila), "values": [[_ahora]]},
-        ], value_input_option="RAW")
-    except Exception as e:
-        logger.warning("tareas.borrar_comentario(%s): %s", cid, e)
-        return False, timeclock.motivo_sin_hoja()
+    from core import hojas
+    with hojas.cerrojo(wc):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            recs = _frescos(wc)
+        except Exception as e:
+            logger.warning("tareas.borrar_comentario(%s): %s", cid, e)
+            return False, timeclock.motivo_sin_hoja()
+        fila, r = _fila(recs, cid, pid)
+        if fila is None or not _activa(r):
+            return False, t("That comment is no longer there.")
+        if not puede_borrar(r, quien, gestor):
+            return False, t("Only the person who wrote it (or the office) can delete it.")
+        from core.num import col_letter
+        _ahora = clock.now(r.get("Group")).strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            wc.batch_update([
+                {"range": "%s%d" % (col_letter(_COL_COM["Active"]), fila), "values": [["NO"]]},
+                {"range": "%s%d" % (col_letter(_COL_COM["DeletedBy"]), fila), "values": [[str(quien)]]},
+                {"range": "%s%d" % (col_letter(_COL_COM["DeletedAt"]), fila), "values": [[_ahora]]},
+            ], value_input_option="RAW")
+        except Exception as e:
+            logger.warning("tareas.borrar_comentario(%s): %s", cid, e)
+            return False, timeclock.motivo_sin_hoja()
     _invalidate_com()
     return True, t("Comment deleted.")
 
@@ -505,18 +511,24 @@ def _borrar_comentarios_de_obra(pid) -> int:
         wc = _ws_com()
         if wc is None:
             return 0
-        filas = [i + 2 for i, c in enumerate(_frescos(wc)) if str(c.get("ProjectID", "")) == str(pid)]
     except Exception as e:
         logger.warning("tareas._borrar_comentarios_de_obra(%s): %s", pid, e)
         return 0
-    n = 0
-    for fila in sorted(filas, reverse=True):      # de abajo arriba, como `borrar_de_obra`
+    from core import hojas
+    with hojas.cerrojo(wc):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
-            wc.delete_rows(fila)
-            n += 1
+            filas = [i + 2 for i, c in enumerate(_frescos(wc)) if str(c.get("ProjectID", "")) == str(pid)]
         except Exception as e:
             logger.warning("tareas._borrar_comentarios_de_obra(%s): %s", pid, e)
-            break
+            return 0
+        n = 0
+        for fila in sorted(filas, reverse=True):      # de abajo arriba, como `borrar_de_obra`
+            try:
+                wc.delete_rows(fila)
+                n += 1
+            except Exception as e:
+                logger.warning("tareas._borrar_comentarios_de_obra(%s): %s", pid, e)
+                break
     if n:
         _invalidate_com()
     return n
@@ -530,21 +542,23 @@ def borrar_de_obra(pid) -> int:
     w = _ws()
     if w is None:
         return 0
-    try:
-        recs = _frescos(w)
-    except Exception as e:
-        logger.warning("tareas.borrar_de_obra(%s): %s", pid, e)
-        return 0
-    # ⚠️ De abajo arriba: borrar por índice desplaza todo lo que va debajo.
-    filas = [i + 2 for i, r in enumerate(recs) if str(r.get("ProjectID", "")) == str(pid)]
-    n = 0
-    for fila in sorted(filas, reverse=True):
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
-            w.delete_rows(fila)
-            n += 1
+            recs = _frescos(w)
         except Exception as e:
             logger.warning("tareas.borrar_de_obra(%s): %s", pid, e)
-            break
+            return 0
+        # ⚠️ De abajo arriba: borrar por índice desplaza todo lo que va debajo.
+        filas = [i + 2 for i, r in enumerate(recs) if str(r.get("ProjectID", "")) == str(pid)]
+        n = 0
+        for fila in sorted(filas, reverse=True):
+            try:
+                w.delete_rows(fila)
+                n += 1
+            except Exception as e:
+                logger.warning("tareas.borrar_de_obra(%s): %s", pid, e)
+                break
     if n:
         _invalidate()
     _borrar_comentarios_de_obra(pid)

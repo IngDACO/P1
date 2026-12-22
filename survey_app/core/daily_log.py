@@ -198,11 +198,9 @@ def _next_id(recs) -> str:
         if _v.startswith("LOG-"):
             n = max(n, int(_num(_v[4:]) or 0))
     from core import hojas
-    try:
-        return hojas.siguiente_id_libre("LOG-", n, propia=SHEET)
-    except Exception as e:                       # nunca impedir dar de alta
-        logger.warning("daily_log._next_id: %s", e)
-        return "LOG-%04d" % (n + 1)
+    # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
+    # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
+    return hojas.siguiente_id_libre("LOG-", n, propia=SHEET)
 
 
 def crear(pid, grupo, texto, autor, dia=None, origen=MANUAL) -> tuple:
@@ -261,29 +259,31 @@ def borrar(log_id, quien) -> tuple:
     w = _ws()
     if w is None:
         return False, timeclock.motivo_sin_hoja()
-    try:
-        recs = columnas.canonizar(
-            w.get_all_records(numericise_ignore=["all"]))
-    except Exception as e:
-        logger.warning("daily_log.borrar(%s): %s", log_id, e)
-        return False, timeclock.motivo_sin_hoja()
-
-    for i, r in enumerate(recs):
-        if str(r.get("ID", "")) != str(log_id):
-            continue
-        if str(r.get("Author", "")) != str(quien):
-            return False, t("Only the person who wrote it can delete it.")
-        _hoy = clock.now(r.get("Group")).strftime("%Y-%m-%d")
-        if str(r.get("Date", "")) != _hoy:
-            return False, t("A log from another day can no longer be deleted. "
-                            "Add a new one correcting it instead.")
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
-            w.delete_rows(i + 2)
+            recs = columnas.canonizar(
+                w.get_all_records(numericise_ignore=["all"]))
         except Exception as e:
             logger.warning("daily_log.borrar(%s): %s", log_id, e)
             return False, timeclock.motivo_sin_hoja()
-        _invalidate()
-        return True, t("Daily log deleted.")
+
+        for i, r in enumerate(recs):
+            if str(r.get("ID", "")) != str(log_id):
+                continue
+            if str(r.get("Author", "")) != str(quien):
+                return False, t("Only the person who wrote it can delete it.")
+            _hoy = clock.now(r.get("Group")).strftime("%Y-%m-%d")
+            if str(r.get("Date", "")) != _hoy:
+                return False, t("A log from another day can no longer be deleted. "
+                                "Add a new one correcting it instead.")
+            try:
+                w.delete_rows(i + 2)
+            except Exception as e:
+                logger.warning("daily_log.borrar(%s): %s", log_id, e)
+                return False, timeclock.motivo_sin_hoja()
+            _invalidate()
+            return True, t("Daily log deleted.")
     return False, t("Daily log not found.")
 
 
@@ -348,36 +348,38 @@ def marcar_revisado(log_id, quien, propuestas="", oficina="") -> tuple:
     w = _ws()
     if w is None:
         return False, timeclock.motivo_sin_hoja()
-    try:
-        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-    except Exception as e:
-        logger.warning("daily_log.marcar_revisado(%s): %s", log_id, e)
-        return False, timeclock.motivo_sin_hoja()
-    for i, r in enumerate(recs):
-        if str(r.get("ID", "")) != str(log_id):
-            continue
-        if revisado(r):
-            # v646 · ya lo revisó otro (su autor o la oficina): no se pisa quién ni lo acreditado
-            return False, t("This log was already reviewed.")
-        if str(r.get("Author", "")) != str(quien) and not (
-                oficina and str(r.get("Group", "")) == str(oficina)
-                and para_la_oficina(r, clock.today(r.get("Group")))):
-            return False, t("Only the person who wrote it can review its proposals.")
-        from core.num import col_letter
-        _ahora = clock.now(r.get("Group")).strftime("%Y-%m-%d %H:%M:%S")
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
-            w.batch_update([
-                {"range": "%s%d" % (col_letter(_COL["Reviewed"]), i + 2), "values": [[_ahora]]},
-                {"range": "%s%d" % (col_letter(_COL["ReviewedBy"]), i + 2),
-                 "values": [[str(quien)]]},
-                {"range": "%s%d" % (col_letter(_COL["Proposals"]), i + 2),
-                 "values": [[str(propuestas or "")]]},
-            ], value_input_option="RAW")
+            recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
         except Exception as e:
             logger.warning("daily_log.marcar_revisado(%s): %s", log_id, e)
             return False, timeclock.motivo_sin_hoja()
-        _invalidate()
-        return True, t("Reviewed.")
+        for i, r in enumerate(recs):
+            if str(r.get("ID", "")) != str(log_id):
+                continue
+            if revisado(r):
+                # v646 · ya lo revisó otro (su autor o la oficina): no se pisa quién ni lo acreditado
+                return False, t("This log was already reviewed.")
+            if str(r.get("Author", "")) != str(quien) and not (
+                    oficina and str(r.get("Group", "")) == str(oficina)
+                    and para_la_oficina(r, clock.today(r.get("Group")))):
+                return False, t("Only the person who wrote it can review its proposals.")
+            from core.num import col_letter
+            _ahora = clock.now(r.get("Group")).strftime("%Y-%m-%d %H:%M:%S")
+            try:
+                w.batch_update([
+                    {"range": "%s%d" % (col_letter(_COL["Reviewed"]), i + 2), "values": [[_ahora]]},
+                    {"range": "%s%d" % (col_letter(_COL["ReviewedBy"]), i + 2),
+                     "values": [[str(quien)]]},
+                    {"range": "%s%d" % (col_letter(_COL["Proposals"]), i + 2),
+                     "values": [[str(propuestas or "")]]},
+                ], value_input_option="RAW")
+            except Exception as e:
+                logger.warning("daily_log.marcar_revisado(%s): %s", log_id, e)
+                return False, timeclock.motivo_sin_hoja()
+            _invalidate()
+            return True, t("Reviewed.")
     return False, t("Daily log not found.")
 
 
@@ -393,22 +395,24 @@ def guardar_lecturas(lecturas) -> tuple:
     w = _ws()
     if w is None:
         return False, 0
-    try:
-        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
-    except Exception as e:
-        logger.warning("daily_log.guardar_lecturas: %s", e)
-        return False, 0
-    from core.num import col_letter
-    _c = col_letter(_COL["Reading"])
-    lote = [{"range": "%s%d" % (_c, i + 2), "values": [[str(lecturas[str(r.get("ID", ""))])]]}
-            for i, r in enumerate(recs) if str(r.get("ID", "")) in lecturas]
-    if not lote:
-        return False, 0
-    try:
-        w.batch_update(lote, value_input_option="RAW")
-    except Exception as e:
-        logger.warning("daily_log.guardar_lecturas: %s", e)
-        return False, 0
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
+        try:
+            recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+        except Exception as e:
+            logger.warning("daily_log.guardar_lecturas: %s", e)
+            return False, 0
+        from core.num import col_letter
+        _c = col_letter(_COL["Reading"])
+        lote = [{"range": "%s%d" % (_c, i + 2), "values": [[str(lecturas[str(r.get("ID", ""))])]]}
+                for i, r in enumerate(recs) if str(r.get("ID", "")) in lecturas]
+        if not lote:
+            return False, 0
+        try:
+            w.batch_update(lote, value_input_option="RAW")
+        except Exception as e:
+            logger.warning("daily_log.guardar_lecturas: %s", e)
+            return False, 0
     _invalidate()
     return True, len(lote)
 
@@ -424,22 +428,24 @@ def borrar_de_obra(pid) -> int:
     w = _ws()
     if w is None:
         return 0
-    try:
-        recs = columnas.canonizar(
-            w.get_all_records(numericise_ignore=["all"]))
-    except Exception as e:
-        logger.warning("daily_log.borrar_de_obra(%s): %s", pid, e)
-        return 0
-    # ⚠️ De abajo arriba: borrar por índice desplaza todo lo que va debajo.
-    filas = [i + 2 for i, r in enumerate(recs)
-             if str(r.get("ProjectID", "")) == str(pid)]
-    n = 0
-    for fila in sorted(filas, reverse=True):
+    from core import hojas
+    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
-            w.delete_rows(fila)
-            n += 1
+            recs = columnas.canonizar(
+                w.get_all_records(numericise_ignore=["all"]))
         except Exception as e:
-            logger.warning("daily_log.borrar_de_obra(%s) fila %s: %s", pid, fila, e)
+            logger.warning("daily_log.borrar_de_obra(%s): %s", pid, e)
+            return 0
+        # ⚠️ De abajo arriba: borrar por índice desplaza todo lo que va debajo.
+        filas = [i + 2 for i, r in enumerate(recs)
+                 if str(r.get("ProjectID", "")) == str(pid)]
+        n = 0
+        for fila in sorted(filas, reverse=True):
+            try:
+                w.delete_rows(fila)
+                n += 1
+            except Exception as e:
+                logger.warning("daily_log.borrar_de_obra(%s) fila %s: %s", pid, fila, e)
     if n:
         _invalidate()
     return n

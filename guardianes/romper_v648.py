@@ -23,13 +23,15 @@ ROTURAS = [
     ("⚠️ fuera del lote de lectura", HJ, [("""    "DailySummary",\n""", "")]),
     ("⚠️ el lector de Home la crea", RE, [("""    return hojas.registros(SHEET) or []\n""", """    return hojas.registros(SHEET, HEADERS) or []\n""")]),
     # ── Pedirlo y dejarlo ──
-    ("⚠️ se decide dónde escribir con la caché", RE, [("""        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))\n        ahora = clock.now(grupo).strftime""",
-                                                         """        recs = list(_records())\n        ahora = clock.now(grupo).strftime""")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
+    ("⚠️ se decide dónde escribir con la caché", RE, [('            recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))\n            ahora = clock.now(grupo).strftime',
+                                                         '            recs = list(_records())\n            ahora = clock.now(grupo).strftime')]),
     ("⚠️ una fila nueva cada vez (se duplica)", RE, [("""        fila = next((i + 2 for i, r in enumerate(recs) if _es(r, grupo, usuario)), None)\n""", """        fila = None\n""")]),
     ("la persona, distinguiendo mayúsculas", RE, [("""            and str(r.get("User", "")).strip().lower() == str(usuario or "").strip().lower())""",
                                                    """            and str(r.get("User", "")).strip() == str(usuario or "").strip())""")]),
     ("⚠️ quitarlo no lo quita", RE, [(""""Active": SI if si else "NO",""", """"Active": SI,""")]),
-    ("«desde» no se renueva al volver", RE, [("""            if si and not _activa(recs[fila - 2]):\n                _c["Since"] = ahora\n""", "")]),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
+    ("«desde» no se renueva al volver", RE, [('                if si and not _activa(recs[fila - 2]):\n                    _c["Since"] = ahora\n', '')]),
     ("⚠️ sin usuario, escribe", RE, [("""    if not str(usuario or "").strip() or not str(grupo or "").strip():\n        return False, t("Sign in again to change this.")\n""", "")]),
     ("un idioma raro pasa", RE, [("""    idioma = idioma if idioma in IDIOMAS else IDIOMAS[0]\n""", "")]),
     # ── Cuándo ──

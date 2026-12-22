@@ -34,12 +34,14 @@ ROTURAS = [
     ("remapear conserva la referencia que ya no existe", "core/plan.py",
      "nuevos = [(mapa[o], lag) for o, lag in parse(crudo) if o in mapa]",
      "nuevos = [(mapa.get(o, o), lag) for o, lag in parse(crudo)]"),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("el mapa sale SOLO de los edits (el fallo real)", "core/projects.py",
-     "    mapa = {}\n    for r in recs:",
-     "    mapa = {}\n    for r in []:"),
+     '        mapa = {}\n        for r in recs:',
+     '        mapa = {}\n        for r in []:'),
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("limpiar_predecesoras no hace nada", "core/projects.py",
-     "        if batch:\n            aws.batch_update(batch, value_input_option=\"RAW\")\n            _invalidate()",
-     "        if False:\n            aws.batch_update(batch, value_input_option=\"RAW\")\n            _invalidate()"),
+     '            if batch:\n                aws.batch_update(batch, value_input_option="RAW")\n                _invalidate()',
+     '            if False:\n                aws.batch_update(batch, value_input_option="RAW")\n                _invalidate()'),
     ("la columna nueva se cuela en MEDIO de la cabecera", "core/projects.py",
      '"ActualStartDate", "ActualEndDate", "Note",',
      '"ActualStartDate", "Predecessors", "ActualEndDate", "Note",'),

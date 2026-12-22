@@ -31,14 +31,11 @@ ROTURAS = [
      '# v502 sin valor en la fila:'),
 
     # ── el guardado: lo que no viaja, no se toca ──
+    # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ('⚠️ el responsable se escribe SIEMPRE (un guardado parcial lo BORRA)',
      "core/projects.py",
-     'if field in e and field in _ACOL:' + N +
-     '                batch.append({"range": f"{_col_letter(_ACOL[field])}{row}",' + N +
-     '                              "values": [[str(e[field])]]})',
-     'if field in _ACOL:' + N +
-     '                batch.append({"range": f"{_col_letter(_ACOL[field])}{row}",' + N +
-     '                              "values": [[str(e.get(field, ""))]]})'),
+     'if field in e and field in _ACOL:\n                    batch.append({"range": f"{_col_letter(_ACOL[field])}{row}",\n                                  "values": [[str(e[field])]]})',
+     'if field in _ACOL:\n                    batch.append({"range": f"{_col_letter(_ACOL[field])}{row}",\n                                  "values": [[str(e.get(field, ""))]]})'),
     ('«Owner» se cae del bucle de guardado (no se guarda nunca)', "core/projects.py",
      '("Name", "DurationDays", "Weight", "Order", "Owner")',
      '("Name", "DurationDays", "Weight", "Order")'),

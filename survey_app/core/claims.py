@@ -380,15 +380,10 @@ def calcular(pid, grupo, pct=None, prj=None) -> dict:
 def _siguiente(hoja, headers, pid) -> int:
     """El siguiente número DENTRO de la obra, leyendo FRESCO (nunca de la caché: un
     número sacado de datos de hasta 120 s duplica documentos, v323)."""
-    w = _ws(hoja, headers)
-    if w is None:
-        return 1
-    try:
-        from core import columnas, valores
-        recs = valores.canonizar(columnas.canonizar(
-            w.get_all_records(numericise_ignore=["all"])), hoja)
-    except Exception:
-        return 1
+    from core import hojas
+    # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
+    # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
+    recs = hojas.filas_para_id(_ws(hoja, headers), hoja)
     _n = [int(_num(r.get("Number"))) for r in recs
           if str(r.get("ProjectID", "")) == str(pid)]
     return (max(_n) + 1) if _n else 1
@@ -402,16 +397,23 @@ def crear_variacion(pid, grupo, descripcion, importe, nota="", creado_por="") ->
         return False, t("Describe the variation.")
     # ⚠️ Un importe de 0 se admite (una variación puede no cambiar el precio y sí el
     # alcance), pero uno NEGATIVO también: es una reducción de alcance, y en obra existe.
-    n = _siguiente(VARIACIONES, V_HEADERS, pid)
-    try:
-        w.append_row([f"VAR-{pid}-{n:03d}", str(grupo), str(pid), str(n),
-                      clock.now(grupo).strftime("%Y-%m-%d"), str(descripcion).strip(),
-                      str(_num(importe)), PROPUESTA, "", "", str(nota), str(creado_por),
-                      clock.now(grupo).strftime("%Y-%m-%d %H:%M")],
-                     value_input_option="RAW")
-    except Exception as e:
-        return False, f"{t('Error saving the variation')}: {e}"
-    _invalidate()
+    from core import hojas
+    # ⚠️ v768 · D3 (Codex AAL05): el número (leído FRESCO) y la fila, juntos bajo el cerrojo de la hoja: dos variaciones
+    # a la vez salían con el mismo número.
+    with hojas.cerrojo(w):
+        try:
+            n = _siguiente(VARIACIONES, V_HEADERS, pid)
+        except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+            return False, hojas.aviso_sin_ids()
+        try:
+            w.append_row([f"VAR-{pid}-{n:03d}", str(grupo), str(pid), str(n),
+                          clock.now(grupo).strftime("%Y-%m-%d"), str(descripcion).strip(),
+                          str(_num(importe)), PROPUESTA, "", "", str(nota), str(creado_por),
+                          clock.now(grupo).strftime("%Y-%m-%d %H:%M")],
+                         value_input_option="RAW")
+        except Exception as e:
+            return False, f"{t('Error saving the variation')}: {e}"
+        _invalidate()
     return True, "%s %d %s" % (t("Variation"), n, t("recorded."))
 
 
@@ -444,31 +446,39 @@ def crear_reclamacion(pid, grupo, pct=None, periodo_hasta="", nota="",
     w = _ws(RECLAMACIONES, C_HEADERS)
     if w is None:
         return False, _motivo_sin_hoja()
-    _leer_fresco()                              # v710 · lo que se factura, con la hoja de AHORA
-    d = calcular(pid, grupo, pct, prj)
-    if not d["hay_contrato"]:
-        return False, t("This project has no accepted quote, so there is no contract value "
-                        "to claim against.")
-    if d["bruto"] <= 0:
-        return False, t("There is nothing new to claim: the work done has already been "
-                        "claimed in full.")
-    _no = no_se_emite(d)
-    if _no:
-        return False, _no
-    n = _siguiente(RECLAMACIONES, C_HEADERS, pid)
-    _cid_n = f"CLM-{pid}-{n:03d}"
-    try:
-        w.append_row([_cid_n, str(grupo), str(pid), str(n),
-                      clock.now(grupo).strftime("%Y-%m-%d"), str(periodo_hasta or ""),
-                      str(d["pct"]), str(d["contrato"]), str(d["variaciones"]),
-                      str(d["hecho"]), str(d["antes"]), str(d["retencion_pct"]),
-                      str(d["retencion"]), str(d["bruto"]), EMITIDA, str(nota),
-                      str(creado_por), clock.now(grupo).strftime("%Y-%m-%d %H:%M"),
-                      PROGRESO],                  # v510: clase de documento
-                     value_input_option="RAW")
-    except Exception as e:
-        return False, f"{t('Error saving the claim')}: {e}"
-    _invalidate()
+    from core import hojas
+    # ⚠️ v768 · D3 (Codex AAL05/ABL03): lo que decide el importe (leído FRESCO), el número y la fila, juntos bajo el
+    # cerrojo de la hoja: dos emisiones a la vez partían del mismo «ya reclamado» y facturaban dos veces lo mismo, con el
+    # mismo número. La factura va después, fuera: la segunda ya ve la primera y no queda nada que reclamar.
+    with hojas.cerrojo(w):
+        _leer_fresco()                              # v710 · lo que se factura, con la hoja de AHORA
+        d = calcular(pid, grupo, pct, prj)
+        if not d["hay_contrato"]:
+            return False, t("This project has no accepted quote, so there is no contract value "
+                            "to claim against.")
+        if d["bruto"] <= 0:
+            return False, t("There is nothing new to claim: the work done has already been "
+                            "claimed in full.")
+        _no = no_se_emite(d)
+        if _no:
+            return False, _no
+        try:
+            n = _siguiente(RECLAMACIONES, C_HEADERS, pid)
+        except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+            return False, hojas.aviso_sin_ids()
+        _cid_n = f"CLM-{pid}-{n:03d}"
+        try:
+            w.append_row([_cid_n, str(grupo), str(pid), str(n),
+                          clock.now(grupo).strftime("%Y-%m-%d"), str(periodo_hasta or ""),
+                          str(d["pct"]), str(d["contrato"]), str(d["variaciones"]),
+                          str(d["hecho"]), str(d["antes"]), str(d["retencion_pct"]),
+                          str(d["retencion"]), str(d["bruto"]), EMITIDA, str(nota),
+                          str(creado_por), clock.now(grupo).strftime("%Y-%m-%d %H:%M"),
+                          PROGRESO],                  # v510: clase de documento
+                         value_input_option="RAW")
+        except Exception as e:
+            return False, f"{t('Error saving the claim')}: {e}"
+        _invalidate()
     # v702 · D3: SU factura (Progress Claim / Tax Invoice): el valor de este periodo, menos el depósito que se
     # recupera y menos la retención. Así cuenta como facturado y como «por cobrar», y viaja a Xero como las demás.
     _nom = _nombre_obra(pid, prj)
@@ -594,42 +604,49 @@ def crear_liberacion(pid, grupo, importe=None, nota="", creado_por="", prj=None)
     w = _ws(RECLAMACIONES, C_HEADERS)
     if w is None:
         return False, _motivo_sin_hoja()
-    _leer_fresco()                              # v710 · lo retenido, con la hoja de AHORA
-    _ok, _motivo = puede_liberar(pid, prj)
-    if not _ok:
-        return False, _motivo
-    _pend = retenido(pid)["pendiente"]
-    _imp = _pend if importe in (None, "") else round(_num(importe), 2)
-    if _imp <= 0:
-        return False, t("The amount to release must be greater than 0.")
-    # ⚠️ Nunca más de lo retenido: pedir de vuelta dinero que nunca se retuvo no es una
-    # liberación, es una factura — otro documento, con otro impuesto y otras consecuencias.
-    if _imp > _pend:
-        return False, t("You cannot release {amount} when only {held} is being held.",
-                        amount=_dinero(_imp, escapado=True), held=_dinero(_pend, escapado=True))   # v672 · H14
-    # El último documento manda sus cifras de obra: una liberación NO añade trabajo
-    # ejecutado, así que repite las de la última reclamación en vez de inventar un 0
-    # que luego se leería como si la obra hubiese retrocedido.
-    _ult = [r for r in reclamaciones(pid) if not es_liberacion(r)]
-    _prev = _ult[-1] if _ult else {}
-    n = _siguiente(RECLAMACIONES, C_HEADERS, pid)
-    _cid_n = f"CLM-{pid}-{n:03d}"
-    try:
-        w.append_row([_cid_n, str(grupo), str(pid), str(n),
-                      clock.now(grupo).strftime("%Y-%m-%d"), "",
-                      str(_num(_prev.get("PctComplete")) or 100.0),
-                      str(_num(_prev.get("ContractValue"))),
-                      str(_num(_prev.get("VariationsValue"))),
-                      str(_num(_prev.get("WorkDone"))),
-                      str(_num(_prev.get("WorkDone"))),
-                      "0", "0",                   # una liberación no retiene nada
-                      str(_imp), EMITIDA, str(nota),
-                      str(creado_por), clock.now(grupo).strftime("%Y-%m-%d %H:%M"),
-                      LIBERACION],
-                     value_input_option="RAW")
-    except Exception as e:
-        return False, f"{t('Error saving the release')}: {e}"
-    _invalidate()
+    from core import hojas
+    # ⚠️ v768 · D3 (Codex AAL05/ABL03): lo retenido (leído FRESCO), el número y la fila, juntos bajo el cerrojo de la
+    # hoja: dos liberaciones a la vez pedían dos veces lo mismo, con el mismo número.
+    with hojas.cerrojo(w):
+        _leer_fresco()                              # v710 · lo retenido, con la hoja de AHORA
+        _ok, _motivo = puede_liberar(pid, prj)
+        if not _ok:
+            return False, _motivo
+        _pend = retenido(pid)["pendiente"]
+        _imp = _pend if importe in (None, "") else round(_num(importe), 2)
+        if _imp <= 0:
+            return False, t("The amount to release must be greater than 0.")
+        # ⚠️ Nunca más de lo retenido: pedir de vuelta dinero que nunca se retuvo no es una
+        # liberación, es una factura — otro documento, con otro impuesto y otras consecuencias.
+        if _imp > _pend:
+            return False, t("You cannot release {amount} when only {held} is being held.",
+                            amount=_dinero(_imp, escapado=True), held=_dinero(_pend, escapado=True))   # v672 · H14
+        # El último documento manda sus cifras de obra: una liberación NO añade trabajo
+        # ejecutado, así que repite las de la última reclamación en vez de inventar un 0
+        # que luego se leería como si la obra hubiese retrocedido.
+        _ult = [r for r in reclamaciones(pid) if not es_liberacion(r)]
+        _prev = _ult[-1] if _ult else {}
+        try:
+            n = _siguiente(RECLAMACIONES, C_HEADERS, pid)
+        except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
+            return False, hojas.aviso_sin_ids()
+        _cid_n = f"CLM-{pid}-{n:03d}"
+        try:
+            w.append_row([_cid_n, str(grupo), str(pid), str(n),
+                          clock.now(grupo).strftime("%Y-%m-%d"), "",
+                          str(_num(_prev.get("PctComplete")) or 100.0),
+                          str(_num(_prev.get("ContractValue"))),
+                          str(_num(_prev.get("VariationsValue"))),
+                          str(_num(_prev.get("WorkDone"))),
+                          str(_num(_prev.get("WorkDone"))),
+                          "0", "0",                   # una liberación no retiene nada
+                          str(_imp), EMITIDA, str(nota),
+                          str(creado_por), clock.now(grupo).strftime("%Y-%m-%d %H:%M"),
+                          LIBERACION],
+                         value_input_option="RAW")
+        except Exception as e:
+            return False, f"{t('Error saving the release')}: {e}"
+        _invalidate()
     # v702 · D3: la retención que se devuelve también se FACTURA (es dinero que el cliente retuvo y ahora paga)
     _nom = _nombre_obra(pid, prj)
     ok_f, num_f = _emitir_factura(pid, grupo, [{

@@ -19,6 +19,7 @@ import zlib
 from core.i18n import t, etiqueta as _etq, estado as _estado_txt
 import streamlit as st
 from core import incrustar
+from core import ui_common as _ui      # v768 · D3: `avisa_si_ocupada` (una hoja ocupada)
 
 logger = logging.getLogger(__name__)
 
@@ -1687,6 +1688,8 @@ def _campana(grupo):
 
 
 # ── Router de contenido ──────────────────────────────────────────
+# ⚠️ v768 · D3: una hoja ocupada más de `hojas.CERROJO_S` (`HojaOcupada`) dice «try again in a minute» aquí, no una traza (`ui.avisa_si_ocupada`)
+@_ui.avisa_si_ocupada
 def render_admin_content(key, grupo):
     # ── Mensajes que sobrevivieron al rerun (v365) ────────────────
     # ⚠️ Va ANTES de la búsqueda y de cualquier sección: un `st.rerun()` descarta los

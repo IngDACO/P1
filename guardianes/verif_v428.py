@@ -16,9 +16,15 @@ Lo que se protege:
   (b) los seis generadores de entidades que se borran Y se referencian saltan los IDs
       en uso (v427);
   (c) el caso concreto que estaba roto no puede volver.
+
+⚠️ v768 · A16 (Codex; caducado A PROPÓSITO, decisión del usuario): el «respaldo si falla» se fue. Daba un ID
+sin haber leído la hoja («TRB-0001», que podía existir ya); ahora sin la lectura fresca no hay ID
+(`hojas.SinIDs`) y quien da de alta lo dice sin escribir. (b) afirma lo contrario de antes (ningún `except`
+del generador arma un ID) y (c) espera `SinIDs`.
 """
 import ast
 import io
+import re
 import sys
 import tokenize
 from pathlib import Path
@@ -54,6 +60,21 @@ def cont(a, ln):
             if m is None or n.lineno > m.lineno:
                 m = n
     return m
+
+
+def _id_en_except(f):
+    """v768 · A16: ¿algún `except` de `f` arma un ID numerado (`f"…{x:04d}"` o `"…%04d" % x`)?"""
+    for h in ast.walk(f):
+        if not isinstance(h, ast.ExceptHandler):
+            continue
+        for n in ast.walk(h):
+            if isinstance(n, ast.FormattedValue) and n.format_spec is not None:
+                spec = "".join(c.value for c in n.format_spec.values if isinstance(c, ast.Constant))
+                if re.fullmatch(r"0\d+d", spec):
+                    return True
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.search(r"%0\d+d", n.value):
+                return True
+    return False
 
 
 # ── (a) Nadie deriva un ID del número de filas ──────────────────────────────
@@ -94,8 +115,20 @@ for (fich, nom), pref in ESPERADOS.items():
         and getattr(n.func, "attr", getattr(n.func, "id", "")) == "siguiente_id_libre"
         for n in ast.walk(f))
     chk(f"{fich}:{nom} ({pref})", usa)
-    chk(f"   ...con respaldo si falla",
-        f is not None and any(isinstance(n, ast.Try) for n in ast.walk(f)))
+    # ⚠️ v768 · A16: era «...con respaldo si falla» (un `try` cuyo `except` daba `max + 1`). Y pasaba en falso:
+    # el `try` que les queda es el de leer el número de una fila, que no es un respaldo.
+    chk("   ...y sin un ID de respaldo en un `except` (A16)",
+        f is not None and not _id_en_except(f))
+
+# la red sabe ver lo que busca (trampa 12): un ID armado en un `except`, con f-string o con `%`; y no confunde
+# el `try` de leer un número con un respaldo
+_SONDA_EXC = ast.parse(
+    'def g(ws, mx):\n    try:\n        return h(ws)\n    except Exception:\n        return f"TRB-{mx + 1:04d}"\n'
+    'def k(ws, mx):\n    try:\n        return h(ws)\n    except Exception:\n        return "COT-%04d" % (mx + 1)\n'
+    'def b(ws):\n    for x in ws:\n        try:\n            n = int(x)\n        except Exception:\n            pass\n'
+    '    return h(ws)\n')
+chk("   la sonda: ve el ID de un `except` (f-string y %) y no el `try` de leer un número",
+    [_id_en_except(f) for f in _SONDA_EXC.body], [True, True, False])
 
 # ── (c) El caso concreto que estaba roto ────────────────────────────────────
 print("\n== c) la colisión de trabajos no puede volver ==")
@@ -134,8 +167,13 @@ try:
     class _Rota:
         def get_all_values(self):
             raise RuntimeError("sin red")
-    chk("si la hoja no se puede leer, no revienta",
-        R._next_id(_Rota(), "TRB"), "TRB-0001")
+    # ⚠️ v768 · A16 (caducado A PROPÓSITO): «no revienta» era dar «TRB-0001», que podía existir ya (con la hoja
+    # sin leer no se sabe). Ahora sin la lectura no hay ID: `hojas.SinIDs`, y el alta lo dice sin escribir.
+    try:
+        _r = R._next_id(_Rota(), "TRB")
+    except H.SinIDs:
+        _r = "SinIDs"
+    chk("si la hoja no se puede leer, NO da ID (`SinIDs`, A16)", _r, "SinIDs")
 finally:
     H.siguiente_id_libre = _o
 
