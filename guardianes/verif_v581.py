@@ -309,8 +309,12 @@ try:
         "u1": {"nombre": "Ana", "horas": 10.0}, "u2": {"nombre": "Beto", "horas": 8.0}})
     _poner(PR.timeclock, "jornadas_abiertas", lambda *a, **k: {})
     _poner(PR.auth, "rate_map", lambda g: {"u1": 40.0, "u2": 40.0})
+    from dobles_nomina import dias as _dd, tarifas as _tt        # v774 · la nómina lee día a día y la tarifa con su fecha
+    _poner(PR.timeclock, "horas_por_usuario_dia", _dd(PR.timeclock))
+    _poner(PR.auth, "tarifas", _tt(PR.auth))
     from core import ausencias as AU                                        # noqa: E402
     _poner(AU, "horas_pagadas_grupo", lambda *a, **k: {})
+    _poner(AU, "horas_pagadas_dia", lambda *a, **k: {})
     _r = PR.generar("g", "2026-10-05", "2026-10-11", creado_por="t")
     _ids = [f[0] for f in _wp.escritas]
     chk("⚠️ NOM: 0003-0004 vivas, 0005 referenciada → NOM-0006 y NOM-0007",

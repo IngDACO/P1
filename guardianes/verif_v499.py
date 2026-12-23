@@ -238,10 +238,10 @@ try:
 
     ws2 = _WS([_fila(1, "A"), _fila(2, "B", "1"), _fila(3, "C", "1;2+2")])
     P._activities_ws = lambda: (ws2, "")
-    P.limpiar_predecesoras("PRJ-1", 2)
-    ck("al borrar una actividad, quien la tenía de predecesora la suelta",
-       {r["Order"]: r["Predecessors"] for r in ws2.get_all_records()},
-       {"1": "", "2": "1", "3": "1"})
+    # ⚠️ v772 · DAT-13 (auditoría 22/12/2026): quien la tenía de predecesora HEREDA las suyas (la soltaba, y empezaba el primer
+    # día); `limpiar_predecesoras` se quitó: lo hace `delete_activity` con `_heredar`, en la misma escritura
+    ck("al borrar una actividad, quien la tenía de predecesora hereda las suyas, con sus desfases",
+       P._heredar(ws2.get_all_records(), 1), {2: "1+2"})
 
     ws3 = _WS([_fila(1, "A"), _fila(2, "B", "1")])
     P._activities_ws = lambda: (ws3, "")
@@ -269,9 +269,12 @@ _ui = ast.parse(_fuente("core/projects_ui.py"))
 
 def _lee(fn_nombre):
     fn = next(n for n in ast.walk(_ui) if isinstance(n, ast.FunctionDef) and n.name == fn_nombre)
-    return {s.slice.value for s in ast.walk(fn)
+    # v771 · la relectura del cronograma va por el mapa columna → campo (`_A`): sus claves son lo que se lee
+    mapa = {k.value for d in ast.walk(fn) if isinstance(d, ast.Assign) and any(isinstance(x, ast.Name) and x.id == "_A" for x in d.targets)
+            and isinstance(d.value, ast.Dict) for k in d.value.keys if isinstance(k, ast.Constant)}
+    return mapa | {s.slice.value for s in ast.walk(fn)
             if isinstance(s, ast.Subscript) and isinstance(s.slice, ast.Constant)
-            and isinstance(s.slice.value, str) and isinstance(s.value, ast.Name) and s.value.id == "r"}
+            and isinstance(s.slice.value, str) and isinstance(s.value, ast.Name) and s.value.id in ("r", "_c", "_antes")}
 
 
 _act = _lee("_detalle_proyecto")

@@ -341,27 +341,28 @@ auth_ui._owner_grupos()
 at = AppTest.from_string(FISC, default_timeout=90)
 at.run()
 chk("la pantalla de grupos se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
+# v771 · los datos de cada empresa llevan su nombre en la clave: elegir otra ya no arrastra los de la anterior
 at.selectbox(key="fisc_g_sel").set_value("G").run()
 _keys = {x.key for x in at.text_input}
-chk("tiene los campos de contacto y de banco", {"fisc_dir", "fisc_mail", "fisc_tel", "fisc_titular", "fisc_bsb",
-                                                 "fisc_cuenta"} <= _keys, _keys)
+chk("tiene los campos de contacto y de banco", {"fisc_dir_G", "fisc_mail_G", "fisc_tel_G", "fisc_titular_G",
+                                                 "fisc_bsb_G", "fisc_cuenta_G"} <= _keys, _keys)
 chk("…y sin banco, lo avisa", any("No bank details yet" in w.value for w in at.warning), [w.value for w in at.warning])
-at.text_input(key="fisc_bsb").set_value("06200").run()
-at.text_input(key="fisc_cuenta").set_value("12345678").run()
+at.text_input(key="fisc_bsb_G").set_value("06200").run()
+at.text_input(key="fisc_cuenta_G").set_value("12345678").run()
 at.button(key="fisc_save").click().run()
 chk("un BSB de 5 cifras se rechaza y NO escribe nada", any("6 digits" in e.value for e in at.error)
     and not list(at.session_state["_LL"]), ([e.value for e in at.error], list(at.session_state["_LL"])))
-at.text_input(key="fisc_bsb").set_value("062 000").run()
-at.text_input(key="fisc_cuenta").set_value("").run()
+at.text_input(key="fisc_bsb_G").set_value("062 000").run()
+at.text_input(key="fisc_cuenta_G").set_value("").run()
 at.button(key="fisc_save").click().run()
 chk("BSB sin cuenta se rechaza (los dos o ninguno)", any("both the BSB and the account number" in e.value for e in at.error)
     and not list(at.session_state["_LL"]), [e.value for e in at.error])
-at.text_input(key="fisc_cuenta").set_value("1234 5678").run()
-at.text_input(key="fisc_mail").set_value("cuentas sin arroba").run()
+at.text_input(key="fisc_cuenta_G").set_value("1234 5678").run()
+at.text_input(key="fisc_mail_G").set_value("cuentas sin arroba").run()
 at.button(key="fisc_save").click().run()
 chk("un email que no lo es se rechaza", any("is not an email address" in e.value for e in at.error)
     and not list(at.session_state["_LL"]), [e.value for e in at.error])
-at.text_input(key="fisc_mail").set_value("accounts@harbour.test").run()
+at.text_input(key="fisc_mail_G").set_value("accounts@harbour.test").run()
 at.button(key="fisc_save").click().run()
 _ll = list(at.session_state["_LL"])
 chk("con todo bien, escribe SOLO lo que cambió, normalizado (BSB «062-000», cuenta sin espacios)",
@@ -400,7 +401,8 @@ at.run()
 _md = " ".join(m.value for m in at.markdown)
 chk("las certificaciones se pintan sin excepción", not at.exception, [e.value for e in at.exception][:1])
 chk("H14 · la lista: «#1 10/11/2026 · 10%» (era «2026-11-10 · 10.0%»)", "**#1** 10/11/2026 · 10% ·" in _md, _md[:700])
-chk("H5 · la variación aprobada dice «Approved»", "Approved" in _md and ":gray[approved]" not in _md, _md[:900])
+_cap = [str(c.value) for c in at.caption]               # v773 · el estado va en su propia línea (con «It is in the quote»)
+chk("H5 · la variación aprobada dice «Approved»", "Approved" in _cap and "approved" not in _cap, _cap)
 at = AppTest.from_string(CLM, default_timeout=90)
 at.session_state["_EST1"] = "cancelled"
 at.run()
@@ -560,6 +562,9 @@ T.jornadas_abiertas = lambda g, d, h: {}
 T.jornadas_largas = lambda g, **k: [{"usuario": "campo000", "cuenta": "campo000", "nombre": "hjg,ujgjg", "horas": 50.08,
     "entrada": "2026-10-30 06:31:00", "salida": "2026-11-01 08:36:00"}]
 auth.rate_map = lambda g: {"campo000": 55.0, "admin2": 45.0}
+from dobles_nomina import dias as _dd, tarifas as _tt                # v774 · la nómina lee día a día y la tarifa con su fecha
+T.horas_por_usuario_dia = _dd(T)
+auth.tarifas = _tt(auth)
 auth.group_num_setting = lambda g, k, d: d
 AU.excesos_por_decidir = lambda *a, **k: []
 st.session_state.setdefault("_nom_gen", True)

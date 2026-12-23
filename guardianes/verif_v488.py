@@ -186,7 +186,8 @@ except Exception as e:
     fallo("no se pudo resolver el libro de la conexión", repr(e))
 
 _H = invoices.FACTURAS_HEADERS
-ck("las columnas de Xero van AL FINAL de Invoices", _H[-2:], ["XeroInvoiceID", "XeroSentAt"])
+# v773 · al día: y desde XER-03, de QUÉ organización es cada una (`XeroTenantID`), al final
+ck("las columnas de Xero van AL FINAL de Invoices", _H[-3:], ["XeroInvoiceID", "XeroSentAt", "XeroTenantID"])
 ck("…y detrás de TODAS las históricas (nada se cuela delante, v363)", _H[:19], [
     "ID", "Group", "ClientID", "ClientName", "Number", "Date", "ExpiryDate", "LinesJSON",
     "Subtotal", "TaxPct", "Tax", "Total", "Collected", "CollectionDate", "Status", "Note",
@@ -527,7 +528,7 @@ MARCAS = []
 _orig6 = (invoices.get_factura, invoices.marcar_xero, contable.mapa, contable._etiquetas,
           contable.fichas_clientes)
 invoices.get_factura = lambda fid: dict(FACTS.get(fid, {}))
-invoices.marcar_xero = lambda marcas, cuando: (MARCAS.append(dict(marcas)) or (True, ""))
+invoices.marcar_xero = lambda marcas, cuando, tenant="": (MARCAS.append(dict(marcas)) or (True, ""))
 _CFG = {"cuentas": {"xero": {contable.VENTAS: "200"}}, "seguimiento": True,
         "categoria_seguimiento": "Project", "xero_estado": "DRAFT"}
 contable.mapa = lambda g: json.loads(json.dumps(_CFG))
@@ -554,7 +555,9 @@ def _crear_opcion(kw):
 
 RUTAS_ENVIO = [
     ("GET", "/Invoices", lambda kw: Resp(200, {"Invoices": [
-        {"Type": "ACCREC", "InvoiceNumber": "0102", "InvoiceID": "XID-EXISTENTE", "Status": "AUTHORISED"},
+        {"Type": "ACCREC", "InvoiceNumber": "0102", "InvoiceID": "XID-EXISTENTE", "Status": "AUTHORISED",
+         # v773 · al día (XER-01): con el número no basta; se enlaza si es del MISMO cliente y por el MISMO total
+         "Contact": {"Name": "Acme Pty"}, "Total": 55.0},
         {"Type": "ACCREC", "InvoiceNumber": "0101", "InvoiceID": "XID-BORRADA", "Status": "DELETED"},
         {"Type": "ACCPAY", "InvoiceNumber": "0101", "InvoiceID": "XID-FACTURA-PROVEEDOR",
          "Status": "AUTHORISED"}]})),

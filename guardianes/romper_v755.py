@@ -79,10 +79,11 @@ ROTURAS = [
     ("el menú cierra la ficha de Users sin soltar su tabla", HU,
      [('                                _soltar_si_hace_falta(_ab)     # v755 · Users: su tabla conserva la selección\n',
        '')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ la tabla de Users sin la generación en su clave", AU,
      # v756 · re-anclada: la clave va en `_clave_gu` (la usa también el callback de #10); la misma rotura
-     [('_clave_gu = f"gu_tbl_{_filtro or \'todos\'}" + (f"_{_gen_gu}" if _gen_gu else "")',
-       '_clave_gu = f"gu_tbl_{_filtro or \'todos\'}"')]),
+     [('+ (f"_{_gen_gu}" if _gen_gu else ""),\n',
+       ',\n')]),
     # ── #2/D12 «→» ──
     ("⚠️ «←» no guarda la pantalla para «→»", HU,
      [('        fwd.append(_compacta(ahora))\n', '')]),

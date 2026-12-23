@@ -198,8 +198,10 @@ try:
                        [{"InvoiceID": "X6", "Status": "PAID", "AmountPaid": 100,
                          "AmountCredited": 0}])
     r = X.traer_cobros(G)
-    ck("solo se preguntan las que están en Xero y no están anuladas aquí",
-       sorted(llam[0][2]["IDs"].split(",")), ["X6"])
+    # ⚠️ v773 · al día (XER-05 de la auditoría): la ANULADA aquí también se mira, aparte y solo para decir que en Xero sigue
+    # viva; la que nunca se envió, no. Y su cobro no se toca (abajo).
+    ck("se preguntan las que están en Xero (la anulada aquí, para decir si allí sigue viva); la que no se envió, no",
+       sorted({x for l in llam for x in l[2]["IDs"].split(",")}), ["X6", "X8"])
     ck("...y se actualiza la que Xero cobró", [x[1] for x in r["actualizadas"]], ["0006"])
 
     ws, _l = _montar([_fila("FAC-0009", "0009", 100, 0, "X9")], [])       # Xero no la devuelve

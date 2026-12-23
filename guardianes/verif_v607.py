@@ -461,7 +461,7 @@ SP.plan_de_obra = lambda prj: PLAN
 SP.version_desfasada = lambda prj: ""
 SP.acreditado = lambda pid: dict(ss["_hecho"].get(pid, {}))
 SP.acreditar = _acreditar
-SP.de_parte = lambda pid, lid: []
+SP.de_parte = lambda pid, lid, *a: []
 # ⚠️ El ORDEN de la shell (trampa 41): los avisos se pintan ANTES de la sección.
 flash.mostrar()
 if ss.get("_admin"):

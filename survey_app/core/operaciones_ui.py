@@ -65,6 +65,9 @@ _FILA_PAR = ('[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] :
 # pide TRES crece (a 52 px): a 641 de pantalla, los dos de 35 caracteres en 97 px (desde ~700 caben en dos). El botón,
 # arriba (`vertical-align:top`): en la línea base, con dos líneas su caja ganaba el descendente y la fila pasaba a 43
 # (medido a 375).
+# v774 · Visto al medir v770: a 796 de ventana CON el menú abierto la fila mide 422 y las dos cajas iban a 195 cada una («View all
+# 16 projec / ts»). Por debajo de esto, una debajo de otra; la tableta sin menú (641 → 577) sigue en dos columnas (v736).
+_APILA_FILA_PX = 560
 _NOMBRE_LINEAS = 3
 _NOMBRE_LH = 1.25
 _ATRIB_PX = 11
@@ -168,6 +171,7 @@ _CSS = f"""<style>
 @media (min-width:{_APILA_ST_PX + 1}px){{@container opsrow (max-width:{_FILA_IGUAL_PX}px){{
  {_FILA_PAR} > [data-testid="stColumn"]{{flex:1 1 0%!important;width:auto!important;min-width:0!important}}
 }}}}
+@container opsrow (max-width:{_APILA_FILA_PX}px){{{_FILA_PAR} > [data-testid="stColumn"]{{flex:1 1 100%!important}}}}
 [class*="st-key-opsp_"] button{{justify-content:flex-start!important;padding:0!important;min-height:{ALTO_TOQUE}px!important}}
 [class*="st-key-opsp_"] button p{{font-size:{T.FS_MD}px!important;font-weight:700!important;color:{T.TXT}!important}}
 [class*="st-key-opsp_"] button:hover p{{color:{T.AZUL}!important}}

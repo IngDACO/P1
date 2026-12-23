@@ -264,14 +264,15 @@ chk("el menú pinta «Workers» (la sonda ve el botón)", not at.exception and l
 if _usr:
     _usr[0].click().run()
     chk("⚠️ tocar «Users» estando en la ficha la cierra Y suelta la tabla (otra generación en su clave)",
-        "_gu_open" not in at.session_state and "gu_tbl_todos" not in at.session_state
+        "_gu_open" not in at.session_state and not [k for k in at.session_state if str(k).startswith("gu_tbl_todos_") and not str(k).startswith("gu_tbl_todos_1_")]
         and at.session_state["_gen_gu_tbl"] == 1 if "_gen_gu_tbl" in at.session_state else False,
         sorted(k for k in at.session_state if "gu" in str(k)))
 _au = fuente("core/auth_ui.py")
 chk("la tabla de Users lleva la generación en su clave, y soltarla la sube (lo que llega al navegador, trampa 31)",
     '_gen_gu = int(st.session_state.get("_gen_gu_tbl", 0) or 0)' in _au
     # v756 · la clave va en `_clave_gu` (la usa también el callback de #10) y la tabla la recibe de ahí
-    and '_clave_gu = f"gu_tbl_{_filtro or \'todos\'}" + (f"_{_gen_gu}" if _gen_gu else "")' in _au
+    # v771 · + las personas que se ven (`edicion.de_filas`)
+    and '_clave_gu = edicion.de_filas(f"gu_tbl_{_filtro or \'todos\'}" + (f"_{_gen_gu}" if _gen_gu else ""),' in _au
     and 'key=_clave_gu,' in _au
     and 'home_ui.soltar_tabla("gu_tbl")' in _au)
 _css = fuente("core/home_ui.py")
@@ -319,7 +320,7 @@ chk("⚠️ con una ficha abierta: «Planning › Users › Ana Torres», con el
     (list(_b), textos(at)))
 at.button(key="crumb_sub").click().run()
 chk("⚠️ «Users» cierra la ficha (y suelta la tabla) y se queda en Users",
-    "_gu_open" not in at.session_state and "gu_tbl_todos" not in at.session_state
+    "_gu_open" not in at.session_state and not [k for k in at.session_state if str(k).startswith("gu_tbl_todos_") and not str(k).startswith("gu_tbl_todos_1_")]
     and at.session_state["_admin_nav_pending"] == USR)
 at = migas({"adm_plan_sub": "👷 Usuarios", "_gu_open": "ana",
             "_USR": {"User": "ana", "Name": "Ana Torres", "Group": "otra"}})

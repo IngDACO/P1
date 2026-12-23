@@ -19,6 +19,8 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import streamlit as st                                            # noqa: E402
 st.session_state["auth"] = {"usuario": "Admin2", "rol": "administrator", "grupo": "cliente1"}
 from streamlit.testing.v1 import AppTest                         # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import toca                                        # noqa: E402  v771: la clave lleva las filas
 
 fallos, n_ok = [], 0
 
@@ -126,8 +128,7 @@ _P = [{"ID": "PRJ-1", "Name": "Obra Uno", "Status": "In progress", "Progress": 1
 PU._cartera_lista(_P, {}, {}, {}, {}, {}, "G", False)
 '''
 at = AppTest.from_string(GC, default_timeout=120)
-at.session_state["_PRE"] = {"cart_tbl": {"selection": {"rows": [], "columns": [], "cells": [(1, "Project")]}}}
-at.run()
+toca(at.run(), "cart_tbl", 1, "Project")
 chk("sin excepción", not at.exception, [e.value for e in at.exception][:1])
 _md = " | ".join(str(m.value) for m in at.markdown)
 chk("la celda de la 2ª fila → la tira de «Obra Dos» con «Open →» (antes hacía falta la casilla)",
@@ -185,8 +186,7 @@ IU._detalle = lambda g, aid: st.session_state.__setitem__("_DET", aid)
 IU.render_inventario("G")
 '''
 ai = AppTest.from_string(GI, default_timeout=120)
-ai.session_state["_PRE"] = {"inv_tbl": {"selection": {"rows": [], "columns": [], "cells": [(1, "Nombre")]}}}
-ai.run()
+toca(ai.run(), "inv_tbl", 1, "Nombre")
 chk("sin excepción", not ai.exception, [e.value for e in ai.exception][:1])
 chk("la celda de la 2ª fila (por nombre: Andamio, Taladro) abre ACT-2 «Taladro»",
     _ss(ai, "_inv_open") == "ACT-2" and _ss(ai, "_DET") == "ACT-2", (_ss(ai, "_inv_open"), _ss(ai, "_DET")))
@@ -199,8 +199,7 @@ LU._tabla([{"ID": "LIB-1", "Title": "Manual A", "Section": "S", "Type": "manual"
            {"ID": "LIB-2", "Title": "Manual B", "Section": "S", "Type": "manual", "Date": "2026-10-02"}], {}, PU)
 '''
 al = AppTest.from_string(GL, default_timeout=120)
-al.session_state["_PRE"] = {"lib_tbl_0": {"selection": {"rows": [], "columns": [], "cells": [(1, "Title")]}}}
-al.run()
+toca(al.run(), "lib_tbl_0", 1, "Title")
 chk("sin excepción", not al.exception, [e.value for e in al.exception][:1])
 chk("la celda de la 2ª fila abre LIB-2", _ss(al, "_lib_open") == "LIB-2", _ss(al, "_lib_open"))
 

@@ -773,7 +773,7 @@ try:
               "projects.make_current", "quotes.crear", "rails.add_riel", "resumen_envio.suscribir",
               "roster.cambiar_persona", "roster.autopoblar_proyecto", "roster.anadir_trabajo",
               "stage_progress.acreditar", "tareas.crear", "tareas.comentar", "timeclock.clock_in",
-              "timeclock.anadir_jornada"]
+              "timeclock.anadir_jornada", "xero.completar_conexion"]
 
     def altas_fuera(arboles, nombres):
         malas = []
@@ -976,7 +976,7 @@ try:
     # Dos certificaciones a la vez: lo que decide el importe, el número y la fila, juntos
     _ib = CLM.C_HEADERS[13]
 
-    def _calc(pid, grupo, pct=None, prj=None):
+    def _calc(pid, grupo, pct=None, prj=None, ret_pct=None):
         ya = sum(float(r.get(_ib) or 0) for r in _hc.get_all_records() if r.get("ProjectID") == pid)
         b = round(100.0 - ya, 2)
         return {"hay_contrato": True, "bruto": b, "neto": b, "pct": 50, "contrato": 200, "variaciones": 0, "hecho": 100,
@@ -1339,7 +1339,7 @@ IU._detalle_factura("G", "FAC-1")
     _wg = [w for w in ast.walk(_gn) if isinstance(w, ast.With) and "cerrojo" in ast.unparse(w.items[0].context_expr)]
     chk("Payroll «Generate»: lo que ya hay (leído FRESCO) y el alta, en el MISMO cerrojo",
         len(_wg) == 1 and ast.unparse(_wg[0].body[0]).strip() == "_invalidate()"
-        and "list_nominas(grupo)" in ast.unparse(_wg[0]) and "append_rows" in ast.unparse(_wg[0]),
+        and "list_nominas(grupo, incluir_anuladas=True)" in ast.unparse(_wg[0]) and "append_rows" in ast.unparse(_wg[0]),
         [ast.unparse(w)[:200] for w in _wg])
     _li = funcion(FUENTES["claims"], "crear_liberacion")
     _wl = [w for w in ast.walk(_li) if isinstance(w, ast.With) and "cerrojo" in ast.unparse(w.items[0].context_expr)]

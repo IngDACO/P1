@@ -359,7 +359,7 @@ chk("Rails del propietario: pinta sin excepción y lista el riel escrito a mano"
 _cab = list(at.dataframe[0].value.columns) if at.dataframe else []
 chk("la tabla del catálogo, como siempre (claves de siempre; `tabla.cfg` pone las cabeceras en inglés)",
     _cab == ["Referencia", "Altura diente desde espalda (RAIL)", "Ancho diente"], _cab)
-at.button(key="riel_amano_0").click().run()
+at.button(key=next(b.key for b in at.button if str(b.key or "").startswith("riel_amano_"))).click().run()      # v771: por el riel
 _g = at.session_state["_form_riel_gen"] if "_form_riel_gen" in at.session_state else None
 chk("⚠️ «Add to the catalogue»: «Add rail» con el código y la altura PUESTOS (otra generación del formulario)",
     _g == 1 and at.text_input(key="fr_ref_1").value == "T98-7/Z" and at.number_input(key="fr_alt_1").value == 16.0,

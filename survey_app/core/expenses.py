@@ -17,6 +17,7 @@ import streamlit as st
 from core import timeclock
 from core import clock
 from core import columnas
+from core import pasada
 from core import valores
 from core.num import col_letter as _col_letter, num as _num
 
@@ -127,16 +128,50 @@ def by_user(grupo, usuario) -> dict:
     return {"n": n, "total": round(total, 2)}
 
 
+def sin_impuesto(importe, grupo) -> float:
+    """Lo que esa compra CUESTA: sin el GST que se recupera (v774 · GAS-06, D4 del usuario: «también dentro del proyecto»).
+
+    La misma cuenta que el exporte y el P&L (`contable.compra_sin_impuesto`): si los recibos de la empresa lo llevan dentro,
+    se saca. Con él dentro, una obra a costo le cobraba al cliente el GST dos veces (un recibo de $1,100 salía en la factura
+    a $1,100 + 10 %), y el mismo ascensor costaba $42,900 en la obra y $39,000 en el P&L."""
+    from core import contable as _CT
+
+    def _crit():
+        try:
+            return _CT.criterio_compras(grupo)
+        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+            raise
+        except Exception as e:
+            logger.warning("expenses.sin_impuesto(%s): %s", grupo, e)
+            return 0.0, False
+    pct, dentro = pasada.memo(("criterio_compras", str(grupo)), _crit)
+    return _CT.compra_sin_impuesto(importe, _num(pct), True)[0] if dentro and _num(pct) else round(_num(importe), 2)
+
+
+def lleva_impuesto(grupo) -> bool:
+    """¿Los recibos de la empresa llevan el GST dentro? (para rotularlos: «incl. GST» el recibo, «ex GST» el coste)."""
+    try:
+        from core import contable as _CT
+        pct, dentro = _CT.criterio_compras(grupo)
+        return bool(dentro and _num(pct))
+    except LecturaFallida:
+        raise
+    except Exception:
+        return False
+
+
 def project_expenses(pid) -> dict:
-    """{total, por_categoria{cat:val}, items[]} de las compras del proyecto."""
+    """{total, bruto, por_categoria{cat:val}, items[]} de las compras del proyecto. ⚠️ v774 · GAS-06: `total` y las categorías,
+    lo que CUESTAN (`sin_impuesto`); `bruto`, lo que dicen los recibos (`items`, tal cual)."""
     items = list_for(pid)
-    total = sum(_num(r.get("Amount")) for r in items)
-    por = {}
+    por, total = {}, 0.0
     for r in items:
+        v = sin_impuesto(r.get("Amount"), str(r.get("Group", "")))
         c = str(r.get("Category", "")) or SIN_CATEGORIA
-        por[c] = por.get(c, 0.0) + _num(r.get("Amount"))
-    return {"total": round(total, 2), "por_categoria": {k: round(v, 2) for k, v in por.items()},
-            "items": items}
+        por[c] = por.get(c, 0.0) + v
+        total += v
+    return {"total": round(total, 2), "bruto": round(sum(_num(r.get("Amount")) for r in items), 2),
+            "por_categoria": {k: round(v, 2) for k, v in por.items()}, "items": items}
 
 
 def _mismo_proyecto(fila, pid: str, nombre: str) -> bool:
@@ -158,6 +193,23 @@ def _horas_de(r) -> float:
     return timeclock.horas_fila(r)
 
 
+def filas_de(pid, nombre, grupo) -> list:
+    """Los fichajes de esa obra. v774 · GAS-19: dentro de una pasada de grupo (`core.pasada`), el fichaje se reparte por obra
+    una sola vez; antes cada obra lo recorría y lo copiaba entero."""
+    from core import projects as P
+
+    def _reparte():
+        por, sin_id = {}, []
+        for r in P._fichaje_records():
+            if str(r.get("Group", "")) != str(grupo):
+                continue
+            _p = str(timeclock.pid_of(r) or "").strip()
+            (por.setdefault(_p, []) if _p else sin_id).append(r)
+        return por, sin_id
+    por, sin_id = pasada.memo(("fichaje_por_obra", str(grupo)), _reparte)
+    return [r for r in por.get(str(pid), []) + sin_id if _mismo_proyecto(r, pid, nombre)]
+
+
 def labor_breakdown(pid, grupo) -> dict:
     """Mano de obra POR PERSONA. `labor_cost` solo devolvia el total, asi que
     **quien consumia las horas era invisible** aunque el dato estuviera ahi.
@@ -173,8 +225,11 @@ def labor_breakdown(pid, grupo) -> dict:
         return {"items": [], "total": 0.0, "horas": 0.0,
                 "sin_tarifa": [], "de_baja": []}
 
+    from core import pasada
     nombre = P.nombre_de_respaldo(pid, prj.get("Name", ""), grupo)      # v767 · AIL04: un nombre repetido no casa
-    rates  = auth.rate_map(grupo)
+    # ⚠️ v774 · GAS-05 (D3): cada hora, a la tarifa que tenía ESE DÍA. Con la de hoy, subirle la tarifa a alguien reescribía
+    # el coste de las obras terminadas, y las que van a costo volvían a «facturar» horas ya facturadas.
+    tarifas = pasada.memo(("tarifas", str(grupo)), lambda: auth.tarifas(grupo))
 
     # ⚠️ v362: unificar a la MISMA persona. Los fichajes anteriores a v106 no tienen
     # la columna `Usuario`, así que caían bajo su NOMBRE y la persona salía partida en
@@ -193,17 +248,11 @@ def labor_breakdown(pid, grupo) -> dict:
         return timeclock.clave_de(r, _por_nombre)
 
     acc = {}
-    for r in P._fichaje_records():
-        if not _mismo_proyecto(r, pid, nombre):
+    for r in filas_de(pid, nombre, grupo):
+        segs = timeclock._row_segmentos(r)
+        if sum(h for _d, h in segs) <= 0:
             continue
-        if str(r.get("Group", "")) != str(grupo):
-            continue
-        h = _horas_de(r)
-        if h <= 0:
-            continue
-        clave = _clave(r)
-        acc.setdefault(clave, 0.0)
-        acc[clave] += h
+        acc.setdefault(_clave(r), []).extend(segs)
 
     # v325: separar «falta ponerle tarifa» (se arregla en Usuarios) de «esta
     # persona ya no está dada de alta» (no hay fila donde ponerla). Antes las dos
@@ -211,11 +260,15 @@ def labor_breakdown(pid, grupo) -> dict:
     # que hacer.
     conocidas = auth.claves_conocidas()
     items, sin_tarifa, de_baja = [], [], []
-    for u, h in acc.items():
-        tar = rates.get(u, 0.0)
-        items.append({"usuario": u, "horas": round(h, 2), "tarifa": tar,
-                      "costo": round(h * tar, 2)})
-        if tar <= 0:
+    for u, segs in acc.items():
+        h = sum(x for _d, x in segs)
+        tramos = tarifas.por_tarifa(u, segs)
+        costo = round(sum(r * x for r, x, _a, _b in tramos), 2)
+        _rs = list(dict.fromkeys(r for r, _x, _a, _b in tramos))
+        items.append({"usuario": u, "horas": round(h, 2), "costo": costo,
+                      # con más de una (la suya cambió durante la obra), la media de esas horas, y cuáles
+                      "tarifa": _rs[0] if len(_rs) == 1 else round(costo / h, 2), "tarifas": _rs})
+        if min(_rs) <= 0:
             (sin_tarifa if (not conocidas or u in conocidas) else de_baja).append(u)
     items.sort(key=lambda x: (-x["costo"], -x["horas"]))
     return {"items": items,
@@ -330,6 +383,9 @@ def costo_al_terminar(c: dict, av, desglose=None) -> dict:
 def spend_curve(pid, grupo) -> dict:
     """Costo ACUMULADO por fecha (compras + mano de obra), para la curva de gasto.
 
+    v774 · PRB-15: con lo de los TRABAJOS de la obra (un andamio, una entrega), que está en su coste desde v727: la curva
+    acababa en $1,000 al lado de «Total cost $2,400».
+
     Las compras traen su Fecha y cada fichaje aporta horas×tarifa en el dia de su
     Clock In, asi que la curva sale de datos que ya existian.
     """
@@ -338,32 +394,35 @@ def spend_curve(pid, grupo) -> dict:
     prj = P.get_project(pid)
     if not prj:
         return {}
-    nombre = P.nombre_de_respaldo(pid, prj.get("Name", ""), grupo)      # v767 · AIL04
-    rates  = auth.rate_map(grupo)
+    tarifas = auth.tarifas(grupo)              # v774 · GAS-05: la de cada día
 
     dia = {}                                   # fecha "YYYY-MM-DD" -> {compras, mo}
-    for r in list_for(pid):
-        f = str(r.get("Date", ""))[:10]
-        if f:
-            dia.setdefault(f, {"compras": 0.0, "mo": 0.0})
-            dia[f]["compras"] += _num(r.get("Amount"))
     _pn = timeclock.mapa_nombres(grupo)      # v363: identidad resuelta una sola vez
-    for r in P._fichaje_records():
-        if not _mismo_proyecto(r, pid, nombre):
-            continue
-        if str(r.get("Group", "")) != str(grupo):
-            continue
-        clave = timeclock.clave_de(r, _pn)
-        tarifa = rates.get(clave, 0.0)
-        # La M.O. cae en el DÍA real trabajado: un fichaje que cruza medianoche se
-        # reparte por día (v164). El total no cambia (Σsegmentos = horas de la fila),
-        # solo el reparto de la curva por fecha.
-        for d, h in timeclock._row_segmentos(r):
-            if h <= 0:
-                continue
-            f = d.isoformat()
-            dia.setdefault(f, {"compras": 0.0, "mo": 0.0})
-            dia[f]["mo"] += h * tarifa
+    _todas = [prj]
+    if not P.es_trabajo(pid):
+        from core import jobs as J
+        _todas += J.de_obra(grupo, pid)
+    from core.num import parse_date as _pdt
+    for p in _todas:
+        _id = str(p.get("ID", ""))
+        nombre = P.nombre_de_respaldo(_id, p.get("Name", ""), grupo)      # v767 · AIL04
+        for r in list_for(_id):
+            _f = _pdt(r.get("Date"))
+            if _f:
+                f = _f.isoformat()
+                dia.setdefault(f, {"compras": 0.0, "mo": 0.0})
+                dia[f]["compras"] += sin_impuesto(r.get("Amount"), grupo)        # v774 · GAS-06
+        for r in filas_de(_id, nombre, grupo):
+            clave = timeclock.clave_de(r, _pn)
+            # La M.O. cae en el DÍA real trabajado: un fichaje que cruza medianoche se
+            # reparte por día (v164). El total no cambia (Σsegmentos = horas de la fila),
+            # solo el reparto de la curva por fecha.
+            for d, h in timeclock._row_segmentos(r):
+                if h <= 0:
+                    continue
+                f = d.isoformat()
+                dia.setdefault(f, {"compras": 0.0, "mo": 0.0})
+                dia[f]["mo"] += h * tarifas.en(clave, d)
 
     if not dia:
         return {}
@@ -463,8 +522,9 @@ def project_cost(pid, grupo, comprometido=None) -> dict:
 
 
 @st.cache_data(ttl=120, show_spinner=False)
+@pasada.en_una
 def over_budget(grupo) -> list:
-    """Proyectos del grupo sobre presupuesto (para el radar del admin)."""
+    """Proyectos ACTIVOS del grupo sobre presupuesto (para el radar del admin): una terminada ya no se puede corregir."""
     from core import projects as P
     out = []
     for p in P.list_projects(grupo=grupo):
@@ -478,6 +538,7 @@ def over_budget(grupo) -> list:
 
 
 @st.cache_data(ttl=120, show_spinner=False)
+@pasada.en_una
 def group_expenses(grupo) -> dict:
     """Costos de todos los proyectos del grupo + desglose por categoría.
 
@@ -555,10 +616,11 @@ def group_expenses(grupo) -> dict:
     for r in _records():
         if str(r.get("Group", "")) == str(grupo):
             cat = str(r.get("Category", "")) or SIN_CATEGORIA
-            por_cat[cat] = por_cat.get(cat, 0.0) + _num(r.get("Amount"))
+            _v = sin_impuesto(r.get("Amount"), grupo)                    # v774 · GAS-06, como cada obra
+            por_cat[cat] = por_cat.get(cat, 0.0) + _v
             if str(r.get("ProjectID", "")) not in _ids:
                 huerf_n += 1
-                huerf_tot += _num(r.get("Amount"))
+                huerf_tot += _v
     return {"proyectos": filas,
             "por_categoria": {k: round(v, 2) for k, v in por_cat.items()},
             "huerfanos": {"n": huerf_n, "total": round(huerf_tot, 2)},

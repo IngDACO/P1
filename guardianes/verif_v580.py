@@ -139,7 +139,7 @@ finally:
         setattr(Q, _n, _v)
 _o = {n: getattr(Q, n) for n in ("_ws", "_invalidate")}
 try:
-    _w = _WS([{"ID": "COT-0007", "Number": "0007"}])
+    _w = _WS([{"ID": "COT-0007", "Number": "0007", "Group": "G"}])     # v773 · COB-16: el número es el de SU empresa
     Q._ws = lambda: _w
     Q._invalidate = lambda: None
     Q.crear("G", "CLI-1", "ZZ", [Q.linea_de(_ITEM, 1, ganancia=10)], numero="0003", version=2)
@@ -212,6 +212,8 @@ finally:
 
 # ══════════════════════════════════════════════════════════════════════════════
 from streamlit.testing.v1 import AppTest                                    # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import toca                                        # noqa: E402  v771: la clave lleva las filas
 
 _L1 = json.dumps([Q.linea_de(_ITEM, 2, ganancia=50)])
 CAB = r'''
@@ -370,7 +372,7 @@ _rc = _func("core/quotes_ui.py", "render_cotizaciones")
 chk("⚠️ un toque abre: `single-cell` (con `single-row` solo enmarcaba la celda)",
     any(isinstance(n, ast.keyword) and n.arg == "selection_mode" and ast.unparse(n.value) == "'single-cell'"
         for n in ast.walk(_rc)))
-at = _app(pre={"cot_tbl_0": {"selection": {"rows": [], "columns": [], "cells": [(2, "Cliente")]}}})
+at = toca(_app(), "cot_tbl_0", 2, "Cliente")
 chk("⚠️ un toque en la 3ª fila abre ESA (la 0003 v1)", _ss(at, "_cot_open") == "COT-3"
     and _ss(at, "_cot_tbl_gen") == 1, (_ss(at, "_cot_open"), _ss(at, "_cot_tbl_gen")))
 at = _app()
@@ -520,7 +522,7 @@ for n in ast.walk(_qa):
                                                             "st.success") and n.args):
         a0 = n.args[0]
         if not any(isinstance(c, ast.Call) and ast.unparse(c.func) == "t" for c in ast.walk(a0)) \
-                and not (isinstance(a0, ast.Name)):
+                and not (isinstance(a0, ast.Name)) and "Q.aviso_sin_cantidad(" not in ast.unparse(a0):      # v773 · lo traduce `quotes`
             _sin_t.append(ast.unparse(n)[:70])
 chk("todos los avisos y pies con `t()`", not _sin_t, _sin_t)
 

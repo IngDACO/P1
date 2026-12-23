@@ -19,8 +19,10 @@ TS = "core/tool_save_ui.py"
 TOPE_S = 600
 
 ROTURAS = [
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ los resultados viejos vuelven a pasar por buenos", PL,
-     [('    _vigente = data.get("firma") == _ahora\n', "    _vigente = True\n")]),
+     [('    _vigente = data.get("firma") == _ahora and _nom_calc == list(_lifts)',
+       '    _vigente = True')]),
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("…o el cálculo deja de apuntar sus entradas (todo saldría viejo)", PL,
      [('        st.session_state["plb_res_multi"] = {"n": n, "firma": _ahora, "nombres": list(_lifts),\n',
@@ -80,9 +82,10 @@ ROTURAS = [
     ("una herramienta deja de pasar su obra al bloque de guardar", "core/belting_ui.py",
      [('                   key="belt", obra_id=str((_prj or {}).get("ID", "")),   # v592\n',
        '                   key="belt",\n')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("Files vuelve a `single-row` (un toque solo enmarca)", "core/projects_ui.py",
-     [('            on_select="rerun", selection_mode="single-cell",\n            key=f"arch_tbl_{pid}_',
-       '            on_select="rerun", selection_mode="single-row",\n            key=f"arch_tbl_{pid}_')]),
+     [('            on_select="rerun", selection_mode="single-cell",\n            # v771 · PRA-17: con las filas que se ven (y su revisión)',
+       '            on_select="rerun", selection_mode="single-row",\n            # v771 · PRA-17: con las filas que se ven (y su revisión)')]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", PL,
            [("def _lado(s) -> str:\n", "def _lado(s) -> str:   # (control)\n")])

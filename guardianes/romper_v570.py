@@ -59,17 +59,10 @@ ROTURAS = [
      "verif_v568"),
     # v570 · lo que el barrido encontró de MÁS: el aviso de campos vacíos de «My projects»
     # se encolaba antes de guardar y, si el guardado fallaba, salía un clic tarde.
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("el aviso de campos vacíos vuelve a encolarse aunque NO se relance", PU,
-     [("            ok, msg = P.save_field_progress(pid, cambios)\n"
-       "            if ok:\n"
-       "                if _msg_vac:\n"
-       "                    flash.aviso(_msg_vac)\n",
-       "            if _msg_vac:\n"
-       "                flash.aviso(_msg_vac)\n"
-       "            ok, msg = P.save_field_progress(pid, cambios)\n"
-       "            if ok:\n"
-       "                if False:\n"
-       "                    flash.aviso(_msg_vac)\n")]),
+     [('            ok, msg = P.save_field_progress(pid, cambios)\n            if ok:\n                _tb.soltar()\n                if _msg_vac:\n                    flash.aviso(_msg_vac)\n',
+       '            if _msg_vac:\n                flash.aviso(_msg_vac)\n            ok, msg = P.save_field_progress(pid, cambios)\n            if ok:\n                _tb.soltar()\n                if False:\n                    flash.aviso(_msg_vac)\n')]),
     # v768 · ABL03: re-anclada: tras un cobro bueno se suelta la marca antes de relanzar (`st.session_state.pop(_mk, None)`); la misma rotura (sin el `st.rerun()`)
     ("un aviso de un BOTÓN sin relanzar (el barrido mira toda la app, no solo lo diferido)", IU,
      [('                    (flash.exito if ok else st.error)(msg)\n                    if ok:\n                        st.session_state.pop(_mk, None)\n                        st.rerun()\n',
@@ -89,9 +82,10 @@ ROTURAS = [
        'IU.tabla_facturas(_fr, f"cli_facs_{cid}", con_cliente=True)')]),
     ("el filtro del cliente deja de ser POR cliente", CU,
      [('IU.filtrar(_facs, "clf", f"cpxseg_clf_filt_{cid}")', 'IU.filtrar(_facs, "clf", "cpxseg_clf_filt")')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ abrir una factura del cliente vuelve a pedir la casilla", IU,
-     [('on_select="rerun", selection_mode="single-cell", key=f"{clave}_{_gen}",',
-       'on_select="rerun", selection_mode="single-row", key=f"{clave}_{_gen}",')]),
+     [('on_select="rerun", selection_mode="single-cell",\n        key=edicion.de_filas(f"{clave}_{_gen}"',
+       'on_select="rerun", selection_mode="single-row",\n        key=edicion.de_filas(f"{clave}_{_gen}"')]),
     ("al volver, la tabla reabriría la misma factura (sin generación)", IU,
      [("        st.session_state[_gk] = _gen + 1\n", "")]),
     ("⚠️ el dinero vuelve a TRUNCAR (`%,d`)", IU,

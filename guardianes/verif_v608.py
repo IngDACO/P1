@@ -149,10 +149,19 @@ SP.plan_de_obra = lambda prj: PLAN
 SP.version_desfasada = lambda prj: ""
 SP.acreditado = lambda pid: {}
 SP.acreditar = lambda *a, **k: (ss["_cred"].append(a) or (True, "ok"))
-SP.de_parte = lambda pid, lid: []
+SP.de_parte = lambda pid, lid, *a: []
 flash.mostrar()
 DLU.render_campo("PRJ-9001", "cliente1", "campo000", key_prefix="fld")
 '''
+
+
+# v771: cada problema, por lo que DICE (releer el parte los cambia de puesto)
+_TX8 = {"LOG-9201": ["Dropsaw was broken", "Missing bolts and clips"], "LOG-9202": ["scaffold in the way"]}
+
+
+def _k8(lid, que, i):
+    from core import edicion
+    return "fld_pp_%s_pb%s%s" % (lid, que, edicion.huella(_TX8[lid][i], 0))
 
 
 def _bt(at, key):
@@ -179,33 +188,33 @@ chk("los problemas del parte, bajo su título, UNA vez cada uno",
     and sum(x.startswith("“Dropsaw was broken”") for x in _t) == 1
     and sum(x.startswith("“Missing bolts and clips”") for x in _t) == 1, [x for x in _t if "Dropsaw" in x])
 chk("...con su motivo", any(x == "“Dropsaw was broken” — tool broken" for x in _t))
-chk("un botón «Tell the office» por problema", _bt(at, "fld_pp_LOG-9201_pb0") is not None
-    and _bt(at, "fld_pp_LOG-9201_pb1") is not None)
-chk("también en un parte SIN nada que confirmar (sin tarjeta)", _bt(at, "fld_pp_LOG-9202_pb0") is not None)
+chk("un botón «Tell the office» por problema", _bt(at, _k8("LOG-9201", "", 0)) is not None
+    and _bt(at, _k8("LOG-9201", "", 1)) is not None)
+chk("también en un parte SIN nada que confirmar (sin tarjeta)", _bt(at, _k8("LOG-9202", "", 0)) is not None)
 chk("⚠️ nada se manda sin pulsar", not at.session_state["_alertas"])
-_bt(at, "fld_pp_LOG-9201_pb0").click()
+_bt(at, _k8("LOG-9201", "", 0)).click()
 at.run()
-_x = _ta(at, "fld_pp_LOG-9201_pb_txt0")
+_x = _ta(at, _k8("LOG-9201", "_txt", 0))
 chk("al pulsar: la caja con SUS palabras y de qué parte salen (nada redactado por el modelo)",
     _x is not None and _x.value == "Dropsaw was broken\n\n(From the daily log of 26/10/2026, LOG-9201.)",
     _x and _x.value)
-chk("...y «Send to the office» / «Cancel»", _bt(at, "fld_pp_LOG-9201_pb_env0") is not None
-    and _bt(at, "fld_pp_LOG-9201_pb_no0") is not None)
-_bt(at, "fld_pp_LOG-9201_pb_no0").click()
+chk("...y «Send to the office» / «Cancel»", _bt(at, _k8("LOG-9201", "_env", 0)) is not None
+    and _bt(at, _k8("LOG-9201", "_no", 0)) is not None)
+_bt(at, _k8("LOG-9201", "_no", 0)).click()
 at.run()
-chk("«Cancel» cierra sin mandar", _ta(at, "fld_pp_LOG-9201_pb_txt0") is None
-    and not at.session_state["_alertas"] and _bt(at, "fld_pp_LOG-9201_pb0") is not None)
-_bt(at, "fld_pp_LOG-9201_pb0").click()
+chk("«Cancel» cierra sin mandar", _ta(at, _k8("LOG-9201", "_txt", 0)) is None
+    and not at.session_state["_alertas"] and _bt(at, _k8("LOG-9201", "", 0)) is not None)
+_bt(at, _k8("LOG-9201", "", 0)).click()
 at.run()
-_ta(at, "fld_pp_LOG-9201_pb_txt0").set_value("   ")
-_bt(at, "fld_pp_LOG-9201_pb_env0").click()
+_ta(at, _k8("LOG-9201", "_txt", 0)).set_value("   ")
+_bt(at, _k8("LOG-9201", "_env", 0)).click()
 at.run()
 chk("una caja VACÍA no manda nada y lo dice", not at.session_state["_alertas"]
     and any("Write what the office should know first" in x for x in _todo(at)))
-_bt(at, "fld_pp_LOG-9201_pb0").click()
+_bt(at, _k8("LOG-9201", "", 0)).click()
 at.run()
-_ta(at, "fld_pp_LOG-9201_pb_txt0").set_value("Dropsaw broken on L1 — need a new one tomorrow")
-_bt(at, "fld_pp_LOG-9201_pb_env0").click()
+_ta(at, _k8("LOG-9201", "_txt", 0)).set_value("Dropsaw broken on L1 — need a new one tomorrow")
+_bt(at, _k8("LOG-9201", "_env", 0)).click()
 at.run()
 _al = at.session_state["_alertas"]
 chk("⚠️ se manda UNA alarma, con lo que el autor dejó en la caja, a la obra del parte",
@@ -218,7 +227,7 @@ _g = AG.de_json(at.session_state["_guard"].get("LOG-9201", ""))
 chk("⚠️ lo enviado queda en la lectura guardada", _g.get("avisos") == [
     {"texto": "Dropsaw was broken", "alerta": "ALR-9001"}], _g.get("avisos"))
 chk("el problema enviado ya NO ofrece el botón; el otro sí",
-    _bt(at, "fld_pp_LOG-9201_pb0") is None and _bt(at, "fld_pp_LOG-9201_pb1") is not None
+    _bt(at, _k8("LOG-9201", "", 0)) is None and _bt(at, _k8("LOG-9201", "", 1)) is not None
     and any(":material/check: Sent to the office (ALR-9001)." == x for x in _todo(at)))
 at.run()
 chk("una recarga no vuelve a mandar", len(at.session_state["_alertas"]) == 1)
@@ -229,13 +238,13 @@ chk("⚠️ una petición REPETIDA de lo ya enviado (doble toque) no manda otra 
 
 # ── un fallo lo dice y el botón sigue ──
 at.session_state["_falla_alerta"] = True
-_bt(at, "fld_pp_LOG-9201_pb1").click()
+_bt(at, _k8("LOG-9201", "", 1)).click()
 at.run()
-_bt(at, "fld_pp_LOG-9201_pb_env1").click()
+_bt(at, _k8("LOG-9201", "_env", 1)).click()
 at.run()
 chk("si la alarma falla: lo dice, no lo da por enviado y el botón sigue",
     any("Could not send it (quota)" in x for x in _todo(at))
-    and _bt(at, "fld_pp_LOG-9201_pb1") is not None
+    and _bt(at, _k8("LOG-9201", "", 1)) is not None
     and len(AG.de_json(at.session_state["_guard"]["LOG-9201"]).get("avisos") or []) == 1)
 at.session_state["_falla_alerta"] = False
 
@@ -249,7 +258,7 @@ if _x is not None:
 _g2 = AG.de_json(at.session_state["_guard"].get("LOG-9201", ""))
 chk("⚠️ tras «Read it again», lo enviado SIGUE enviado (no se ofrece otra vez)",
     _g2.get("rondas") == 2 and _g2.get("avisos") == [{"texto": "Dropsaw was broken", "alerta": "ALR-9001"}]
-    and _bt(at, "fld_pp_LOG-9201_pb0") is None, (_g2.get("rondas"), _g2.get("avisos")))
+    and _bt(at, _k8("LOG-9201", "", 0)) is None, (_g2.get("rondas"), _g2.get("avisos")))
 
 # ── otra sesión: lo enviado viene de la hoja ──
 AG._llam8 = []
@@ -257,7 +266,7 @@ at2 = AppTest.from_string(APP, default_timeout=90)
 at2.session_state["_hoja"] = {"LOG-9201": at.session_state["_guard"]["LOG-9201"]}
 at2.run()
 chk("⚠️ otra sesión: lo enviado viene de la HOJA y no se ofrece (ni se vuelve a leer el parte)",
-    _bt(at2, "fld_pp_LOG-9201_pb0") is None and _bt(at2, "fld_pp_LOG-9201_pb1") is not None
+    _bt(at2, _k8("LOG-9201", "", 0)) is None and _bt(at2, _k8("LOG-9201", "", 1)) is not None
     and not any(x.startswith("Finished") for x in AG._llam8), AG._llam8)
 
 # ═════════════════════════════════════════════════════════════════
@@ -278,7 +287,7 @@ chk("también en la del vocabulario: dos casillas de una línea, una cita",
     len(_k3) == 2 and sum(x == "“Installed headers and installed frames”" for x in _c3) == 1,
     (_k3, [x for x in _c3 if "sills" in x]))
 chk("sin agente no hay problemas ni botón (y nada se lee)", not AG._llam8
-    and _bt(at3, "fld_pp_LOG-9201_pb0") is None)
+    and _bt(at3, _k8("LOG-9201", "", 0)) is None)
 
 AG.clave_api, AG._llamar, alerts.report_problem = _ORIG["clave_api"], _ORIG["_llamar"], _ORIG["report_problem"]
 

@@ -452,9 +452,12 @@ chk("la página de la oficina se pinta (chats, personas, ajustes y sin obra)", n
 chk("…sin excepción", not at.exception, [e.value for e in at.exception][:1])
 # v723 · la página abre en «To confirm» (todo lo que espera, de todas las obras): a Chats se va a propósito
 at.radio(key="cpxseg_wa_sec").set_value("chats").run()
+# ⚠️ v771: viaja SOLO lo que se cambió, por su chat (el puente añade y ordena chats cada 5 min): se cambia algo y se guarda
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import Tablas                                              # noqa: E402
+Tablas(at).teclea("wa_chats_ed", 0, "Kind", "test").teclea("wa_chats_ed", 0, "Job", "")
 at.button(key="wa_chats_save").click().run()
-chk("E1: «Save chats» guarda la obra y el tipo de cada chat", at.session_state["_chats"][0]["ProjectID"] == "PRJ-1"
-    and at.session_state["_chats"][0]["Kind"] == "group", at.session_state["_chats"] if "_chats" in at.session_state
+chk("E1: «Save chats» guarda la obra y el tipo de cada chat", at.session_state["_chats"] == [{"Chat": "Obra", "Kind": "test", "ProjectID": ""}], at.session_state["_chats"] if "_chats" in at.session_state
     else None)
 at.radio(key="cpxseg_wa_sec").set_value("settings").run()
 chk("E5: los ajustes del asistente se pueden cambiar aquí (un formulario sin Enter, trampa 46)",

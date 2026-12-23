@@ -267,6 +267,9 @@ _b.fin_de_pasada()
     TC._ids_internos = lambda g: set()
     TC._nombre_actual = lambda pid, n: n or pid
     auth.rate_map = lambda g: {"u1": 48.0, "u2": 48.0}
+    guarda(auth, "tarifas")
+    from dobles_nomina import tarifas as _tt
+    auth.tarifas = _tt(auth)                                  # v774
     auth.claves_conocidas = lambda: set()
 
     def _f(ci, co, tipo, u="u1", pid="", horas=""):
@@ -340,8 +343,8 @@ PU.render_group_hours("G")
     chk("`horas_por_usuario_rango` da `exactas` (para el dinero) y `horas` a 2 decimales (para leer)",
         abs(_rg["u1"]["exactas"] - _x) < 1e-9 and _rg["u1"]["horas"] == 7.52, _rg)
     _g = sin_comentarios(seg(fuente("core/payroll.py"), "generar"))
-    chk("`generar`: la base de las exactas y `Hours` con 4 decimales", 'info . get ( "exactas"' in _g
-        and "round ( _exactas * tarifa , 2 )" in _g and "str ( round ( _exactas , 4 ) )" in _g, "")
+    chk("`generar`: la base de las exactas y `Hours` con 4 decimales", "_exactas , base = info [" in _g          # v774 · la cuenta, en `calculo`
+        and "exactas = True )" in sin_comentarios(seg(fuente("core/payroll.py"), "calculo")) and "str ( round ( _exactas , 4 ) )" in _g, "")
     chk("…y guarda el % en el PAYG y el Superannuation, y las horas en la ausencia",
         '"pct" : float ( ret_pct )' in _g and '"pct" : float ( super_pct )' in _g and '"horas" : _ah' in _g, "")
     TC.jornada_y_proyecto = _G[(TC, "jornada_y_proyecto")]
@@ -398,7 +401,8 @@ PU.render_group_hours("G")
     _ca = json.loads(_fa.get("ConceptsJSON", "[]"))
     chk("PAGADA: un ajuste con +3 h y la ausencia −3 h: neto $0.00 (antes, 150 más)",
         ok and _fa.get("Hours") == "3.0" and _fa.get("Base") == "150.0" and _fa.get("Net") == "0.0"
-        and [c["monto"] for c in _ca] == [-150.0] and _ca[0].get("origen") == "ausencia" and _ca[0].get("horas") == -3.0,
+        # v774 · al día (GAS-08): y su PAYG y su super con su %, aunque hoy sean $0 (la hora que se le añada después los usa)
+        and [(c["monto"], c.get("pct")) for c in _ca] == [(-150.0, None), (0.0, 10.0), (0.0, 12.0)] and _ca[0].get("origen") == "ausencia" and _ca[0].get("horas") == -3.0,
         (ok, msg, _fa))
     chk("…y el mensaje da el neto («net $0.00»)", "net $0.00" in msg, msg)
 
@@ -457,7 +461,7 @@ NU.horas_sin_pagar_section("G", "t")
     _cp = " ".join(str(x.value) for x in a.caption)
     chk("dice que la ausencia de esos días baja 3 h (de 8)", "goes down by **3.00 h**" in _cp and "8.00 h" in _cp,
         _cp[:300])
-    _bt = next((b for b in a.button if b.key == "t_saldar_0"), None)
+    _bt = next((b for b in a.button if str(b.key).startswith("t_saldar_NOM-1_")), None)
     if _bt is not None:
         _bt.click().run()
     _ll = a.session_state["_LLAMADA"] if "_LLAMADA" in a.session_state else {}
@@ -537,9 +541,11 @@ NU.horas_sin_pagar_section("G", "t")
     print("A12 · ADL04: la conciliación cuenta los demás devengos y va con las horas exactas")
     _kw = {}
 
-    def _jyp(g, desde=None, hasta=None, exactas=False):
+    from dobles_nomina import importes, tarifas as _tt
+
+    def _jyp(g, desde=None, hasta=None, exactas=False, tarifas=None):          # v774 · con su dinero, a la tarifa de cada día
         _kw["exactas"] = exactas
-        return {"u1": {"nombre": "U1", "jornada": 8.0, "proyecto": 8.0, "interno": 0.0}}
+        return importes({"u1": {"nombre": "U1", "jornada": 8.0, "proyecto": 8.0, "interno": 0.0}}, {"u1": 50.0})
     TC.jornada_y_proyecto = _jyp
     auth.rate_map = lambda g: {"u1": 50.0}
     auth.claves_conocidas = lambda: {"u1"}

@@ -39,6 +39,8 @@ def chk(q, cond, det=""):
 
 
 from streamlit.testing.v1 import AppTest                                    # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import Tablas                                        # noqa: E402  v771: la clave lleva las filas
 
 CAB = r'''
 import streamlit as st
@@ -149,14 +151,14 @@ chk("⚠️ otra ficha nace cerrada (no hereda el desglose)", not at.dataframe a
     [e.value for e in at.exception][:1])
 at = _app(**{"_cls_vista::cliente uno": "cost",
              "_INI_SEL": 1})
-at.session_state["cls_tbl_0"] = {"selection": {"rows": [], "columns": [], "cells": [(0, "Horas")]}}
+Tablas(at).toca("cls_tbl_0", 0, "Horas", corre=False)
 at.run()
 chk("⚠️ tocar una celda del desglose del COSTE abre esa obra en Costs",
     at.session_state["_prjsel_pending"] == "PRJ-B" and at.session_state["_prj_sec_pending"] == "💰 Costos"
     and at.session_state["_admin_nav_pending"] == ("proyectos", "📊 Proyectos")
     and at.session_state["_cls_tbl_gen"] == 1 if "_prjsel_pending" in at.session_state else False)
 at = _app(**{"_cls_vista::cliente uno": "act"})
-at.session_state["cls_tbl_0"] = {"selection": {"rows": [], "columns": [], "cells": [(1, "Proyecto")]}}
+Tablas(at).toca("cls_tbl_0", 1, "Proyecto", corre=False)
 at.run()
 chk("…y desde las demás, en Status (Gamma, 2ª de las activas)",
     at.session_state["_prjsel_pending"] == "PRJ-C" and at.session_state["_prj_sec_pending"] == "📊 Estado"

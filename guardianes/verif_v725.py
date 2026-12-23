@@ -72,7 +72,7 @@ R._roster_records = lambda: FILAS
 R._trab_records = lambda: []
 R.is_configured = lambda: True
 R._ws_roster = lambda: None
-def _gp(grupo, lunes, usuario, dias, solo=None):            # v769 · `solo`: los días que cambian (HOR-04)
+def _gp(grupo, lunes, usuario, dias, solo=None, visto=None):            # v769 · `solo`: los días que cambian (HOR-04)
     st.session_state.setdefault("_ESCRITURAS", []).append((usuario, sorted(dias)))
     return True, "ok"
 R.guardar_persona = _gp
@@ -130,14 +130,20 @@ def pops(a):
     return {(p.proto.id if not getattr(p, "key", None) else p.key): p for p in a.get("popover")}
 
 
-from core import roster as _R                                       # noqa: E402
+from core import roster as _R, roster_ui as RU                       # noqa: E402
 _WK = _R.semana_de_trabajo().strftime("%Y%m%d")
 DIAS = ["lun", "mar", "mie", "jue", "vie"]
 IDX = {u: i for i, u in enumerate(["ana", "beto", "carl", "dani", "eva"])}   # el orden de `_staff`
 
 
 def cel(u, d):
-    return "roscel_%s_0_%d" % (_WK, IDX[u] * 5 + DIAS.index(d))
+    return RU._clave_celda(_WK, 0, u, d)              # v771 · la persona y el día (era su puesto en la rejilla: PLA-01)
+
+
+def abre(a, k):
+    """v771 · PLA-18: el editor se monta al ABRIR la celda (eran los 25, y los del móvil, en cada pasada)."""
+    a.session_state[k] = True
+    return a.run()
 
 
 at = app()
@@ -261,8 +267,11 @@ chk("el día PARTIDO, en dos colores", "linear-gradient(90deg," in regla("beto",
 _cap = " | ".join(c.value for c in at.caption)
 chk("⚠️ bajo el nombre, sus días y TODAS sus obras; si no tiene nada, «free all week»",
     "5 day(s) · Bondi Junction L2, Ryde Shopping L3" in _cap and ":green[free all week]" in _cap, _cap[:300])
-chk("cada día es SU editor (una clave por persona × día)",
-    len({m.key for m in at.multiselect if str(m.key).startswith("pva_")}) == 25)
+chk("cada día es SU celda (una clave por persona × día), y cerradas no montan ningún editor (v771)",
+    len({k for k in _p if str(k).startswith("roscel_")}) == 25 and not [m for m in at.multiselect if str(m.key).startswith("pva")])
+_a1 = abre(app(), cel("ana", "lun"))
+_e1 = {m.key for m in _a1.multiselect if str(m.key).startswith("pva_")}
+chk("…abierta una, su editor y solo el suyo", len(_e1) == 1 and "_ana_lun_" in next(iter(_e1)), _e1)
 
 sec("6. El móvil: un día cada vez")
 chk("los dos bloques y el CSS que enseña cada uno", "@media (max-width: 640px){.st-key-ros_escritorio{display:none" in textos(at)
@@ -279,13 +288,14 @@ a.radio(key="cpxseg_rosdia_movil").set_value("mar").run()
 _mv = {p.proto.popover.label for k, p in pops(a).items() if str(k).startswith("rosmov_")}
 chk("…y al cambiar de día, lo de ESE día (martes: Beto con sus dos obras)",
     "**Beto** · Bondi Junction L2 + Ryde Shopping L3" in _mv, sorted(_mv))
-_mm = [m for m in at.multiselect if str(m.key).startswith("pvam_")]
-chk("⚠️ el MISMO editor, con sus claves aparte (pvam_…, no pisa al del escritorio)", len(_mm) == 5
-    and not ({m.key for m in _mm} & {m.key for m in at.multiselect if str(m.key).startswith("pva_")}), len(_mm))
-a = app()
-_k = "pvam_%s_%d" % (_WK, IDX["carl"] * 5 + DIAS.index("mie"))
+a = abre(app(), "rosmov_%s_0_carl_mie" % _WK)
+_mm = [m for m in a.multiselect if str(m.key).startswith("pvam_")]
+abre(a, cel("carl", "mie"))
+chk("⚠️ el MISMO editor, con sus claves aparte (pvam_…, no pisa al del escritorio)", len(_mm) == 1
+    and not ({m.key for m in _mm} & {m.key for m in a.multiselect if str(m.key).startswith("pva_")}) and not a.exception, (len(_mm), a.exception))
+_k = _mm[0].key if _mm else ""
 a.multiselect(key=_k).set_value([a.multiselect(key=_k).options[0]]).run()
-boton(a, "pvsm_%s_%d" % (_WK, IDX["carl"] * 5 + DIAS.index("mie"))).click().run()
+boton(a, "pvsm_%s_carl_mie" % _WK).click().run()
 _esc_ = a.session_state["_ESCRITURAS"] if "_ESCRITURAS" in a.session_state else []
 chk("⚠️ y guarda SOLO ese día de esa persona (Carl, miércoles)", _esc_ == [("carl", ["mie"])]
     or (_esc_ and _esc_[0][0] == "carl"), _esc_)

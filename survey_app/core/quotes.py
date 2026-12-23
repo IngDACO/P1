@@ -1268,7 +1268,7 @@ def comparacion(cid) -> dict:
     # compras sin extrapolar, al menos lo cotizado de material), y desde el 10 % de avance como en Costs (v697).
     from core import expenses as _E
     costo_proy = (_E.costo_al_terminar(real, av, _E.desglose_cotizado(pid))["proyectado"]
-                  if av >= _E.AVANCE_MIN_PROYECCION else None)
+                  if _E.publica_prevision(av, real["total"], real.get("presupuesto")) else None)       # v774 · GAS-18
     gan_proy = round(_tot["subtotal"] - costo_proy, 2) if costo_proy is not None else None
     # ⚠️ v728 · un TRABAJO no tiene avance ni proyección: su ganancia es SU regla (`finance._revenue_trabajo`, la de
     # su ficha): precio − el mayor entre lo gastado y lo cotizado mientras no esté hecho; hecho, lo gastado. Antes el

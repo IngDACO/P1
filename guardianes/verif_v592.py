@@ -212,7 +212,7 @@ for _f in ("plumb_ui", "rail_cut_ui", "buffer_cut_ui", "belting_ui"):
             _sin.append(_f)
 chk("⚠️ las CUATRO herramientas pasan su obra al bloque de guardar", not _sin, _sin)
 _PU = fuente("core/projects_ui.py")
-_tr = _PU.split('key=f"arch_tbl_{pid}_')[0][-600:]
+_tr = _PU.split('f"arch_tbl_{pid}_')[0][-800:]                  # v771: la clave lleva también las filas que se ven
 chk("Files: un toque en la celda elige la fila (`single-cell`; con `single-row` solo la enmarcaba)",
     'selection_mode="single-cell"' in _tr and "selection_mode=\"single-row\"" not in _tr
     and "c[0] for c in (getattr(_s, \"cells\"" in _PU)

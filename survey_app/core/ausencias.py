@@ -398,10 +398,31 @@ def saldo(grupo, usuario, tipo, ref=None) -> dict:
             "ilimitado": asignados <= 0, "periodo": p}
 
 
-def exceso(grupo, usuario, tipo, dias) -> int:
-    """v627 · Cuántos de esos `dias` pasan del saldo disponible (0 si el tipo no tiene tope)."""
-    s = saldo(grupo, usuario, tipo)
-    return 0 if s["ilimitado"] else max(0, int(dias - max(s["disponibles"], 0)))
+def por_periodo(grupo, usuario, tipo, fechas) -> list:
+    """`[{**saldo, dias, exceso}]`: lo que esas FECHAS gastan en cada año de vacaciones que tocan, en orden.
+
+    ⚠️ v774 · HOR-05: el saldo se miraba siempre en el año de HOY. El 01/12, con 20 días libres, tres peticiones de 20 días del
+    año que viene pasaban las tres (60 días de 20), y al revés: gastados los de este, se negaban los del que viene."""
+    out = []
+    for d in sorted(_parse_date(x) for x in fechas or []):
+        if not out or not out[-1]["periodo"]["desde"] <= d <= out[-1]["periodo"]["hasta"]:
+            out.append({**saldo(grupo, usuario, tipo, ref=d), "dias": 0})
+        out[-1]["dias"] += 1
+    for x in out:
+        x["exceso"] = 0 if x["ilimitado"] else max(0, int(x["dias"] - max(x["disponibles"], 0)))
+    return out
+
+
+def exceso(grupo, usuario, tipo, fechas) -> int:
+    """v627 · Cuántos de esos días pasan del saldo disponible de SU año (0 si el tipo no tiene tope)."""
+    return sum(x["exceso"] for x in por_periodo(grupo, usuario, tipo, fechas))
+
+
+def anio_txt(p, grupo) -> str:
+    """«(leave year 10/01/2027 → 09/01/2028)», solo si no es el año de hoy (v774 · HOR-05: de cuál se habla)."""
+    if p["desde"] <= clock.today(grupo) <= p["hasta"]:
+        return ""
+    return " " + t("(leave year {a} → {b})", a=dmy(p["desde"]), b=dmy(p["hasta"]))
 
 
 def solapadas(grupo, usuario, desde, hasta, excluir=None, recs=None) -> list:
@@ -500,7 +521,9 @@ def horas_pagadas_dia(grupo, desde, hasta) -> dict:
         return {}
     # jornada ya fichada, día a día, para no pagar dos veces el mismo día
     try:
-        fichadas = timeclock.horas_por_usuario_dia(grupo, d0, d1)
+        # ⚠️ v774 · HOR-02/GAS-02: solo jornadas CERRADAS. Una olvidada abierta contaba «hasta ahora» (24 h al día) y dejaba a
+        # 0 las vacaciones pagadas de los días siguientes, que ninguna colilla recuperaba
+        fichadas = timeclock.horas_por_usuario_dia(grupo, d0, d1, solo_cerradas=True)
     except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
         raise
     except Exception as e:
@@ -797,10 +820,10 @@ def problema_solicitud(grupo, usuario, tipo, desde, hasta, incluir_findes=False)
     # ⚠️ v627 · Lo que se PIDE no pasa del saldo, aquí y no solo en la pantalla. La enfermedad no
     # se pide: se registra siempre —quien está enfermo está enfermo, y el tablero tiene que
     # decirlo— y lo que pasa del saldo lo decide la oficina (`decidir_exceso`).
-    _ex = exceso(grupo, usuario, tipo, len(dias))
-    if _ex and cfg["aprobacion"]:
+    _mal = next((x for x in por_periodo(grupo, usuario, tipo, dias) if x["exceso"]), None)
+    if _mal and cfg["aprobacion"]:
         return t("You are asking for {n} and you have {m} available (what is waiting for "
-                        "approval counts).", n=len(dias), m=f"{max(saldo(grupo, usuario, tipo)['disponibles'], 0):.0f}")
+                        "approval counts).", n=_mal["dias"], m=f"{max(_mal['disponibles'], 0):.0f}") + anio_txt(_mal["periodo"], grupo)
     return ""
 
 
@@ -900,6 +923,12 @@ def resolver(aid, aprobar: bool, quien, nota="") -> tuple:
         return False, f"{t('Error saving')}: {e}"
     _invalidate()
     return True, (t("Absence approved.") if aprobar else t("Request rejected."))
+
+
+def propia(r) -> bool:
+    """¿La aprobó la misma persona que se ausenta? (v774 · HOR-14, D10). La baja, que nace aprobada, no la aprueba nadie."""
+    _u, _q = str((r or {}).get("User", "")).strip().lower(), str((r or {}).get("ResolvedBy", "")).strip().lower()
+    return bool(_u) and _u == _q and str((r or {}).get("Status", "")) == APROBADA
 
 
 def decidir_exceso(aid, como, quien) -> tuple:

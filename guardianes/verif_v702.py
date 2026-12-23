@@ -77,7 +77,7 @@ try:
     CL.contrato = lambda pid: (73692.0, "COT-0018")
     CL.valor_variaciones = lambda pid: 0.0
     CL.reclamaciones = lambda pid, incluir_anuladas=False: []
-    CL.retencion_pct = lambda grupo: 5.0
+    CL.retencion_pct = lambda grupo, pid="": 5.0
     CL.retenido = lambda pid: {"retenido": 0.0, "liberado": 0.0, "pendiente": 0.0}
     d = CL.calcular(PID, "cliente1", 10.6, {"ID": PID})
     chk("al 10,6 %: trabajo 7,811.35 − depósito 2,206.03 − retención 390.57 = neto 5,214.75",

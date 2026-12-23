@@ -161,7 +161,7 @@ chk("el Resumen llama «Earned, not invoiced» a la cifra y lista el contrato ap
     't("Earned, not invoiced")' in _rs and "_sfc = F.contrato_sin_ganar_ids(grupo)" in _rs
     and "Contract still ahead, not earned yet" in _rs and 'key=f"pnlcon_{_pid}"' in _rs, _rs[-800:])
 chk("…urgente solo si hay algo GANADO (no un $0 en rojo por un contrato por delante)",
-    'T.dinero(sum(v for _p, _n, v in _sf), 0), bool(_sf), bool(_sf) or bool(_sfc),' in _rs)
+    'T.dinero(sum(v for _p, _n, v in _sf), 0), bool(_sf), bool(_sf) or bool(_sfc) or bool(_sfr),' in _rs)     # v773 · y la retención, aparte
 
 # ═════════════════════════════════════════════════════════════════════════════
 sec("4. Facturar de más (H29)")

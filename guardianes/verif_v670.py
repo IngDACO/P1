@@ -296,7 +296,7 @@ from core import claims_ui as CU, claims as CL, invoices as I, flash
 st.session_state.setdefault("_LL", [])
 st.session_state.setdefault("auth", {"usuario": "adm", "rol": "administrator", "grupo": "G", "nombre": "Adm"})
 CL.is_configured = lambda: True
-def _calc(pid, grupo, pct=None, prj=None):
+def _calc(pid, grupo, pct=None, prj=None, ret_pct=None):
     real = 0.0
     p = real if pct is None else float(pct)
     hecho = round(57055.0 * p / 100, 2)
@@ -454,7 +454,7 @@ _s_pui = src("core/projects_ui.py")
 _n, _det = funcion("core/projects_ui.py", "_detalle_proyecto")
 chk("el formulario NO guarda directamente un paso a Cancelled/On hold: lo deja pendiente y pregunta",
     'if est_man in ("Cancelled", "On hold") and est_man != str(prj.get("ManualStatus", "") or ""):' in _det
-    and 'st.session_state[f"_prj_cierre_{pid}"] = {"campos": _campos, "ctx": _ctx, "est": est_man}' in _det
+    and 'st.session_state[f"_prj_cierre_{pid}"] = {"campos": _campos, "ctx": _ctx, "est": est_man,' in _det
     and "_guardar_datos_obra(pid, grupo, prj, _campos, _ctx)" in _det
     and _det.find("_confirmar_cierre(pid, grupo, prj, _cierre_pend)") < _det.find('with st.form(f"edit_{pid}"'), "")
 _n, _gd = funcion("core/projects_ui.py", "_guardar_datos_obra")

@@ -64,7 +64,7 @@ AJENO = dict(SERV, ID="CAT-00010", Group="otra")
 # ─────────────────────────────────────────────────────────────────────────────
 print("1. D7 · el precio de venta en el catálogo")
 chk("`SellRate` va al FINAL de Catalogue (detrás de QtyRule) y `Trade` al final de Login",
-    CAT.HEADERS[-2:] == ["QtyRule", "SellRate"] and auth.LOGIN_HEADERS[-2:] == ["SuperFund", "Trade"])
+    CAT.HEADERS[-2:] == ["QtyRule", "SellRate"] and auth.LOGIN_HEADERS[-3:] == ["SuperFund", "Trade", "RateHistory"])     # v774 · y la tarifa con su fecha
 chk("un servicio con precio de venta: horas × precio × cantidad; sin él, 0; un producto nunca",
     CAT.tarifa_venta(SERV) == 95 and CAT.precio_venta_de(SERV, 2) == 1520 and CAT.tarifa_venta(SERV_SIN) == 0
     and CAT.precio_venta_de(SERV_SIN, 2) == 0 and CAT.tarifa_venta(PROD) == 0)
@@ -303,7 +303,7 @@ _llam = [n for n in ast.walk(_fu) if isinstance(n, ast.Call) and getattr(n.func,
          and [ast.unparse(a) for a in n.args] == ["u", "sel", "grupo", "k"]]
 _bloq = [b for b in ast.walk(_fu) if isinstance(b, ast.With) and any(
     isinstance(x, ast.Expr) and isinstance(x.value, ast.Call) and getattr(x.value.func, "id", "") == "_oficio"
-    for x in b.body) and "Save rate" in ast.unparse(b)]
+    for x in b.body) and "_tarifa_persona(u, sel, grupo, k)" in ast.unparse(b)]           # v774 · la de «Save rate», en su función
 chk("…va en la ficha junto a «Hourly rate» (una llamada de verdad, en el bloque de «Save rate»), con la etiqueta al día "
     "(trampa 62)", len(_llam) == 1 and len(_bloq) == 1
     and 'ui.etiquetas_al_dia(f"{k}_oficio_{_t0}", _ops, _etq_of)' in _au, (len(_llam), len(_bloq)))
@@ -366,11 +366,11 @@ from core import projects_ui as PU, projects as P, auth, catalogo as CAT, theme 
 P.get_project = lambda pid: dict({h: "" for h in P.PROJECTS_HEADERS}, ID=pid, **{P.PROJECTS_HEADERS[1]: "cliente1"})
 auth.trade_map = lambda g=None: {"ana": "CAT-00007", "bob": "CAT-00007"}
 CAT.get_item = lambda cid: st.session_state["_SERV"]
-P.set_ganancia_hora = lambda pid, d: (st.session_state.__setitem__("_GH", d), (True, "Saved."))[1]
+P.cambiar_ganancia_hora = lambda pid, d: (st.session_state.__setitem__("_GH", d), (True, "Saved."))[1]
 PU._por_oficio("PRJ-0001", [{"usuario": "ana", "tarifa": 60}, {"usuario": "bob", "tarifa": 120}, {"usuario": "cid", "tarifa": 50}],
                st.session_state.get("_GH0", {}), {"ana": "Ana Torres", "bob": "Bob Lee", "cid": "Cid"}, T)
 '''
-_sav = (P.get_project, auth.trade_map, CAT.get_item, P.set_ganancia_hora)
+_sav = (P.get_project, auth.trade_map, CAT.get_item, P.set_ganancia_hora, P.cambiar_ganancia_hora)
 try:
     at = AppTest.from_string(G_GH, default_timeout=60)
     at.session_state["_SERV"] = SERV
@@ -383,7 +383,8 @@ try:
         ([e.value for e in at.exception][:1], _cap[:500]))
     at.button(key="gh_oficio_PRJ-0001").click().run()
     chk("⚠️ «Use their trade prices»: profit/h = precio − costo de quien tiene oficio; los demás, como estaban",
-        at.session_state["_GH"] == {"cid": 10, "ana": 35.0} and at.session_state["_gh_gen_PRJ-0001"] == 1,
+        # v771: se manda SOLO lo que cambia (a los demás no se les toca) y la tabla nace otra vez (`edicion.soltar`)
+        at.session_state["_GH"] == {"ana": 35.0} and at.session_state["_edt_gh_ed_PRJ-0001"]["gen"] == 1,
         at.session_state["_GH"] if "_GH" in at.session_state else None)
     at = AppTest.from_string(G_GH, default_timeout=60)
     at.session_state["_SERV"] = SERV
@@ -391,10 +392,10 @@ try:
     at.run()
     chk("…apagado cuando ya está así", at.button(key="gh_oficio_PRJ-0001").disabled)
 finally:
-    P.get_project, auth.trade_map, CAT.get_item, P.set_ganancia_hora = _sav
+    P.get_project, auth.trade_map, CAT.get_item, P.set_ganancia_hora, P.cambiar_ganancia_hora = _sav
 _pu = fuente("core/projects_ui.py")
 chk("…y la tabla de la ganancia por hora cambia de clave tras él (trampa 31: si no, enseña lo tecleado antes)",
-    'key=f"gh_ed_{pid}_{_gen}"' in _pu and '_gen = st.session_state.get(f"_gh_gen_{pid}", 0)' in _pu)
+    _pu.count('edicion.soltar(f"gh_ed_{pid}")') == 1 and 'f"gh_ed_{pid}", [str(x.get("usuario", "")) for x in _items]' in _pu)
 
 # ─────────────────────────────────────────────────────────────────────────────
 print("\n6. D9 · la IA lee la credencial: lo que devuelve, validado")

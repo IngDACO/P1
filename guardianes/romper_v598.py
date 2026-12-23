@@ -25,9 +25,10 @@ _LEE4 = ('    _s = _ev.selection            # v598 · la fila de la CELDA tocada
          '    _sr = [c[0] for c in (getattr(_s, "cells", None) or [])] or list(getattr(_s, "rows", None) or [])\n')
 
 ROTURAS = [
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ la cartera vuelve a `single-row` (tocar el nombre solo enmarca)", PU,
-     [('        on_select="rerun", selection_mode="single-cell", key="cart_tbl",\n',
-       '        on_select="rerun", selection_mode="single-row", key="cart_tbl",\n')]),
+     [('        on_select="rerun", selection_mode="single-cell", key=_clave_t,\n',
+       '        on_select="rerun", selection_mode="single-row", key=_clave_t,\n')]),
     ("…o lee solo `.rows` (en `single-cell`, el toque no hace nada)", PU,
      [(_LEE8, "        _sr = list(_ev.selection.rows)\n")]),
     ("People vuelve a `single-row`", AU,
@@ -37,15 +38,17 @@ ROTURAS = [
        '                       selection_mode="single-row",\n'
        '                       key=_clave_gu,')]),
     ("…o lee solo `.rows`", AU, [(_LEE8, "        _sr = list(_ev.selection.rows)\n")]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("Inventory vuelve a `single-row`", IU,
      # v599 · re-anclada: la tabla va ahora dentro del bloque al que bajan las cifras
-     [('            on_select="rerun", selection_mode="single-cell", key="inv_tbl",\n',
-       '            on_select="rerun", selection_mode="single-row", key="inv_tbl",\n')]),
+     [('            on_select="rerun", selection_mode="single-cell", key=_clave_t,\n',
+       '            on_select="rerun", selection_mode="single-row", key=_clave_t,\n')]),
     ("…o lee solo `.rows`", IU, [(_LEE4, "    _sr = list(_ev.selection.rows)\n")]),
     # (v604 · re-ancladas: la tabla va dentro de su bloque y su clave lleva generación)
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("Library vuelve a `single-row`", LU,
-     [('on_select="rerun", selection_mode="single-cell", key="lib_tbl_%d" % _gen,',
-       'on_select="rerun", selection_mode="single-row", key="lib_tbl_%d" % _gen,')]),
+     [('on_select="rerun", selection_mode="single-cell",\n                           key=edicion.de_filas("lib_tbl_%d" % _gen',
+       'on_select="rerun", selection_mode="single-row",\n                           key=edicion.de_filas("lib_tbl_%d" % _gen')]),
     ("…o lee solo `.rows`", LU,
      [('        _s = _ev.selection            # v598 · la fila de la CELDA tocada (o la de la casilla)\n'
        '        _sr = [c[0] for c in (getattr(_s, "cells", None) or [])] or list(getattr(_s, "rows", None) or [])\n',
@@ -53,8 +56,10 @@ ROTURAS = [
     ("⚠️ el ayudante `_tabla_abre_obra` lee solo `.rows` (tres tablas de Expenses y Contacts mudas)", PU,
      [('    _f = [c[0] for c in (getattr(_s, "cells", None) or [])] or list(getattr(_s, "rows", None) or [])\n',
        '    _f = list(getattr(_s, "rows", None) or [])\n')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("otra tabla de la app vuelve a `single-row` (Quotes): la vigila el barrido", "core/quotes_ui.py",
-     [('selection_mode="single-cell", key=f"cot_tbl_{_gen}",', 'selection_mode="single-row", key=f"cot_tbl_{_gen}",')]),
+     [('selection_mode="single-cell", key=edicion.de_filas(f"cot_tbl_{_gen}"',
+       'selection_mode="single-row", key=edicion.de_filas(f"cot_tbl_{_gen}"')]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", LU,
            # (v604 · re-anclado: `_tabla` recibe también las páginas y projects_ui)

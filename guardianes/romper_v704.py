@@ -44,10 +44,10 @@ ROTURAS = [
     ("H21: el 404 de Payroll vuelve a «Try in a minute»", XN,
      [("            if st_ == 404:\n", "            if False:\n")]),
     ("D4: con Xero a 0, un solo pago en vez de uno por cobro", XO,
-     [("    if (pagado <= 0.005 and hist\n", "    if (False and hist\n")]),
+     [('    if (pagado <= 0.005 and abs(falta - copex) < 0.01 and hist\n', '    if (False and hist\n')]),
     ("D4: lo que vino DE Xero vuelve a Xero", XO,
-     [("""    hist = [c for c in invoices.cobros_de(f) if isinstance(c, dict) and str(c.get("origen", "")) != "xero"]""",
-       """    hist = [c for c in invoices.cobros_de(f) if isinstance(c, dict)]""")]),
+     [('    hist = [c for c in invoices.cobros_de(f) if isinstance(c, dict) and str(c.get("origen", "")) != "xero" and not c.get("xero")]',
+       '    hist = [c for c in invoices.cobros_de(f) if isinstance(c, dict)]')]),
     ("D4: se manda TODO lo cobrado aunque Xero ya tenga una parte", XO,
      [("    falta = round(copex - pagado, 2)\n", "    falta = copex\n")]),
     ("D4: se manda un pago a una factura en borrador", XO,
@@ -77,10 +77,7 @@ ROTURAS = [
         for _fid, f in con_cobro:""", """    if estado_xero != APROBADA:
         for _fid, f in []:""")]),
     ("D4: traer cobros vuelve a bajar lo de COPEX", XO,
-     [("""                if pagado < _copex - 0.005:
-                    res["por_mandar"].append((f.get("ID"), numero, _copex, pagado))
-                    continue
-""", "")]),
+     [('                if pagado < _copex - 0.005:\n', '                if False:\n')]),
     ("D4: sincronizar_cobros baja sin confirmar", IN,
      [("        if ahora < antes and fid not in _bajar:", "        if False:")]),
     ("D4: lo no bajado de la lectura fresca se pierde", XO,
@@ -99,9 +96,8 @@ ROTURAS = [
     ("D4: «Send these payments» activo sin cuenta del banco", XUI,
      [("""                     type="primary", disabled=not cb):""", """                     type="primary", disabled=False):""")]),
     ("D4: la cuenta elegida no se guarda", XUI,
-     [("""        ok, msg = contable.guardar_claves(grupo, {"xero_cuenta_banco": {"id": x["id"], "codigo": x["codigo"],
-                                                                         "nombre": x["nombre"]}})""",
-       """        ok, msg = True, \"\"""")]),
+     [('        ok, msg = contable.guardar_claves(grupo, {"xero_cuenta_banco": {"id": x["id"], "codigo": x["codigo"],\n                                                                         "nombre": x["nombre"],\n                                                                         "tenant": X.estado(grupo)["tenant_id"]}})',
+       '        ok, msg = True, ""')]),
     ("D4: «Bring payments» ya no guarda lo que falta en Xero", XUI,
      [("""        st.session_state["_xero_por_mandar"] = list(res.get("por_mandar") or [])   # v704 · D4""",
        """        pass""")]),

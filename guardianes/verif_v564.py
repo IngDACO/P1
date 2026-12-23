@@ -92,7 +92,8 @@ P.get_project = lambda pid: dict(_L[pid]) if pid in _L else None
 st.session_state.setdefault("_LLAMADAS", [])
 def _pick(key, lat=None, lng=None, direccion=""):
     st.session_state["_LLAMADAS"].append(("pick", key))
-    return lat, lng
+    _p = st.session_state.get("_PIN")                 # v771: el que se pone con el buscador (sin él, el guardado)
+    return _p if _p and key == "elocloc_L1" else (lat, lng)
 location_ui.location_picker = _pick
 PU._avisar_asignados = lambda *a, **k: None
 PU._notificar_asignados = lambda *a, **k: st.session_state["_LLAMADAS"].append(("notif", a[0]))
@@ -324,7 +325,7 @@ if st.session_state.get("_ADDR") and "_INI2" not in st.session_state:
 PU.render_localizaciones("G")
 ''')
 at = AppTest.from_string(G_DATA, default_timeout=90)
-at.session_state["_ADDR"] = "2 New St, Sydney"
+at.session_state["_ADDR"], at.session_state["_PIN"] = "2 New St, Sydney", (-33.9, 151.3)
 at.run()
 chk("Data se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
 _ms = {m.key: m for m in at.multiselect}
@@ -346,9 +347,10 @@ _up = [x for x in at.session_state["_LLAMADAS"] if x[0] == "upd"]
 chk("se guarda", len(_up) == 1, _up)
 if _up:
     _c = _up[0][2]
-    chk("⚠️ con la dirección CONFIRMADA y el pin («2 New St, Sydney», -33.8, 151.2)",
-        _c.get("Location") == "2 New St, Sydney" and _c.get("Lat") == -33.8 and _c.get("Lng") == 151.2, _c)
-    chk("los asignados siguen por LOGIN", _c.get("FieldAssigned") == "campo1;campo2", _c.get("FieldAssigned"))
+    chk("⚠️ con la dirección CONFIRMADA y el pin («2 New St, Sydney», -33.9, 151.3)",
+        # v771 (PRA-05): se escribe SOLO lo que cambió: el punto es el que ya tenía, y la gente no se tocó
+        _c == {"Location": "2 New St, Sydney", "Lat": -33.9, "Lng": 151.3}, _c)
+    chk("los asignados, si no se tocan, no se escriben (y van por LOGIN)", list(_ea.value) == ["campo1", "campo2"], _ea.value)
 at = AppTest.from_string(G_DATA, default_timeout=90)
 at.session_state["_ABRE"] = "L2"
 at.run()
@@ -357,8 +359,7 @@ chk("sin pin, el desplegable de la dirección empieza ABIERTO",
 [b for b in at.button if str(b.label).endswith("Save")][0].click()
 at.run()
 _up = [x for x in at.session_state["_LLAMADAS"] if x[0] == "upd"]
-chk("sin tocar la dirección, guardar NO la inventa (vacía sigue vacía)",
-    _up and _up[0][2].get("Location") == "" and _up[0][2].get("Lat") == "", _up)
+chk("sin tocar la dirección, guardar NO la inventa (v771: sin nada cambiado no escribe nada)", not _up, _up)
 
 print("\n7. Expenses de una localización: sin beneficio, sin facturar, sin reclamaciones")
 G_CST = r'''

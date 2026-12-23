@@ -41,17 +41,20 @@ ROTURAS = [
      RU, [('        return any(R._norm_cell((sem or {}).get(d, {}))["items"]\n'
            '                   or str(R._norm_cell((sem or {}).get(d, {}))["nota"]).strip()\n',
            '        return any(R._norm_cell((sem or {}).get(d, {}))["items"]\n')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ «Select all» vuelve al editor de la celda",
      # v725 · re-anclada: el editor es `_editor_celda` (12 espacios menos y `{pref}` en la clave)
-     RU, [('key=f"pva{pref}_{_wk}_{idx}",\n                          select_all=False)',
-           'key=f"pva{pref}_{_wk}_{idx}")')]),
+     RU, [('key=f"pva{pref}_{_k}",\n                          select_all=False)',
+       'key=f"pva{pref}_{_k}")')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ el popover de la celda sin generación (se queda abierto)",
      # v725 · re-anclada: el popover lleva además el nombre completo en `help`
-     RU, [('key=f"roscel_{_wk}_{_gp}_{idx}", width="stretch", help=_todo or None):',
-           'key=f"roscel_{_wk}_{idx}", width="stretch", help=_todo or None):')]),
+     RU, [('_pop = col.popover(et or "＋", key=_clave_celda(_wk, _gp, usuario, d),',
+       '_pop = col.popover(et or "＋", key=_clave_celda(_wk, 0, usuario, d),')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("el CSS del color de la celda sin generación (la celda pierde su color)",
-     RU, [('key = f"roscel_{_wk}_{_gp}_{idx}"      # ⚠️ = la key del popover (v551)',
-           'key = f"roscel_{_wk}_{idx}"')]),
+     RU, [('key = _clave_celda(_wk, _gp, u["User"], d)',
+       'key = _clave_celda(_wk, 0, u["User"], d)')]),
     ("«View the day» no sube la generación",
      # v725 · re-anclada: en `_editor_celda`, 12 espacios menos
      RU, [('"wk": lunes.isoformat()}\n'

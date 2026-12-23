@@ -128,7 +128,7 @@ sys.path.insert(0, r"C:\Users\diego\P1\survey_app")
 import streamlit as st
 from core import daily_log_ui as DU, stage_progress as SP
 E = st.session_state["_e"]
-SP.de_parte = lambda pid, lid: [{}] * E["n"]
+SP.de_parte = lambda pid, lid, *a: [{}] * E["n"]         # v772 · con las propuestas del parte (CAM-13)
 DU._nombre = lambda u: {"Admin2": "Bobo", "campo000": "Ana"}.get(u, u)
 DU._estado_revision({"Reviewed": "2026-11-03 22:39", "ReviewedBy": "Admin2", "Author": "campo000", "ID": "LOG-1"}, "PRJ-1")
 DU._nada_que_confirmar({"actividades": [], "etapas": [], "preguntas": [], "fuera": [], "retiradas": [], "no_avance": [],

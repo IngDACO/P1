@@ -127,6 +127,8 @@ chk("…y en Profitability, todas con su etiqueta", not _sinlab, _sinlab)
 
 # ══════════════════════════════════════════════════════════════════════════════
 from streamlit.testing.v1 import AppTest                                    # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import toca                                        # noqa: E402  v771: la clave lleva las filas
 
 CAB = r'''
 import sys
@@ -288,7 +290,7 @@ chk("ordenada por ganancia por defecto (Movil, Torre fija, Torre a costo)",
 _dfs = [n for n in ast.walk(_rgp) if isinstance(n, ast.Call) and ast.unparse(n.func) == "st.dataframe"]
 chk("un toque: `single-cell`", len(_dfs) == 1 and any(
     k.arg == "selection_mode" and ast.unparse(k.value) == "'single-cell'" for k in _dfs[0].keywords))
-at = _app(pre={"rent_tbl_0": {"selection": {"rows": [], "columns": [], "cells": [(1, "Cost")]}}})
+at = toca(_app(), "rent_tbl_0", 1, "Cost")
 chk("⚠️ un toque en la 2ª fila abre ESA obra (la Torre fija, PRJ-2) en sus Costs",
     _ss(at, "_prjsel_pending") == "PRJ-2" and _ss(at, "_prj_sec_pending") == "💰 Costos"
     and _ss(at, "_rent_tbl_gen") == 1, (_ss(at, "_prjsel_pending"), _ss(at, "_rent_tbl_gen")))

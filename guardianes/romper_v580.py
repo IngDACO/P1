@@ -79,9 +79,10 @@ ROTURAS = [
      [('    st.markdown(T.por_fila("cpx_cot_kpis", 4), unsafe_allow_html=True)\n', "")]),
     ("⚠️ un toque en la tabla no abre", QU,
      [("    if _fs and 0 <= _fs[0] < len(_lista):\n", "    if False:\n")]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("…o la tabla vuelve a `single-row` (solo enmarca)", QU,
-     [('            selection_mode="single-cell", key=f"cot_tbl_{_gen}",\n',
-       '            selection_mode="single-row", key=f"cot_tbl_{_gen}",\n')]),
+     [('selection_mode="single-cell", key=edicion.de_filas(f"cot_tbl_{_gen}"',
+       'selection_mode="single-row", key=edicion.de_filas(f"cot_tbl_{_gen}"')]),
     ("las fechas vuelven en ISO", QU,
      [('            "Fecha":   _dmy(c.get("Date")),\n', '            "Fecha":   c.get("Date", ""),\n')]),
     ("«Markup %» vuelve a «Margin»", QU,

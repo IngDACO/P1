@@ -32,8 +32,8 @@ ROTURAS = [
     # v767 · re-anclada: el Pre-Start usa la lista de Fichaje (`timeclock_ui._proyectos_para`, AI18); la misma
     # rotura: los trabajos fuera de la lista del Pre-Start
     ("el Pre-Start del campo no ofrece los trabajos", "core/prestart_ui.py",
-     [("    return timeclock_ui._proyectos_para(rol, usuario, grupo)[0]",
-       "    return [p for p in timeclock_ui._proyectos_para(rol, usuario, grupo)[0] if not P.es_trabajo(p)]")]),
+     [('    return con_la_fichada(timeclock_ui._proyectos_para(rol, usuario, grupo)[0], usuario, grupo)',
+       '    return con_la_fichada([p for p in timeclock_ui._proyectos_para(rol, usuario, grupo)[0] if not P.es_trabajo(p)], usuario, grupo)')]),
     ("la lista de trabajos trae también las obras", JB,
      [("incluir_trabajos=True)\n           if P.es_trabajo(p)]", "incluir_trabajos=True)]")]),
     # ── validar ──

@@ -314,7 +314,7 @@ SP.plan_de_obra = lambda prj: PLAN
 SP.version_desfasada = lambda prj: ""
 SP.acreditado = lambda pid: {}
 SP.acreditar = lambda *a, **k: (False, "falla") if ss.get("_acr_falla") else (True, "ok")
-SP.de_parte = lambda pid, lid: []
+SP.de_parte = lambda pid, lid, *a: []
 flash.mostrar()
 if ss.get("_admin"):
     DLU.render_admin("PRJ-9001", "cliente1", key_prefix="adm")

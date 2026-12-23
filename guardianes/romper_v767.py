@@ -94,8 +94,8 @@ ROTURAS = [
     ("`project_hours_bulk` deja los nombres repetidos en el índice", PJ,
      [("        idx.pop(n, None)", "        idx.get(n, None)")]),
     ("el coste de mano de obra vuelve al nombre (uno de los dos sitios)", EX,
-     [('    nombre = P.nombre_de_respaldo(pid, prj.get("Name", ""), grupo)      # v767 · AIL04\n',
-       '    nombre = prj.get("Name", "")\n')]),
+     [('        nombre = P.nombre_de_respaldo(_id, p.get("Name", ""), grupo)      # v767 · AIL04\n',
+       '        nombre = p.get("Name", "")\n')]),
     ("el expediente vuelve al nombre", HU,
      [('        _nom = P.nombre_de_respaldo(pid, prj.get("Name", "") or "", grupo)    # v767 · AIL04',
        '        _nom = prj.get("Name", "") or ""')]),
@@ -106,7 +106,7 @@ ROTURAS = [
      [('    if st.session_state.get("_loc_fallos"):\n        # v767', '    if False:\n        # v767')]),
     # ── A14 · Pre-Start = Fichaje ──
     ("⚠️ `_projects_for` vuelve a su propia lista", PSU,
-     [("    return timeclock_ui._proyectos_para(rol, usuario, grupo)[0]", "    return []")]),
+     [('    return con_la_fichada(timeclock_ui._proyectos_para(rol, usuario, grupo)[0], usuario, grupo)', '    return []')]),
     # ── A14 · inventario ──
     ("⚠️ una compra en el futuro vale", INV,
      [("    if str(fecha_compra or \"\").strip() and _d and _d > clock.today():", "    if False:")]),
@@ -162,7 +162,7 @@ ROTURAS = [
        "                    ok, msg = False, _pn")]),
     # ── A13 · cotizaciones ──
     ("AKL04: la v2 con el nombre viejo", QU,
-     [('            _cli = str(_f.get("Name"))', "            pass")]),
+     [('            return str(_f.get("Name"))\n', '            pass\n')]),
     ("AKL04: el nombre de una ficha de OTRA empresa", QU,
      [('        if _f and str(_f.get("Group", "")) == str(c.get("Group", "")) and str(_f.get("Name", "") or "").strip():',
        '        if _f and str(_f.get("Name", "") or "").strip():')]),

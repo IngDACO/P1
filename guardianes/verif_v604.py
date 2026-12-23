@@ -24,6 +24,8 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import streamlit as st                                            # noqa: E402
 st.session_state["auth"] = {"usuario": "jefa", "rol": "administrator", "grupo": "G"}
 from streamlit.testing.v1 import AppTest                         # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import Tablas                                        # noqa: E402  v771: la clave lleva las filas
 
 fallos, n_ok = [], 0
 
@@ -306,7 +308,7 @@ chk("⚠️ la tabla: página «1/30», «Manual» y DD/MM/YYYY (eran «photo» 
     (list(_df["Page"])[:1], list(_df["Title"])[:1], list(_df["Type"])[:1], list(_df["Date"])[:1]))
 chk("…sin la columna Model cuando no hay ningún modelo (era «—» entero)", "Model" not in _df.columns, list(_df.columns))
 _g = _ss(at, "_lib_tbl_gen", 0)
-at.session_state["lib_tbl_%d" % _g] = {"selection": {"rows": [], "columns": [], "cells": [(2, "Title")]}}
+Tablas(at).toca("lib_tbl_%d" % _g, 2, "Title", corre=False)
 at.run()
 chk("⚠️ una página de MANUAL se abre CON su imagen (salía sin ella, solo «Download»)",
     _ss(at, "_lib_open") == "LIB-0030" and [type(e).__name__ for e in at.main].count("Image") == 1,

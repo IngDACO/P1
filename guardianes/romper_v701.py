@@ -43,7 +43,7 @@ ROTURAS = [
      [('        if var and var.get("en_dinero"):\n            # v701 · H12 del ciclo 7: «▲ 13337%» sobre una base de ~$250 no dice nada: la diferencia en dinero\n            _f = "▲" if var["dif"] > 0 else ("▼" if var["dif"] < 0 else "=")\n            return (t("{f} {d} vs previous")',
        '        if False:\n            # v701 · H12 del ciclo 7: «▲ 13337%» sobre una base de ~$250 no dice nada: la diferencia en dinero\n            _f = "▲" if var["dif"] > 0 else ("▼" if var["dif"] < 0 else "=")\n            return (t("{f} {p}% vs previous")')]),
     ("«Quoted vs. actual» proyecta con el 1 % de avance", QU,
-     [("                  if av >= _E.AVANCE_MIN_PROYECCION else None)", "                  if av > 0 else None)")]),
+     [('                  if _E.publica_prevision(av, real["total"], real.get("presupuesto")) else None)', '                  if av > 0 else None)')]),
     ("el asistente vuelve a dar lo cobrado de la factura entera", CT,
      [('            "this_job_collected": round(_cob * _esta / _sub, 2) if _sub > 0 else 0.0,',
        '            "this_job_collected": round(_cob, 2),')]),

@@ -88,9 +88,8 @@ ROTURAS = [
     # ── A12 · AYL05 ──
     ("⚠️ una fila de UN día vuelve a sus `Hours` guardadas (7.52 en vez de 451 min)", TC,
      # v767 · re-anclada: detrás va `_segmentos_como_antes`; la misma rotura
-     [("    return _segmentos_dia(ci, fin)\n\n\ndef _segmentos_como_antes",
-       "    segs = _segmentos_dia(ci, fin)\n    if len(segs) == 1:\n        h = _num(r.get(\"Hours\"))\n"
-       "        return [(segs[0][0], h)] if h > 0 else []\n    return segs\n\n\ndef _segmentos_como_antes")]),
+     [('    return _segmentos_dia(ci, fin, _z)\n\n\ndef _segmentos_como_antes',
+       '    segs = _segmentos_dia(ci, fin, _z)\n    if len(segs) == 1:\n        h = _num(r.get("Hours"))\n        return [(segs[0][0], h)] if h > 0 else []\n    return segs\n\n\ndef _segmentos_como_antes')]),
     ("⚠️ el coste de la obra con las `Hours` guardadas", EX,
      [("    return timeclock.horas_fila(r)\n", "    return _num(r.get(\"Hours\"))\n")]),
     ("las horas de la obra con las `Hours` guardadas", PJ,
@@ -106,7 +105,7 @@ ROTURAS = [
     ("`jornada_y_proyecto(exactas=True)` redondea igual", TC,
      [("    if not exactas:\n        for a in out.values():", "    if True:\n        for a in out.values():")]),
     ("⚠️ la nómina paga las horas redondeadas", PR,
-     [('        _exactas = _num(info.get("exactas", info["horas"]))', '        _exactas = _num(info["horas"])')]),
+     [('dias = timeclock.horas_por_usuario_dia(grupo, d0, d1, solo_cerradas=True, exactas=True)', 'dias = timeclock.horas_por_usuario_dia(grupo, d0, d1, solo_cerradas=True)')]),
     ("la nómina nueva no guarda el % de la retención", PR,
      [('"monto": _redondeo(bruto * ret_pct / 100.0), "pct": float(ret_pct)})',
        '"monto": _redondeo(bruto * ret_pct / 100.0)})')]),
@@ -163,9 +162,9 @@ ROTURAS = [
     ("⚠️ la conciliación sin los demás devengos (504 → 454, el P&L dice 504)", FI,
      [('        "costo_real":         round(base_nom + ausencias + otros + aportes, 2),',
        '        "costo_real":         round(base_nom + ausencias + aportes, 2),')]),
-    ("la conciliación con las horas redondeadas", FI,
-     [("    hp = timeclock.jornada_y_proyecto(grupo, desde, hasta, exactas=True)",
-       "    hp = timeclock.jornada_y_proyecto(grupo, desde, hasta)")]),
+    ("la conciliación con las horas redondeadas", 'core/timeclock.py',
+     [('            _im[_que] += tarifas.importe(clave, _segs)\n',
+       '            _im[_que] += tarifas.importe(clave, [(d, round(hh, 2)) for d, hh in _segs])\n')]),
     ("la línea «+ other earnings» no se pinta", PU,
      [('    if abs(cc.get("otros_devengos", 0.0)) >= 0.005:\n', '    if False:\n')]),
 ]

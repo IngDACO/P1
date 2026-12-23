@@ -106,14 +106,21 @@ def monta(f):
 V, E, L, P_, A_, R_, C_ = AU.VACACIONES, AU.ENFERMEDAD, AU.LIBRE, AU.PENDIENTE, AU.APROBADA, AU.RECHAZADA, AU.CANCELADA
 
 sec("1. ⚠️ El motor")
+
+
+def _dn(n):
+    """v774 · HOR-05: `exceso` recibe las FECHAS (cada día gasta el saldo de SU año): n días de este año."""
+    return [datetime.date(2026, 11, 4) + datetime.timedelta(days=i) for i in range(n)]
+
+
 monta([fila("A1", V, "2026-03-02", "2026-03-06", 5, A_), fila("A2", V, "2026-12-07", "2026-12-11", 5, P_),
        fila("A3", V, "2026-04-06", "2026-04-07", 2, R_)])
 s = AU.saldo("cliente1", "installer", V)
 chk("el saldo: 20 · usados 5 · quedan 15, como antes", (s["asignados"], s["usados"], s["restantes"]) == (20, 5, 15), s)
 chk("⚠️ lo pendiente se ve, y baja lo disponible", s["pendientes"] == 5 and s["disponibles"] == 10, s)
-chk("`exceso`: lo que pasa de lo disponible", AU.exceso("cliente1", "installer", V, 12) == 2
-    and AU.exceso("cliente1", "installer", V, 10) == 0)
-chk("…lo que no tiene tope, nunca excede", AU.exceso("cliente1", "installer", L, 300) == 0)
+chk("`exceso`: lo que pasa de lo disponible", AU.exceso("cliente1", "installer", V, _dn(12)) == 2
+    and AU.exceso("cliente1", "installer", V, _dn(10)) == 0)
+chk("…lo que no tiene tope, nunca excede", AU.exceso("cliente1", "installer", L, _dn(57)) == 0)
 h = monta([fila("A2", V, "2026-06-01", "2026-06-26", 20, P_)])
 ok, res = AU.solicitar("cliente1", "installer", "i", V, "2026-08-03", "2026-08-03")
 chk("⚠️ con 20 días pedidos y esperando, otro día NO: también en el motor", not ok and not h.altas

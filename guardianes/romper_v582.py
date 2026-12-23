@@ -82,7 +82,7 @@ ROTURAS = [
     ("⚠️ el detalle deja de decir dónde se usa", CU,
      [("    _usos(grupo, cid)\n", "")]),
     ("…o el botón de la cotización no la abre", CU,
-     [('            st.session_state["_cot_open"] = str(c.get("ID", ""))\n', "")]),
+     [('            QU.abrir(c.get("ID", ""))\n', '')]),
     ("…o se busca por subcadena (CAT-1 casaría con CAT-11)", "core/quotes.py",
      [('        if any(str(l.get("catalogo_id", "")) == str(item_id) for l in lineas_de(c)):\n',
        '        if any(str(item_id) in str(l.get("catalogo_id", "")) for l in lineas_de(c)):\n')]),

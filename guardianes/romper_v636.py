@@ -249,8 +249,10 @@ ROTURAS = [
 """, "")]),
     ("⚠️ tocar la fila no deja el día", U,
      [("""            st.session_state["_ps_dia_pending"] = _x["fecha"]\n""", "")]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ la tabla no cambia de clave", U,
-     [("""            key=f"ps_faltantes_{st.session_state.get(_gk, 0)}", column_config=tabla.cfg())\n""", """            key="ps_faltantes", column_config=tabla.cfg())\n""")]),
+     [('key=edicion.de_filas(f"ps_faltantes_{st.session_state.get(_gk, 0)}",',
+       'key=edicion.de_filas("ps_faltantes",')]),
     # ── La sección Pre-Start ──
     ("⚠️ sale en obras sin false car", PSU,
      [("""    if FC.tiene(prj):\n        _kdoc = f"cpxseg_ps_doc_{pid}"\n""", """    if True:\n        _kdoc = f"cpxseg_ps_doc_{pid}"\n""")]),

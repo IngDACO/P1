@@ -43,7 +43,7 @@ ROTURAS = [
      # v677 · re-anclada: detrás va «Add a missed day» (H9 del ciclo 3). La misma rotura
      [("    jornadas_largas_section(grupo)\n    dia_olvidado_section(grupo)", "    dia_olvidado_section(grupo)")]),
     ("«Fix it» propone la misma hora de entrada", PU,
-     [("            _sug = _ci + timedelta(hours=8)\n", "            _sug = _ci\n")]),
+     [('            _ci = _dt.strptime(j["entrada"], timeclock.FMT)\n            _sug = _ci + timedelta(hours=8)\n', '            _ci = _dt.strptime(j["entrada"], timeclock.FMT)\n            _sug = _ci\n')]),
     ("⚠️ «Apply» ignora la hora puesta", PU,
      [('j["entrada"], j["salida"],\n                    _dt.combine(_dia, _hora)',
        'j["entrada"], j["salida"],\n                    _dt.combine(_dia, _ci.time())')]),
@@ -74,8 +74,8 @@ ROTURAS = [
      [("        _d0 = _ult + timedelta(days=1)\n", "        _d0 = _d0\n")]),
     ("H15 · la vista previa deja de decir «already on»", PI,
     # v672 · re-anclada: detrás de «already on» va «Left out» de quien deja fuera una jornada larga (v672). La misma rotura
-     [("                     if k in _ya else t(\"Left out: fix the workday of more than 16 h first\") if k in _fuera\n",
-       "                     if False else t(\"Left out: fix the workday of more than 16 h first\") if k in _fuera\n")]),
+     [('if k in _ya else t("Left out: their workday is still open") if k in _ab\n',
+       'if False else t("Left out: their workday is still open") if k in _ab\n')]),
     ("H15 · la lista de nóminas deja de avisar de las horas sin pagar", PI,
      [('    horas_sin_pagar_section(grupo, "nom_lst")\n', "")]),
     ("H15 · «Settle» no hace nada", PI,

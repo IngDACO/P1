@@ -372,7 +372,9 @@ XU._por_mandar_section("G")
     a.run()
     _gu = a.session_state["_GUARDA"] if "_GUARDA" in a.session_state else []
     chk("elegir la cuenta: se lee de Xero y se guarda UNA vez en los ajustes contables",
-        _gu == [{"xero_cuenta_banco": {"id": "BANK-1", "codigo": "090", "nombre": "Business Bank Account"}}], _gu)
+        # v773 · con la organización de la que es (XER-03: con otra conectada, no vale)
+        [{k: v for k, v in (x.get("xero_cuenta_banco") or {}).items() if k != "tenant"} for x in _gu]
+        == [{"id": "BANK-1", "codigo": "090", "nombre": "Business Bank Account"}] and "tenant" in _gu[0]["xero_cuenta_banco"], _gu)
     a.session_state["_CB"] = {"id": "BANK-1", "codigo": "090", "nombre": "Business Bank Account"}
     a.run()
     chk("…y dice adónde van («go to «Business Bank Account» in Xero»)",

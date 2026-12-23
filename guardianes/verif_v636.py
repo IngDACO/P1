@@ -683,7 +683,7 @@ at = pinta_ps(rol="administrator", pendiente={"_ps_proy_pending": "PRJ-1", "_ps_
 _fi = next((d for d in at.date_input if "fc_fecha" in d.key), None)
 chk("⚠️ y al checklist, con el suyo", _fi is not None and _fi.value == dt.date(2026, 10, 30), _fi)
 _f = leer("core/falsecar_ui.py")
-chk("⚠️ tocar la fila deja obra y día, y otra clave de tabla", all(x in _f for x in ('st.session_state["_ps_proy_pending"] = _x["pid"]', 'st.session_state["_ps_dia_pending"] = _x["fecha"]', 'key=f"ps_faltantes_{st.session_state.get(_gk, 0)}"')))
+chk("⚠️ tocar la fila deja obra y día, y otra clave de tabla", all(x in _f for x in ('st.session_state["_ps_proy_pending"] = _x["pid"]', 'st.session_state["_ps_dia_pending"] = _x["fecha"]', 'key=edicion.de_filas(f"ps_faltantes_{st.session_state.get(_gk, 0)}"')))
 chk("⚠️ si faltan los dos, primero la charla", 'if _x["falta"] == ["falsecar"]:' in _f)
 
 sec("13. Los avisos, en su orden")

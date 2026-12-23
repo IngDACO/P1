@@ -657,7 +657,9 @@ _spu = " ".join(_cadenas("core/plan_ui.py"))
 chk("Plomada: las filas de la tabla de BSR dicen «Lift N»",
     "plan_ui.nombre_ascensor(_lifts, i) for i in range(n)" in io.open(os.path.join(RAIZ, "core/plumb_ui.py"),
                                                                     encoding="utf-8").read()
-    and '"Lift {n}"' in _spu and "Elevador {" not in _spl and "Elevador {" not in _spu, "")
+    # v771: la regla vive en `core/ascensores.rotulo` (la usan también los dibujos)
+    and '"Lift {n}"' in io.open(os.path.join(RAIZ, "core/ascensores.py"), encoding="utf-8").read()
+    and "Elevador {" not in _spl and "Elevador {" not in _spu, "")
 from core import i18n                                             # noqa: E402
 chk("las frases nuevas salen bien formadas de `t()`",
     i18n.t("{n} out of limit", n=1) == "1 out of limit"

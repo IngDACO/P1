@@ -203,8 +203,10 @@ _ttxt = ast.get_source_segment(_src, _tb) or ""
 _ttxt_ed = ast.get_source_segment(_src, next(n for n in ast.walk(_arb) if isinstance(n, ast.FunctionDef)
                                              and n.name == "_editor_celda")) or ""
 check("recorre `dias` (parámetro), no R.DIAS", "for d in R.DIAS" not in _ttxt)
-check("el índice se calcula igual en los dos bucles",
-      _ttxt.count("idx = pi * len(dias) + di"), 2)
+# ⚠️ v771 (CADUCADO, con la razón): el índice era el puesto de la celda, y con «+ Sat» el puesto 5 pasaba de ser el lunes de uno a
+# ser el sábado de otro (PLA-01). La celda y su color comparten ahora `_clave_celda` (persona + día) en los dos bucles.
+check("la clave de la celda sale de la misma función en los dos bucles",
+      _ttxt.count("_clave_celda(_wk, _gp, "), 2)
 # ⚠️ CADUCADO por v440 (i18n F3): el texto pasó al inglés a propósito.
 # Lo que protege es que el multiselect reciba `dias` (los VISIBLES), no R.DIAS.
 check("el multiselect de días usa los visibles",

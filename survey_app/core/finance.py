@@ -26,6 +26,7 @@ import logging
 
 from core import auth
 from core import expenses as E
+from core import pasada
 from core import projects as P
 from core import timeclock
 from core.num import num as _num
@@ -195,7 +196,7 @@ def project_revenue(pid: str, grupo: str, prj: dict = None) -> dict:
         if _av < 100:
             try:
                 _c = E.project_cost(pid, grupo)
-                if _av >= E.AVANCE_MIN_PROYECCION:
+                if E.publica_prevision(_av, _c.get("total"), _c.get("presupuesto")):     # v774 · GAS-18: la regla de Costs
                     _pr = E.costo_al_terminar(_c, _av, E.desglose_cotizado(pid))["proyectado"]
                     if _pr is not None and _pr > _ref:
                         _ref, _base = round(_pr, 2), "proyectada"
@@ -281,6 +282,7 @@ def project_revenue(pid: str, grupo: str, prj: dict = None) -> dict:
             "por_persona": [], "sin_ganancia": _con_horas}
 
 
+@pasada.en_una
 def group_profitability(grupo: str) -> dict:
     """Rentabilidad de todos los proyectos del grupo. {rows:[...], totales:{...}}.
 
@@ -436,7 +438,13 @@ def periodo_comparable(desde, hasta, modo=None):
         return None, None
     _n = {"mes": 1, "trimestre": 3, "anio": 12}.get(modo)
     if _n:
-        return _restar_meses(desde, _n), _restar_meses(hasta, _n)
+        import calendar
+        _h = _restar_meses(hasta, _n)
+        # ⚠️ v774 · GAS-15: acabado el mes, el tramo es el mes ENTERO: del 01 al 30/11 se compara con octubre hasta el 31,
+        # no hasta el 30 (una nómina que cierra el 31 quedaba fuera y el coste de octubre salía sin ella)
+        if hasta.day == calendar.monthrange(hasta.year, hasta.month)[1]:
+            _h = _h.replace(day=calendar.monthrange(_h.year, _h.month)[1])
+        return _restar_meses(desde, _n), _h
     return periodo_anterior(desde, hasta)
 
 
@@ -616,7 +624,8 @@ def conciliacion_mo(grupo: str, desde=None, hasta=None) -> dict:
 
     # ⚠️ v766 · Codex AYL05: horas EXACTAS × tarifa, como la nómina (`payroll.generar`); con las redondeadas a 2
     # decimales, la cadena se descuadraba en céntimos que no son de nadie
-    hp = timeclock.jornada_y_proyecto(grupo, desde, hasta, exactas=True)
+    # ⚠️ v774 · GAS-05: y a la tarifa de cada día (`importes`), no a la de hoy
+    hp = timeclock.jornada_y_proyecto(grupo, desde, hasta, exactas=True, tarifas=auth.tarifas(grupo))
     rates = auth.rate_map(grupo)
 
     # v325: quien ya NO está dado de alta no es un «falta ponerle tarifa» — no hay
@@ -628,13 +637,14 @@ def conciliacion_mo(grupo: str, desde=None, hasta=None) -> dict:
     sin_tarifa_claves = {}          # v566 · {nombre: login} para abrir su ficha en Users
     for clave, h in hp.items():
         _tar = _num(rates.get(clave, 0))
-        cargado += h["proyecto"] * _tar
+        _im = h["importes"]
+        cargado += _im["proyecto"]
         # v422: el trabajo en oficina/almacén se paga y NO se le carga a ningún
         # cliente. Queda dentro de `pagado_no_cargado` (que es lo que es) y además se
         # devuelve suelto, para poder decir a QUÉ se fue ese hueco en vez de dejarlo
         # como un residuo anónimo — hoy son 172 h en el grupo real.
-        interno += h.get("interno", 0.0) * _tar
-        _d = (h["proyecto"] - h["jornada"]) * _tar
+        interno += _im["interno"]
+        _d = _im["proyecto"] - _im["jornada"]
         if _d > 0:
             cobrado_no_pagado += _d
         else:
@@ -689,6 +699,7 @@ def conciliacion_mo(grupo: str, desde=None, hasta=None) -> dict:
     }
 
 
+@pasada.en_una
 def resultado_por_proyecto(grupo: str) -> list:
     """Cada obra: lo facturado contra lo que costó. `[{id, nombre, facturado, mo,
     compras, costo, resultado, margen}]`, solo las que tienen algo.
@@ -762,9 +773,10 @@ def retenido_ids(grupo: str) -> list:
     return _por_obra(grupo, "retenido")
 
 
+@pasada.en_una
 def _por_obra(grupo: str, clave: str) -> list:
     from core import invoices as INV
-    _din = INV.dinero_por_proyecto(grupo)
+    _din = pasada.memo(("dinero_por_obra", str(grupo)), lambda: INV.dinero_por_proyecto(grupo))     # v774 · GAS-19
     # v727 · y los trabajos aislados. ⚠️ v728 · el NOMBRE de una obra puede repetirse (el ID es la identidad): con
     # `etiqueta_proyectos` lleva su ID si se repite; el de un trabajo va limpio, la pantalla le pone siempre su JOB.
     _todos = P.list_projects(grupo=grupo, incluir_archivados=True, incluir_trabajos=True)

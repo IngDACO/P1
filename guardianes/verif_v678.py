@@ -323,7 +323,7 @@ _md = " ¦ ".join(m.value for m in at.markdown)
 chk("se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
 chk("hoy: solo la obra de su tablero (Torre), ni la otra asignada ni la de otra empresa",
     "**Torre**" in _md and "Muelle" not in _md and "Ajena" not in _md, _md[:500])
-at.date_input(key="miruta_dia").set_value(date(2026, 11, 17)).run()
+next(d for d in at.date_input if str(d.key).startswith("miruta_dia")).set_value(date(2026, 11, 17)).run()
 chk("un día sin nada: «Nothing is planned for you on Tue 17/11/2026»",
     "Nothing is planned for you on Tue 17/11/2026" in " ".join(i.value for i in at.info), [i.value for i in at.info])
 at.toggle(key="miruta_todas").set_value(True).run()

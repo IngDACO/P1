@@ -145,7 +145,7 @@ chk("⚠️ quien solo tiene días sin pagar no aparece: nada de una colilla de 
 _c = leer("core/contable.py")
 chk("el parte de horas sale de la misma función", "_AU.horas_pagadas_dia(grupo, d0, d1)" in _c)
 chk("y avisa", "_AU2.excesos_por_decidir(grupo, d0, d1)" in _c and "Sick leave over the balance with no decision" in _c)
-chk("la nómina también", "AU.horas_pagadas_grupo(grupo, desde, hasta)" in leer("core/payroll.py"))
+chk("la nómina también", "aus = AU.horas_pagadas_dia(grupo, d0, d1) or {}" in leer("core/payroll.py"))          # v774 · día a día, como el parte
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -298,8 +298,12 @@ import streamlit as st
 from core import auth, ausencias as AU, payroll_ui as U, timeclock
 timeclock.horas_por_usuario_rango = lambda *a, **k: {"u1": {"horas": 8.0, "nombre": "U1"}}
 auth.rate_map = lambda g: {"u1": 30.0}
+from dobles_nomina import dias as _dd, tarifas as _tt                # v774 · la nómina lee día a día y la tarifa con su fecha
+timeclock.horas_por_usuario_dia = _dd(timeclock)
+auth.tarifas = _tt(auth)
 auth.group_num_setting = lambda g, k, d: d
 AU.excesos_por_decidir = lambda g, d0, d1: st.session_state.get("_X", [])
+AU.horas_pagadas_dia = lambda *a, **k: {}              # v774 · la que lee la nómina
 U._generar("g")
 ''' % RAIZ
 

@@ -133,11 +133,13 @@ chk("jornadas_abiertas nombra a Ana y a Bob", set(_abie) == {"ana", "bob"}, _abi
 chk("…y no las de un periodo que acaba ANTES de que empezaran", _abie_antes == {}, _abie_antes)
 _gen = funcion("core/payroll.py", "generar")
 chk("payroll.generar paga solo lo cerrado y devuelve «abiertas»",
-    "solo_cerradas=True" in _gen and '"abiertas": abiertas' in _gen)
+    # v774 · al día: la cuenta está en `payroll.calculo`, que usan `generar` y la vista previa
+    "solo_cerradas=True" in funcion("core/payroll.py", "calculo") and "previo = calculo(grupo, desde, hasta)" in _gen
+    and '"abiertas": abiertas' in _gen)
 _ui = funcion("core/payroll_ui.py", "_generar")
 chk("Generate payroll: el «To» por defecto es AYER", "_h0 = hoy - timedelta(days=1)" in _ui and "value=_h0" in _ui)
 chk("…avisa si el periodo llega a hoy, y la vista previa es la misma que pagará",
-    "if hasta >= hoy:" in _ui and "solo_cerradas=True" in _ui
+    "if hasta >= hoy:" in _ui and "horas = payroll.calculo(grupo, desde, hasta)" in _ui
     # el aviso, BAJO su condición (no solo el texto: escapó en la 1ª batería)
     and "    if _abiertas:\n        st.warning(t(\":material/schedule: **Workday still open:**" in _ui)
 chk("…y el aviso de después de generar nombra a quien se dejó fuera", 'res.get("abiertas")' in _ui)
@@ -228,14 +230,17 @@ chk("salida 15:00 → 15:30 = +0.50, y 15:00 → 14:00 = −1.00", _out.startswi
 sec("5. Decimales, Costs y guardar sin cambios")
 _pu = src("core/payroll_ui.py")
 chk("las horas de las colillas con 2 decimales (lista, detalle, My payslips, vista previa)",
-    _pu.count("round(_num(x.get(\"Hours\")), 2)") == 1 and _pu.count("_num(f.get('Hours')):.2f") == 2
-    and 'round(v["horas"], 2)' in _pu and "_num(f.get('Hours')):.1f" not in _pu)
+    # v774 · al día (GAS-17): el detalle, con las que hagan falta para que la cuenta impresa dé (`payroll.horas_txt`: 7.5167)
+    _pu.count("round(_num(x.get(\"Hours\")), 2)") == 1 and _pu.count("_num(f.get('Hours')):.2f") == 1
+    and "payroll.horas_txt(f.get('Hours'))" in _pu and 'round(v["horas"], 2)' in _pu and "_num(f.get('Hours')):.1f" not in _pu)
 _co = src("core/projects_ui.py")
 chk("Costs con gasto y presupuesto pero sin avance: dice lo gastado, no «No costs…»",
     # la RAMA que lo pinta, no solo el texto (escapó en la 1ª batería)
     '    elif cp["total"] > 0:\n        # ⚠️ v663' in _co and "spent of the **{b}** budget so far" in _co)
 _au = src("core/auth_ui.py")
-chk("«Save rate» inactivo si la tarifa no cambia", "disabled=abs(float(tar) - _tar0) < 0.005" in _au)
+chk("«Save rate» inactivo si la tarifa no cambia", 
+    # v774 · con la tarifa de HOY (`core/tarifas.py`)
+    "_cambia = abs(float(tar) - _tar0) >= 0.005" in _au and 'key=f"{k}_savetar", width="stretch", disabled=not _cambia)' in _au)
 chk("«Save start date» inactivo si la fecha no cambia (o está vacía como antes)", "disabled=(_nf or None) == (_fi or None)" in _au)
 
 print("\n" + ("TODO OK" if not FALLOS else f"{len(FALLOS)} FALLOS: " + " | ".join(FALLOS)))

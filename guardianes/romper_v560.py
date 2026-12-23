@@ -44,10 +44,11 @@ ROTURAS = [
       # v575 · v561 subió el subtítulo a y=31: la misma rotura (lo baja hasta pisarse)
       ("f'<text x=\"18\" y=\"31\" font-size=\"8.5\" fill=\"#5b6472\">'",
        "f'<text x=\"18\" y=\"39\" font-size=\"8.5\" fill=\"#5b6472\">'")]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ el recibo vuelve a borrar lo escrito al dar error", PU,
      # v617 · re-anclada, como las 3 de abajo: `enter_to_submit=False` (la rotura es la MISMA)
-     [('        with st.form(f"{key_prefix}_add_{pid}{_sf}", clear_on_submit=False, enter_to_submit=False):\n',
-       '        with st.form(f"{key_prefix}_add_{pid}{_sf}", clear_on_submit=True, enter_to_submit=False):\n')]),
+     [('        with st.form(f"{key_prefix}_add{_sf}", clear_on_submit=False, enter_to_submit=False):\n',
+       '        with st.form(f"{key_prefix}_add{_sf}", clear_on_submit=True, enter_to_submit=False):\n')]),
     ("el recibo ya no se vacía al guardar", PU,
      [('                        st.session_state[f"_rec_gen_{key_prefix}_{pid}"] = _rg + 1\n', '')]),
     ("⚠️ «Add activity» vuelve a borrar lo escrito", PU,

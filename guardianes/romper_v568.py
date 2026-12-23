@@ -75,8 +75,10 @@ ROTURAS = [
     ("el coste vuelve sin $", PU,
      [('"Costo":        st.column_config.NumberColumn(t("Cost"), format="$%,.2f"),',
        '"Costo":        st.column_config.NumberColumn(t("Cost")),')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ la tabla vuelve a pedir casilla + «Open»", PU,
-     [('selection_mode="single-cell", key=f"ge_tbl_{_gen}",', 'selection_mode="single-row", key=f"ge_tbl_{_gen}",')]),
+     [('selection_mode="single-cell", key=edicion.de_filas(f"ge_tbl_{_gen}"',
+       'selection_mode="single-row", key=edicion.de_filas(f"ge_tbl_{_gen}"')]),
     ("la obra vuelve a abrirse en Status (no en Costs)", PU,
      [('_tabla_abre_obra(_gev, con_pres, "_ge_tbl_gen", "💰 Costos")',
        '_tabla_abre_obra(_gev, con_pres, "_ge_tbl_gen", "📊 Estado")')]),

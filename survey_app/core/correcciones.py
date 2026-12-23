@@ -263,6 +263,9 @@ def sustituida_por(r, todas=None) -> str:
     for o in sorted(todas, key=lambda x: str(x.get("Created", ""))):
         if (str(o.get("ID", "")) != str(r.get("ID", ""))
                 and str(o.get("Created", "")) > str(r.get("Created", ""))
+                # ⚠️ v774 · HOR-10: una posterior REVERTIDA no sustituye nada: la hora de esta vuelve a ser la que vale, y
+                # se pagaba sin que nadie la hubiera aprobado (su tarjeta solo dejaba cerrarla)
+                and str(o.get("Status", "")).strip().lower() != REVERTIDA
                 and (str(o.get("User", "")).strip(), str(o.get("Type", "")).strip(),
                      str(o.get("Field", "")).strip()) == _clave
                 and str(o.get("OldValue", "")).strip() == str(r.get("NewValue", "")).strip()):
@@ -323,6 +326,32 @@ def recortar_jornada_oficina(grupo, usuario, nombre, entrada, salida_actual, sal
         _h = str(res["jornada"][1])
     return True, t("Workday fixed: it now ends at {h} ({n} entry/entries on projects or jobs corrected too).",
                    h=_h, n=len(res["obras"]))
+
+
+def cerrar_olvidada_oficina(grupo, usuario, nombre, salida, revisor, motivo) -> tuple:
+    """La oficina cierra lo que otra persona dejó abierto otro día (v774 · HOR-07), con el rastro de siempre: una corrección
+    aprobada por entrada, con el motivo. `(ok, mensaje)`."""
+    _mot = str(motivo or "").strip()
+    if not _mot:
+        return False, t("Say why you are closing it: it stays in the record.")
+    ok, res = timeclock.cerrar_olvidada(grupo, usuario, nombre, salida)
+    if not ok:
+        return False, res
+    for tipo, proy, nueva in res:
+        okr, cid = registrar(grupo, usuario, nombre, tipo, proy, CAMPO_OUT, "", nueva, motivo=_mot)
+        if okr:
+            _oka, _ma = aprobar(cid, revisor, nota=_mot)
+            if not _oka:
+                logger.warning("cerrar_olvidada_oficina: %s apuntada y sin aprobar: %s", cid, _ma)
+        else:
+            logger.warning("cerrar_olvidada_oficina: el fichaje se cerró pero no se apuntó: %s", cid)
+    return True, t("Closed at {h} for {who} ({n} entry/entries).", h=salida.strftime("%d/%m/%Y %H:%M"), who=nombre, n=len(res))
+
+
+def propia(r) -> bool:
+    """¿La revisó la misma persona a la que cambia las horas? (v774 · HOR-14, D10 del usuario: se puede, pero queda dicho.)"""
+    _u, _q = str((r or {}).get("User", "")).strip().lower(), str((r or {}).get("ReviewedBy", "")).strip().lower()
+    return bool(_u) and _u == _q
 
 
 def ventana(r) -> tuple:

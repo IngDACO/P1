@@ -107,12 +107,16 @@ ROTURAS = [
      [('value=float(_po["total"] if _po["personas"] else 0.0),', 'value=0.0,')]),
     ("no se nombra a quien no tiene oficio", JU,
      [('        if _po["sin_oficio"]:\n', '        if False:\n')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("«Use their trade prices» borra la ganancia de los demás", PU,
-     [('        _nuevo = {str(k): P._num(v) for k, v in (_gh or {}).items() if P._num(v) > 0}', '        _nuevo = {}')]),
+     [('P.cambiar_ganancia_hora(pid, {u: g for u',
+       'P.set_ganancia_hora(pid, {u: g for u')]),
     ("⚠️ un oficio que vende por debajo del costo se aplica (ganancia negativa)", PU,
      [('        if v <= c:\n            _bajo.append(', '        if False:\n            _bajo.append(')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("la tabla de la ganancia/h no cambia de clave tras el botón", PU,
-     [('            st.session_state[f"_gh_gen_{pid}"] = st.session_state.get(f"_gh_gen_{pid}", 0) + 1\n', '            pass\n')]),
+     [('            edicion.soltar(f"gh_ed_{pid}")\n',
+       '            pass\n')]),
     # ── D9 la lectura ──
     ("⚠️ una caducidad anterior a la emisión pasa", CL,
      [('    if emi and ven and ven < emi:', '    if False and emi and ven and ven < emi:')]),

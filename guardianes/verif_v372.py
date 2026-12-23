@@ -78,14 +78,17 @@ src_ui = BASE.joinpath("projects_ui.py").read_text(encoding="utf-8")
 fn_ui = next(n for n in ast.walk(ast.parse(src_ui))
              if isinstance(n, ast.FunctionDef) and n.name == "_field_activities")
 cuerpo = ast.unparse(fn_ui)
-_guarda = "pd.isna" in cuerpo
+# ⚠️ v771: las celdas se leen de `edicion.tabla(…).por_fila()`, que da SOLO lo cambiado y una vaciada como `None` (NaN incluido:
+# `edicion._nada`). Lo que se protege es lo mismo: vaciar no es poner 0, y «nan» no se guarda de nota.
+_ed = BASE.joinpath("edicion.py").read_text(encoding="utf-8")
+_guarda = "_c['Avance %'] is None" in cuerpo.replace('"', "'") and "math.isnan(v)" in _ed and "None if _nada(b)" in _ed
 ok &= _guarda
-print(f"   {'✓' if _guarda else '‼️'} se comprueba `pd.isna` antes de convertir")
+print(f"   {'✓' if _guarda else '‼️'} se comprueba que la celda no esté vacía antes de convertir")
 # el int() no puede aplicarse al valor CRUDO del editor sin pasar por la guarda
 _crudo = "int(r['Avance %'])" in cuerpo.replace('"', "'")
 ok &= not _crudo
 print(f"   {'✓' if not _crudo else '‼️'} no queda ningún `int(r[\"Avance %\"])` sin proteger")
-_nota = 'if pd.isna(_nt) else' in cuerpo
+_nota = "str(_c['Nota'] or '')" in cuerpo.replace('"', "'")
 ok &= _nota
 print(f"   {'✓' if _nota else '‼️'} la nota vacía se guarda como '' (no como el texto 'nan')")
 

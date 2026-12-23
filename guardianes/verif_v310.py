@@ -73,6 +73,9 @@ def _limpiar_cache():
 
 
 print("== 1) el KPI vuelve a contar el proyecto archivado ==")
+# v774 · al día (GAS-06): las compras van sin el GST que se recupera; aquí, una empresa sin impuesto (el ajuste real no se lee)
+from core import contable as _CT310
+_CT310.criterio_compras = lambda g: (0.0, True)
 _o = (P.list_projects, E._records, E.labor_cost)
 P.list_projects, E._records = _mock(GASTOS)
 E.labor_cost = lambda pid, grupo: 0.0

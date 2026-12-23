@@ -82,8 +82,10 @@ ROTURAS = [
     ("una sola agrupación vuelve a media fila", PU,
      [('    _por_fila = 1 if len(rows) == 1 else 2\n', '    _por_fila = 2\n')]),
     # v767 · re-anclada: delante va el aviso de un peso que no vale (D1), así que es un `elif`; la misma rotura
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ guardar sin cambios vuelve a escribir (y en verde)", PU,
-     [("                elif set(_sel) == set(_act) and", "                elif False and set(_sel) == set(_act) and")]),
+     [('                elif set(_sel) == set(_visto) and',
+       '                elif False and set(_sel) == set(_visto) and')]),
     ("sin agrupaciones, el alta vuelve a nacer plegada", PU,
      [('expanded=not ags, key=f"exp_agr_new_{not ags}"):', 'key="exp_agr_new"):')]),
     ("un texto de Groupings vuelve sin `t()`", PU,

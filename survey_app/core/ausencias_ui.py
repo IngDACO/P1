@@ -57,7 +57,9 @@ def _dias(n) -> str:
 
 def _linea(r) -> str:
     return (f"**{AU.nombre_tipo(r.get('Type'))}** · {_rango(r.get('From'), r.get('To'))} · "
-            f"{_dias(r.get('Days'))} · {_chip_estado(str(r.get('Status')))}")
+            f"{_dias(r.get('Days'))} · {_chip_estado(str(r.get('Status')))}"
+            # v774 · HOR-14 (D10): la oficina puede aprobarse lo suyo, pero se dice
+            + (" · " + t("approved by themselves") if AU.propia(r) else ""))
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -130,7 +132,7 @@ def registrar(grupo, usuario, nombre, tipo, desde, hasta, motivo="", incluir_fin
     definición: la usan esta pantalla y el asistente, y cada paso que faltara en uno sería un fallo
     (una baja que no sale en el tablero, o una oficina que no se entera)."""
     cfg = AU.TIPOS.get(tipo, {})
-    _ex = AU.exceso(grupo, usuario, tipo, len(AU.dias_del_rango(desde, hasta, incluir_findes)))
+    _ex = AU.exceso(grupo, usuario, tipo, AU.dias_del_rango(desde, hasta, incluir_findes))
     ok, res = AU.solicitar(grupo, usuario, nombre, tipo, desde, hasta, motivo, incluir_findes=incluir_findes)
     if not ok:
         return False, res, ""
@@ -141,8 +143,29 @@ def registrar(grupo, usuario, nombre, tipo, desde, hasta, motivo="", incluir_fin
         if not _ok2:
             logger.warning("ausencias_ui: roster: %s", _nd)
             _aviso = t("It is recorded, but the planner could not be updated: tell the office.")
-    _avisar_admins(grupo, nombre, tipo, desde, hasta, cfg, _ex)
+    _avisar_admins(grupo, nombre, tipo, desde, hasta, cfg, _ex,
+                   colilla="" if cfg["aprobacion"] else colillas_de(grupo, AU.get(res) or {}))
     return True, res, _aviso
+
+
+def colillas_de(grupo, r) -> str:
+    """Las colillas ya emitidas que cubren días de esa ausencia PAGADA, o "" (v774 · GAS-07/HOR-06). Registrar, aprobar o
+    cancelar una después de su colilla no avisaba a nadie: el día no se pagaba, o se quedaba pagado de más."""
+    if not AU.TIPOS.get(str((r or {}).get("Type", "")), {}).get("pagado"):
+        return ""
+    from core import correcciones as _C
+    _l = [_C.nomina_que_cubre(grupo, str(r.get("User", "")), d)
+          for d in AU.dias_del_rango(r.get("From"), r.get("To"), AU.incluye_findes(r))]
+    return ", ".join(dict.fromkeys(x for x in _l if x))
+
+
+def _aviso_colilla(grupo, r, cancelada=False) -> str:
+    _n = colillas_de(grupo, r)
+    if not _n:
+        return ""
+    return " ⚠️ " + (t("Payslip {n} already paid for those days: void it and generate that period again, or take the item off it.",
+                       n=_n) if cancelada else
+                     t("Payslip {n} was issued without it: void it and generate that period again so it is paid.", n=_n))
 
 
 def _hasta_no_antes(clave_desde, clave_hasta):
@@ -174,18 +197,20 @@ def _pedir(grupo, usuario, nombre):
             format_func=lambda _k: f"{AU.TIPOS[_k]['emoji']} {AU.nombre_tipo(_k)}")
         cfg = AU.TIPOS[tipo]
         _nom = AU.nombre_tipo(tipo).lower()
-        _s = AU.saldo(grupo, usuario, tipo)
+        _g = st.session_state.get("_aus_gen", 0)
+        # v774 · HOR-05: el saldo del año en que CAEN los días pedidos (el de hoy hasta que se eligen)
+        _s = AU.saldo(grupo, usuario, tipo, ref=st.session_state.get(f"aus_desde_{_g}"))
+        _anio = AU.anio_txt(_s["periodo"], grupo)
         if not cfg["aprobacion"]:
             st.info(t(":material/info: Sick leave **is recorded straight away**: you do not have to wait for anyone to approve it. If you can, send the medical certificate to your manager."))
         elif not _s["ilimitado"] and _s["disponibles"] <= 0:
             st.error(t(":material/block: You have no days left of {x} this year (used {a} of {b}). "
                        "Talk to your manager.", x=_nom, a=f"{_s['usados']:.0f}",
-                       b=f"{_s['asignados']:.0f}"))
+                       b=f"{_s['asignados']:.0f}") + _anio)
         elif not _s["ilimitado"] and _s["disponibles"] <= 3:
             st.warning(t(":material/warning: You have only **{n}** left of {x} this year.",
-                         n=_dias(_s["disponibles"]), x=_nom))
+                         n=_dias(_s["disponibles"]), x=_nom) + _anio)
 
-        _g = st.session_state.get("_aus_gen", 0)
         hoy = clock.today(grupo)
         st.markdown(T.por_fila("cpx_aus_fechas", 2), unsafe_allow_html=True)
         with st.container(key="cpx_aus_fechas"):
@@ -199,7 +224,8 @@ def _pedir(grupo, usuario, nombre):
                                placeholder=t("Family trip, medical appointment…"))
 
         _n = len(AU.dias_del_rango(desde, hasta, findes))
-        _ex = AU.exceso(grupo, usuario, tipo, _n)
+        _pp = AU.por_periodo(grupo, usuario, tipo, AU.dias_del_rango(desde, hasta, findes))
+        _ex = sum(x["exceso"] for x in _pp)
         _no = ""
         if hasta < desde:
             _no = t("The end date cannot be earlier than the start date.")
@@ -210,8 +236,9 @@ def _pedir(grupo, usuario, nombre):
             # v677 · H12 del ciclo 3: la MISMA regla del motor, antes de enviar (decía «17 left after this»)
             _no = ":material/block: " + AU.msg_solape(grupo, usuario, desde, hasta)
         elif _ex and cfg["aprobacion"]:
+            _m = next(x for x in _pp if x["exceso"])
             _no = t(":material/block: You are asking for **{a}** and you have **{b}** available.",
-                    a=_dias(_n), b=f"{max(_s['disponibles'], 0):.0f}")
+                    a=_dias(_m["dias"]), b=f"{max(_m['disponibles'], 0):.0f}") + AU.anio_txt(_m["periodo"], grupo)
         if _no:
             st.warning(_no)
         elif _ex:
@@ -219,8 +246,8 @@ def _pedir(grupo, usuario, nombre):
                          "recorded anyway: the office decides how those days are paid.", n=_dias(_ex)))
         else:
             _txt = t(":material/event: This takes **{n}**", n=_dias(_n))
-            if not _s["ilimitado"]:
-                _txt += " · " + t("{n} left after this", n=f"{_s['disponibles'] - _n:.0f}")
+            for x in _pp if not _s["ilimitado"] else []:
+                _txt += " · " + t("{n} left after this", n=f"{x['disponibles'] - x['dias']:.0f}") + AU.anio_txt(x["periodo"], grupo)
             st.caption(_txt)
 
         if st.button(t(":material/send: Send request") if cfg["aprobacion"]
@@ -397,7 +424,7 @@ def _avisar_cancelacion(grupo, nombre, r):
         logger.warning("ausencias_ui._avisar_cancelacion: %s", e)
 
 
-def _avisar_admins(grupo, nombre, tipo, desde, hasta, cfg, exceso=0):
+def _avisar_admins(grupo, nombre, tipo, desde, hasta, cfg, exceso=0, colilla=""):
     """Avisa a quien decide. ⚠️ Best-effort: que falle un correo no puede impedir
     registrar la ausencia — la solicitud ya está guardada cuando se llega aquí.
 
@@ -414,6 +441,9 @@ def _avisar_admins(grupo, nombre, tipo, desde, hasta, cfg, exceso=0):
         if exceso:
             _lines.append(f"<b>It goes {exceso} day(s) over the balance</b>: decide how those "
                           "days are paid → Planning · Absences.")
+        if colilla:                       # v774 · GAS-07
+            _lines.append(f"<b>Payslip {colilla} was already issued for those days</b>: void it and generate that "
+                          "period again → Finance · Payroll.")
         for d in _admins_and_owners(grupo):
             try:
                 notify.notify_user(d, _subj, _lines)
@@ -440,7 +470,7 @@ def registrar_oficina(grupo, usuario, nombre, tipo, desde, hasta, motivo, inclui
     _avisar_registrada(usuario, _r, motivo)
     _msg = t("{x} recorded and approved for {who} ({i}).", x=AU.nombre_tipo(tipo), who=nombre, i=res)
     return True, _msg + (f" {_n} {t('day(s) marked in the planner.')}" if _ok2 else
-                         f" ⚠️ {t('Could not write to the planner')}: {_n}")
+                         f" ⚠️ {t('Could not write to the planner')}: {_n}") + _aviso_colilla(grupo, _r)
 
 
 def _avisar_registrada(usuario, r, motivo=""):
@@ -508,12 +538,14 @@ def _registrar_oficina_form(grupo, quien):
                 st.warning(":material/block: " + _no)
             else:
                 _n = len(AU.dias_del_rango(desde, hasta, findes))
-                _so = AU.saldo(grupo, _usr, tipo)
+                _so = AU.por_periodo(grupo, _usr, tipo, AU.dias_del_rango(desde, hasta, findes))     # v774 · HOR-05
                 _vp = t(":material/event: This takes **{n}**", n=_dias(_n))
-                if not _so["ilimitado"]:
-                    _vp += " · " + t("{n} left after this", n=f"{_so['disponibles'] - _n:.0f}")
+                for x in _so:
+                    if not x["ilimitado"]:
+                        _vp += (" · " + t("{n} left after this", n=f"{x['disponibles'] - x['dias']:.0f}")
+                                + AU.anio_txt(x["periodo"], grupo))
                 st.caption(_vp)
-                _ex = AU.exceso(grupo, _usr, tipo, _n)
+                _ex = sum(x["exceso"] for x in _so)
                 if _ex:
                     st.warning(t(":material/warning: This goes **{n}** over their sick leave balance. It is recorded "
                                  "anyway: decide below how those days are paid.", n=_dias(_ex)))
@@ -702,7 +734,7 @@ def _fila_con_cancelar(r, donde):
         st.rerun()
     if _conf:
         st.warning(t("Cancel this absence? Its days are freed on the board and {who} is "
-                     "told.").replace("{who}", str(r.get("Name"))))
+                     "told.").replace("{who}", str(r.get("Name"))) + _aviso_colilla(str(r.get("Group", "")), r, True))
         b1, b2 = st.columns(2)
         if b1.button(t(":material/undo: Yes, cancel it"), key=f"auscxok_{donde}_{aid}",
                      type="primary", width="stretch"):
@@ -748,7 +780,7 @@ def _ejecutar(acc, quien, grupo):
             _extra = (f" {_n} {t('day(s) freed in the planner.')}" if _ok2 else
                       f" ⚠️ {t('Could not write to the planner')}: {_n}")
         _avisar_persona_cancelada(usuario, r)
-        flash.exito(msg + _extra)
+        flash.exito(msg + _extra + (_aviso_colilla(grupo, r, True) if _estaba else ""))
         return
     aprobar = bool(acc.get("aprobar"))
     ok, msg = decidir(grupo, aid, aprobar, quien, str(acc.get("nota") or ""))
@@ -773,7 +805,7 @@ def decidir(grupo, aid, aprobar, quien, nota="") -> tuple:
         _ok2, _n = AU.aplicar_al_roster(_de_grupo(grupo, aid) or r)
         _avisar_persona(usuario, r, True, nota)
         return True, msg + (f" {_n} {t('day(s) marked in the planner.')}" if _ok2 else
-                            f" ⚠️ {t('Could not write to the planner')}: {_n}")
+                            f" ⚠️ {t('Could not write to the planner')}: {_n}") + _aviso_colilla(grupo, r)
     _avisar_persona(usuario, r, False, nota)
     return True, msg
 
@@ -790,19 +822,17 @@ def _tarjeta_pendiente(grupo, r, quien):
         # Saldo de esa persona: aprobar a ciegas es lo que esto viene a evitar.
         # ⚠️ v555 · con lo que QUEDA tras esta solicitud: el aviso de «se pasa del saldo»
         # miraba el saldo de ANTES, así que una de 5 días con 3 libres no avisaba.
-        s = AU.saldo(grupo, usuario, str(r.get("Type")))
-        if not s["ilimitado"]:
-            try:
-                _dias = float(str(r.get("Days") or 0).replace(",", "."))
-            except ValueError:
-                _dias = 0.0
-            _tras = s["restantes"] - _dias
+        # v774 · HOR-05: en el año en que caen (cada uno, si toca dos)
+        for s in AU.por_periodo(grupo, usuario, str(r.get("Type")), AU.dias_del_rango(r.get("From"), r.get("To"), AU.incluye_findes(r))):
+            if s["ilimitado"]:
+                continue
+            _tras = s["restantes"] - s["dias"]
             _txt = (t("They have **{r}** of {a} days of {tipo} this year → **{d}** after "
                       "this request")
                     .replace("{r}", f"{s['restantes']:.0f}").replace("{a}", f"{s['asignados']:.0f}")
                     .replace("{tipo}", cfg.get("nombre", "").lower()).replace("{d}", f"{_tras:.0f}"))
             (st.error if _tras < 0 else st.caption)(
-                _txt + (t(" — **this would go over the balance**") if _tras < 0 else "."))
+                _txt + (t(" — **this would go over the balance**") if _tras < 0 else ".") + AU.anio_txt(s["periodo"], grupo))
 
         # ⚠️ Las obras que quedarían sin esa persona: lo que «todo lo que implica»
         # significa de verdad. Se enseña ANTES de decidir, no después.

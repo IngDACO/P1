@@ -159,7 +159,9 @@ AU.list_group = lambda g, estado=None, usuario=None: [r for r in AUS if r["Group
 AU.pendientes = lambda g: AU.list_group(g, estado=AU.PENDIENTE)
 _saldo = {"restantes": 2.0}
 AU.saldo = lambda g, u, tipo, ref=None: {"ilimitado": False, "restantes": _saldo["restantes"], "asignados": 20.0, "disponibles": 2.0,
-                                          "usados": 18.0, "pendientes": 0.0}
+                                          "usados": 18.0, "pendientes": 0.0,
+                                          # v774 · HOR-05: el saldo dice de qué año es
+                                          "periodo": {"desde": dt.date(2026, 1, 1), "hasta": dt.date(2026, 12, 31)}}
 AU.choques = lambda g, u, d0, d1: [{"etiqueta": "Bondi", "fecha": "2026-11-10", "proyecto_id": "PRJ-1"},
                                    {"etiqueta": "Bondi", "fecha": "2026-11-11", "proyecto_id": "PRJ-1"}]
 # v678 · la tarjeta de aprobar dice quién puede cubrir cada día (H16 del ciclo 3): sin esto leería la hoja real

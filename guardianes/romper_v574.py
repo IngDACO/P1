@@ -52,9 +52,10 @@ ROTURAS = [
     ("⚠️ el periodo vuelve al ISO", PU,
      [("    return f\"{_dmy(x.get('PeriodFrom'))} → {_dmy(x.get('PeriodTo'))}\"\n",
        "    return f\"{x.get('PeriodFrom', '')} → {x.get('PeriodTo', '')}\"\n")]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("abrir una colilla vuelve a pedir la casilla", PU,
-     [('on_select="rerun", selection_mode="single-cell", key=f"nom_tbl_{_gen}",',
-       'on_select="rerun", selection_mode="single-row", key=f"nom_tbl_{_gen}",')]),
+     [('on_select="rerun", selection_mode="single-cell",\n        key=edicion.de_filas(f"nom_tbl_{_gen}"',
+       'on_select="rerun", selection_mode="single-row",\n        key=edicion.de_filas(f"nom_tbl_{_gen}"')]),
     # ── anular y pagar ──
     ("⚠️ «Void this payslip» vuelve a anular SIN preguntar", PU,
      [('                elif st.button(t("Void this payslip"), key=f"nom_anul_{nid}"):\n'

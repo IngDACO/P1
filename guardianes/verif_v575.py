@@ -75,6 +75,8 @@ finally:
 # ══════════════════════════════════════════════════════════════════════════════
 print("\n3. La lista de Contacts")
 from streamlit.testing.v1 import AppTest                                    # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import Tablas                                        # noqa: E402  v771: la clave lleva las filas
 
 _t5 = ast.parse(io.open(os.path.join(GUAR, "verif_v571.py"), encoding="utf-8").read())
 CAB = next(n.value.value for n in _t5.body if isinstance(n, ast.Assign)
@@ -123,7 +125,7 @@ at = AppTest.from_string(CAB, default_timeout=90)
 at.session_state["_LISTA"] = True
 at.session_state["_PRE"] = {}
 at.run()
-at.session_state["cli_tbl_0"] = {"selection": {"rows": [], "columns": [], "cells": [(0, "Phone")]}}
+Tablas(at).toca("cli_tbl_0", 0, "Phone", corre=False)
 at.run()
 chk("⚠️ tocar la 1ª fila abre ESA ficha, con otra generación de clave",
     # (v602 · se abre por su ID: el nombre solo es el respaldo de lo que no tiene ficha)

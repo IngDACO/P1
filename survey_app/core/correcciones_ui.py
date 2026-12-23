@@ -381,7 +381,8 @@ def render_bandeja(grupo: str):
                 "Ahora": _horas_txt(r) if str(r.get("Field", "")) == C.CAMPO_DIA else _hhmm(r.get("NewValue")),
                 # ⚠️ El VALOR se muestra traducido, la hoja guarda el español (v442): `estado()` cambia lo que se ve,
                 # nunca el dato. v677 · con mayúscula, como en el resto de la app (H1 del ciclo 3)
-                "Estado": i18n.estado(str(r.get("Status", ""))),
+                # v774 · HOR-14 (D10): la oficina puede aprobarse lo suyo, pero queda señalado
+                "Estado": i18n.estado(str(r.get("Status", ""))) + (" · " + t("by themselves") if C.propia(r) else ""),
                 # v556 · el NOMBRE, no el login («Admin2» donde la app dice «Bobo»)
                 "Revisor": (_etq_us.get(str(r.get("ReviewedBy", "")))
                             or str(r.get("ReviewedBy", ""))),

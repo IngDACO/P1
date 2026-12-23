@@ -51,7 +51,7 @@ ROTURAS = [
     ("⚠️ se migra con un crédito que el juego de hoy no tiene", SPR,
      [('    if _huerfanos:\n', '    if False:\n')]),
     ("la etapa no se renombra en el cronograma de la obra", SPR,
-     [('                    and str(r.get("Name", "")) == viejo):\n', '                    and False):\n')]),
+     [('str(_recs_a[i].get("Name", "")) == viejo:', 'False:')]),
     ("⚠️ el plan de la obra no pasa a la versión de hoy (sigue en solo lectura)", SPR,
      [('    _nuevo_plan = _json.dumps(dict(_pl, version=S.VERSION), ensure_ascii=False)\n',
        '    _nuevo_plan = _json.dumps(dict(_pl), ensure_ascii=False)\n')]),

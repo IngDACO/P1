@@ -180,10 +180,12 @@ seccion("4-5. La nómina paga las ausencias SIN romper la conciliación de v313"
 t_p = arbol("core/payroll.py")
 g = fn(t_p, "generar")
 d = ast.dump(g)
-chk("`generar` lee las ausencias del grupo", "horas_pagadas_grupo" in d)
+# v774 · al día: la cuenta de cada persona vive en `calculo` (la usa también la vista previa) y `generar` la pide
+_calc = fn(t_p, "calculo")
+chk("`generar` lee las ausencias del grupo", _llama_nombre(g, "calculo") and _calc is not None and "horas_pagadas_dia" in ast.dump(_calc))
 
 # la ausencia va como devengo con origen, nunca dentro de Base
-_base = next((n for n in ast.walk(g) if isinstance(n, ast.Assign)
+_base = next((n for n in ast.walk(_calc) if isinstance(n, ast.Assign)
               and any(getattr(x, "id", "") == "base" for x in n.targets)), None)
 chk("`base` sigue siendo SOLO horas fichadas × tarifa",
     _base is not None and "aus" not in ast.dump(_base) and "monto_aus" not in ast.dump(_base),
@@ -198,7 +200,8 @@ chk("el concepto de ausencia lleva `origen: 'ausencia'`",
 # ⚠️ El bucle de las colillas es el que itera `sorted(...)`, no «el primero»: al
 # añadir en v432 otro `for` antes (el de los recortes), coger el primero daba un
 # FALLO con el código perfectamente bien. Un localizador flojo genera rojos falsos.
-_for = next((n for n in ast.walk(g) if isinstance(n, ast.For)
+# v774 · al día: ese recorrido está en `calculo`
+_for = next((n for n in ast.walk(_calc) if isinstance(n, ast.For)
              and isinstance(n.iter, ast.Call)
              and isinstance(n.iter.func, ast.Name)
              and n.iter.func.id == "sorted"), None)

@@ -40,7 +40,9 @@ CONSTRUCTORES = {"_kpi_card", "kpi_row", "chip", "section", "_MI", "schedule_svg
                  "floor_plan_svg", "shaft_iso_svg",      # los cinco últimos: `texto_svg.cabe` (v590)
                  # v745 · Call · Email · Map de Contacts: el teléfono, solo sus dígitos; el `mailto:` y la URL del
                  # mapa, `html.escape(…, quote=True)`; sus textos, de la app (lo prueba verif_v745 § 1)
-                 "acciones_html"}
+                 "acciones_html",
+                 # v773 · `pdf_texto.parrafos_pdf`: escapa (`esc_pdf`) y solo entonces parte en renglones (XER-13)
+                 "parrafos_pdf"}
 
 # ⚠️ Los parámetros del Survey van EN MAYÚSCULAS, y estos cinco son TEXTO que teclea la oficina
 # (`survey_ui`: proyecto, ingeniero, cliente, ubicación; el modelo, del plano o a mano).

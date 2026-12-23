@@ -69,8 +69,8 @@ ROTURAS = [
      _NL.join(["    d = _parse_date(f)", "    if not d:", "        return True"])),
 
     ("contable.py", "vuelve a alcanzar el lector PRIVADO de expenses",
-     "    gastos = [g for g in (expenses.list_group(grupo) or [])",
-     "    gastos = [g for g in (expenses._records() or [])"),
+     '    _todos = expenses.list_group(grupo) or []',
+     '    _todos = expenses._records() or []'),
 
     ("invoice_pdf.py", "el PDF deja de llevar el ABN",
      # v672 · re-anclada: el emisor lo arma `emisor_parrafos` (el mismo en factura, certificación y cotización, H24)

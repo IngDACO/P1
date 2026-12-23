@@ -98,7 +98,8 @@ chk("…y la CLAVE de la tabla lleva la generación (cambia tras borrar)",
 # ⚠️ `ast.unparse` escribe las cadenas con comillas SIMPLES (la 1ª vuelta buscaba dobles).
 _eg = ast.unparse(FN["_editor_ganancia_hora"])
 chk("ganancia: se GUARDA por el login (columna «Usuario»), no por el nombre",
-    "_ed.iloc[i]['Usuario']" in _eg and "str(_ed.iloc[i]['Persona'])" not in _eg)
+    # v771: `edicion.tabla` recibe el login como ID de cada fila, y es lo que vuelve en `cambios()`
+    "[str(x.get('usuario', '')) for x in _items]" in _eg and "_tb.cambios()" in _eg and "['Persona']" not in _eg)
 _cs = ast.unparse(FN["_costos_section"])
 # ⚠️ v581 · era la clase propia `cpx-kpis-cst` con `flex:1 1 110px`: ahora es la rejilla
 # del tema (`cpx-kpis`) con esa misma base en `--cpx-min` — a 846 px el flex seguía
@@ -206,6 +207,15 @@ def _rm_foto(grupo=None):
                     m[_k] = 0.0
     return m
 auth.rate_map = _rm_foto
+_tf_real = auth.tarifas                     # v774 · el dinero pregunta por la tarifa de cada DÍA (GAS-05): la misma foto
+def _tf_foto(grupo=None):
+    t = _tf_real(grupo)
+    for u in auth.list_users(grupo):
+        if str(u.get("User", "")) == "campo000":
+            for k in (u.get("User"), u.get("Name")):
+                t._t[k] = [(None, 0.0)]
+    return t
+auth.tarifas = _tf_foto
 # ⚠️ v613 · La POLÍTICA de contacto también, como el día de la foto: Telegram exigido y bot presente.
 # Desde v613 (decisión del usuario) el Telegram no se exige por ahora, y «helper leader» —con email,
 # sin Telegram— dejó de salir en el aviso de contacto: este guardián perdía su caso. Lo que vigila

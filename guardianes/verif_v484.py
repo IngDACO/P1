@@ -141,7 +141,7 @@ _rec, _tc = AU._records, TC.horas_por_usuario_dia
 try:
     for nombre, filas, fich, esp in CASOS:
         AU._records = lambda f=filas: list(f)
-        TC.horas_por_usuario_dia = lambda g, a, b, f=fich: {k: dict(v) for k, v in f.items()}
+        TC.horas_por_usuario_dia = lambda g, a, b, f=fich, **k: {k: dict(v) for k, v in f.items()}
         r = AU.horas_pagadas_grupo(G, L, L + dt.timedelta(days=6)).get("u1", {})
         real = {"horas": r.get("horas"), "dias": r.get("dias"),
                 "por_tipo": r.get("por_tipo"), "recortes": len(r.get("recortados") or [])}
@@ -153,7 +153,7 @@ try:
         ck(f"   ...y el detalle suma el agregado ({nombre[:28]})", _s, esp["horas"])
     for nombre, filas in FUERA:
         AU._records = lambda f=filas: list(f)
-        TC.horas_por_usuario_dia = lambda g, a, b: {}
+        TC.horas_por_usuario_dia = lambda g, a, b, **k: {}
         ck(f"queda fuera: {nombre}",
            AU.horas_pagadas_grupo(G, L, L + dt.timedelta(days=6)), {})
 
@@ -195,8 +195,10 @@ finally:
 # ═════ 4 · el parte: fuente, forma y orden ══════════════════════════════════
 print("\n[4] el parte de horas")
 _jd, _au, _lu = TC.horas_por_usuario_dia, AU.horas_pagadas_dia, auth.list_users
+# v774 · al día (HOR-01): el parte deja fuera a quien tiene una jornada abierta o de más de 16 h; aquí, nadie
+TC.jornadas_abiertas, TC.jornadas_largas = (lambda *a, **k: {}), (lambda *a, **k: [])
 try:
-    TC.horas_por_usuario_dia = lambda g, a, b: {
+    TC.horas_por_usuario_dia = lambda g, a, b, **k: {
         "u1": {L: 8.0, L + dt.timedelta(days=1): 4.68},
         "u2": {L: 8.0}, "fantasma": {L: 6.0},
         # ⚠️ u3 TIENE horas, nombre ÚNICO y NINGÚN código de nómina: sin este caso el
@@ -266,8 +268,8 @@ print("\n[6] el identificador de nómina")
 # ⚠️ v671 · tras ella va «SuperFund» (H25 del ciclo 2), también al final: la regla es que PayrollID quede DETRÁS
 # de las históricas y que lo nuevo vaya después, nunca en medio
 # v757 · al día: y detrás, «Trade» (el oficio de la persona, D7 del tracker), también al final
-ck("la columna va al final (detrás, solo lo nuevo: SuperFund, v671; Trade, v757)",
-   auth.LOGIN_HEADERS[auth.LOGIN_HEADERS.index("PayrollID"):], ["PayrollID", "SuperFund", "Trade"])
+ck("la columna va al final (detrás, solo lo nuevo: SuperFund, v671; Trade, v757; RateHistory, v774)",
+   auth.LOGIN_HEADERS[auth.LOGIN_HEADERS.index("PayrollID"):], ["PayrollID", "SuperFund", "Trade", "RateHistory"])
 # ⚠️ Y lo que de verdad protege la regla: que NADA se cuele antes de las históricas.
 # Comprobar solo el último elemento dejaba pasar una columna insertada en medio, que
 # es justo el fallo de v363 — las filas se escriben por POSICIÓN.
@@ -276,7 +278,7 @@ _HIST = ["User", "Password", "Role", "Name", "Active", "Group", "SessionToken",
 ck("las columnas históricas siguen en su orden y al principio",
    auth.LOGIN_HEADERS[:len(_HIST)], _HIST)
 # v671 · y detrás de PayrollID, SuperFund (H25 del ciclo 2)
-ck("...y lo nuevo va DESPUÉS", auth.LOGIN_HEADERS[len(_HIST):], ["PayrollID", "SuperFund", "Trade"])
+ck("...y lo nuevo va DESPUÉS", auth.LOGIN_HEADERS[len(_HIST):], ["PayrollID", "SuperFund", "Trade", "RateHistory"])
 ck("sin duplicados en la cabecera",
    len(auth.LOGIN_HEADERS), len(set(auth.LOGIN_HEADERS)))
 # ⚠️ `_COL` se DERIVA desde v433: si volviera a escribirse a mano, la escritura

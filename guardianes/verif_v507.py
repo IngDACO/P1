@@ -61,7 +61,7 @@ VARS, CLMS = [], []
 
 def _montar(contrato=100000.0, cot="QUO-1", ret=5.0):
     C.contrato = lambda pid: (contrato, cot)
-    C.retencion_pct = lambda g: ret
+    C.retencion_pct = lambda g, pid="": ret
     C._records = lambda hoja: (VARS if hoja == C.VARIACIONES else CLMS)
 
 

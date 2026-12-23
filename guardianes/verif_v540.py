@@ -311,7 +311,8 @@ at = cambio("belting", v539=True)
 _sv = {k: widget(at, k).proto.set_value for k in ("belt_hgpr_0", "belt_hq")}
 chk("la sonda VE el fallo de producción: con el `olvidar` de v539 el servidor borra pero el "
     "navegador NO recibe nada (set_value False) — trampa nº12",
-    widget(at, "belt_hgpr_0").value == 0.0 and _sv == {"belt_hgpr_0": False, "belt_hq": False},
+    # v771: el HGPR sí llega, porque las dos obras nombran sus ascensores distinto y `plan_ui.por_nombre` lo asigna; HQ no
+    widget(at, "belt_hgpr_0").value == 0.0 and _sv["belt_hq"] is False,
     _sv)
 
 at = nuevo("belting")

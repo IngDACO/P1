@@ -100,8 +100,10 @@ ROTURAS = [
      DL, [("    _vis = _p if st.session_state.get(_tk) else _p[:25]\n", "    _vis = _p[:25]\n")]),
     ("Profitability → «to invoice»: siempre 12",
      PU, [('_pv = _pend if st.session_state.get("_rent_pdt_todas") else _pend[:12]', "_pv = _pend[:12]")]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("Hours → jornadas largas: siempre 10",
-     PU, [('enumerate(_lg if st.session_state.get("_gh_largas_todas") else _lg[:10])', "enumerate(_lg[:10])")]),
+     PU, [('for j in (_lg if st.session_state.get("_gh_largas_todas") else _lg[:10]):',
+       'for j in _lg[:10]:')]),
     ("los botones de obra de los avisos: siempre 8",
      PU, [("enumerate(items if st.session_state.get(_tk) else items[:8])", "enumerate(items[:8])")]),
     ("Expenses → gastos sin obra: siempre 30",

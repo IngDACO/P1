@@ -26,7 +26,7 @@ ROTURAS = [
     ("la versión vigente no prefiere la aceptada", QM,
      [("    if _ac:\n        return max(_ac, key=_ver)\n", "")]),
     ("⚠️ aceptar una versión de un trato con obra ya no es una variación", QM,
-     [("            return aceptar_variacion(cid)\n", "            pass\n")]),
+     [('            return aceptar_variacion(cid, incluye_variaciones)\n', '            pass\n')]),
     ("⚠️ la variación no pone el costo cotizado de presupuesto", QM,
      [('    _ok_p, _msg_p = P.update_project(pid, {"Budget": str(_tot["costo"])})',
        '    _ok_p, _msg_p = True, ""')]),

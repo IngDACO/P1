@@ -75,8 +75,8 @@ ROTURAS = [
      '_hecho = round(_valor * pct / 100.0 * 0.95, 2)'),
 ]
 
-CONTROL = ("core/claims.py", "def retencion_pct(grupo) -> float:",
-           "def retencion_pct(grupo) -> float:  # cambio inocuo del CONTROL")
+CONTROL = ("core/claims.py", 'def retencion_pct(grupo, pid="") -> float:',
+           'def retencion_pct(grupo, pid="") -> float:  # cambio inocuo del CONTROL')
 
 
 def leer(rel):

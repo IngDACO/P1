@@ -259,13 +259,13 @@ chk("sin excepción", not at.exception, [e.value for e in at.exception][:1])
 _cap_ = " ".join(str(c.value) for c in at.caption)
 chk("la lista lo marca «no receipt» (era «no file» en gris)", ":orange[**no receipt**]" in _cap_, _cap_[-200:])
 _sub = next(b for b in at.button if "Save receipt" in str(b.label))
-at.number_input(key="ex_val").set_value(37.8)
+at.number_input(key="ex_val_PRJ-1").set_value(37.8)
 _sub.click().run()
 chk("⚠️ sin foto ni la casilla NO se guarda, y dice por qué",
     "_ADD" not in at.session_state and any("proof for the accounts" in str(e.value) for e in at.error),
     [str(e.value) for e in at.error])
-at.number_input(key="ex_val").set_value(37.8)
-at.checkbox(key="ex_sinrec").check()
+at.number_input(key="ex_val_PRJ-1").set_value(37.8)
+at.checkbox(key="ex_sinrec_PRJ-1").check()
 next(b for b in at.button if "Save receipt" in str(b.label)).click().run()
 chk("…con «I have no receipt for this» marcada, se guarda (sin archivo)",
     "_ADD" in at.session_state and len(at.session_state["_ADD"]) == 1 and at.session_state["_ADD"][0][6] == "",
@@ -373,7 +373,7 @@ CL.contrato = lambda pid: (12780.0, "COT-1")
 CL.valor_variaciones = lambda pid: 0.0
 CL.reclamaciones = lambda pid, incluir_anuladas=False: []
 CL.variaciones = lambda pid, estado=None: []
-CL.retencion_pct = lambda g: 5.0
+CL.retencion_pct = lambda g, pid="": 5.0
 I.is_configured = lambda: True
 I.facturado_por_proyecto = lambda g: {"PRJ-1": float(st.session_state.get("_FACT", 0.0))}
 # ⚠️ v702 · D3 del ciclo 7: el depósito ya se RESTA en la certificación, y el aviso de doble cobro queda para lo

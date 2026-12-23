@@ -36,6 +36,8 @@ def chk(q, cond, det=""):
 
 
 from streamlit.testing.v1 import AppTest                                    # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import toca                                        # noqa: E402  v771: la clave lleva las filas
 
 CAB = r'''
 import datetime as dt
@@ -149,7 +151,7 @@ def _fn(n):
 _rad = [n for n in ast.walk(_fn("filtrar")) if isinstance(n, ast.Call) and ast.unparse(n.func) == "st.radio"]
 chk("⚠️ el filtro se RECUERDA (`persist_state`)",
     _rad and any(k.arg == "persist_state" and ast.unparse(k.value) == "'session'" for k in _rad[0].keywords))
-at = _app(pre={"fac_tbl_0": {"selection": {"rows": [], "columns": [], "cells": [(1, "Cliente")]}}})
+at = toca(_app(), "fac_tbl_0", 1, "Cliente")
 chk("⚠️ un toque en una CELDA abre esa factura (la 2ª de la lista: 0005)",
     at.session_state["_fac_open"] == "FAC-5" and at.session_state["_fac_tbl_gen"] == 1
     if "_fac_open" in at.session_state else False)

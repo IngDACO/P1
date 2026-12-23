@@ -65,7 +65,12 @@ for n in ast.walk(arbol):
                 keys[t] = keys.get(t, 0) + 1
 # v757 · al día: la tabla de la ganancia por hora lleva GENERACIÓN en la clave («Use their trade prices» guarda otras
 # ganancias y una tabla editable solo se vacía con OTRA clave, trampa 31); sigue siendo única
-for k in ('f"gf_{pid}"', 'f"gf_save_{pid}"', 'f"gh_ed_{pid}_{_gen}"',
+# v771 · la tabla va por `edicion.tabla`, que pone la generación: su clave es el 2º argumento
+for _n in ast.walk(arbol):
+    if isinstance(_n, ast.Call) and ast.unparse(_n.func) == "edicion.tabla":
+        t = ast.unparse(_n.args[1])
+        keys[t] = keys.get(t, 0) + 1
+for k in ('f"gf_{pid}"', 'f"gf_save_{pid}"', 'f"gh_ed_{pid}"',
           'f"gh_save_{pid}"', 'f"gh_undo_{pid}"'):
     kk = k.replace('"', "'")
     n = keys.get(kk, 0)

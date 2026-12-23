@@ -168,7 +168,7 @@ ROTURAS = [
      [('                       or _pdt(v.get("DecidedDate")) <= _fecha_doc)]',
        '                       or True)]')]),
     ("el PDF desglosa variaciones que no suman lo congelado", CP,
-     [("            _aprob = []\n", "            pass\n")]),
+     [('            return _l if abs(round(sum(_num(v.get("Amount")) for v in _l), 2) - round(_vv, 2)) <= 0.005 else []\n', '            return _l\n')]),
     ("⚠️ la liberación vieja usa la retención de HOY", CL,
      [('        _rs = [r for r in _rs if _num(r.get("Number")) <= _num(hasta)]', "        pass")]),
     ("el PDF no pide la retención de SU momento", CLU,

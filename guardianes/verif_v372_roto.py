@@ -65,9 +65,11 @@ print("\n== la guarda de NaN, sobre la UI ROTA ==")
 src_ui = BASE.joinpath("projects_ui.py").read_text(encoding="utf-8")
 fn = next(n for n in ast.walk(ast.parse(src_ui))
           if isinstance(n, ast.FunctionDef) and n.name == "_field_activities")
-roto_ui = ast.unparse(fn).replace("pd.isna(_av)", "False")
-caza2 = "pd.isna" in ast.unparse(fn) and "pd.isna(_av)" not in roto_ui
-print(f"   actual tiene la guarda: {'pd.isna(_av)' in ast.unparse(fn)}")
+# ⚠️ v771: la guarda es `_c["Avance %"] is None` (la celda vaciada llega así de `edicion.tabla`)
+_G = "_c['Avance %'] is None"
+roto_ui = ast.unparse(fn).replace(_G, "False")
+caza2 = _G in ast.unparse(fn) and _G not in roto_ui
+print(f"   actual tiene la guarda: {_G in ast.unparse(fn)}")
 print(f"   {'✓ la ausencia se detecta' if caza2 else '‼️'}")
 
 sys.exit(0 if (caza and caza2) else 1)

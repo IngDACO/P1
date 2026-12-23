@@ -243,7 +243,7 @@ def _una_directa(ctx) -> None:\n""")]),
      [("""            ok, res, _aviso = registrar(grupo, usuario, nombre, tipo, desde, hasta, motivo, findes)\n""", """            ok, res = AU.solicitar(grupo, usuario, nombre, tipo, desde, hasta, motivo, incluir_findes=findes)
             _aviso = ""\n""")]),
     ("⚠️ `registrar` no avisa a la oficina", AUI,
-     [("""    _avisar_admins(grupo, nombre, tipo, desde, hasta, cfg, _ex)\n""", "")]),
+     [('    _avisar_admins(grupo, nombre, tipo, desde, hasta, cfg, _ex,\n                   colilla="" if cfg["aprobacion"] else colillas_de(grupo, AU.get(res) or {}))\n', '')]),
     ("⚠️ `registrar` no pasa la baja al tablero", AUI,
      [("""    if not cfg["aprobacion"]:
         _ok2, _nd = AU.aplicar_al_roster(AU.get(res) or {})

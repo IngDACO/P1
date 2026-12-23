@@ -230,7 +230,7 @@ _llamadas = [n for n in ast.walk(ARB) if isinstance(n, ast.Call)
              and getattr(n.func, "id", "") == "_vista_dia"]
 check("_vista_dia se llama desde UN solo sitio", len(_llamadas), 1)
 check("las nuevas existen", all(k in SRC for k in (
-    'key=f"pvd{pref}_{_wk}_{idx}"',        # v725 · con `{pref}`: el editor es también el del móvil
+    'key=f"pvd{pref}_{_k}"',               # v725 · con `{pref}`: el editor es también el del móvil · v771: `_k` = persona + día
     'key=f"vdcl_{lunes:%Y%m%d}_{usuario}_{dia}"')))
 # todas las keys de la vista comparten la tripleta (semana, persona, día)
 _vk = [k for k in _keys if k and ("vdop_" in k or "vdcl_" in k)]

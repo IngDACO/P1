@@ -34,11 +34,11 @@ ROTURAS = [
     # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ('⚠️ el responsable se escribe SIEMPRE (un guardado parcial lo BORRA)',
      "core/projects.py",
-     'if field in e and field in _ACOL:\n                    batch.append({"range": f"{_col_letter(_ACOL[field])}{row}",\n                                  "values": [[str(e[field])]]})',
-     'if field in _ACOL:\n                    batch.append({"range": f"{_col_letter(_ACOL[field])}{row}",\n                                  "values": [[str(e.get(field, ""))]]})'),
+     '                if campo in e and campo in _ACOL:\n                    _pon(i, campo, e[campo])',
+     '                if campo in _ACOL:\n                    _pon(i, campo, e.get(campo, ""))'),
     ('«Owner» se cae del bucle de guardado (no se guarda nunca)', "core/projects.py",
-     '("Name", "DurationDays", "Weight", "Order", "Owner")',
-     '("Name", "DurationDays", "Weight", "Order")'),
+     '("Name", "DurationDays", "Weight", "Owner")',
+     '("Name", "DurationDays", "Weight")'),
 
     # ── el viaje hasta la pantalla ──
     ('project_schedule deja de llevar los responsables', "core/projects.py",
@@ -59,10 +59,10 @@ ROTURAS = [
      't(" _(carried over)_") if x["tarde"] else ""'),
 
     # ── la identidad: login dentro, nombre fuera (v306/v413) ──
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ('la relectura guarda la ETIQUETA en vez del login', "core/projects_ui.py",
-     '"Owner": _login_de.get(' + N +
-     '                                      str(r["Responsable"] or "").strip(), "")})',
-     '"Owner": str(r["Responsable"] or "").strip()})'),
+     '"Responsable": ("Owner", lambda v: _login_de.get(str(v or "").strip(), ""))}',
+     '"Responsable": ("Owner", lambda v: str(v or "").strip())}'),
     ('etiqueta_usuarios deja de desambiguar homonimos', "core/auth.py",
      'if _n.get(str(u.get("Name") or ""), 0) > 1 else _nom',
      'if False else _nom'),

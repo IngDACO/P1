@@ -71,10 +71,9 @@ ROTURAS = [
      [('             else t("Invoices will now arrive in Xero approved.")) if ok else msg)\n',
        '             else t("Saved.")) if ok else msg)\n')]),
     ("⚠️ «Bring payments» vuelve a ofrecerse sin nada enviado", XU,
-     [('    if not any(str(f.get("XeroInvoiceID", "") or "").strip()\n'
-       "               for f in _INV.list_facturas(grupo)):\n", "    if False:\n")]),
+     [('    if not any(X.xid_de(f, grupo) for f in _INV.list_facturas(grupo)):\n', '    if False:\n')]),
     ("una fecha vuelve sin DD/MM/YYYY", "core/timeclock_ui.py",
-     [('key="olv_d", format="DD/MM/YYYY")', 'key="olv_d")')]),
+     [('key=f"olv_d_{_kolv}", format="DD/MM/YYYY")', 'key=f"olv_d_{_kolv}")')]),
     ("vuelve «1 rows»", CU,
      [('        return t("1 row") if n == 1 else t("{n} rows", n=n)\n', '        return t("{n} rows", n=n)\n')]),
 ]

@@ -60,9 +60,11 @@ ROTURAS = [
      [('        if _ce == "invalido":\n            return t("invalid email")\n', '')]),
     ("⚠️ el filtro de salud deja de filtrar", AUI,
      [('    vista = _f[_filtro][2] if _filtro else gente\n', '    vista = gente\n')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ una sola tabla para todos los filtros (la selección se cruza)", AUI,
      # v756 · re-anclada: la clave va en `_clave_gu` (la usa también el callback de #10); la misma rotura
-     [("_clave_gu = f\"gu_tbl_{_filtro or 'todos'}\"", '_clave_gu = "gu_tbl"')]),
+     [('_clave_gu = edicion.de_filas(f"gu_tbl_{_filtro or \'todos\'}"',
+       '_clave_gu = edicion.de_filas("gu_tbl"')]),
     ("la tarifa vuelve a salir sin «$»", AUI,
      [('        return f"${x:,.0f}" if x.is_integer() else f"${x:,.2f}"\n',
        '        return str(v)\n')]),

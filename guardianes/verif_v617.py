@@ -99,7 +99,8 @@ chk("⚠️ ningún formulario de 2 campos o más envía con Enter (%d formulari
 chk("...el barrido vio los que debía (la app tiene ~30)", _todos >= 25, _todos)
 _pu = open(os.path.join(RAIZ, "core", "projects_ui.py"), encoding="utf-8").read()
 chk("el del recibo, en concreto (donde se vio)",
-    'with st.form(f"{key_prefix}_add_{pid}{_sf}", clear_on_submit=False, enter_to_submit=False):' in _pu)
+    'with st.form(f"{key_prefix}_add{_sf}", clear_on_submit=False, enter_to_submit=False):' in _pu      # v771: `_sf` lleva la obra
+    and '_sf = f"_{pid}" + (f"_{_rg}" if _rg else "")' in _pu)
 _td = formularios(open(os.path.join(RAIZ, "core", "tareas_ui.py"), encoding="utf-8").read())
 # v635 · Y la de cada comentario, sin Enter: son varias líneas, y ahí Enter es un salto de línea.
 # v747 · CADUCADA y al día: la caja de «To-do» lleva ahora «For» y «By» (D1 de la validación del 13/12, con el «dale»

@@ -314,7 +314,7 @@ SP.plan_de_obra = lambda prj: PLAN
 SP.version_desfasada = lambda prj: ""
 SP.acreditado = lambda pid: dict(ss["_hecho"].get(pid, {}))
 SP.acreditar = _acreditar
-SP.de_parte = lambda pid, lid: []
+SP.de_parte = lambda pid, lid, *a: []
 DLU.render_campo("PRJ-9001", "cliente1", "campo000", key_prefix="fld")
 '''
 

@@ -36,12 +36,12 @@ ROTURAS = [
      "nuevos = [(mapa.get(o, o), lag) for o, lag in parse(crudo)]"),
     # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("el mapa sale SOLO de los edits (el fallo real)", "core/projects.py",
-     '        mapa = {}\n        for r in recs:',
-     '        mapa = {}\n        for r in []:'),
+     '        mapa = {antes[i]: orden[i] for i in suyas}\n',
+     '        mapa = {antes[i]: orden[i] for i in cambia}\n'),
     # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
-    ("limpiar_predecesoras no hace nada", "core/projects.py",
-     '            if batch:\n                aws.batch_update(batch, value_input_option="RAW")\n                _invalidate()',
-     '            if False:\n                aws.batch_update(batch, value_input_option="RAW")\n                _invalidate()'),
+    ('borrar una actividad no toca las que iban detrás', "core/projects.py",
+     '        if _pred:\n            aws.batch_update(',
+     '        if False:\n            aws.batch_update('),
     ("la columna nueva se cuela en MEDIO de la cabecera", "core/projects.py",
      '"ActualStartDate", "ActualEndDate", "Note",',
      '"ActualStartDate", "Predecessors", "ActualEndDate", "Note",'),
@@ -53,10 +53,14 @@ ROTURAS = [
     ("build_schedule no pasa las predecesoras", "core/schedule.py",
      '"pred": r.get("pred", "")} for i, r in enumerate(custom_rows)]',
      '"pred": ""} for i, r in enumerate(custom_rows)]'),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("la tabla vuelve a leer «Weight» (KeyError de v471)", "core/projects_ui.py",
-     '"Weight": float(r["Peso"]),', '"Weight": float(r["Weight"]),'),
+     '"Peso": ("Weight", float),',
+     '"Weight": ("Weight", float),'),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("el avance del campo vuelve a leer «Note»", "core/projects_ui.py",
-     '_av, _nt = r["Avance %"], r["Nota"]', '_av, _nt = r["Avance %"], r["Note"]'),
+     '_x["nota"] = str(_c["Nota"] or "")',
+     '_x["nota"] = str(_c["Note"] or "")'),
     # ⚠️ Los avisos no saldrían NUNCA y nada lo diría: el fallo no da error, solo silencio.
     ("la pantalla pide los avisos sobre la raíz, no sobre «sched»", "core/projects_ui.py",
      '(P.project_schedule(pid) or {}).get("sched", {}).get("avisos_plan")',

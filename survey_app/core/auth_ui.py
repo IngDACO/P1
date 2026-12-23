@@ -4,7 +4,7 @@ UI de login, barra de usuario y paneles de gestión (propietario / administrador
 from core.i18n import t, etiqueta as _etq
 import functools
 import time
-from datetime import date
+from datetime import date, timedelta
 from html import escape as _esc_html
 import streamlit as st
 
@@ -973,7 +973,7 @@ def _owner_grupos():
     # ── Nómina: super y retención por defecto por grupo (v260) ──
     if grupos:
         with st.expander(t("Payroll: default super and withholding"), icon=":material/payments:", key="exp_own_payroll"):
-            st.caption(t("These are preloaded when payroll is generated; editable per payslip. Australia: super ~11.5%. This is not a certified tax calculation."))
+            st.caption(t("These are preloaded when payroll is generated; editable per payslip. Australia: super 12% since 1 July 2025. This is not a certified tax calculation."))
             gnsel = ui.elegir(t("Company"), [g["Group"] for g in grupos], key="nomcfg_g_sel",
                               vacio=t("— choose a company —"))
             if gnsel:
@@ -986,14 +986,15 @@ def _owner_grupos():
                     except Exception:
                         return dflt
                 _g = next((g for g in grupos if g["Group"] == gnsel), {})
+                from core.payroll import SUPER_DEFECTO as _SUPER          # v774 · GAS-12
                 nc1, nc2 = st.columns(2)
                 _sup = nc1.number_input(t("Superannuation % (employer contribution)"), min_value=0.0, max_value=100.0,
-                                        step=0.5, value=_f_n(_g.get("DefaultSuper"), 11.5), key=edicion.clave("nom_supdef", gnsel))
+                                        step=0.5, value=_f_n(_g.get("DefaultSuper"), _SUPER), key=edicion.clave("nom_supdef", gnsel))
                 _ret = nc2.number_input(t("Tax withholding % (deduction)"), min_value=0.0, max_value=100.0,
                                         step=1.0, value=_f_n(_g.get("DefaultWithholding"), 0.0), key=edicion.clave("nom_retdef", gnsel))
                 if st.button(t(":material/save: Save payroll settings"), key="nomcfg_save"):
                     # v771 · ACC-06: solo lo que cambia, como la identidad fiscal
-                    _camb = [(c, v) for c, v, a in (("DefaultSuper", _sup, _f_n(_g.get("DefaultSuper"), 11.5)),
+                    _camb = [(c, v) for c, v, a in (("DefaultSuper", _sup, _f_n(_g.get("DefaultSuper"), _SUPER)),
                                                     ("DefaultWithholding", _ret, _f_n(_g.get("DefaultWithholding"), 0.0)))
                              if abs(float(v) - a) > 1e-9]
                     _r = [auth.set_group_setting(gnsel, c, v) for c, v in _camb]
@@ -1803,15 +1804,7 @@ def _ficha_usuario(u, grupo, owner=False, sel_key="gp_fichasel"):
                     else:
                         st.error(msg)
         with _a2:
-            _tar0 = float(str(u.get("HourlyRate", "") or 0).replace(",", ".") or 0)
-            tar = st.number_input(t(":material/payments: Hourly rate"), min_value=0.0, step=1.0,
-                                  value=_tar0, key=f"{k}_tar", help=t("Used to cost the labour."))
-            # ⚠️ v663 · sin cambio no hay nada que guardar: con 0 decía «Rate … updated» (ciclo 1)
-            if st.button(t("Save rate"), key=f"{k}_savetar", width="stretch",
-                         disabled=abs(float(tar) - _tar0) < 0.005):
-                ok, msg = auth.set_rate(sel, tar); (flash.exito if ok else st.error)(msg)
-                if ok:
-                    st.rerun()
+            _tarifa_persona(u, sel, grupo, k)
             _oficio(u, sel, grupo, k)        # v757 · D7: lo que se COBRA por sus horas (la tarifa es lo que cuesta)
         # ⚠️ v433: la FECHA DE ALTA decide el año de vacaciones de esa persona (en AU
         # va por aniversario, no por año natural). Sin ella el saldo se estima por año
@@ -1903,11 +1896,15 @@ def _ficha_usuario(u, grupo, owner=False, sel_key="gp_fichasel"):
             if _gc.button(t("Apply company"), key=f"{k}_chgrp"):
                 ok, msg = auth.set_group(sel, _ngrp); (flash.exito if ok else st.error)(msg)
                 if ok:
+                    _aviso_fichado(u, grupo)
+                if ok:
                     st.rerun()
         if activo:
             if st.button(t(":material/block: Deactivate (they will not be able to sign in)"), key=f"{k}_de",
                          width="stretch"):
                 ok, msg = auth.set_active(sel, False); (flash.exito if ok else st.error)(msg)
+                if ok:
+                    _aviso_fichado(u, grupo)
                 if ok:
                     st.rerun()
         else:
@@ -1978,8 +1975,59 @@ def _ficha_usuario(u, grupo, owner=False, sel_key="gp_fichasel"):
             if st.button(t("Delete permanently"), key=f"{k}_del"):
                 ok, msg = auth.delete_user(sel); (flash.exito if ok else st.error)(msg)
                 if ok:
+                    _aviso_fichado(u, grupo)
+                if ok:
                     st.session_state.pop(sel_key, None)
                     st.rerun()
+
+
+def _tarifa_persona(u, sel, grupo, k):
+    """La tarifa por hora y DESDE CUÁNDO vale (v774 · GAS-05, D3 del usuario). Lo trabajado antes conserva la suya: cambiarla
+    reescribía el coste de las obras terminadas y volvía a facturar lo ya facturado."""
+    from core import tarifas as _TF
+    _tr = _TF.leer(u.get("RateHistory"), u.get("HourlyRate"))
+    _hoy = clock.today(grupo)
+    _tar0 = _TF.en(_tr, _hoy)
+    tar = st.number_input(t(":material/payments: Hourly rate"), min_value=0.0, step=1.0,
+                          value=float(_tar0), key=f"{k}_tar", help=t("Used to cost the labour."))
+    _cambia = abs(float(tar) - _tar0) >= 0.005
+    _desde = None
+    if max(r for _d, r in _tr) > 0:
+        _desde = st.date_input(t("Valid from"), value=_hoy, key=f"{k}_tardesde", format="DD/MM/YYYY",
+                               help=t("The hours worked before that day keep the rate they had. To correct a rate that was "
+                                      "wrong from the start, choose that earlier day."))
+        if _cambia and _desde:
+            st.caption(t(":material/history: Up to {d}, their hours stay at {a}; from {f}, {b}.",
+                         d=(_desde - timedelta(days=1)).strftime("%d/%m/%Y"),
+                         a=T_dinero(_TF.en(_tr, _desde - timedelta(days=1))), f=_desde.strftime("%d/%m/%Y"), b=T_dinero(tar)))
+    else:
+        st.caption(t("They had no rate: this one applies to all their hours."))
+    # ⚠️ v663 · sin cambio no hay nada que guardar: con 0 decía «Rate … updated» (ciclo 1)
+    if st.button(t("Save rate"), key=f"{k}_savetar", width="stretch", disabled=not _cambia):
+        ok, msg = auth.set_rate(sel, tar, _desde)
+        (flash.exito if ok else st.error)(msg)
+        if ok:
+            st.rerun()
+    if len(_tr) > 1:
+        st.caption(t("Rates so far: {l}", l=" · ".join(
+            (T_dinero(r) if d is None else t("{r} from {d}", r=T_dinero(r), d=d.strftime("%d/%m/%Y"))) for d, r in _tr)))
+
+
+def T_dinero(v) -> str:
+    from core import theme
+    return theme.dinero_justo(v)
+
+
+def _aviso_fichado(u, grupo) -> None:
+    """v774 · HOR-07: quien se va (o cambia de empresa) con una entrada abierta sigue sumando horas a su obra. Se dice."""
+    try:
+        from core import timeclock
+        _s = [x for x in timeclock.open_sessions(str(u.get("Name", "")), grupo, str(u.get("User", ""))).values() if x]
+        if _s:
+            flash.aviso(t(":material/warning: They still have a time entry open since {h}: it keeps adding hours. Close it in "
+                          "Finance → Hours (from the day after).", h=timeclock._ts_legible(min(x["clock_in"] for x in _s))))
+    except Exception as e:
+        logger.warning("auth_ui._aviso_fichado: %s", e)
 
 
 def _saldo_ausencias(grupo, sel, k):
@@ -2214,12 +2262,13 @@ def _grupo_usuarios(grupo):
             return "—"
         return f"${x:,.0f}" if x.is_integer() else f"${x:,.2f}"
 
+    _tfs, _hoy_t = auth.tarifas(grupo), clock.today(grupo)
     _rows = [{
         "User": u["User"], "Name": u["Name"] or u["User"],
         "Active": t("yes") if _activo(u) else t("no"),
         "Contacto": _contacto_txt(u),
         "Credentials": _ico.get(_peor.get(u["User"].strip().lower()), "—"),
-        "Rate/h": _tarifa(u.get("HourlyRate", "")),
+        "Rate/h": _tarifa(_tfs.en(u["User"], _hoy_t)),              # v774 · la de hoy (una con fecha futura aún no vale)
     } for u in vista]
     # ⚠️ La clave lleva el FILTRO: la selección es un número de fila, y la fila 3 de
     # «sin contacto» no es la fila 3 de todos — sin esto se abriría otra ficha.

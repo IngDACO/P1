@@ -35,8 +35,8 @@ CASOS = [
     ("la ausencia se suma a `Base` (rompería la conciliación de v313)",
      "core/payroll.py",
      # v766 · re-anclada: la base sale de las horas EXACTAS (`_exactas`, Codex AYL05); la misma rotura
-     'base = round(_exactas * tarifa, 2)',
-     'base = round((_exactas + _num((aus.get(clave) or {}).get("horas"))) * tarifa, 2)'),
+     '        aus_h = round(sum(x for _d, x in aus_segs), 2)\n',
+     '        aus_h = round(sum(x for _d, x in aus_segs), 2)\n        base = round(base + tf.importe(clave, aus_segs), 2)\n'),
 
     ("el concepto de ausencia pierde su `origen`",
      "core/payroll.py",
@@ -47,8 +47,8 @@ CASOS = [
     ("la nómina vuelve a recorrer SOLO lo fichado (quien estuvo fuera todo el "
      "periodo se queda sin colilla)",
      "core/payroll.py",
-     "for clave in sorted(set(horas) | set(aus)):",
-     "for clave in sorted(set(horas)):"),
+     'for clave in sorted(set(dias) | set(aus)):',
+     'for clave in sorted(set(dias)):'),
 
     ("la retención y el super dejan de aplicarse a la ausencia pagada",
      "core/payroll.py",
@@ -85,8 +85,8 @@ CASOS = [
     ("v432: el recorte deja de informarse (ajuste de dinero invisible)",
      "core/payroll.py",
      # v671 · re-anclada: la nómina devuelve además las jornadas de más de 16 h que dejó fuera (H27)
-     '"solapadas": solapadas, "recortes": recortes, "largas": fuera_largas}',
-     '"solapadas": solapadas, "largas": fuera_largas}'),
+     '"solapadas": solapadas, "recortes": recortes, "largas": fuera_largas,',
+     '"solapadas": solapadas, "largas": fuera_largas,'),
 
     ("v432: asignar personal deja de mirar las ausencias",
      "core/projects_ui.py",

@@ -44,10 +44,14 @@ ROTURAS = [
     ("la tabla: la fila que no cuadra ya no sale en rojo", PLU,
      [('.get("fuera_rango")\n            or not cierre_cuadra(r.get("cierre"))}', '.get("fuera_rango")}')]),
     # ── A2 · Rieles, caso 2 ──
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ B17: la matriz vuelve a nacer en 0", RC,
-     [('**{f"Elevador {i+1}": [""] * 4 for i in range(n)}})', '**{f"Elevador {i+1}": ["0"] * 4 for i in range(n)}})')]),
+     [('vacio=[""] * 4, medido=lambda v: any(str(x).strip() for x in v))',
+       'vacio=["0"] * 4, medido=lambda v: any(str(x).strip() for x in v))')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ la matriz nace en NaN (Streamlit pinta «None» en cada celda: la 1ª versión de v730)", RC,
-     [('**{f"Elevador {i+1}": [""] * 4 for i in range(n)}})', '**{f"Elevador {i+1}": [float("nan")] * 4 for i in range(n)}})')]),
+     [('vacio=[""] * 4, medido=lambda v: any(str(x).strip() for x in v))',
+       'vacio=[float("nan")] * 4, medido=lambda v: any(str(x).strip() for x in v))')]),
     # v753 · re-anclada: dos ramas (con y sin los nombres del plano); se rompen las dos, la misma rotura
     ("⚠️ B17: una celda vacía de un ascensor a medias ya no se dice (calcula con lo que haya)", RC,
      [("                if 0 < len(s) < 4 and _lifts:", "                if 4 < len(s) and _lifts:"),
@@ -56,8 +60,10 @@ ROTURAS = [
      [("    return f if finito(f) else None", "    return 0.0 if f != f else (f if finito(f) else None)")]),   # v762 · re-anclada (A5: lo no finito tampoco); la misma rotura
     ("la firma vuelve a leer el vacío como 0 (vaciar un 0 no deja el resultado viejo)", RC,
      [('tuple("—" if _lect(x) is None else round(_lect(x), 3) for x in v)', 'tuple(round(_lect(x) or 0, 3) for x in v)')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("conservar al cambiar de ascensores vuelve el vacío 0", RC,
-     [('base[_c] = [_celda(x) for x in _v]', 'base[_c] = [_celda(x) or "0" for x in _v]')]),
+     [('_prev = [[_celda(x) for x in base[c]] for c',
+       '_prev = [[_celda(x) or "0" for x in base[c]] for c')]),
     ("`_lect` no lee la coma decimal («12,5» → nada)", RC,
      [('        v = v.strip().replace(",", ".")', '        v = v.strip()')]),
     ("el cálculo recibe el TEXTO de la celda (con «12,5» revienta)", RC,

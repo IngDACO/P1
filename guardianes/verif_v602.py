@@ -25,6 +25,8 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import streamlit as st                                            # noqa: E402
 st.session_state["auth"] = {"usuario": "jefa", "rol": "administrator", "grupo": "G"}
 from streamlit.testing.v1 import AppTest                         # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import toca                                        # noqa: E402  v771: la clave lleva las filas
 
 fallos, n_ok = [], 0
 
@@ -250,9 +252,7 @@ chk("…y la tabla está DENTRO del bloque al que se baja (sin él, el script no
     len(_con) == 1 and "_tabla_clientes(rows)" in _dentro and "_bajar_a('cpx_clis_tabla'" in _dentro,
     len(_con))
 _clic(at, "cpxkpi_clis_tot")
-at.session_state["cli_tbl_" + str(_ss(at, "_cli_tbl_gen", 0))] = {
-    "selection": {"rows": [], "columns": [], "cells": [(list(at.dataframe[0].value["Cliente"]).index("Ryde Retail"), "Cliente")]}}
-at.run()
+toca(at, "cli_tbl_", list(at.dataframe[0].value["Cliente"]).index("Ryde Retail"), "Cliente")
 chk("⚠️ un toque abre la ficha por su ID («CLI-2»; un cliente solo-texto, por su nombre)",
     _ss(at, "_cli_open") == "CLI-2", _ss(at, "_cli_open"))
 

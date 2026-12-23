@@ -4642,6 +4642,10 @@ def _dashboard_agrupacion(ag, grupo):
     # ⚠️ v563 · «HOURS 0» con 0,45 h cargadas (redondeaba a entero): un decimal por
     # debajo de 10 h, como en el resto de la app.
     _h = f"{tot_h:.1f} h" if tot_h < 10 else f"{tot_h:.0f} h"
+    # v774 · PRB-15: su coste cuenta las horas de los trabajos (el andamio) y «Hours», no: se dicen
+    _hj = sum(E.costo_trabajos(p.get("ID"), grupo)["horas"] for p in proys) if E.is_configured() else 0.0
+    if _hj >= 0.05:
+        _h += " " + t("+ {n} h in jobs", n=f"{_hj:.1f}" if _hj < 10 else f"{_hj:.0f}")
     tarjetas = [
         _kpi_card(t("Consolidated progress"), f"{_pct(pr['avance'])}%"),
         _kpi_card(t("Lifts"), pr["n_proyectos"]),
@@ -5663,7 +5667,8 @@ def _ordenes_section(pid, grupo, editable=True, key_prefix="ord"):
                 if editable and _est == O.PENDIENTE:
                     _a, _b, _c2 = st.columns([2, 1, 1])
                     _real = _a.number_input(
-                        t("Value received"), min_value=0.0, step=10.0,
+                        t("Value received (incl. GST)") if E.lleva_impuesto(grupo) else t("Value received"),
+                        min_value=0.0, step=10.0,
                         value=float(_n(o.get("Amount"))), key=f"{key_prefix}_ordv_{_oid}",
                         help=t("If it arrived at a different amount, correct it here before receiving."))
                     if _b.button(t("Receive"), key=f"{key_prefix}_ordr_{_oid}",
@@ -5724,7 +5729,8 @@ def _ordenes_section(pid, grupo, editable=True, key_prefix="ord"):
                 st.markdown(t("**New order**"))
                 _c1, _c2 = st.columns(2)
                 _prov = _c1.text_input(t("Supplier"))
-                _val  = _c2.number_input(t("Value"), min_value=0.0, step=10.0)
+                _val  = _c2.number_input(t("Value (incl. GST)") if E.lleva_impuesto(grupo) else t("Value"),
+                                         min_value=0.0, step=10.0)
                 _c3, _c4 = st.columns(2)
                 _desc = _c3.text_input(t("Description"), placeholder=t("e.g. T75-3/B rails ×12"))
                 _cat  = _c4.selectbox(t("Category"), E.CATEGORIAS)
@@ -6188,7 +6194,9 @@ def _costos_section(pid, grupo, gastos, can_delete, key_prefix):
     # ── Tarjetas KPI ──
     _ex = lambda v: t("Exact: {m}", m=f"${v:,.2f}")       # noqa: E731 · v710 · al pasar por la tarjeta
     tarj = [_kpi_card(t("Total cost"), f"${cp['total']:,.0f}", exacto=_ex(cp["total"])),
-            _kpi_card(t("Purchases"), f"${cp['compras']:,.0f}", exacto=_ex(cp["compras"])),
+            _kpi_card(t("Purchases"), f"${cp['compras']:,.0f}", exacto=_ex(cp["compras"]),
+                      # v774 · GAS-06 (D4): sin el GST de los recibos, como en Finance y en las facturas
+                      pie=t("ex GST") if E.lleva_impuesto(grupo) else ""),
             _kpi_card(t("Labour"), f"${cp['mano_obra']:,.0f}", exacto=_ex(cp["mano_obra"]))]
     # v727 · lo de sus TRABAJOS (una entrega, un andamio: D3, «como parte de sus costos»), solo si hay
     if cp.get("trabajos"):
@@ -6395,10 +6403,16 @@ def render_expenses(pid, grupo, can_delete=False, key_prefix="ex",
         with st.form(f"{key_prefix}_add{_sf}", clear_on_submit=False, enter_to_submit=False):
             c1, c2 = st.columns(2)
             cat = c1.selectbox(t("Category"), E.CATEGORIAS, key=f"{key_prefix}_cat{_sf}")
-            val = c2.number_input(t("Total value of the receipt"), min_value=0.0, step=1.0,
+            val = c2.number_input(t("Total value of the receipt (incl. GST)") if E.lleva_impuesto(grupo)
+                                  else t("Total value of the receipt"), min_value=0.0, step=1.0,
                                   key=f"{key_prefix}_val{_sf}")
             prov = c1.text_input(t("Supplier"), key=f"{key_prefix}_prov{_sf}")
             desc = c2.text_input(t("Description"), key=f"{key_prefix}_desc{_sf}")
+            # ⚠️ v774 · GAS-13: la fecha del RECIBO, no la del día en que se sube: gasolina del 29/09 subida el 02/10 iba a
+            # octubre, a otro trimestre de GST, y no había forma de corregirlo
+            _hoy_r = clock.today(grupo)
+            _fr = st.date_input(t("Date on the receipt"), value=_hoy_r, max_value=_hoy_r, format="DD/MM/YYYY",
+                                key=f"{key_prefix}_fecha{_sf}_{_hoy_r.isoformat()}")
             f = st.file_uploader(t("Photo / PDF of the receipt"), type=["pdf", "png", "jpg", "jpeg"],
                                  key=f"{key_prefix}_file{_sf}")
             # ⚠️ v665 · el comprobante es la prueba para las cuentas: sin foto ni PDF hay que decirlo a
@@ -6418,7 +6432,8 @@ def render_expenses(pid, grupo, can_delete=False, key_prefix="ex",
                         did = E.upload_receipt(pid, f.name, f.getvalue(),
                                                f.type or "application/octet-stream")
                     ok, msg = E.add(pid, grupo, val, cat, prov, desc, did, fn,
-                                    st.session_state.get("auth", {}).get("usuario", ""))
+                                    st.session_state.get("auth", {}).get("usuario", ""),
+                                    fecha=(_fr or _hoy_r).isoformat())
                     (flash.exito if ok else st.error)(msg)
                     # v665 · la foto que no se pudo subir se dice (el recibo queda «no receipt»)
                     if ok and f is not None and not did:
@@ -6609,27 +6624,31 @@ def render_pnl(grupo: str):
             _ccp = F.conciliacion_mo(grupo) or {}
         except Exception:
             _ccp = {}
-    try:
-        _sf = F.sin_facturar_ids(grupo)
-    except Exception:
-        _sf = []
-    try:
-        # v669 · lo que el contrato tiene por delante y aún NO se ha ganado (H22): aparte, no como «trabajo hecho»
-        _sfc = F.contrato_sin_ganar_ids(grupo)
-    except Exception:
-        _sfc = []
-    try:
-        _sfr = F.retenido_ids(grupo)                 # v773 · COB-04
-    except Exception:
-        _sfr = []
-    try:
-        # ⚠️ v579 · la obra que NO tiene ganancia (`a_costo`), la misma regla que
-        # Profitability: por el % de mano de obra contaba también la de ganancia FIJA
-        # (en producción, «No margin · 3 jobs» con una de ellas a $50 de ganancia)
-        _sinmar = [(str(r["id"]), r["nombre"]) for r in F.group_profitability(grupo)["rows"]
-                   if r.get("a_costo")]
-    except Exception:
-        _sinmar = []
+    # v774 · GAS-19: las cuatro salen de la misma cuenta por obra; en UNA pasada se hace una vez (eran ~5 s por toque con un
+    # año de datos)
+    from core import pasada
+    with pasada.una():
+        try:
+            _sf = F.sin_facturar_ids(grupo)
+        except Exception:
+            _sf = []
+        try:
+            # v669 · lo que el contrato tiene por delante y aún NO se ha ganado (H22): aparte, no como «trabajo hecho»
+            _sfc = F.contrato_sin_ganar_ids(grupo)
+        except Exception:
+            _sfc = []
+        try:
+            _sfr = F.retenido_ids(grupo)                 # v773 · COB-04
+        except Exception:
+            _sfr = []
+        try:
+            # ⚠️ v579 · la obra que NO tiene ganancia (`a_costo`), la misma regla que
+            # Profitability: por el % de mano de obra contaba también la de ganancia FIJA
+            # (en producción, «No margin · 3 jobs» con una de ellas a $50 de ganancia)
+            _sinmar = [(str(r["id"]), r["nombre"]) for r in F.group_profitability(grupo)["rows"]
+                       if r.get("a_costo")]
+        except Exception:
+            _sinmar = []
     try:
         from core import expenses as _E
         _over = [(str(r["id"]), r["nombre"]) for r in _E.over_budget(grupo)]
@@ -6724,7 +6743,7 @@ def render_pnl(grupo: str):
 
     def _det_over():
         if not _over:
-            st.caption(t("No project is over budget."))
+            st.caption(t("No active project is over budget."))
             return
         _obras_botones(_over, "pnlover", "💰 Costos")
 
@@ -7873,6 +7892,57 @@ def _gh_abrir_obra(pid: str, internos: set):
         _ir_a("proyectos", "📊 Proyectos")
 
 
+def olvidadas_section(grupo: str):
+    """Las entradas ABIERTAS de un día anterior, con «Close it» (v774 · HOR-07).
+
+    Solo podía cerrarla su dueño: quien se iba de la empresa (o perdía el móvil) con la suya abierta sumaba 24 h al día a la
+    obra —481,9 h y $24,095 a los 20 días—, la nómina lo dejaba fuera y a la oficina le decía «close it in Timeclock», donde
+    cada uno solo ve lo suyo."""
+    from datetime import datetime as _dt
+    try:
+        _l = timeclock.olvidadas_grupo(grupo)
+    except Exception as e:
+        logger.warning("olvidadas_section: %s", e)
+        return
+    if not _l:
+        return
+    _por = {}
+    for x in _l:
+        _por.setdefault((x["cuenta"], x["nombre"]), []).append(x)
+    with st.container(border=True, key="cpx_gh_olvidadas"):
+        st.error(t(":material/error: **{n} person(s) with an entry still open from another day** — it adds hours day and night "
+                   "to the project cost, and payroll leaves them out. If they can't close it in Timeclock, close it here:",
+                   n=len(_por)))
+        _abierta = st.session_state.get("_gh_olv")
+        for (_u, _nom), xs in _por.items():
+            _id = f"{_u}|{_nom}|{xs[0]['entrada']}"
+            i = edicion.clave(_id)
+            c1, c2 = st.columns([4, 1])
+            c1.markdown(f"**{maps.literal_md(_nom)}** · " + " · ".join(
+                (t("workday") if x["tipo"] == timeclock.TIPO_GENERAL else maps.literal_md(x["proyecto"] or "—"))
+                + f" {_fecha_hora(x['entrada'])} → … **{x['horas']:.2f} h**" for x in xs))
+            if c2.button(t(":material/build: Close it"), key=f"gh_olv_{i}", width="stretch"):
+                st.session_state["_gh_olv"] = None if _abierta == _id else _id
+                st.rerun()
+            if _abierta != _id:
+                continue
+            _ci = max(_dt.strptime(x["entrada"], timeclock.FMT) for x in xs)
+            _sug = _ci + timedelta(hours=8)
+            f1, f2 = st.columns(2)
+            _dia = f1.date_input(t("Real end — day"), value=_sug.date(), min_value=_ci.date(), max_value=clock.today(grupo),
+                                 key=f"gh_olvd_{i}", format="DD/MM/YYYY")
+            _hora = f2.time_input(t("Real end — time"), value=_sug.time().replace(second=0, microsecond=0), key=f"gh_olvt_{i}")
+            _mot = st.text_input(t("Why"), key=f"gh_olvm_{i}", placeholder=t("Left the company; the supervisor confirms 15:30"))
+            if st.button(t(":material/check: Close it at that time"), key=f"gh_olvok_{i}", type="primary"):
+                from core import correcciones
+                ok, msg = correcciones.cerrar_olvidada_oficina(
+                    grupo, _u, _nom, _dt.combine(_dia, _hora), str((st.session_state.get("auth") or {}).get("usuario", "")), _mot)
+                (flash.exito if ok else flash.error)(msg)
+                if ok:
+                    st.session_state.pop("_gh_olv", None)
+                st.rerun()
+
+
 def jornadas_largas_section(grupo: str):
     """Las JORNADAS cerradas de más de 16 h (o que cruzan dos medianoches), con «Fix it» (v671, H27 del ciclo 2).
 
@@ -8128,6 +8198,7 @@ def render_group_hours(grupo: str):
                 st.rerun()
 
     # v671 · las jornadas cerradas imposibles, con su arreglo (H27 del ciclo 2), sea cual sea el periodo
+    olvidadas_section(grupo)            # v774 · HOR-07: las que alguien dejó abiertas otro día
     jornadas_largas_section(grupo)
     dia_olvidado_section(grupo)         # v677 · H9 del ciclo 3: un día que no se fichó del todo
 

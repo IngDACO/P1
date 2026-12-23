@@ -179,6 +179,8 @@ chk("⚠️ «Catalogue» en el menú cierra el artículo abierto",
 
 # ═════════════════════════════════════════════════════════════════
 from streamlit.testing.v1 import AppTest                                    # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import toca                                        # noqa: E402  v771: la clave lleva las filas
 
 CAB = r'''
 import sys, json
@@ -302,7 +304,7 @@ _rc = _func("core/catalogo_ui.py", "render_catalogo")
 chk("⚠️ un toque abre: `single-cell`",
     any(isinstance(n, ast.keyword) and n.arg == "selection_mode" and ast.unparse(n.value) == "'single-cell'"
         for n in ast.walk(_rc)))
-at = _app(pre={"cat_tbl_0": {"selection": {"rows": [], "columns": [], "cells": [(1, "Category")]}}})
+at = toca(_app(), "cat_tbl_0", 1, "Category")
 _orden = [r["ID"] for r in sorted([{"ID": "CAT-1", "c": "Materials", "n": "item a"},
                                     {"ID": "CAT-2", "c": "Installation", "n": "montaje"},
                                     {"ID": "CAT-3", "c": "Materials", "n": "botonera"}],

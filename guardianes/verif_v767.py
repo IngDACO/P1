@@ -215,10 +215,10 @@ try:
     _pu = fuente("core/projects_ui.py")
     _me = sin_comentarios(seg(_pu, "_miembros_editor"))
     chk("el editor: columna con `min_value=P.PESO_MIN` y devuelve (marcados, malos)",
-        "min_value = P . PESO_MIN" in _me and "return out , malos" in _me.replace("  ", " "), _me[-300:])
+        "min_value = P . PESO_MIN" in _me and "return out , malos , antes" in _me.replace("  ", " "), _me[-300:])
     _gu = sin_comentarios(_pu)
     chk("guardar la agrupación pasa `antes=`", "set_grouping_members ( gid , _nuevos , grupo , antes = _act )" in _gu
-        or "antes = _act" in _gu, "")
+        or "antes = _visto" in _gu, "")                # v771: lo que enseñaba al NACER la tabla (con lo de la pasada, AGL04 seguía)
     chk("el formulario de Data no deja un peso por debajo", "min_value = P . PESO_MIN" in sin_comentarios(_pu))
 
     print("A14 · AIL04: un nombre repetido no reparte horas por el nombre")

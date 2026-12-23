@@ -93,9 +93,10 @@ ROTURAS = [
     ("⚠️ el alta de un usuario de campo vuelve a tirar el resultado del email",
      "core/auth_ui.py", [("                    _okc, _mc = auth.set_contact(u, email=em)\n",
                           "                    auth.set_contact(u, email=em)\n                    _okc, _mc = True, ''\n")]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ «Save changes» de la obra vuelve a tirar el resultado (y avisa a la cuadrilla)",
-     PU, [("    _okg, _msgg = P.update_project(pid, campos)\n",
-           "    P.update_project(pid, campos)\n    _okg, _msgg = True, ''\n")]),
+     PU, [('    _okg, _msgg = P.update_project(pid, campos, **({"sobre": _sobre} if _sobre else {}))\n',
+       "    P.update_project(pid, campos)\n    _okg, _msgg = True, ''\n")]),
     ("Timeclock: el apunte para el supervisor vuelve a tirarse",
      "core/timeclock_ui.py", [("        ok, msg = correcciones.registrar(*a, **k)\n",
                                "        correcciones.registrar(*a, **k)\n        ok, msg = True, ''\n")]),

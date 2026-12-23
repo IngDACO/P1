@@ -360,8 +360,11 @@ chk("«Collected» enseña la 0001 (cobrada en parte), la de su tarjeta",
     at.dataframe and list(at.dataframe[0].value["Nº"]) == ["0001"],
     list(at.dataframe[0].value["Nº"]) if at.dataframe else "sin tabla")
 at = AppTest.from_string(G_CLI, default_timeout=90)
-at.session_state["_PRE"] = {"cli_facs_CLI-1_0": {"selection": {"rows": [], "columns": [],
-                                                                 "cells": [(1, "Fecha")]}}}
+# v771 · la clave de la tabla lleva sus filas (`edicion.de_filas`): se busca por su principio
+at.run()
+_kt = next(d.key for d in at.dataframe if str(d.key).startswith("cli_facs_CLI-1_0"))
+at = AppTest.from_string(G_CLI, default_timeout=90)
+at.session_state["_PRE"] = {_kt: {"selection": {"rows": [], "columns": [], "cells": [(1, "Fecha")]}}}
 at.run()
 chk("⚠️ tocar la 2ª fila (0003: van por fecha de alta, la más nueva arriba) abre ESA factura en Invoices",
     at.session_state["_fac_open"] == "FAC-3"

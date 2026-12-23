@@ -141,7 +141,7 @@ st.session_state.setdefault("_R", (False, "No"))
 E.is_configured = lambda: True
 E.project_expenses = lambda pid: {"items": []}
 E.upload_receipt = lambda *a: ""
-def _add(*a):
+def _add(*a, **k):                                   # v774 · GAS-13: y la fecha del recibo
     st.session_state["_ADD"] = a
     return st.session_state["_R"]
 E.add = _add
@@ -150,18 +150,18 @@ PU.render_expenses("PRJ-9", "G")
 at = AppTest.from_string(G_REC, default_timeout=60)
 at.run()
 chk("recibo: se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
-at.text_input(key="ex_prov").set_value("Ferretería Uno")
-at.text_input(key="ex_desc").set_value("tornillos")
+at.text_input(key="ex_prov_PRJ-9").set_value("Ferretería Uno")
+at.text_input(key="ex_desc_PRJ-9").set_value("tornillos")
 [b for b in at.button if "Save receipt" in str(b.label)][0].click()
 at.run()
 chk("⚠️ recibo: sin importe, proveedor y descripción SIGUEN escritos",
-    at.text_input(key="ex_prov").value == "Ferretería Uno" and at.text_input(key="ex_desc").value == "tornillos"
+    at.text_input(key="ex_prov_PRJ-9").value == "Ferretería Uno" and at.text_input(key="ex_desc_PRJ-9").value == "tornillos"
     and any("value of the receipt" in e.value for e in at.error))
 chk("…y no se guardó nada", "_ADD" not in at.session_state)
-at.number_input(key="ex_val").set_value(5.0)
+at.number_input(key="ex_val_PRJ-9").set_value(5.0)
 # ⚠️ v665 · CADUCADO a propósito: sin foto ni PDF hay que marcar «I have no receipt for this»
 # (ciclo 1: un recibo sin comprobante se guardaba sin decir nada). La prueba no sube archivo.
-at.checkbox(key="ex_sinrec").check()
+at.checkbox(key="ex_sinrec_PRJ-9").check()
 at.session_state["_R"] = (True, "Guardado")
 [b for b in at.button if "Save receipt" in str(b.label)][0].click()
 at.run()
@@ -169,7 +169,7 @@ chk("recibo: se guarda con lo que estaba escrito",
     "_ADD" in at.session_state and at.session_state["_ADD"][4] == "Ferretería Uno"
     and at.session_state["_ADD"][2] == 5.0, at.session_state["_ADD"] if "_ADD" in at.session_state else "")
 chk("recibo: al guardar, el formulario nace vacío (otra generación)",
-    at.session_state["_rec_gen_ex_PRJ-9"] == 1 and at.text_input(key="ex_prov_1").value == "")
+    at.session_state["_rec_gen_ex_PRJ-9"] == 1 and at.text_input(key="ex_prov_PRJ-9_1").value == "")
 
 # «Add activity» vive dentro de la ficha entera (muchas hojas): estático, sobre el AST.
 _fa = [n for n in ast.walk(ast.parse(fuente(os.path.join("core", "projects_ui.py"))))

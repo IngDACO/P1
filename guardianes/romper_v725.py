@@ -54,8 +54,10 @@ ROTURAS = [
     ("⚠️ las celdas con el nombre LARGO", RU,
      [('                _trig.append(_corta(it["asig"], tidx) + (f" {_fl}" if _fl else ""))\n',
        '                _trig.append(R.etiqueta_de(it["asig"], tidx) + (f" {_fl}" if _fl else ""))\n')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("sin el nombre completo al pasar el ratón", RU,
-     [('width="stretch", help=_todo or None):', 'width="stretch"):')]),
+     [('width="stretch", help=_todo or None,\n',
+       'width="stretch",\n')]),
     ("el día con dos obras, «A · B»", RU,
      [('else " + ".join(_trig)', 'else " · ".join(_trig)')]),
     ("⚠️ la misma obra en días seguidos ya no se une", RU,
@@ -68,9 +70,10 @@ ROTURAS = [
     # ── el móvil ──
     ("el bloque del móvil se ve también en el escritorio", RU,
      [('                "@media (min-width: 641px){.st-key-ros_movil{display:none!important}}"\n', "")]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ el editor del móvil con las MISMAS claves que el del escritorio", RU,
-     [('                              etq, val_by_etq, etq_by_val, pref="m")\n',
-       '                              etq, val_by_etq, etq_by_val)\n')]),
+     [('                                  pref="m")\n',
+       '                                  pref="")\n')]),
     ("el móvil abre en el lunes, no en hoy", RU,
      [('        _dm = st.radio(t("Day"), dias, index=_idx_hoy(lunes, dias), horizontal=True, key="cpxseg_rosdia_movil",',
        '        _dm = st.radio(t("Day"), dias, index=0, horizontal=True, key="cpxseg_rosdia_movil",')]),

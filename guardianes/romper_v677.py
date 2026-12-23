@@ -32,7 +32,7 @@ ROTURAS = [
      [("    for _tipo in ((TIPO_GENERAL, TIPO_PROYECTO) if con_obra else (TIPO_GENERAL,)):",
        "    for _tipo in (TIPO_GENERAL,):")]),
     ("H9 · se puede añadir lo que aún no ha pasado", TC,
-     [("    if salida > datetime.strptime(_now(), FMT):\n", "    if False:\n")]),
+     [('    if salida > datetime.strptime(_now(), FMT):\n        return t("That end time hasn\'t come yet: a missed day', '    if False:\n        return t("That end time hasn\'t come yet: a missed day')]),
     ("H9 · una jornada de más de 16 h", TC,
      [("    if _h > JORNADA_MAX_H:\n        return t(\"That is {h} h", "    if False:\n        return t(\"That is {h} h")]),
     # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
@@ -83,7 +83,7 @@ ROTURAS = [
      [("    if str(r.get(\"Field\", \"\")) == C.CAMPO_DIA:\n        _a, _b = C.ventana(r)\n        return f\"{_hhmm(_a)} → {_hhmm(_b)}\"",
        "    if False:\n        _a, _b = C.ventana(r)\n        return f\"{_hhmm(_a)} → {_hhmm(_b)}\"")]),
     ("H1 · el historial de Time fixes vuelve a minúscula", CU,
-     [("                \"Estado\": i18n.estado(str(r.get(\"Status\", \"\"))),", "                \"Estado\": i18n.etiqueta(str(r.get(\"Status\", \"\"))),")]),
+     [('                "Estado": i18n.estado(str(r.get("Status", ""))) + (', '                "Estado": i18n.etiqueta(str(r.get("Status", ""))) + (')]),
     # ── H2 ──
     ("⚠️ H2 · la de la oficina nace pendiente", AU,
      [("    estado = PENDIENTE if (cfg[\"aprobacion\"] and not por_oficina) else APROBADA",

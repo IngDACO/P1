@@ -42,6 +42,8 @@ def chk(q, cond, det=""):
 
 
 from streamlit.testing.v1 import AppTest                                    # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import toca                                        # noqa: E402  v771: la clave lleva las filas
 
 CAB = r'''
 import datetime as dt
@@ -91,6 +93,9 @@ timeclock.horas_por_usuario_rango = lambda g, d, h, **_k: {"u1": {"nombre": "Ana
                                                            "u3": {"nombre": "Ciro", "horas": 2.0}}
 timeclock.jornadas_abiertas = lambda *a, **k: {}
 auth.rate_map = lambda g: {"u1": 30.55}
+from dobles_nomina import dias as _dd, tarifas as _tt                # v774 · la nómina lee día a día y la tarifa con su fecha
+timeclock.horas_por_usuario_dia = _dd(timeclock)
+auth.tarifas = _tt(auth)
 auth.group_num_setting = lambda g, k, d: d
 if "_INI" not in st.session_state:
     st.session_state["_INI"] = 1
@@ -172,7 +177,7 @@ _rd = [r for r in at.radio if r.key == "cpxseg_nom_filt"]
 chk("…y el filtro se RECUERDA (`persist_state`)",
     "persist_state" in io.open(os.path.join(RAIZ, "core", "payroll_ui.py"), encoding="utf-8").read()
     and _rd and list(_rd[0].options) == ["All", "To pay", "Paid", "Voided"], _rd[0].options if _rd else None)
-at = _app(pre={"nom_tbl_0": {"selection": {"rows": [], "columns": [], "cells": [(0, "Periodo")]}}})
+at = toca(_app(), "nom_tbl_0", 0, "Periodo")
 chk("⚠️ un toque en una CELDA abre esa colilla", at.session_state["_nom_open"] == "N2"
     and at.session_state["_nom_tbl_gen"] == 1 if "_nom_open" in at.session_state else False)
 

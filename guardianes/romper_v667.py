@@ -58,9 +58,9 @@ ROTURAS = [
      [('        st.session_state.pop("_inv_nuevo", None)\n        st.session_state["_inv_open"] = res["id"]\n        navegar("inventario", None)\n    elif res["tipo"] == "factura":',
        '        st.session_state.pop("_inv_nuevo", None)\n        navegar("inventario", None)\n    elif res["tipo"] == "factura":')]),
     ("la factura encontrada no se abre", H,
-     [('        st.session_state["_fac_open"] = res["id"]\n', "")]),
+     [('        _IU.abrir(res["id"])', '        pass')]),
     ("la cotización encontrada no se abre", H,
-     [('        st.session_state["_cot_open"] = res["id"]\n', "")]),
+     [('        _QU.abrir(res["id"])', '        pass')]),
     # ── H13/H18 ──
     ("⚠️ al fichar vuelven las obras cerradas", TU,
      [('        return [p for p in lst if str(p.get("Status", "")) not in projects_data.CERRADAS]', "        return list(lst)")]),

@@ -33,9 +33,10 @@ def corre(g=G):
 
 ROTURAS = [
     # ── Enter ──
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ el recibo vuelve a guardarse a medias con Enter", PU,
-     [('with st.form(f"{key_prefix}_add_{pid}{_sf}", clear_on_submit=False, enter_to_submit=False):',
-       'with st.form(f"{key_prefix}_add_{pid}{_sf}", clear_on_submit=False):')]),
+     [('with st.form(f"{key_prefix}_add{_sf}", clear_on_submit=False, enter_to_submit=False):',
+       'with st.form(f"{key_prefix}_add{_sf}", clear_on_submit=False):')]),
     ("⚠️ el alta de obra, con Enter (el barrido, no solo el recibo)", PU,
      [('with st.form(f"np_form_{key}", enter_to_submit=False):', 'with st.form(f"np_form_{key}"):')]),
     ("el cobro de una factura, con Enter", "core/invoices_ui.py",

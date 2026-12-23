@@ -152,19 +152,22 @@ def list_group(grupo, estado=None) -> list:
 
 def comprometido(pid) -> float:
     """Lo pedido y aún no recibido de un proyecto. Solo PENDIENTE cuenta:
-    lo recibido ya vive en `Gastos` y lo cancelado no se debe."""
-    return round(sum(_num(r.get("Amount")) for r in list_for(pid, PENDIENTE)), 2)
+    lo recibido ya vive en `Gastos` y lo cancelado no se debe. ⚠️ v774 · GAS-06: lo que costará, sin el GST que se
+    recupera, como el recibo en que se convierte al recibirla (`expenses.sin_impuesto`)."""
+    from core import expenses as E
+    return round(sum(E.sin_impuesto(r.get("Amount"), str(r.get("Group", ""))) for r in list_for(pid, PENDIENTE)), 2)
 
 
 def comprometido_por_proyecto(grupo) -> dict:
     """{pid: comprometido} en UNA pasada — para las vistas de grupo, que si no
     llamarían a `comprometido()` una vez por proyecto."""
+    from core import expenses as E
     out = {}
     for r in _records():
         if str(r.get("Group", "")) != str(grupo) or str(r.get("Status", "")) != PENDIENTE:
             continue
         pid = str(r.get("ProjectID", ""))
-        out[pid] = round(out.get(pid, 0.0) + _num(r.get("Amount")), 2)
+        out[pid] = round(out.get(pid, 0.0) + E.sin_impuesto(r.get("Amount"), grupo), 2)
     return out
 
 

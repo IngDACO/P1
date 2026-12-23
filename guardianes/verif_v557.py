@@ -200,7 +200,7 @@ if _pi:
     # ⚠️ La selección es un NÚMERO de fila: con la misma tabla para todos los filtros, la
     # fila 1 de «correo» abriría a quien sea la fila 1 de «todos».
     chk("…y la tabla filtrada tiene SU clave (la selección no se cruza entre filtros)",
-        at.dataframe and at.dataframe[0].key == "gu_tbl_correo",
+        at.dataframe and str(at.dataframe[0].key).startswith("gu_tbl_correo"),      # v771: y las filas que se ven
         at.dataframe[0].key if at.dataframe else None)
     at.session_state["gu_filtro"] = None
     at.run()

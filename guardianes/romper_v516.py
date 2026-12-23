@@ -83,7 +83,7 @@ ROTURAS = [
      '            if False:\n                return False, t("Only the person who wrote it can delete it.")'),
 
     ("se puede borrar el parte de OTRO DIA (reescribir el registro de la obra)",
-     "core/daily_log.py", 'if str(r.get("Date", "")) != _hoy:', "if False:"),
+     "core/daily_log.py", 'if _parse_date(r.get("Date")) != clock.today(r.get("Group")):', 'if False:'),
 
     ("borrar la obra deja los partes HUERFANOS (el fallo de v514)",
      "core/projects.py",

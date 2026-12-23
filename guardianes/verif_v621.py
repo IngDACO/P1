@@ -234,8 +234,9 @@ at = pinta(_OLV)
 at.button(key="olv_btn").click().run()
 chk("si va bien, dice que cerró", any("Session closed" in s.value for s in at.success), [s.value for s in at.success])
 at = pinta(_OLV)
-at.date_input(key="olv_d").set_value(__import__("datetime").date(2026, 10, 31))
-at.time_input(key="olv_t").set_value(__import__("datetime").time(7, 2)).run()
+# v771 · la clave lleva la entrada que se cierra
+next(d for d in at.date_input if str(d.key).startswith("olv_d")).set_value(__import__("datetime").date(2026, 10, 31))
+next(d for d in at.time_input if str(d.key).startswith("olv_t")).set_value(__import__("datetime").time(7, 2)).run()
 chk("⚠️ una hora ANTES de la entrada a la obra no se acepta (daría horas negativas)",
     at.button(key="olv_btn").disabled is True)
 

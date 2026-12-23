@@ -147,7 +147,7 @@ def ruta(hoy, obras=None, asig=None):
 
 
 def _dia(a):
-    return next((d.value for d in a.date_input if d.key == "miruta_dia"), None)
+    return next((d.value for d in a.date_input if str(d.key).startswith("miruta_dia")), None)
 
 
 def _txt(a):

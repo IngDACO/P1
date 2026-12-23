@@ -377,7 +377,8 @@ import streamlit as st
 from core import daily_log_ui as D, alerts
 alerts.list_alerts = lambda pid, estado=None: list(st.session_state.get("_AL", []))
 _reg = {"fragmentos": [{"clase": "problem", "texto": "The platform sways at the top", "motivo": "defect"}], "avisos": []}
-st.session_state.setdefault("k_pb_open", 0)
+from core import edicion
+st.session_state.setdefault("k_pb_open", edicion.huella("The platform sways at the top", 0))      # v771: por su texto, no por su puesto
 D._problemas(_reg, {"ID": "LOG-10", "ProjectID": "PRJ-47", "Date": "2026-11-22"}, "k")
 '''
 at = AppTest.from_string(PB, default_timeout=60)
@@ -386,16 +387,16 @@ at.run()
 chk("se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
 chk("con la del false car abierta ese día: lo dice y ofrece «Add it to ALR-18»",
     any("already has an open safety alert" in str(i.value) and "ALR-18" in str(i.value) for i in at.info)
-    and any(b.key == "k_pb_add0" for b in at.button)
+    and any(str(b.key).startswith("k_pb_add") for b in at.button)
     and any("Send as a new alert" in str(b.label) for b in at.button), [b.label for b in at.button])
-at.button(key="k_pb_add0").click().run()
+at.button(key=next(b.key for b in at.button if str(b.key).startswith("k_pb_add"))).click().run()
 chk("…«Add it to ALR-18» apunta la petición CON la alarma", at.session_state["_ag_avisar"].get("alerta") == "ALR-18",
     at.session_state["_ag_avisar"])
 at = AppTest.from_string(PB, default_timeout=60)
 at.session_state["_AL"] = [_alr("ALR-18", FC_MSG, fecha="2026-11-21 10:00"), _alr("ALR-19", "Dropsaw broken")]
 at.run()
 chk("sin una de seguridad ESE día: como siempre («Send to the office», sin «Add it to»)",
-    not any(b.key == "k_pb_add0" for b in at.button) and any("Send to the office" in str(b.label) for b in at.button))
+    not any(str(b.key).startswith("k_pb_add") for b in at.button) and any("Send to the office" in str(b.label) for b in at.button))
 
 AV = r'''
 import streamlit as st

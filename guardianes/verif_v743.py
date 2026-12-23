@@ -253,7 +253,7 @@ chk("Profitability → «to invoice»: 12 o todas, con «Show all (n)»",
     '_pv = _pend if st.session_state.get("_rent_pdt_todas") else _pend[:12]' in _ren and "for r in _pv:" in _ren
     and 'st.button(t("Show all ({n})", n=len(_pend)), key="rentfac_todas")' in _ren)
 chk("Hours → jornadas largas: 10 o todas, con «Show all (n)» (cada una con su «Fix it»)",
-    'enumerate(_lg if st.session_state.get("_gh_largas_todas") else _lg[:10])' in _ren
+    'for j in (_lg if st.session_state.get("_gh_largas_todas") else _lg[:10]):' in _ren
     and 'st.button(t("Show all ({n})", n=len(_lg)), key="gh_largas_todas")' in _ren)
 _bo = func("core/projects_ui.py", "_botones_obras")
 chk("Expenses/Profitability → los botones de obra de cada aviso: 8 o todos, con «Show all (n)»",

@@ -339,6 +339,7 @@ NU.render("G", FILAS, {}, EQ)
     def texto(at):
         return " | ".join(str(m.value) for m in at.markdown) + " | " + " | ".join(str(c.value) for c in at.caption)
 
+    # ⚠️ v771 (INI-01): cada caso lleva su ID en la clave (`opsn_alarmas_A1_ok`); era su puesto, y al resolver uno el siguiente lo heredaba
     SLUGS = ["alarmas", "pedidos", "paradas", "vencidos", "near_miss", "credenciales", "ausencias", "correcciones",
              "partes", "facturas", "sin_asignar", "jobs_hechos", "jobs_programar", "whatsapp", "preguntas"]
     at = nuevo()
@@ -363,15 +364,15 @@ NU.render("G", FILAS, {}, EQ)
     chk("el verbo DESPLIEGA la fila (no va a otra pantalla) y pasa a «Hide»", ss(at, NU.ABIERTA) == "alarmas"
         and str(boton(at, "opsn_v_alarmas").label) == "Hide" and ss(at, "_admin_nav_pending") is None,
         (ss(at, NU.ABIERTA), ss(at, "_admin_nav_pending")))
-    chk("…con CADA alarma y su «Resolve» (2)", "opsn_alarmas_0_ok" in _k and "opsn_alarmas_1_ok" in _k, _k)
+    chk("…con CADA alarma y su «Resolve» (2)", "opsn_alarmas_A1_ok" in _k and "opsn_alarmas_A2_ok" in _k, _k)
     _ti = {t.key: t for t in at.text_input}
-    chk("…la de seguridad pide la nota («What was done *»), la otra no", str(_ti["opsn_alarmas_1_nota"].label)
-        == "What was done *" and str(_ti["opsn_alarmas_0_nota"].label) == "What was done",
+    chk("…la de seguridad pide la nota («What was done *»), la otra no", str(_ti["opsn_alarmas_A2_nota"].label)
+        == "What was done *" and str(_ti["opsn_alarmas_A1_nota"].label) == "What was done",
         [str(x.label) for x in at.text_input])
     chk("⚠️ «Resolve» nunca APAGADO esperando la nota (el clic que deja la caja caía en él apagado: dos clics)",
-        not boton(at, "opsn_alarmas_1_ok").disabled)
-    at.text_input(key="opsn_alarmas_0_nota").input("door adjusted")
-    at = clic(at, "opsn_alarmas_0_ok")
+        not boton(at, "opsn_alarmas_A2_ok").disabled)
+    at.text_input(key="opsn_alarmas_A1_nota").input("door adjusted")
+    at = clic(at, "opsn_alarmas_A1_ok")
     chk("Resolve → `alerts.resolve_alert(id, quien, gestor=True, nota=…)`, diferido y con su aviso",
         ll(at, "resolve_alert") == [(("A1", "adm"), {"gestor": True, "nota": "door adjusted"})]
         and ("ok", "hecho") in flashes(at) and ss(at, NU.ACCION) is None, (ll(at, "resolve_alert"), flashes(at)))
@@ -381,9 +382,9 @@ NU.render("G", FILAS, {}, EQ)
     at = clic(at, "opsn_v_pedidos")
     _k = [b.key for b in at.button]
     chk("UNA abierta cada vez: abrir otra cierra la de antes", ss(at, NU.ABIERTA) == "pedidos"
-        and "opsn_ausencias_0_si" not in _k and "opsn_pedidos_0_rec" in _k, _k)
+        and "opsn_ausencias_AUS-1_si" not in _k and "opsn_pedidos_ORD-1_rec" in _k, _k)
     at = clic(at, "opsn_v_pedidos")
-    chk("«Hide» la pliega", ss(at, NU.ABIERTA) is None and "opsn_pedidos_0_rec" not in [b.key for b in at.button])
+    chk("«Hide» la pliega", ss(at, NU.ABIERTA) is None and "opsn_pedidos_ORD-1_rec" not in [b.key for b in at.button])
 
     # la empresa, otra vez al hacerlo (trampa 55)
     at = nuevo(**{NU.ACCION: {"a": "alarma", "id": "A-DE-OTRA", "nota": "x"}})
@@ -403,15 +404,15 @@ NU.render("G", FILAS, {}, EQ)
     # Pedido atrasado
     at = nuevo(**{NU.ABIERTA: "pedidos"})
     chk("pedido: «New date» apagado hasta elegir fecha (la fecha se guarda al elegirla)",
-        boton(at, "opsn_pedidos_0_nf").disabled is True)
-    at.number_input(key="opsn_pedidos_0_v").set_value(1300.0)
-    at = clic(at, "opsn_pedidos_0_rec")
+        boton(at, "opsn_pedidos_ORD-1_nf").disabled is True)
+    at.number_input(key="opsn_pedidos_ORD-1_v").set_value(1300.0)
+    at = clic(at, "opsn_pedidos_ORD-1_rec")
     chk("Received → `orders.marcar_recibida(id, valor, quien)`", ll(at, "marcar_recibida")
         == [(("ORD-1", 1300.0, "adm"), {})], ll(at, "marcar_recibida"))
     at = nuevo(**{NU.ABIERTA: "pedidos"})
-    at.date_input(key="opsn_pedidos_0_f").set_value(date(2026, 12, 18))
+    at.date_input(key="opsn_pedidos_ORD-1_f").set_value(date(2026, 12, 18))
     at.run()
-    at = clic(at, "opsn_pedidos_0_nf")
+    at = clic(at, "opsn_pedidos_ORD-1_nf")
     chk("New date → `orders.nueva_fecha(id, fecha)`", ll(at, "nueva_fecha") == [(("ORD-1", "2026-12-18"), {})],
         ll(at, "nueva_fecha"))
 
@@ -420,10 +421,10 @@ NU.render("G", FILAS, {}, EQ)
     _tx = texto(at)
     chk("lo que debía empezar: se VE (desde cuándo y quién está hoy) y sin nadie, «Plan it»",
         "Shaft Wiring" in _tx and "planned from 01/12" in _tx and "nobody on the board today" in _tx
-        and boton(at, "opsn_paradas_0_plan") is not None, _tx[:300])
+        and boton(at, "opsn_paradas_P2_plan") is not None, _tx[:300])
     chk("…con alguien en la obra hoy, dice quién y NO ofrece «Plan it»", "On site today: Ana Uno" in _tx
-        and boton(at, "opsn_paradas_1_plan") is None, _tx[:400])
-    at = clic(at, "opsn_paradas_0_plan")
+        and boton(at, "opsn_paradas_P9_plan") is None, _tx[:400])
+    at = clic(at, "opsn_paradas_P2_plan")
     chk("…«Plan it» → Planning → Assign con ESA obra", ss(at, "ai_prj") == "P2"
         and ss(at, "_admin_nav_pending") == ("planificacion", "🎛 Panel"), (ss(at, "ai_prj"), ss(at, "_admin_nav_pending")))
 
@@ -431,14 +432,14 @@ NU.render("G", FILAS, {}, EQ)
     at = nuevo(**{NU.ABIERTA: "vencidos"})
     _di = {d.key: d for d in at.date_input}
     chk("pasada de fecha: propone la PROYECTADA (13/01/2027) si es futura; sin proyectada, vacía",
-        _di["opsn_vencidos_0_f"].value == date(2027, 1, 13) and _di["opsn_vencidos_1_f"].value is None,
+        _di["opsn_vencidos_P1_f"].value == date(2027, 1, 13) and _di["opsn_vencidos_P2_f"].value is None,
         {k: v.value for k, v in _di.items()})
-    chk("…hasta 5 casos y el resto, «2 more — Open in Projects ›»", "opsn_vencidos_4_ok" in [b.key for b in at.button]
-        and "opsn_vencidos_5_ok" not in [b.key for b in at.button]
+    chk("…hasta 5 casos y el resto, «2 more — Open in Projects ›»", "opsn_vencidos_P5_ok" in [b.key for b in at.button]
+        and "opsn_vencidos_P6_ok" not in [b.key for b in at.button]
         and str(boton(at, "opsn_ir_vencidos").label) == "2 more — Open in Projects ›", str(boton(at, "opsn_ir_vencidos").label))
     at2 = clic(nuevo(**{NU.ABIERTA: "vencidos"}), "opsn_ir_vencidos")
     chk("…y ese enlace, con varios, es el de la fila (la cartera con todas)", ss(at2, "_fk_ir") == "TODOS:vencidos")
-    at = clic(at, "opsn_vencidos_0_ok")
+    at = clic(at, "opsn_vencidos_P1_ok")
     _up, _nc = ll(at, "update_project"), ll(at, "notify_change")
     chk("Save → `projects.update_project(pid, {EndDateEst})` (queda en el rastro de cambios)",
         _up == [(("P1", {"EndDateEst": "2027-01-13"}), {})], _up)
@@ -454,17 +455,17 @@ NU.render("G", FILAS, {}, EQ)
     _tx = texto(at)
     chk("near miss: se LEE (lo reportado, la obra, quién, el día) y dice cuándo sale", "bracket" in _tx
         and "Ana Uno" in _tx and "08/12/2026" in _tx and "It leaves this list when its alarm is resolved." in _tx, _tx[:300])
-    at = clic(at, "opsn_near_miss_0_al")
+    at = clic(at, "opsn_near_miss_PS-1_al")
     chk("…«Resolve its alarm» abre la fila de las alarmas (D1: se resuelve allí)", ss(at, NU.ABIERTA) == "alarmas")
 
     # Credencial
     at = nuevo(**{NU.ABIERTA: "credenciales"})
-    at = clic(at, "opsn_credenciales_0_ok")
+    at = clic(at, "opsn_credenciales_CR-1_ok")
     chk("credencial: sin fecha nueva, lo dice y no guarda", ("error", "Set the new expiry date.") in flashes(at)
         and not ll(at, "cred_update"), flashes(at))
     at = nuevo(**{NU.ABIERTA: "credenciales"})
-    at.date_input(key="opsn_credenciales_0_f").set_value(date(2027, 11, 19))
-    at = clic(at, "opsn_credenciales_0_ok")
+    at.date_input(key="opsn_credenciales_CR-1_f").set_value(date(2027, 11, 19))
+    at = clic(at, "opsn_credenciales_CR-1_ok")
     chk("…con ella → `credentials.update(id, {ExpiryDate, UpdatedBy})` (la de Users), sin subir nada si no hay tarjeta",
         ll(at, "cred_update") == [(("CR-1", {"ExpiryDate": "2027-11-19", "UpdatedBy": "adm"}), {})]
         and not ll(at, "upload_file") and ("ok", "Credential renewed until 19/11/2027.") in flashes(at),
@@ -484,13 +485,13 @@ NU.render("G", FILAS, {}, EQ)
 
     # Ausencia
     at = nuevo(**{NU.ABIERTA: "ausencias"})
-    at.text_input(key="opsn_ausencias_0_n").input("covered by Ana")
-    at = clic(at, "opsn_ausencias_0_no")
+    at.text_input(key="opsn_ausencias_AUS-1_n").input("covered by Ana")
+    at = clic(at, "opsn_ausencias_AUS-1_no")
     # ⚠️ v744 · B7 (validación de Codex del 13/12): «Reject» avisa a la persona al instante, así que PREGUNTA
     # antes, como en Absences; la llamada a `decidir` va en «Yes, reject» y es la misma de siempre.
     chk("v744 · Reject pregunta antes: todavía no decide nada", ll(at, "decidir") == []
-        and "opsn_ausencias_0_nook" in [b.key for b in at.button], ll(at, "decidir"))
-    at = clic(at, "opsn_ausencias_0_nook")
+        and "opsn_ausencias_AUS-1_nook" in [b.key for b in at.button], ll(at, "decidir"))
+    at = clic(at, "opsn_ausencias_AUS-1_nook")
     chk("ausencia: Reject → `ausencias_ui.decidir(grupo, id, False, quien, nota)` (la de Absences)",
         ll(at, "decidir") == [(("G", "AUS-1", False, "adm", "covered by Ana"), {})], ll(at, "decidir"))
 
@@ -498,8 +499,8 @@ NU.render("G", FILAS, {}, EQ)
     at = nuevo(**{NU.ABIERTA: "correcciones"})
     _k = [b.key for b in at.button]
     chk("corrección: como su tarjeta, lo que no vale ni se ofrece (cerró una entrada abierta: sin «Revert»)",
-        "opsn_correcciones_0_si" in _k and "opsn_correcciones_0_no" not in _k, _k)
-    at = clic(at, "opsn_correcciones_0_si")
+        "opsn_correcciones_CO-1_si" in _k and "opsn_correcciones_CO-1_no" not in _k, _k)
+    at = clic(at, "opsn_correcciones_CO-1_si")
     chk("…Approve → `correcciones_ui.hacer({cid, accion, nota}, grupo, quien)`",
         ll(at, "hacer") == [(({"cid": "CO-1", "accion": "aprobar", "nota": ""}, "G", "adm"), {})], ll(at, "hacer"))
 
@@ -517,8 +518,8 @@ NU.render("G", FILAS, {}, EQ)
 
     # Factura
     at = nuevo(**{NU.ABIERTA: "facturas"})
-    at.number_input(key="opsn_facturas_0_m").set_value(100.0)
-    at = clic(at, "opsn_facturas_0_ok")
+    at.number_input(key="opsn_facturas_F6_m25000").set_value(100.0)
+    at = clic(at, "opsn_facturas_F6_ok")
     # ⚠️ v768 · al día con su razón (ABL03, Codex): el cobro lleva su MARCA (`marca=`), para que un reintento no lo
     # sume dos veces; el resto, lo mismo
     _rc = ll(at, "registrar_cobro")
@@ -529,14 +530,14 @@ NU.render("G", FILAS, {}, EQ)
 
     # Sin cuadrilla
     at = nuevo(**{NU.ABIERTA: "sin_asignar"})
-    chk("sin cuadrilla: «Assign» apagado sin nadie elegido", boton(at, "opsn_sin_asignar_0_ok").disabled is True)
-    at.multiselect(key="opsn_sin_asignar_0_q").set_value(["u1", "u3"])
+    chk("sin cuadrilla: «Assign» apagado sin nadie elegido", boton(at, "opsn_sin_asignar_P3_ok").disabled is True)
+    at.multiselect(key="opsn_sin_asignar_P3_q").set_value(["u1", "u3"])
     at.run()
     chk("…con dos: «Assign 2» y los MISMOS avisos que la ficha, con los certificados que pide la obra",
-        str(boton(at, "opsn_sin_asignar_0_ok").label) == "Assign 2"
+        str(boton(at, "opsn_sin_asignar_P3_ok").label) == "Assign 2"
         and (ss(at, "_fk_avisos") or ((), {}))[1].get("certs_req") == ["White Card"]
         and (ss(at, "_fk_avisos") or ((), {}))[1].get("exclude_pid") == "P3", ss(at, "_fk_avisos"))
-    at = clic(at, "opsn_sin_asignar_0_ok")
+    at = clic(at, "opsn_sin_asignar_P3_ok")
     _ca = ll(at, "confirmar_asignacion")
     chk("…Assign → la de Confirm del asistente (`_confirmar_asignacion`), una persona cada vez",
         [a[0] for a, _k2 in _ca] == [{"project_id": "P3", "user": "u1"}, {"project_id": "P3", "user": "u3"}]
@@ -545,20 +546,20 @@ NU.render("G", FILAS, {}, EQ)
     # Trabajos
     at = nuevo(**{NU.ABIERTA: "jobs_hechos"})
     chk("trabajo hecho y AISLADO con precio: «Close and invoice $800» y «Close»; el de una obra, «Close» y «Open»",
-        str(boton(at, "opsn_jobs_hechos_0_cyf").label).replace("\\", "") == "Close and invoice $800"
-        and boton(at, "opsn_jobs_hechos_0_ok") is not None and boton(at, "opsn_jobs_hechos_1_cyf") is None
-        and boton(at, "opsn_jobs_hechos_1_ver") is not None, [b.key for b in at.button if "jobs" in str(b.key)])
-    at = clic(at, "opsn_jobs_hechos_0_cyf")
+        str(boton(at, "opsn_jobs_hechos_JOB-1_cyf").label).replace("\\", "") == "Close and invoice $800"
+        and boton(at, "opsn_jobs_hechos_JOB-1_ok") is not None and boton(at, "opsn_jobs_hechos_JOB-2_cyf") is None
+        and boton(at, "opsn_jobs_hechos_JOB-2_ver") is not None, [b.key for b in at.button if "jobs" in str(b.key)])
+    at = clic(at, "opsn_jobs_hechos_JOB-1_cyf")
     chk("…Close and invoice → `jobs.cerrar` y la factura nueva para revisarla (lo de su ficha)",
         ll(at, "cerrar") == [(("JOB-1", "adm"), {})] and ss(at, "_admin_nav_pending") == ("finanzas", "🧾 Facturas")
         and ss(at, "_fac_prj_pending") == "JOB-1", (ll(at, "cerrar"), ss(at, "_admin_nav_pending")))
     at = nuevo(**{NU.ABIERTA: "jobs_programar"})
     _ms = {m.key: m for m in at.multiselect}
-    chk("trabajo por programar: la cuadrilla que ya tiene, puesta", _ms["opsn_jobs_programar_0_c"].value == ["u3"],
-        _ms["opsn_jobs_programar_0_c"].value)
-    at.date_input(key="opsn_jobs_programar_0_d").set_value(date(2026, 12, 10))
+    chk("trabajo por programar: la cuadrilla que ya tiene, puesta", _ms["opsn_jobs_programar_JOB-3_c"].value == ["u3"],
+        _ms["opsn_jobs_programar_JOB-3_c"].value)
+    at.date_input(key="opsn_jobs_programar_JOB-3_d").set_value(date(2026, 12, 10))
     at.run()
-    at = clic(at, "opsn_jobs_programar_0_ok")
+    at = clic(at, "opsn_jobs_programar_JOB-3_ok")
     chk("…Schedule → `jobs.programar(id, quien, día, '', su franja, cuadrilla)`",
         ll(at, "programar") == [(("JOB-3", "adm", "2026-12-10", "", "07:00", "15:00", ["u3"]), {})], ll(at, "programar"))
 

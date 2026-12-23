@@ -110,9 +110,17 @@ def generate_payslip_pdf(nomina: dict, grupo_nombre: str = "") -> bytes:
     data = [[Paragraph(f"<b>{d('Item')}</b>", ParagraphStyle("hh", parent=Hb, textColor=colors.white)),
              Paragraph(f"<b>{d('Type')}</b>", ParagraphStyle("ht", parent=Hb, textColor=colors.white)),
              Paragraph(f"<b>{d('Amount')}</b>", ParagraphStyle("hr", parent=Hb, textColor=colors.white))]]
-    data.append([Paragraph(d("Labour ({h} h × {r})", h=f"{_num(nomina.get('Hours')):.2f}",
-                          r=_money(nomina.get("HourlyRate"))), H),
-                 Paragraph(d("Earning"), H), Paragraph(_money(base), H)])
+    # v774 · GAS-05/GAS-17: un renglón por tarifa (si cambió en el periodo), y horas × tarifa = importe, tal como se lee
+    from core import payroll as _PR
+    _tr = _PR.tramos_de(nomina)
+    _acum = 0.0
+    for i, x in enumerate(_tr or [{"horas": nomina.get("Hours"), "tarifa": nomina.get("HourlyRate")}]):
+        _v = base if not _tr else round(base - _acum, 2) if i == len(_tr) - 1 else round(_num(x["horas"]) * _num(x["tarifa"]), 2)
+        _acum += _v
+        _que = (d("Labour from {a} to {b} ({h} h × {r})", a=dmy(x["desde"]), b=dmy(x["hasta"]), h=_PR.horas_txt(x["horas"]),
+                  r=_money(x["tarifa"])) if _tr else
+                d("Labour ({h} h × {r})", h=_PR.horas_txt(x["horas"]), r=_money(x["tarifa"])))
+        data.append([Paragraph(_que, H), Paragraph(d("Earning"), H), Paragraph(_money(_v), H)])
     for c in conceptos:   # v672 · el tipo con mayúscula en su celda (H5): «Deduction», «Contribution»
         data.append([Paragraph(esc_pdf(c.get("concepto", "")), H),
                      Paragraph(esc_pdf(i18n.estado(c.get("tipo", ""))), H), Paragraph(_money(c.get("monto")), H)])

@@ -47,7 +47,7 @@ ROTURAS = [
     ("un solo día vuelve a salir «22 → 22»",
      AUI, [('    return a if a == b else f"{a} → {b}"\n', '    return f"{a} → {b}"\n')]),
     ("⚠️ el saldo vuelve a mirar el de ANTES de la solicitud",
-     AUI, [('            _tras = s["restantes"] - _dias\n', '            _tras = s["restantes"]\n')]),
+     AUI, [('            _tras = s["restantes"] - s["dias"]\n', '            _tras = s["restantes"]\n')]),
     ("⚠️ el aviso a la persona vuelve al español",
      AUI, [('        _s = "approved" if aprobada else "rejected"\n',
             '        _s = "aprobada" if aprobada else "rechazada"\n')]),

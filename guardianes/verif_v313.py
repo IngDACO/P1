@@ -41,13 +41,15 @@ NOMS = [{"Base": "1286.80", "PeriodoHasta": "2026-08-09", "Estado": "pagada",
          "ConceptosJSON": '[{"concepto":"Superannuation","tipo":"aporte","monto":147.98}]'}]
 
 from core import finance as F
+from dobles_nomina import importes, tarifas as _tarifas_de
 import core.timeclock as TC
 import core.auth as A
 import core.payroll as PR
 
 _o = (TC.jornada_y_proyecto, A.rate_map, PR.list_nominas, PR.conceptos_de)
+A.tarifas = _tarifas_de(A)
 # v766 · al día con su razón: `conciliacion_mo` pide las horas exactas (`exactas=True`, Codex AYL05)
-TC.jornada_y_proyecto = lambda g, d=None, h=None, exactas=False: HP
+TC.jornada_y_proyecto = lambda g, d=None, h=None, exactas=False, tarifas=None: importes(HP, RATES)     # v774 · con su dinero (GAS-05)
 A.rate_map = lambda g: RATES
 PR.list_nominas = lambda g, **k: NOMS
 PR.conceptos_de = lambda n: [{"concepto": "Superannuation", "tipo": "aporte",
@@ -75,7 +77,7 @@ check("coincide con el costo_nomina del P&L (1434.78)", c["costo_real"], 1434.78
 
 print("\n== 2) `sin_explicar` NO se cuadra a la fuerza ==")
 # v766 · al día con su razón: `conciliacion_mo` pide las horas exactas (`exactas=True`, Codex AYL05)
-TC.jornada_y_proyecto = lambda g, d=None, h=None, exactas=False: HP
+TC.jornada_y_proyecto = lambda g, d=None, h=None, exactas=False, tarifas=None: importes(HP, RATES)     # v774 · con su dinero (GAS-05)
 A.rate_map = lambda g: RATES
 PR.list_nominas = lambda g, **k: [{"Base": "1000.00", "PeriodoHasta": "2026-08-09",
                                    "ConceptosJSON": "[]"}]      # nomina editada a mano
@@ -95,7 +97,7 @@ for _ in range(200):
                      "jornada": round(random.uniform(0, 40), 2),
                      "proyecto": round(random.uniform(0, 40), 2)} for i in range(4)}
     _rt = {f"u{i}": round(random.choice([0, 25, 40, 62.5]), 2) for i in range(4)}
-    TC.jornada_y_proyecto = lambda g, d=None, h=None, exactas=False, _x=_hp: _x   # v766 · `exactas`
+    TC.jornada_y_proyecto = lambda g, d=None, h=None, exactas=False, tarifas=None, _x=_hp, _y=_rt: importes(_x, _y)   # v766 · `exactas`
     A.rate_map = lambda g, _x=_rt: _x
     PR.list_nominas = lambda g, **k: []
     PR.conceptos_de = lambda n: []

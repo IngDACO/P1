@@ -15,7 +15,7 @@ import logging
 import streamlit as st
 
 from core import clock, timeclock
-from core import columnas
+from core import columnas, pasada
 from core.num import col_letter as _col_letter, num as _num, parse_date as _parse_date
 
 from core.i18n import t
@@ -156,7 +156,12 @@ def estado_cobro(f: dict) -> str:
 
 
 def facturado_por_proyecto(grupo: str) -> dict:
-    """{ProyectoID: importe facturado} sumando las líneas (no cuenta anuladas)."""
+    """{ProyectoID: importe facturado} sumando las líneas (no cuenta anuladas). v774 · COB-17: una vez por pasada de grupo
+    (`core.pasada`): se recorrían y descodificaban TODAS las facturas dos veces por obra."""
+    return pasada.memo(("facturado", str(grupo)), lambda: _facturado_por_proyecto(grupo))
+
+
+def _facturado_por_proyecto(grupo: str) -> dict:
     out = {}
     for f in list_facturas(grupo):
         if str(f.get("Status", "")).lower() == "anulada":
@@ -314,6 +319,7 @@ def por_certificar(pid: str, grupo: str, prj: dict = None) -> dict:
             "adelanto": round(max(0.0, pendiente - certificable - retenido), 2)}
 
 
+@pasada.en_una
 def dinero_por_proyecto(grupo: str, incluir_archivados: bool = True) -> dict:
     """{ProyectoID: por_certificar(...)} de las obras con algo por facturar (v669).
 
@@ -363,6 +369,7 @@ def facturado_de_mas(pid: str, grupo: str, prj: dict = None) -> float:
     return round(max(0.0, ya - ingreso), 2)
 
 
+@pasada.en_una
 def pendiente_por_proyecto(grupo: str, incluir_archivados: bool = True, incluir_trabajos: bool = False) -> dict:
     """{ProyectoID: pendiente de facturar} de TODO el grupo, en una pasada (v397).
 

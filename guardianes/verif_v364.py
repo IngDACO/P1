@@ -53,6 +53,9 @@ def escenario(existentes, desde, hasta):
         "jlopez": {"nombre": "Javier López", "horas": 76.0}}
     T.jornadas_abiertas = lambda g, d, h: {}
     auth.rate_map = lambda g: {"campo1": 40.0, "jlopez": 42.0}
+    # v774 · al día: la nómina lee la jornada día a día y la tarifa con su fecha
+    from dobles_nomina import dias, tarifas
+    T.horas_por_usuario_dia, auth.tarifas = dias(T), tarifas(auth)
     r = PR.generar(G, desde, hasta, super_pct=11.5, ret_pct=20.0, creado_por="test")
     return r, ws
 

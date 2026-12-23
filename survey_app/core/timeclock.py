@@ -19,7 +19,7 @@ from core.num import num as _num
 
 logger = logging.getLogger(__name__)
 
-from core import columnas   # módulo HOJA: sin ciclos
+from core import columnas, pasada   # módulos HOJA: sin ciclos
 from core import sin_cortes
 from core.fallos import LecturaFallida
 
@@ -495,6 +495,14 @@ def _now() -> str:
     return clock.now().strftime(FMT)
 
 
+def registros_frescos(ws) -> list:
+    """El fichaje leído AHORA para escribir en él, con los nombres de columna y los VALORES de hoy (v774 · HOR-13). Cinco
+    sitios canonizaban solo las columnas: en un libro con filas de antes de v469 (`Type = proyecto`), «Fix it» recortaba la
+    jornada y dejaba la obra con 72 h, y esas entradas no contaban en los solapes."""
+    from core import valores
+    return valores.canonizar(columnas.canonizar(ws.get_all_records(numericise_ignore=['all'])), "Sheet1")
+
+
 def _tipo_of(r) -> str:
     """Tipo de una fila; vacío se trata como 'proyecto' (compat filas antiguas)."""
     return (str(r.get("Type", "")).strip().lower() or TIPO_PROYECTO)
@@ -761,7 +769,7 @@ def clock_in(nombre: str, proyecto: str, ubicacion: str, grupo: str = "",
     from core import hojas
     with hojas.cerrojo(ws):                # v768 · D3 (AAL05): la comprobación de «ya está» y el alta, juntas (`hojas.cerrojo`)
         try:
-            records = columnas.canonizar(ws.get_all_records(numericise_ignore=['all']))
+            records = registros_frescos(ws)
         except Exception as e:
             return False, f"{t('Error reading the sheet')}: {e}"
 
@@ -853,7 +861,7 @@ def clock_out(nombre: str, grupo: str = "", tipo: str = TIPO_PROYECTO,
         return False, t("No user is signed in.")
 
     try:
-        records = columnas.canonizar(ws.get_all_records(numericise_ignore=['all']))
+        records = registros_frescos(ws)
     except Exception as e:
         return False, f"{t('Error reading the sheet')}: {e}"
 
@@ -897,7 +905,7 @@ def clock_out(nombre: str, grupo: str = "", tipo: str = TIPO_PROYECTO,
     try:
         t_in  = datetime.strptime(target_in, FMT)
         t_out = datetime.strptime(out_ts, FMT)
-        horas = round((t_out - t_in).total_seconds() / 3600.0, 2)
+        horas = round(horas_entre(t_in, t_out, _zona(grupo)), 2)
     except Exception:
         horas = ""
 
@@ -996,8 +1004,10 @@ def corregir_fichaje(grupo, usuario, nombre, tipo, campo,
         valor_nuevo = valor_nuevo.strftime(FMT)
     valor_nuevo = str(valor_nuevo or "").strip()
     valor_actual = str(valor_actual or "").strip()
+    from core import valores
+    tipo = valores.canonizar([{"Type": tipo}], "Sheet1")[0]["Type"]        # v774 · HOR-13: una corrección de antes de v469 dice «proyecto»
     try:
-        registros = columnas.canonizar(ws.get_all_records(numericise_ignore=['all']))
+        registros = registros_frescos(ws)
     except Exception as e:
         return False, f"{t('Error reading the sheet')}: {e}"
 
@@ -1021,7 +1031,7 @@ def corregir_fichaje(grupo, usuario, nombre, tipo, campo,
             _t0, _t1 = datetime.strptime(_ci, FMT), datetime.strptime(_co, FMT)
             if _t1 <= _t0:
                 return False, t("The clock out must be after the clock in.")
-            horas = round((_t1 - _t0).total_seconds() / 3600.0, 2)
+            horas = round(horas_entre(_t0, _t1, _zona(grupo)), 2)          # v774 · HOR-12
         except Exception:
             horas = ""
     # v663 · una entrada de OBRA no puede salirse de su JORNADA (ni la jornada dejar fuera sus obras)
@@ -1087,7 +1097,30 @@ def elapsed_seconds(clock_in_str) -> int:
         return 0
 
 
-def _segmentos_dia(ci_str, fin_dt) -> list:
+_ZONAS = {}                 # {grupo: (cuándo, zona)} · la zona de una empresa se mira una vez por minuto, no por fila
+
+
+def _zona(grupo):
+    import time as _tm
+    x = _ZONAS.get(grupo)
+    if x is None or _tm.time() - x[0] > 60:
+        x = _ZONAS[grupo] = (_tm.time(), clock._zone(grupo or None))
+    return x[1]
+
+
+def horas_entre(a, b, zona=None) -> float:
+    """Horas trabajadas de `a` a `b` (hora local, sin zona). ⚠️ v774 · HOR-12: la noche del cambio de hora, el reloj de pared
+    miente: de 22:00 a 06:00 son 9 h en abril y 7 en octubre, y se contaban 8."""
+    h = (b - a).total_seconds() / 3600.0
+    if zona is not None:
+        try:
+            h -= (zona.utcoffset(b) - zona.utcoffset(a)).total_seconds() / 3600.0
+        except Exception:
+            pass
+    return h
+
+
+def _segmentos_dia(ci_str, fin_dt, zona=None) -> list:
     """Parte el tramo [ci, fin] en segmentos por DÍA NATURAL: [(date, horas), …].
 
     Un fichaje que cruza medianoche (turno de noche o clock-out olvidado) NO es de
@@ -1104,9 +1137,9 @@ def _segmentos_dia(ci_str, fin_dt) -> list:
     segs, cur = [], ci
     while cur.date() < fin_dt.date():
         medianoche = datetime.combine(cur.date() + timedelta(days=1), time.min)
-        segs.append((cur.date(), (medianoche - cur).total_seconds() / 3600.0))
+        segs.append((cur.date(), horas_entre(cur, medianoche, zona)))
         cur = medianoche
-    segs.append((cur.date(), (fin_dt - cur).total_seconds() / 3600.0))
+    segs.append((cur.date(), horas_entre(cur, fin_dt, zona)))
     return segs
 
 
@@ -1114,8 +1147,9 @@ def _row_segmentos(r) -> list:
     """Segmentos por día de UNA fila de fichaje. Abierta = hasta ahora; cerrada =
     hasta el Clock Out. Si la salida no parsea, cae a las Horas guardadas (1 día)."""
     ci = str(r.get("Clock In", ""))
+    _z = _zona(str(r.get("Group", "")).strip())
     if str(r.get("Status", "")).strip().upper() == "ABIERTO":
-        return _segmentos_dia(ci, clock.now())
+        return _segmentos_dia(ci, clock.now(), _z)
     try:
         fin = datetime.strptime(str(r.get("Clock Out", "")), FMT)
     except Exception:
@@ -1129,7 +1163,7 @@ def _row_segmentos(r) -> list:
     # daba sus `Hours` guardadas (redondeadas a 2 decimales al cerrar) y la que cruza medianoche, los segundos: un
     # turno de 22:42 a 06:13 (451 min a 48 $/h) eran 360.80 $ en Hours y 360.96 en la obra y la nómina (7.52 h). El
     # dinero sale de las horas exactas y se redondea UNA vez, al final (`horas_fila` para una fila suelta).
-    return _segmentos_dia(ci, fin)
+    return _segmentos_dia(ci, fin, _z)
 
 
 def _segmentos_como_antes(r) -> list:
@@ -1392,6 +1426,35 @@ def obras_por_dia(grupo: str, desde=None, hasta=None) -> dict:
     return out
 
 
+def _jornadas_por_dia(grupo: str) -> dict:
+    """`{date: [(nº de fila, clave, abierta, horas, fila)]}` de las JORNADAS del grupo. Dentro de una pasada (`core.pasada`), una vez.
+
+    ⚠️ v774 · GAS-19: Payroll pregunta por cada periodo ya generado (`payroll.horas_sin_pagar`), y cada pregunta recorría el
+    fichaje entero: con un año de 20 personas, abrir Payroll eran más de 100 pasadas por 10.400 filas, en cada toque."""
+    grupo = (grupo or "").strip()
+
+    def _reparte():
+        _pn = mapa_nombres(grupo)               # v363: resolver identidad una sola vez
+        out = {}
+        for i, r in enumerate(_cached_records()):
+            if str(r.get("Group", "")).strip() != grupo or _tipo_of(r) != TIPO_GENERAL:
+                continue
+            clave = clave_de(r, _pn)
+            if not clave:
+                continue
+            _ab = str(r.get("Status", "")).strip().upper() == "ABIERTO"
+            for d, hh in _row_segmentos(r):
+                out.setdefault(d, []).append((i, clave, _ab, hh, r))
+        return out
+    return pasada.memo(("jornadas_por_dia", grupo), _reparte)
+
+
+def _jornadas_entre(grupo, desde, hasta, solo_cerradas) -> list:
+    """Los tramos de esos días, en el orden de las filas: `[(nº de fila, clave, abierta, horas, fila, día)]`."""
+    return sorted(((i, c, a, h, r, d) for d, xs in _jornadas_por_dia(grupo).items() if desde <= d <= hasta
+                   for i, c, a, h, r in xs if not (a and solo_cerradas)), key=lambda x: (x[0], x[5]))
+
+
 def horas_por_usuario_rango(grupo: str, desde, hasta, solo_cerradas: bool = False) -> dict:
     """{clave: {nombre, horas}} — horas de JORNADA (general) por usuario en [desde, hasta].
 
@@ -1411,22 +1474,13 @@ def horas_por_usuario_rango(grupo: str, desde, hasta, solo_cerradas: bool = Fals
     desde, hasta = _to_date(desde), _to_date(hasta)
     if desde is None or hasta is None:
         return {}
-    out = {}
-    _pn = mapa_nombres(grupo)               # v363: resolver identidad una sola vez
-    for r in _cached_records():
-        if str(r.get("Group", "")).strip() != grupo:
-            continue
-        if _tipo_of(r) != TIPO_GENERAL:
-            continue
-        if solo_cerradas and str(r.get("Status", "")).strip().upper() == "ABIERTO":
-            continue
-        clave = clave_de(r, _pn)
-        nombre = str(r.get("Name", "")).strip() or clave
-        if not clave:
-            continue
-        h = sum(hh for d, hh in _row_segmentos(r) if desde <= d <= hasta)
+    out, _filas = {}, {}
+    for i, clave, _ab, hh, r, _d in _jornadas_entre(grupo, desde, hasta, solo_cerradas):
+        _filas.setdefault(i, [clave, r, 0.0])[2] += hh
+    for clave, r, h in _filas.values():
         if h <= 0:
             continue
+        nombre = str(r.get("Name", "")).strip() or clave
         a = out.setdefault(clave, {"nombre": nombre, "horas": 0.0, "guardadas": 0.0})
         a["horas"] += h
         a["guardadas"] += sum(hh for d, hh in _segmentos_como_antes(r) if desde <= d <= hasta)   # v767
@@ -1458,7 +1512,7 @@ def jornadas_largas(grupo: str, umbral: float = JORNADA_MAX_H, desde=None, hasta
             co = datetime.strptime(str(r.get("Clock Out", "")).strip(), FMT)
         except (TypeError, ValueError):
             continue
-        h = (co - ci).total_seconds() / 3600.0
+        h = horas_entre(ci, co, _zona(grupo))
         if h <= umbral and (co.date() - ci.date()).days < 2:
             continue
         if desde is not None and co.date() < desde:
@@ -1472,6 +1526,52 @@ def jornadas_largas(grupo: str, umbral: float = JORNADA_MAX_H, desde=None, hasta
                     "nombre": str(r.get("Name", "")).strip() or clave,
                     "entrada": ci.strftime(FMT), "salida": co.strftime(FMT), "horas": round(h, 2)})
     return sorted(out, key=lambda x: x["entrada"], reverse=True)
+
+
+def olvidadas_grupo(grupo: str) -> list:
+    """Las entradas ABIERTAS de un día anterior de todo el grupo, la más vieja primero: `[{usuario, cuenta, nombre, tipo,
+    entrada, proyecto, horas}]` (v774 · HOR-07). Leo se fue con la suya abierta: 20 días después su obra llevaba 481,9 h y
+    $24,095 de mano de obra, y nadie más que él podía cerrarla."""
+    grupo = (grupo or "").strip()
+    _pn = mapa_nombres(grupo)
+    out = []
+    for r in _cached_records():
+        if (str(r.get("Group", "")).strip() != grupo or str(r.get("Status", "")).strip().upper() != "ABIERTO"
+                or not _de_otro_dia(r.get("Clock In"))):
+            continue
+        clave = clave_de(r, _pn)
+        if clave:
+            out.append({"usuario": clave, "cuenta": str(r.get("User", "") or "").strip(),
+                        "nombre": str(r.get("Name", "")).strip() or clave, "tipo": _tipo_of(r),
+                        "entrada": str(r.get("Clock In", "")).strip(), "proyecto": str(r.get("Project", "") or ""),
+                        "horas": round(horas_fila(r), 2)})
+    return sorted(out, key=lambda x: (x["entrada"], x["tipo"] != TIPO_GENERAL))
+
+
+def cerrar_olvidada(grupo, usuario, nombre, salida) -> tuple:
+    """La oficina cierra lo que otra persona dejó abierto otro día, a su hora real: la(s) entrada(s) de obra y la jornada (v774
+    · HOR-07). `(ok, [(tipo, proyecto, salida)] | mensaje)`. Las reglas de siempre: después de cada entrada, nada que no haya
+    pasado aún y no más de `JORNADA_MAX_H` horas."""
+    suyas = [x for x in olvidadas_grupo(grupo) if x["cuenta"] == str(usuario or "").strip()
+             and (x["cuenta"] or x["nombre"] == str(nombre or "").strip())]
+    if not suyas:
+        return False, t("That entry is no longer open.")
+    if salida > datetime.strptime(_now(), FMT):
+        return False, t("That end time hasn't come yet.")
+    for x in suyas:
+        _ci = datetime.strptime(x["entrada"], FMT)
+        if salida <= _ci:
+            return False, t("The end has to be after the start of every open entry ({a}).", a=_ci.strftime("%d/%m/%Y %H:%M"))
+        if horas_entre(_ci, salida, _zona(grupo)) > JORNADA_MAX_H:
+            return False, t("That is {h} h: a workday can't be longer than {m} h.",
+                            h=f"{horas_entre(_ci, salida, _zona(grupo)):.2f}", m=f"{JORNADA_MAX_H:g}")
+    hechas = []
+    for x in sorted(suyas, key=lambda y: y["tipo"] == TIPO_GENERAL):          # la obra primero: su hora cabe en la jornada
+        ok, msg = clock_out(nombre, grupo, tipo=x["tipo"], usuario=usuario, out_ts=salida)
+        if not ok:
+            return False, msg
+        hechas.append((x["tipo"], x["proyecto"], salida.strftime(FMT)))
+    return True, hechas
 
 
 def recortar_jornada(grupo, usuario, nombre, entrada, salida_actual, salida_nueva) -> tuple:
@@ -1495,7 +1595,7 @@ def recortar_jornada(grupo, usuario, nombre, entrada, salida_actual, salida_nuev
     if err:
         return False, err
     try:
-        registros = columnas.canonizar(ws.get_all_records(numericise_ignore=['all']))
+        registros = registros_frescos(ws)
     except Exception as e:
         return False, f"{t('Error reading the sheet')}: {e}"
     obras = []
@@ -1535,7 +1635,7 @@ def problema_jornada(registros, usuario, nombre, grupo, entrada, salida, con_obr
         return t("The end must be after the start.")
     if salida > datetime.strptime(_now(), FMT):
         return t("That end time hasn't come yet: a missed day is added once it is over.")
-    _h = (salida - entrada).total_seconds() / 3600.0
+    _h = horas_entre(entrada, salida, _zona(grupo))
     if _h > JORNADA_MAX_H:
         return t("That is {h} h: a workday can't be longer than {m} h.", h=f"{_h:.2f}", m=f"{JORNADA_MAX_H:g}")
     for _tipo in ((TIPO_GENERAL, TIPO_PROYECTO) if con_obra else (TIPO_GENERAL,)):
@@ -1565,7 +1665,7 @@ def anadir_jornada(grupo, usuario, nombre, entrada, salida, proyecto="", proyect
     # dos veces).
     with hojas.cerrojo(ws):
         try:
-            registros = columnas.canonizar(ws.get_all_records(numericise_ignore=['all']))
+            registros = registros_frescos(ws)
         except Exception as e:
             return False, f"{t('Error reading the sheet')}: {e}"
         _con = bool(str(proyecto_id or "").strip() or str(proyecto or "").strip())
@@ -1573,7 +1673,7 @@ def anadir_jornada(grupo, usuario, nombre, entrada, salida, proyecto="", proyect
         if _no:
             return False, _no
         _e, _s = entrada.strftime(FMT), salida.strftime(FMT)
-        _h = round((salida - entrada).total_seconds() / 3600.0, 2)
+        _h = round(horas_entre(entrada, salida, _zona(grupo)), 2)
         filas = [[nombre, "", "", "", _e, _s, str(_h), "CERRADO", grupo, TIPO_GENERAL, usuario or "", ""]]
         if _con:
             filas.append([nombre, "", proyecto or "", "", _e, _s, str(_h), "CERRADO", grupo, TIPO_PROYECTO,
@@ -1614,8 +1714,12 @@ def jornadas_abiertas(grupo: str, desde, hasta) -> dict:
     return out
 
 
-def horas_por_usuario_dia(grupo: str, desde, hasta) -> dict:
+def horas_por_usuario_dia(grupo: str, desde, hasta, solo_cerradas: bool = False, exactas: bool = False) -> dict:
     """`{clave: {date: horas}}` — jornada fichada de cada persona, DÍA A DÍA.
+
+    ⚠️ v774 · HOR-01/HOR-02: `solo_cerradas`, como `horas_por_usuario_rango` (v663). Lo que decide un PAGO no cuenta una
+    jornada abierta «hasta ahora»: el parte mandaba 73 h a Xero por un olvido del viernes, y ese mismo olvido borraba las
+    vacaciones pagadas de los días siguientes («fichó 24 h»). `exactas`: sin redondear, para multiplicar por la tarifa.
 
     Mismo recorrido y mismos segmentos que `horas_por_usuario_rango` (v164), solo que
     sin agregar: lo necesita `ausencias.horas_pagadas_grupo` para no pagar dos veces
@@ -1625,25 +1729,15 @@ def horas_por_usuario_dia(grupo: str, desde, hasta) -> dict:
     desde, hasta = _to_date(desde), _to_date(hasta)
     if desde is None or hasta is None:
         return {}
-    grupo = (grupo or "").strip()
     out = {}
-    _pn = mapa_nombres(grupo)
-    for r in _cached_records():
-        if str(r.get("Group", "")).strip() != grupo:
-            continue
-        if _tipo_of(r) != TIPO_GENERAL:
-            continue
-        clave = clave_de(r, _pn)
-        if not clave:
-            continue
-        for d, hh in _row_segmentos(r):
-            if desde <= d <= hasta and hh > 0:
-                _u = out.setdefault(clave, {})
-                _u[d] = round(_u.get(d, 0.0) + hh, 2)
+    for _i, clave, _ab, hh, _r, d in _jornadas_entre(grupo, desde, hasta, solo_cerradas):
+        if hh > 0:
+            _u = out.setdefault(clave, {})
+            _u[d] = _u.get(d, 0.0) + hh if exactas else round(_u.get(d, 0.0) + hh, 2)
     return out
 
 
-def jornada_y_proyecto(grupo: str, desde=None, hasta=None, exactas: bool = False) -> dict:
+def jornada_y_proyecto(grupo: str, desde=None, hasta=None, exactas: bool = False, tarifas=None) -> dict:
     """`{clave: {nombre, jornada, proyecto}}` — horas de JORNADA y horas IMPUTADAS a
     proyectos de cada persona en [desde, hasta] (fechas `date`; None = todo).
 
@@ -1661,6 +1755,9 @@ def jornada_y_proyecto(grupo: str, desde=None, hasta=None, exactas: bool = False
     factura, y el número habría cambiado de significado sin que nadie lo notara.
     ⚠️ La cadena de v313 sigue cerrando igual: lo interno pasa a contarse como jornada
     no imputada, que es exactamente lo que es.
+
+    v774 · GAS-05: con `tarifas` (`auth.tarifas`), además `importes` = {jornada, proyecto, interno} en dinero, cada hora a la
+    tarifa de su día.
     """
     grupo = (grupo or "").strip()
     out = {}
@@ -1672,18 +1769,19 @@ def jornada_y_proyecto(grupo: str, desde=None, hasta=None, exactas: bool = False
         clave = clave_de(r, _pn)
         if not clave:
             continue
-        h = sum(hh for d, hh in _row_segmentos(r)
-                if (desde is None or d >= desde) and (hasta is None or d <= hasta))
+        _segs = [(d, hh) for d, hh in _row_segmentos(r)
+                 if (desde is None or d >= desde) and (hasta is None or d <= hasta)]
+        h = sum(hh for _d, hh in _segs)
         if h <= 0:
             continue
         a = out.setdefault(clave, {"nombre": str(r.get("Name", "")).strip() or clave,
                                    "jornada": 0.0, "proyecto": 0.0, "interno": 0.0})
-        if _tipo_of(r) == TIPO_GENERAL:
-            a["jornada"] += h
-        elif str(r.get("ProjectID", "")).strip() in _int:
-            a["interno"] += h
-        else:
-            a["proyecto"] += h
+        _que = ("jornada" if _tipo_of(r) == TIPO_GENERAL
+                else "interno" if str(r.get("ProjectID", "")).strip() in _int else "proyecto")
+        a[_que] += h
+        if tarifas is not None:
+            _im = a.setdefault("importes", {"jornada": 0.0, "proyecto": 0.0, "interno": 0.0})
+            _im[_que] += tarifas.importe(clave, _segs)
     # v766 · `exactas=True` (la conciliación): sin redondear, porque multiplica por la tarifa como la nómina
     if not exactas:
         for a in out.values():
@@ -1752,6 +1850,8 @@ def group_hours(grupo: str, days=None) -> list:
                                    "por": {}, "nombre": nombre})
         # v766 · Codex AYL04: lo de cada DÍA, para ver un día con obra y sin jornada aunque el periodo cuadre
         _pd = a.setdefault("por_dia", {})
+        _que = ("general" if _tipo_of(r) == TIPO_GENERAL else "interno" if str(pid_of(r)).strip() in _int else "proyecto")
+        a.setdefault("segs", {}).setdefault(_que, []).extend(_segs)          # v774 · GAS-05: para la tarifa de cada día
         for _d, _hh in _segs:
             _x = _pd.setdefault(_d, [0.0, 0.0])
             _x[0 if _tipo_of(r) == TIPO_GENERAL else 1] += _hh
@@ -1775,13 +1875,14 @@ def group_hours(grupo: str, days=None) -> list:
     try:
         from core import auth
         rates = auth.rate_map(grupo)
+        _tfs = auth.tarifas(grupo)
         # v325: sin grupo → alguien movido de grupo sigue existiendo y no se
         # puede decir que "ya no está".
         conocidas = auth.claves_conocidas()
     except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
         raise
     except Exception:
-        rates, conocidas = {}, set()
+        rates, conocidas, _tfs = {}, set(), None
 
     out = []
     for clave, a in agg.items():
@@ -1821,8 +1922,10 @@ def group_hours(grupo: str, days=None) -> list:
             # asume que sí, para no acusar de baja a nadie por un error de lectura.
             "existe": (not conocidas) or clave in conocidas
                       or a.get("nombre", "") in conocidas,
-            "costo": round(pro * tarifa, 2),      # costo = horas imputadas A OBRA × tarifa
-            "costo_interno": round(itn * tarifa, 2),   # v422: estructura, no se factura
+            # costo = horas imputadas A OBRA × la tarifa de su día (v774 · GAS-05: era la de hoy)
+            "costo": round(_tfs.importe(clave, a.get("segs", {}).get("proyecto", [])) if _tfs else 0.0, 2),
+            # v422: estructura, no se factura
+            "costo_interno": round(_tfs.importe(clave, a.get("segs", {}).get("interno", [])) if _tfs else 0.0, 2),
             "por_proyecto": {k: round(v, 2) for k, v in a["por"].items()},
             # v577 · el mismo reparto por ID de obra, con su nombre actual al lado
             "por_proyecto_id": {k: round(v, 2) for k, v in a.get("por_id", {}).items()},

@@ -230,7 +230,7 @@ R._trab_records = lambda: [{"ID": "TRB-1", "Group": "G", "Number": "1", "Name": 
                             "Active": "NO", "Color": "#2e6da4", "ProjectID": ""}]
 R.is_configured = lambda: True
 R._ws_roster = lambda: None
-def _gp(grupo, lunes, usuario, dias, solo=None):            # v769 · `solo`: los días que cambian (HOR-04)
+def _gp(grupo, lunes, usuario, dias, solo=None, visto=None):            # v769 · `solo`: los días que cambian (HOR-04)
     st.session_state.setdefault("_ESCRITURAS", []).append((usuario, str(lunes)))
     return True, "ok"
 R.guardar_persona = _gp
@@ -298,6 +298,19 @@ at.run()
 chk("el Panel se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
 
 print("   a) el editor de la celda")
+# ⚠️ v771 (PLA-18): el editor se monta al ABRIR la celda (`on_change="rerun"`), no todos a la vez: se abre una con trabajo
+from core import roster_ui as _RU                                   # noqa: E402
+CON_TRABAJO = {"ana": ["mar", "mie"], "beto": ["jue"]}              # las de ESTA, en el guion
+
+
+def abre(at, gen):
+    k = next(p for p in ((_RU._clave_celda(_WK, gen, u, d)) for u in CON_TRABAJO for d in CON_TRABAJO[u]) if p in pops(at))
+    at.session_state[k] = True
+    at.run()
+
+
+chk("⚠️ v771 · con las celdas cerradas no hay ningún editor montado", not [m for m in at.multiselect if (m.key or "").startswith("pva")])
+abre(at, 0)
 _ms = [m for m in at.multiselect if (m.key or "").startswith("pva_")]
 chk("hay editores de celda (no es un paso en vacío)", bool(_ms), len(_ms))
 chk("⚠️ ninguno ofrece «Select all» (asignaría TODO a la vez)",
@@ -319,6 +332,7 @@ chk("⚠️ «View the day» sube la generación (el popover nace CERRADO)",
     and not any(("roscel_%s_0_" % _WK) in k for k in pops(at)), pops(at)[:3])
 chk("…y el CSS del color sigue a la clave nueva (la celda no pierde su color)",
     (".st-key-roscel_%s_1_" % _WK) in css_cel(at) and (".st-key-roscel_%s_0_" % _WK) not in css_cel(at))
+abre(at, 1)
 _sv = [b for b in at.button if (b.key or "").startswith("pvs_")]
 if _sv:
     _sv[0].click()

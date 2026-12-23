@@ -48,7 +48,10 @@ LOGIN_HEADERS = ["User", "Password", "Role", "Name", "Active", "Group",
                  # v757 · D7 del tracker: el OFICIO de la persona = el ID de un servicio del Catálogo con precio de VENTA
                  # por hora («Installer», «Electrician»…): lo que se le cobra al cliente por cada hora suya. `HourlyRate`
                  # sigue siendo lo que CUESTA. OPCIONAL, al final → migra sola.
-                 "Trade"]
+                 "Trade",
+                 # v774 · GAS-05 (D3 de la auditoría): los tramos de la tarifa con su fecha (`core/tarifas.py`). Vacía, solo hay
+                 # una (`HourlyRate`) y vale para todas las horas. Al final → migra sola.
+                 "RateHistory"]
 GROUPS_SHEET   = "Groups"
 GROUPS_HEADERS = ["Group", "Description", "Active", "TimeZone", "DefaultMargin", "DefaultTax",
                   "DefaultSuper", "DefaultWithholding",
@@ -1073,8 +1076,10 @@ def set_fecha_ingreso(usuario: str, fecha) -> tuple:
     return True, t("Start date updated.")
 
 
-def set_rate(usuario: str, tarifa) -> tuple:
-    """Tarifa por hora del usuario (para costear la mano de obra)."""
+def set_rate(usuario: str, tarifa, desde=None) -> tuple:
+    """Tarifa por hora del usuario (para costear la mano de obra). `desde` (v774 · GAS-05, D3) = el día desde el que vale: las
+    horas de antes conservan la suya; sin él, vale para todas (alguien que aún no tenía ninguna)."""
+    from core import clock, tarifas as _TF
     lws, err = _get_login_ws()
     if err:
         return False, err
@@ -1084,8 +1089,12 @@ def set_rate(usuario: str, tarifa) -> tuple:
         if row is None:
             return False, t("User not found.")
         _antes = dict(rec or {})            # v342: el ANTES, de la fila que ya se leyó
+        _hist = _TF.poner(_antes.get("RateHistory"), _antes.get("HourlyRate"), tarifa, desde)
+        _hoy = _TF.en(_TF.leer(_hist), clock.today(str(_antes.get("Group", "")) or None))
         try:
-            lws.update_cell(row, _COL["HourlyRate"], str(tarifa))
+            from core.num import col_letter as _cl
+            lws.batch_update([{"range": f"{_cl(_COL['HourlyRate'])}{row}", "values": [[f"{_hoy:g}"]]},
+                              {"range": f"{_cl(_COL['RateHistory'])}{row}", "values": [[_hist]]}], value_input_option="RAW")
         except Exception as e:
             return False, f"Error: {e}"
     _invalidate_login()
@@ -1094,7 +1103,8 @@ def set_rate(usuario: str, tarifa) -> tuple:
     try:
         from core import auditoria
         auditoria.registrar("usuario", usuario,
-                            auditoria.diff(_antes, {"HourlyRate": tarifa}),
+                            auditoria.diff(_antes, {"HourlyRate": tarifa}) if desde is None else
+                            {"HourlyRate": [str(_antes.get("HourlyRate", "")), f"{_num_t(tarifa):g} (from {desde.isoformat()})"]},
                             grupo=str(_antes.get("Group", "")))
     except Exception as e:
         # Deja RASTRO (regla v323): `registrar` logea lo suyo, pero si revienta
@@ -1169,20 +1179,31 @@ def trade_map(grupo: str = None) -> dict:
             for u in list_users(grupo) if u.get("User") and str(u.get("Trade", "")).strip()}
 
 
-def rate_map(grupo: str = None) -> dict:
-    """Tarifas/hora indexadas por **Usuario** y también por Nombre (respaldo para
-    los fichajes antiguos, anteriores a la columna Usuario)."""
+def _num_t(v) -> float:
+    from core.num import num
+    return num(v)
+
+
+def tarifas(grupo: str = None):
+    """Las tarifas del grupo CON SU FECHA (`core.tarifas.Tarifas`), por login y, de respaldo, por nombre (fichajes de antes de
+    la columna Usuario). v774 · GAS-05: quien multiplica horas por dinero pregunta por el día de cada hora."""
+    from core import tarifas as _TF
     m = {}
     for u in list_users(grupo):
-        try:
-            v = float(str(u.get("HourlyRate", "") or 0).replace(",", "."))
-        except Exception:
-            v = 0.0
+        tr = _TF.leer(u.get("RateHistory"), u.get("HourlyRate"))
         if u.get("User"):
-            m[u["User"]] = v
+            m[u["User"]] = tr
         if u.get("Name"):
-            m.setdefault(u["Name"], v)
-    return m
+            m.setdefault(u["Name"], tr)
+    return _TF.Tarifas(m)
+
+
+def rate_map(grupo: str = None) -> dict:
+    """Tarifas/hora de HOY, indexadas por **Usuario** y también por Nombre (respaldo para
+    los fichajes antiguos, anteriores a la columna Usuario). Para dinero, `tarifas` (v774)."""
+    from core import clock, tarifas as _TF
+    _hoy = clock.today(grupo)
+    return {k: _TF.en(tr, _hoy) for k, tr in tarifas(grupo)._t.items()}
 
 
 def claves_conocidas(grupo: str = None) -> set:

@@ -268,7 +268,7 @@ if not hasattr(st, "_df_real_v749"):
 def _df(*a, **k):
     st._df_real_v749(*a, **{x: y for x, y in k.items() if x not in ("on_select", "selection_mode")})
     _s = st.session_state.get("_SEL")
-    _ok = _s is not None and st.session_state.get("_SEL_KEY") == k.get("key")
+    _ok = _s is not None and str(k.get("key")).startswith(str(st.session_state.get("_SEL_KEY")) + "_")      # v771: + las filas que se ven
     return types.SimpleNamespace(selection=types.SimpleNamespace(cells=[(_s, 0)] if _ok else [], rows=[]))
 st.dataframe = _df
 flash.mostrar()

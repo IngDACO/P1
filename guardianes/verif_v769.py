@@ -658,16 +658,16 @@ MUNDO.sano()
 limpia_caches()
 timeclock.horas_por_usuario_rango("empA", _ult, _ult + timedelta(days=6), solo_cerradas=True)
 payroll.list_nominas("empA")
-_aus0 = ausencias.horas_pagadas_grupo
+_aus0 = ausencias.horas_pagadas_dia               # v774 · la que usa la nómina (`payroll.calculo`)
 
 
 def _aus_sin_leer(*a, **k):
     raise fallos.LecturaFallida("sin leer")
 
 
-ausencias.horas_pagadas_grupo = _aus_sin_leer
+ausencias.horas_pagadas_dia = _aus_sin_leer
 _g3 = payroll.generar("empA", _ult - timedelta(days=7), _ult - timedelta(days=1))
-ausencias.horas_pagadas_grupo = _aus0
+ausencias.horas_pagadas_dia = _aus0
 chk("sin poder leer las AUSENCIAS tampoco (quien está de vacaciones saldría sin pagar)", "error" in _g3, _g3)
 
 # ── Las otras tres con la misma raíz: el parte de horas, el paquete de entrega y el resumen del día ──

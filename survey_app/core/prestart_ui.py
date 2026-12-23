@@ -263,7 +263,29 @@ def _projects_for(rol, usuario, grupo):
     # nada asignado, el campo ve las obras del grupo, como al fichar: si puede fichar en una, puede hacer su charla
     # (la salida la pide, v717).
     from core import timeclock_ui
-    return timeclock_ui._proyectos_para(rol, usuario, grupo)[0]
+    return con_la_fichada(timeclock_ui._proyectos_para(rol, usuario, grupo)[0], usuario, grupo)
+
+
+def con_la_fichada(proys, usuario, grupo):
+    """La lista, con la obra en la que la persona está fichada HOY aunque ya no salga (v774 · HOR-08, D5 del usuario).
+
+    ⚠️ Para salir se le exige su Pre-Start (v717, estricta), y esa obra ya no estaba en la lista si se completó, se canceló o le
+    sacaron de la cuadrilla a media jornada: no podía firmar ni salir, y seguía sumando horas. La regla no cambia: tiene salida."""
+    try:
+        from core import projects as P, timeclock
+        _s = (timeclock.open_sessions(_nombre_sesion(), grupo, usuario) or {}).get(timeclock.TIPO_PROYECTO) or {}
+        _pid = str(_s.get("proyecto_id", "") or "").strip()
+        if not _pid or timeclock._de_otro_dia(_s.get("clock_in")) or any(str(p.get("ID", "")) == _pid for p in proys):
+            return proys
+        _p = P.get_project(_pid)
+        return list(proys) + [_p] if _p and str(_p.get("Group", "")) == str(grupo) else proys
+    except Exception as e:
+        logger.warning("prestart_ui.con_la_fichada %s: %s", usuario, e)
+        return proys
+
+
+def _nombre_sesion() -> str:
+    return str((st.session_state.get("auth") or {}).get("nombre", "") or "")
 
 
 def _resumen_para_firmar(info: dict):

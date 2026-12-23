@@ -19,9 +19,9 @@ QU = "core/quotes_ui.py"
 TOPE_S = 400
 
 ROTURAS = [
-    ("⚠️ el botón de «Used in» ya no cierra el alta (sale delante de la cotización)", CU,
-     [('            st.session_state.pop("_cot_nueva", None)\n            st.session_state["_cot_open"]',
-       '            st.session_state["_cot_open"]')]),
+    ("⚠️ el botón de «Used in» ya no cierra el alta (sale delante de la cotización)", 'core/quotes_ui.py',
+     [('    st.session_state.pop("_cot_nueva", None)\n    st.session_state["_cot_open"] = str(cid)',
+       '    st.session_state["_cot_open"] = str(cid)')]),
     ("⚠️ el borrador ya no devuelve el nombre ni la nota", QU,
      [("        if _k in _borr and _k not in st.session_state:\n            st.session_state[_k] = _borr[_k]\n",
        "        pass\n")]),

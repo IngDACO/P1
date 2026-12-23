@@ -41,7 +41,7 @@ check("ya no queda el padding-left viejo", "padding-left:11px" not in src)
 print("\n== 2) planificar VARIOS dias de una ==")
 GUARDADO = {}
 # ⚠️ v769 · al día (HOR-04): `solo` = los días que cambian; los demás salen de la fila FRESCA (lo prueba verif_v769)
-R.guardar_persona = lambda g, l, u, sem, solo=None: (GUARDADO.update({u: sem}), (True, "ok"))[1]
+R.guardar_persona = lambda g, l, u, sem, solo=None, visto=None: (GUARDADO.update({u: sem}), (True, "ok"))[1]
 DATOS = {"ana": {"lun": {"items": [{"a": "OFF", "i": "", "f": ""}], "nota": ""}}}
 _items = [{"asig": "PRJ-1", "ini": "07:00", "fin": "15:30"}]
 
@@ -99,7 +99,7 @@ check("check declarado ANTES del multiselect",
 # y sin rerun dentro del popover para el atajo (cerraria el popover)
 # ⚠️ v725 (CADUCADO, con la razón): el editor de la celda es una función compartida con el móvil y sus claves
 # llevan `{pref}` («pvs{pref}_…»): mismo bloque, otra clave
-_bloque = src[src.index(_lbl_all):src.index('"pvs{pref}_{_wk}_{idx}"')]
+_bloque = src[src.index(_lbl_all):src.index('"pvs{pref}_{_q}"')]
 check("el atajo NO usa st.rerun (cerraria el popover)", "st.rerun" not in _bloque)
 
 print("\n== 3) eliminar SIN perder el historial ==")
@@ -175,13 +175,14 @@ _fn = next(n for n in _a.body if isinstance(n, ast.FunctionDef)
            and n.name == "_guardar_celda")
 check("la firma ya no tiene `toda_semana`",
       [p.arg for p in _fn.args.args],
-      ["grupo", "lunes", "usuario", "datos", "dias_destino", "items", "nota"])
+      # v771 · + `visto`: el día que enseñaba el editor (si ya es otro, no se escribe encima: PLA-02)
+      ["grupo", "lunes", "usuario", "datos", "dias_destino", "items", "nota", "visto"])
 _llamadas = [n for n in ast.walk(_a) if isinstance(n, ast.Call)
              and isinstance(n.func, ast.Name) and n.func.id == "_guardar_celda"]
 check("1 sola llamada", len(_llamadas), 1)
 check("...con 7 argumentos posicionales", len(_llamadas[0].args), 7)
 check("...y sin keyword `toda_semana`",
-      [k.arg for k in _llamadas[0].keywords], [])
+      [k.arg for k in _llamadas[0].keywords], ["visto"])
 
 print("\n" + ("TODO OK" if ok else "HAY FALLOS"))
 sys.exit(0 if ok else 1)

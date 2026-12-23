@@ -94,7 +94,7 @@ K_FICH = {"core/jobs.py", "core/jobs_ui.py", "core/contable.py", "core/contable_
 # fuera de ellos, lo ÚNICO que dice «job» sin decir también «project»: todo habla de trabajos JOB-####
 SOLO_JOB = {
     "core/prestart.py": {"This job already has today's Pre-Start"},
-    "core/projects_ui.py": {"job", "Standalone jobs", "**Standalone jobs**", "incl. {x} of jobs", "Jobs",
+    "core/projects_ui.py": {"job", "Standalone jobs", "**Standalone jobs**", "+ {n} h in jobs", "incl. {x} of jobs", "Jobs",
                             ":material/info: Rounded to whole dollars. Exact: purchases {c} + labour {m} + jobs {j} = "
                             "{tot}.",
                             "{n} job(s) with no price add nothing to the profit until you set it (open the job).",
@@ -108,6 +108,8 @@ SOLO_JOB = {
     "core/roster_ui.py": {":material/handyman: Jobs", ":material/add: New job here",
                           "No job types yet (Delivery, Cages, Scaffolding…).",
                           "That day is already past: plan the job from today on."},
+    # v773 · archivar un cliente cuenta también sus TRABAJOS sin acabar (JOB-####)
+    "core/clientes.py": {"{n} job(s) not finished"},
     "core/timeclock_ui.py": {":material/badge: This job requires certificates you don't meet: {x}. Tell the office "
                              "before doing that work.",
                              ":material/pause_circle: This job is on hold: these hours go to a paused job.",

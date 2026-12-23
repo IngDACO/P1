@@ -82,9 +82,10 @@ ROTURAS = [
        '        _plat, _plng = location_ui.to_float(prj.get("Lat")), location_ui.to_float(prj.get("Lng"))\n')]),
     ("⚠️ guardar Data ignora la dirección confirmada", PU,
      [('            "Location": _ubic,\n', '            "Location": prj.get("Location", ""),\n')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("guardar Data no escribe el pin", PU,
-     [('            "Lat": "" if _plat is None else _plat,\n'
-       '            "Lng": "" if _plng is None else _plng,\n        })\n', "        })\n")]),
+     [('                "Lat": "" if _plat is None else _plat,\n                "Lng": "" if _plng is None else _plng,\n            })\n',
+       '            })\n')]),
     ("el desplegable de la dirección pierde la condición en su clave", PU,
      [('expanded=_sin_pin, key=f"exp_eloc_ubic_{pid}_{_sin_pin}"):',
        'expanded=_sin_pin, key=f"exp_eloc_ubic_{pid}"):')], "verif_v547"),

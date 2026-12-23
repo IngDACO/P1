@@ -561,7 +561,7 @@ def _preparar_ausencia(entrada, ctx) -> dict:
         raise _Negado(str(_err))
     _n = len(AU.dias_del_rango(d0, d1, findes))
     motivo = str(entrada.get("reason") or "").strip()
-    _ex = AU.exceso(ctx["grupo"], ctx["usuario"], tipo, _n)
+    _ex = AU.exceso(ctx["grupo"], ctx["usuario"], tipo, AU.dias_del_rango(d0, d1, findes))
     _lineas = [t("{a} to {b} · {n} day(s)", a=dmy(d0), b=dmy(d1), n=_n)]
     if motivo:
         _lineas.append(motivo)
@@ -959,6 +959,7 @@ def _dinero(entrada, ctx) -> dict:
     if not d0 or not d1 or d1 < d0:
         raise _Negado("The period needs valid YYYY-MM-DD dates, with «to» on or after «from».")
     p = F.pnl(g, d0, d1)
+    _hoy = F.pnl(g)             # ⚠️ v774 · IAS-07: lo que nos deben y lo que debemos es un saldo a HOY, como en la pantalla
     rent = F.group_profitability(g)
     _filas = sorted(rent["rows"], key=lambda x: _num(x.get("ganancia")))
     _nombres = {str(o.get("ID", "")): o.get("Name", "") for o in _mis_obras(ctx)}
@@ -974,12 +975,15 @@ def _dinero(entrada, ctx) -> dict:
             # v663 · «invoiced» lleva el impuesto; el ingreso y el beneficio van SIN él (el GST es del ATO)
             "profit_and_loss": {"invoiced_incl_tax": p["facturado"], "income_ex_tax": p.get("ingresos", p["facturado"]),
                                 "tax_collected_owed_to_tax_office": p.get("impuesto", 0.0),
-                                "collected": p["cobrado"], "to_collect": p["por_cobrar"], "overdue": p["vencido"],
+                                "collected": p["cobrado"],
                                 "payroll_cost": p["costo_nomina"], "purchases": p["compras"], "total_cost": p["costo_total"],
                                 # v765 · D4: las compras sin el GST de sus recibos (como el exporte contable)
                                 "purchases_ex_tax": bool(p.get("compras_sin_gst")),
                                 "purchases_incl_tax": p.get("compras_bruto", p["compras"]),
-                                "profit_ex_tax": p["ganancia"], "payroll_to_pay": p["por_pagar"]},
+                                "profit_ex_tax": p["ganancia"]},
+            # ⚠️ v774 · IAS-07: salían del periodo pedido (este mes): con una factura vencida del mes pasado decía 0
+            "balances_today_all_invoices": {"to_collect": _hoy["por_cobrar"], "overdue": _hoy["vencido"],
+                                            "payroll_to_pay": _hoy["por_pagar"]},
             "all_time_estimate": rent["totales"],
             # v727 · los trabajos aislados, aparte (precio contra coste); el total del grupo, obras + ellos
             "standalone_jobs_estimate": rent.get("totales_trabajos"),
@@ -1154,10 +1158,13 @@ def _preparar_decision_ausencia(entrada, ctx) -> dict:
     avisos = []
     if aprobar:
         # Lo que la tarjeta de Absences enseña ANTES de aprobar: el saldo que queda y las obras que pierde
-        s = AU.saldo(g, usuario, str(r.get("Type", "")))
-        if not s["ilimitado"]:
-            _tras = s["restantes"] - _num(r.get("Days"))
-            lineas.append(t("Balance after this: {d} of {a} days.", d=f"{_tras:.0f}", a=f"{s['asignados']:.0f}"))
+        # v774 · HOR-05: en el año en que caen los días
+        for s in AU.por_periodo(g, usuario, str(r.get("Type", "")), AU.dias_del_rango(r.get("From"), r.get("To"), AU.incluye_findes(r))):
+            if s["ilimitado"]:
+                continue
+            _tras = s["restantes"] - s["dias"]
+            lineas.append(t("Balance after this: {d} of {a} days.", d=f"{_tras:.0f}", a=f"{s['asignados']:.0f}")
+                          + AU.anio_txt(s["periodo"], g))
             if _tras < 0:
                 avisos.append(t("This goes over their balance."))
         _chq = AU.choques(g, usuario, r.get("From"), r.get("To"))

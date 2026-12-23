@@ -229,10 +229,10 @@ with st.form(f"f_{g}", enter_to_submit=False):
         (_n_or, _mr[-600:]))
     _pay = fuente("core/payroll_ui.py")
     chk("H9: la vista previa suma las ausencias pagadas, de la MISMA función que `generar`",
-        "_AUP.horas_pagadas_grupo(grupo, desde, hasta)" in _pay and '"LeavePay"' in _pay
-        and 'horas.setdefault(_k, {"nombre"' in _pay)
+        # v774 · al día (GAS-17): la cuenta ENTERA (horas, tarifa y ausencias) sale de `payroll.calculo`
+        "horas = payroll.calculo(grupo, desde, hasta)" in _pay and '"LeavePay": v["aus_monto"]' in _pay)
     _gen = fuente("core/payroll.py")
-    chk("…(la que usa `generar`)", "horas_pagadas_grupo" in _gen)
+    chk("…(la que usa `generar`)", "previo = calculo(grupo, desde, hasta)" in _gen and "AU.horas_pagadas_dia(grupo, d0, d1)" in _gen)
     _do = seg(fuente("core/projects_ui.py"), "dia_olvidado_section")
     chk("H10: el día olvidado ANTES del inicio de la obra avisa (no bloquea)",
         # v727 · el día olvidado también va a un trabajo: el aviso ya no dice «This job»
@@ -242,7 +242,7 @@ with st.form(f"f_{g}", enter_to_submit=False):
     RE = r'''
 import streamlit as st
 from core import projects_ui as PU, projects as P, alerts, notify, auth
-P.update_project = lambda pid, campos: st.session_state.setdefault("_UPD", []).append(dict(campos)) or (True, "")  # v742 · CADUCADO: la real devuelve (ok, …) y ahora la app lo LEE (antes lo tiraba)
+P.update_project = lambda pid, campos, sobre=None: st.session_state.setdefault("_UPD", []).append(dict(campos)) or (True, "")  # v742 · CADUCADO: la real devuelve (ok, …) y ahora la app lo LEE (antes lo tiraba)
 alerts.notify_change = lambda pid, g, txt, quien, dest, nombre: st.session_state.setdefault("_AV", []).append(
     (txt, list(dest)))
 notify.notify_assignment = lambda u, info: {"email": True}
@@ -267,7 +267,8 @@ if _r:
         r = AppTest.from_string(RE, default_timeout=60)
         r.session_state["_GUARDAR"] = True
         r.session_state["_ROL"] = rol
-        r.session_state["_PRJ"] = {"ID": "PRJ-T", "ManualStatus": prev, "InductionLinks": ""}
+        r.session_state["_PRJ"] = {"ID": "PRJ-T", "ManualStatus": prev, "InductionLinks": "",
+                                   "FieldAssigned": "campo000;helper1"}         # v771: la cuadrilla de ahora sale de la obra
         r.session_state["_CAMPOS"] = {"ManualStatus": nuevo}
         r.session_state["_CTX"] = dict(_ctx)
         r.run()

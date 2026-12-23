@@ -186,9 +186,9 @@ ROTURAS = [
     ("⚠️ el arreglo tentador: renombrar la CLAVE de la columna del Caso 2 (el calculo ya no la lee)",
      RCU, [('        cols_expected = ["Riel"] + [f"Elevador {i+1}" for i in range(n)]',
             '        cols_expected = ["Riel"] + [f"Lift {i+1}" for i in range(n)]'),
-           # v730 · re-anclada: la matriz nace en «» (vacía), no en 0.0
-           ('                                 **{f"Elevador {i+1}": [""] * 4 for i in range(n)}})',
-            '                                 **{f"Lift {i+1}": [""] * 4 for i in range(n)}})')]),
+           # v771 · re-anclada: cada columna nace con lo medido en SU ascensor (`_prev`, por el nombre)
+           ('**{f"Elevador {i+1}": _prev[i] for i in range(n)}})',
+            '**{f"Lift {i+1}": _prev[i] for i in range(n)}})')]),
 
     # v753 · re-anclada: los rótulos salen de `_filas_n` (el nombre del plano o «Lift N», #36/#40); la misma rotura
     ("las filas de la tabla de BSR de Plomada vuelven a «Elevador N»",

@@ -27,8 +27,10 @@ ROTURAS = [
     ("…o sin HQ/HGP vuelve a calcular", BE,
      [('        _faltan = [x for x, val in (("HQ", hq), ("HGP", hgp)) if medida(val) <= 0]\n',
        "        _faltan = []\n")]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ los resultados viejos vuelven a pasar por buenos", BE,
-     [('    _vig = est.get("firma") == _ahora\n', "    _vig = True\n")]),
+     [('    _vig = est.get("firma") == _ahora and _nom == list(_lifts)',
+       '    _vig = True')]),
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("…o se calcula sin guardar su huella (nunca vigente)", BE,
      [('                                    "hgp": hgp, "hq": hq, "firma": _ahora, "nombres": list(_lifts)}\n',
@@ -76,9 +78,10 @@ ROTURAS = [
        '                  "calculate again.", x=_reab))\n',
        '        st.info(f":material/replay: Reopened calculation **{_reab}**. Adjust whatever you need and calculate again.")\n')]),
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ «Elevator» vuelve al diagrama", BL,
-     [('    return str(nombres[n - 1]) if 0 < n <= len(nombres) else _d("Lift {n}", n=n)',
-       '    return str(nombres[n - 1]) if 0 < n <= len(nombres) else _d("Elevator") + f" {n}"')]),
+     [('    return ascensores.rotulo(nombres, n - 1, _d) if n > 0 else',
+       '    return _d("Elevator") + f" {n}" if n > 0 else')]),
     ("⚠️ el nombre vuelve sin medir ni escapar en el diagrama", BL,
      [("{texto_svg.cabe(proyecto, VW - 36, 9, True)}", "{proyecto}")]),
     ("una herramienta vuelve a su selector de plano sin `t()`", "core/rail_cut_ui.py",

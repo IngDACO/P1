@@ -212,7 +212,7 @@ _claves = [n for n in ast.walk(_det) if isinstance(n, ast.Constant)
 ck("«Responsable» aparece en los TRES puntos (fila, config, relectura)",
    len(_claves) >= 3, True)
 ck("la relectura devuelve el campo que la hoja entiende",
-   "'Owner': _login_de.get(" in _sdet, True)
+   "('Owner', lambda v: _login_de.get(" in _sdet, True)          # v771 · en el mapa columna → (campo, cómo se convierte)
 ck("...y las opciones salen de la gente asignada a la obra",
    "_asig_now" in _sdet and "_op_lbl" in _sdet, True)
 

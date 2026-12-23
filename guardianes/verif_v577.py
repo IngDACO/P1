@@ -63,7 +63,7 @@ _FIL = [
 ]
 _o = {n: getattr(TC, n) for n in ("_cached_records", "mapa_nombres", "_ids_internos", "clave_de",
                                   "_row_segmentos", "_tipo_of", "pid_of", "_nombre_actual")}
-_oa = {n: getattr(auth, n) for n in ("rate_map", "claves_conocidas")}
+_oa = {n: getattr(auth, n) for n in ("rate_map", "claves_conocidas", "tarifas")}
 try:
     # ⚠️ el nombre sale de la columna «Project» de la fila (`_nombre_actual(pid, r["Project"])`):
     # sin ella la 1ª vuelta lo daba todo por «(no project)» — era la SONDA.
@@ -76,6 +76,8 @@ try:
     TC.pid_of = lambda r: r["_f"][2]
     TC._nombre_actual = lambda pid, nom: nom
     auth.rate_map = lambda g: {"ana": 40.0}
+    from dobles_nomina import tarifas as _tt
+    auth.tarifas = _tt(auth)                        # v774 · cada hora, a la tarifa de su día
     auth.claves_conocidas = lambda: {"ana"}
     _r = TC.group_hours("G", days=None)
     _a = _r[0] if _r else {}
@@ -101,6 +103,8 @@ finally:
 
 # ══════════════════════════════════════════════════════════════════════════════
 from streamlit.testing.v1 import AppTest                                    # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import toca                                        # noqa: E402  v771: la clave lleva las filas
 
 CAB = r'''
 import sys
@@ -325,7 +329,7 @@ _dfs = [n for n in ast.walk(_rgh) if isinstance(n, ast.Call) and ast.unparse(n.f
 chk("⚠️ las TRES tablas con `single-cell` (un toque abre)",
     len(_dfs) == 3 and all(any(k.arg == "selection_mode" and ast.unparse(k.value) == "'single-cell'"
                                for k in d.keywords) for d in _dfs), len(_dfs))
-at = _app(pre={"gh_tbl_0": {"selection": {"rows": [], "columns": [], "cells": [(2, "Shift (h)")]}}})
+at = toca(_app(), "gh_tbl_0", 2, "Shift (h)")
 chk("⚠️ un toque en la 3ª fila abre la ficha de ESA persona en Users",
     _ss(at, "gp_fichasel") == "Bob (bob)"
     and _ss(at, "_admin_nav_pending") == ("planificacion", "👷 Usuarios"), _ss(at, "gp_fichasel"))
@@ -340,15 +344,15 @@ _vp = list(_dp.value["Proyecto"]) if _dp is not None else []
 chk("⚠️ dos obras con el mismo nombre, SEPARADAS y con su ID (mayor primero)",
     _vp == ["Torre (PRJ-1)", "Viejo", "Torre (PRJ-2)", "Oficina"], _vp)
 chk("…con su peso en barra (ProgressColumn)", '"progress"' in json.dumps(_cols(_dp)).lower(), "")
-at = _app(pre={"gh_ptbl_0": {"selection": {"rows": [], "columns": [], "cells": [(2, "Horas")]}}})
+at = toca(_app(), "gh_ptbl_0", 2, "Horas")
 chk("⚠️ tocar «Torre (PRJ-2)» abre ESA obra (no la otra Torre)",
     _ss(at, "_prjsel_pending") == "PRJ-2"
     and _ss(at, "_admin_nav_pending") == ("proyectos", "📊 Proyectos"), _ss(at, "_prjsel_pending"))
-at = _app(pre={"gh_ptbl_0": {"selection": {"rows": [], "columns": [], "cells": [(3, "Proyecto")]}}})
+at = toca(_app(), "gh_ptbl_0", 3, "Proyecto")
 chk("⚠️ tocar una LOCALIZACIÓN la abre en Locations (no en la cartera)",
     _ss(at, "_loc_open") == "LOC-1" and _ss(at, "_prjsel_pending") is None
     and _ss(at, "_admin_nav_pending") == ("proyectos", "🏢 Localizaciones"), _ss(at, "_loc_open"))
-at = _app(pre={"gh_ptbl_0": {"selection": {"rows": [], "columns": [], "cells": [(1, "Proyecto")]}}})
+at = toca(_app(), "gh_ptbl_0", 1, "Proyecto")
 chk("una fila vieja sin ID no lleva a ninguna parte (y no reabre: otra clave)",
     _ss(at, "_admin_nav_pending") is None and _ss(at, "_gh_ptbl_gen") == 1, _ss(at, "_admin_nav_pending"))
 
@@ -372,11 +376,11 @@ chk("la persona de la matriz, con el mismo ancho", (_cm.get("Persona") or {}).ge
 chk("…y las obras por ID (las dos Torre, en columnas distintas)",
     _dm is not None and "Torre (PRJ-1)" in _dm.value.columns and "Torre (PRJ-2)" in _dm.value.columns,
     list(_dm.value.columns) if _dm is not None else None)
-at = _app(pre={"gh_mtbl_0": {"selection": {"rows": [], "columns": [], "cells": [(1, "Torre (PRJ-1)")]}}})
+at = toca(_app(), "gh_mtbl_0", 1, "Torre (PRJ-1)")
 chk("⚠️ tocar una celda abre ESA obra", _ss(at, "_prjsel_pending") == "PRJ-1", _ss(at, "_prjsel_pending"))
-at = _app(pre={"gh_mtbl_0": {"selection": {"rows": [], "columns": [], "cells": [(0, "Oficina")]}}})
+at = toca(_app(), "gh_mtbl_0", 0, "Oficina")
 chk("…la de una localización, en Locations", _ss(at, "_loc_open") == "LOC-1", _ss(at, "_loc_open"))
-at = _app(pre={"gh_mtbl_0": {"selection": {"rows": [], "columns": [], "cells": [(1, "Persona")]}}})
+at = toca(_app(), "gh_mtbl_0", 1, "Persona")
 chk("⚠️ tocar el NOMBRE abre la ficha de esa persona (la 2ª fila de la matriz es Bob: Cal no está)",
     _ss(at, "gp_fichasel") == "Bob (bob)"
     and _ss(at, "_admin_nav_pending") == ("planificacion", "👷 Usuarios"), _ss(at, "gp_fichasel"))

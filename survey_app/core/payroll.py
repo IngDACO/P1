@@ -19,7 +19,7 @@ import logging
 import streamlit as st
 
 from core import auth, clock, timeclock
-from core import columnas
+from core import columnas, pasada
 from core.num import col_letter as _col_letter, num as _num, parse_date as _parse_date
 
 from core.i18n import t
@@ -31,6 +31,8 @@ NOMINAS_HEADERS = [
     "ID", "Group", "User", "Name", "PeriodFrom", "PeriodTo",
     "Hours", "HourlyRate", "Base", "ConceptsJSON", "Net",
     "PaymentDate", "Status", "Note", "CreatedBy", "Created",
+    # v774 · GAS-05: los tramos si la tarifa cambió dentro del periodo (JSON; vacía = horas × tarifa). AL FINAL (v363)
+    "RateLines",
 ]
 _NCOL = {h: i + 1 for i, h in enumerate(NOMINAS_HEADERS)}
 TIPOS = ["devengo", "deduccion", "aporte"]
@@ -150,6 +152,7 @@ def ultimo_hasta(grupo: str):
     return max(_f) if _f else None
 
 
+@pasada.en_una                 # v774 · GAS-19
 def horas_sin_pagar(grupo: str) -> list:
     """Las horas fichadas DESPUÉS de generar la colilla de su periodo (v671, H15 del ciclo 2).
 
@@ -210,9 +213,111 @@ def horas_sin_pagar(grupo: str) -> list:
     return sorted(out, key=lambda x: (x["hasta"], x["nombre"]), reverse=True)
 
 
+SUPER_DEFECTO = 12.0          # v774 · GAS-12: el de Australia desde el 01/07/2025 (ATO); decía 11,5
+
+
+@pasada.en_una
+def ausencias_distintas(grupo: str) -> list:
+    """Los periodos ya generados cuya ausencia pagada NO es la de hoy (v774 · GAS-07/HOR-06): se registró, aprobó o canceló
+    después. `[{nid, usuario, nombre, desde, hasta, en, ahora, dif}]`; `dif` > 0 falta por pagar, < 0 se pagó de más.
+
+    ⚠️ Se DICE, no se ajusta solo (v766: una ausencia que la colilla no marca no se vuelve a pagar). El recorte por horas
+    fichadas ese día lo salda `horas_sin_pagar`."""
+    from core import ausencias as _AU
+    grupos, out, _por = {}, [], {}
+    for n in list_nominas(grupo):
+        k = (str(n.get("User", "")), str(n.get("PeriodFrom", "")), str(n.get("PeriodTo", "")))
+        grupos.setdefault(k, []).append(n)
+    _tardias = {(x["usuario"], x["desde"], x["hasta"]) for x in horas_sin_pagar(grupo)}
+    for (u, d, h), ns in grupos.items():
+        if (u, d, h) in _tardias:
+            continue
+        if (d, h) not in _por:
+            _por[(d, h)] = _AU.horas_pagadas_grupo(grupo, d, h)
+        ahora = round(_num((_por[(d, h)].get(u) or {}).get("horas")), 2)
+        en = round(sum(horas_ausencia(n) for n in ns), 2)
+        # una editada a mano (un devengo sin marca) no se puede comparar: solo si la colilla marca su ausencia, o no tiene
+        # ningún devengo más
+        if abs(ahora - en) < 0.01 or (en == 0 and any(str(c.get("tipo", "")).lower() == "devengo" for n in ns for c in conceptos_de(n))):
+            continue
+        out.append({"nid": str(ns[-1].get("ID", "")), "usuario": u, "nombre": str(ns[-1].get("Name", "") or u), "desde": d,
+                    "hasta": h, "en": en, "ahora": ahora, "dif": round(ahora - en, 2)})
+    return sorted(out, key=lambda x: (x["hasta"], x["nombre"]), reverse=True)
+
+
+@pasada.en_una
+def sin_colilla(grupo: str, max_periodos: int = 6) -> list:
+    """Quien tiene horas o ausencia pagada en un periodo YA generado y ninguna colilla (v774 · GAS-11): se quedó fuera (una
+    jornada abierta o de más de 16 h, sin tarifa) y al arreglarlo nada volvía a nombrarlo. `[{usuario, nombre, desde, hasta,
+    horas, aus_h}]`, de los últimos periodos."""
+    por = {}
+    for n in list_nominas(grupo):
+        por.setdefault((str(n.get("PeriodFrom", "")), str(n.get("PeriodTo", ""))), set()).add(str(n.get("User", "")))
+    out = []
+    for (d, h) in sorted(por, key=lambda x: x[1], reverse=True)[:max_periodos]:
+        for clave, x in calculo(grupo, d, h).items():
+            if clave in por[(d, h)] or (x["horas"] < 0.01 and x["aus_h"] < 0.01) or solapes_de(grupo, d, h).get(clave):
+                continue
+            out.append({"usuario": clave, "nombre": x["nombre"], "desde": d, "hasta": h, "horas": round(x["horas"], 2),
+                        "aus_h": x["aus_h"]})
+    return out
+
+
 def es_ausencia(c: dict) -> bool:
     """¿El concepto es la ausencia pagada (v430)? Lo marca `origen`, nunca el texto."""
     return str(c.get("tipo", "")).lower() == "devengo" and str(c.get("origen", "")) == "ausencia"
+
+
+def horas_txt(h) -> str:
+    """Las horas de la cuenta impresa: con dos decimales si son exactas, y si no con los que tienen (hasta cuatro)."""
+    x = round(_num(h), 4)
+    return f"{x:.2f}" if abs(x - round(x, 2)) < 5e-5 else f"{x:.4f}".rstrip("0")
+
+
+def tramos_de(n: dict) -> list:
+    """`[{horas, tarifa, desde, hasta}]` si la tarifa cambió dentro del periodo (v774 · GAS-05), o [] (una sola: horas × tarifa)."""
+    try:
+        x = json.loads(str((n or {}).get("RateLines", "") or "").strip() or "[]")
+        return [t_ for t_ in x if isinstance(t_, dict)] if isinstance(x, list) else []
+    except ValueError:
+        return []
+
+
+@pasada.en_una
+def calculo(grupo, desde, hasta) -> dict:
+    """Lo que toca pagar a cada persona en [desde, hasta], SIN escribir nada: la usan `generar` y la vista previa.
+
+    `{clave: {nombre, horas (exactas), base, tarifa, tramos, aus_h, aus_monto, por_tipo, sin_tarifa}}`.
+    ⚠️ v774 · GAS-17: la vista previa multiplicaba las horas redondeadas ($360.96) y la colilla las exactas ($360.80): ahora es la
+    misma cuenta. GAS-05: cada hora (y cada día de ausencia pagada), a la tarifa de su día; `tarifa` es la media si hubo dos, y
+    `tramos` lo cuenta. Solo jornadas CERRADAS (v663)."""
+    from core import ausencias as AU
+    d0, d1 = _parse_date(desde), _parse_date(hasta)
+    dias = timeclock.horas_por_usuario_dia(grupo, d0, d1, solo_cerradas=True, exactas=True)
+    nombres = {k: v["nombre"] for k, v in timeclock.horas_por_usuario_rango(grupo, d0, d1, solo_cerradas=True).items()}
+    aus = AU.horas_pagadas_dia(grupo, d0, d1) or {}
+    tf = auth.tarifas(grupo)
+    out = {}
+    for clave in sorted(set(dias) | set(aus)):
+        a = aus.get(clave) or {}
+        segs = sorted((dias.get(clave) or {}).items())
+        tr = tf.por_tarifa(clave, segs)
+        h = sum(x for _d, x in segs)
+        # una sola tarifa: horas exactas × tarifa, redondeado UNA vez (v766, AYL05)
+        base = round(sum(r * x for r, x, _a, _b in tr), 2)
+        aus_segs = [(d, sum(_num(v) for v in porh.values())) for d, porh in (a.get("dias") or {}).items()]
+        aus_segs = [(d, x) for d, x in aus_segs if x > 0]
+        aus_h = round(sum(x for _d, x in aus_segs), 2)
+        _dias = [d for d, _x in segs] + [d for d, _x in aus_segs]
+        _rs = {tf.en(clave, d) for d in _dias}
+        out[clave] = {
+            "nombre": nombres.get(clave) or str(a.get("nombre") or clave), "horas": h, "base": base,
+            "tarifa": (next(iter(_rs)) if len(_rs) == 1 else round(base / h, 4) if h > 0 else tf.en(clave, d1)),
+            "tramos": ([{"horas": round(x, 4), "tarifa": r, "desde": p.isoformat(), "hasta": u.isoformat()}
+                        for r, x, p, u in tr] if len(tr) > 1 else []),
+            "aus_h": aus_h, "aus_monto": round(tf.importe(clave, aus_segs), 2), "por_tipo": dict(a.get("por_tipo") or {}),
+            "recortados": list(a.get("recortados") or []), "sin_tarifa": bool(_rs) and min(_rs) <= 0}
+    return out
 
 
 def horas_ausencia(n: dict) -> float:
@@ -315,7 +420,7 @@ def _pcts(n: dict) -> tuple:
     sup = ret = 0.0
     for c in con:
         if es_super(c):
-            sup = _num(c["pct"]) if "pct" in c else _pct_de(c.get("monto"), bruto, _def("DefaultSuper", 11.5),
+            sup = _num(c["pct"]) if "pct" in c else _pct_de(c.get("monto"), bruto, _def("DefaultSuper", SUPER_DEFECTO),
                                                               _pct_lote(n, es_super))
         elif es_retencion(c):
             ret = _num(c["pct"]) if "pct" in c else _pct_de(c.get("monto"), bruto, _def("DefaultWithholding", 0.0),
@@ -340,6 +445,11 @@ def _recortar_ausencia(con: list, aus_h: float, tarifa: float) -> float:
         c["concepto"] = _re.sub(r" — [0-9.]+ h$", "", str(c.get("concepto", ""))) + f" — {nuevas:g} h"
         quedan = round(quedan - quita, 4)
     return round(aus_h - quedan, 4)
+
+
+def _ausencia_que_resta(h: float, tarifa: float) -> dict:
+    return {"concepto": f"Paid absence replaced by clocked hours — -{h:g} h", "tipo": "devengo",
+            "monto": -round(h * tarifa, 2), "origen": "ausencia", "horas": -h}
 
 
 def saldar_horas(nid: str, horas, creado_por: str = "", aus_horas=0.0, en_colilla=None) -> tuple:
@@ -378,8 +488,15 @@ def saldar_horas(nid: str, horas, creado_por: str = "", aus_horas=0.0, en_colill
         if str(n.get("Status", "")).lower() != "pagada":
             con = conceptos_de(n)
             quitadas = _recortar_ausencia(con, aus_h, tarifa) if aus_h > 0 else 0.0
+            if aus_h - quitadas > 0.005:
+                # ⚠️ v774 · GAS-08: la ausencia la pagó OTRA colilla del periodo (esta es un ajuste): lo que falte por quitar va
+                # restando, como en una pagada. Si no, el segundo pago tardío del mismo día pagaba ese día dos veces
+                _q = round(aus_h - quitadas, 4)
+                con.append(_ausencia_que_resta(_q, tarifa))
+                quitadas = aus_h
             _horas_nuevas = round(_num(n.get("Hours")) + h, 4)
-            base = round(_horas_nuevas * tarifa, 2)
+            # v774 · con dos tarifas en el periodo, `tarifa` es la media: a lo que ya tenía se le suma lo nuevo
+            base = round(_num(n.get("Base")) + h * tarifa, 2) if tramos_de(n) else round(_horas_nuevas * tarifa, 2)
             bruto = base + sum(_num(c.get("monto")) for c in con if str(c.get("tipo", "")).lower() == "devengo")
             for c in con:
                 if es_super(c):
@@ -396,6 +513,10 @@ def saldar_horas(nid: str, horas, creado_por: str = "", aus_horas=0.0, en_colill
                     {"range": f"{_col_letter(_NCOL['ConceptsJSON'])}{row}",
                      "values": [[json.dumps(con, ensure_ascii=False)]]},
                     {"range": f"{_col_letter(_NCOL['Net'])}{row}", "values": [[str(neto(base, con))]]},
+                    # v774 · con dos tarifas, lo añadido es un renglón más de su cuenta
+                    *([{"range": f"{_col_letter(_NCOL['RateLines'])}{row}", "values": [[json.dumps(tramos_de(n) + [
+                        {"horas": h, "tarifa": tarifa, "desde": str(n.get("PeriodFrom", "")),
+                         "hasta": str(n.get("PeriodTo", ""))}])]]}] if tramos_de(n) else []),
                 ], value_input_option="RAW")
             except Exception as e:
                 return False, str(e)
@@ -409,13 +530,14 @@ def saldar_horas(nid: str, horas, creado_por: str = "", aus_horas=0.0, en_colill
         con = []
         if aus_h > 0:
             # en el ajuste, la ausencia ya pagada que esas horas reemplazan va RESTANDO (un devengo negativo)
-            con.append({"concepto": f"Paid absence replaced by clocked hours — -{aus_h:g} h", "tipo": "devengo",
-                        "monto": -round(aus_h * tarifa, 2), "origen": "ausencia", "horas": -aus_h})
+            con.append(_ausencia_que_resta(aus_h, tarifa))
         bruto = round(base + sum(_num(c.get("monto")) for c in con), 2)
-        if ret_pct > 0 and _redondeo(bruto * ret_pct / 100.0) != 0:
+        # ⚠️ v774 · GAS-08: el super y la retención van SIEMPRE con su %, aunque hoy sean $0: un ajuste a $0 los perdía, y la
+        # hora que se le añadía después iba «super 0% · withholding 0%»
+        if ret_pct > 0:
             con.append({"concepto": "Income tax withheld (PAYG)", "tipo": "deduccion",
                         "monto": _redondeo(bruto * ret_pct / 100.0), "pct": ret_pct})
-        if sup_pct > 0 and _redondeo(bruto * sup_pct / 100.0) != 0:
+        if sup_pct > 0:
             con.append({"concepto": "Superannuation", "tipo": "aporte",
                         "monto": _redondeo(bruto * sup_pct / 100.0), "pct": sup_pct})
         try:
@@ -426,8 +548,8 @@ def saldar_horas(nid: str, horas, creado_por: str = "", aus_horas=0.0, en_colill
             w.append_rows([[nuevo, str(n.get("Group", "")), str(n.get("User", "")), str(n.get("Name", "")),
                             str(n.get("PeriodFrom", "")), str(n.get("PeriodTo", "")), str(h), str(tarifa), str(base),
                             json.dumps(con, ensure_ascii=False), str(neto(base, con)), "", "emitida",
-                            f"Adjustment to {nid}: hours clocked after it was paid", str(creado_por or ""),
-                            clock.now().strftime("%Y-%m-%d %H:%M:%S")]], value_input_option="RAW")
+                            f"{NOTA_AJUSTE}{nid}: hours clocked after it was paid", str(creado_por or ""),
+                            clock.now().strftime("%Y-%m-%d %H:%M:%S"), ""]], value_input_option="RAW")
         except Exception as e:
             return False, str(e)
         _invalidate()
@@ -437,6 +559,20 @@ def saldar_horas(nid: str, horas, creado_por: str = "", aus_horas=0.0, en_colill
                            m=f"${neto(base, con):,.2f}", p=_pcts_txt)
         return True, t("Adjustment payslip {n} created for {h} h ({x} was already paid) · {p}.", n=nuevo, h=f"{h:.2f}",
                        x=nid, p=_pcts_txt)
+
+
+NOTA_AJUSTE = "Adjustment to "
+
+
+def ajusta_a(n: dict) -> str:
+    """El ID de la colilla que ajusta (v671), o "" si no es de ajuste."""
+    x = str((n or {}).get("Note", "") or "")
+    return x[len(NOTA_AJUSTE):].split(":")[0].strip() if x.startswith(NOTA_AJUSTE) else ""
+
+
+def ajustes_de(nid: str, grupo: str) -> list:
+    """Los IDs de las colillas de ajuste VIVAS de esa (v774 · GAS-09)."""
+    return [str(x.get("ID", "")) for x in list_nominas(grupo) if ajusta_a(x) == str(nid)]
 
 
 def horas_en_colillas(n: dict) -> float:
@@ -517,8 +653,10 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
     d_iso, h_iso = str(desde), str(hasta)
     # ⚠️ v663 · solo jornadas CERRADAS: una abierta contaba «hasta ahora» y lo que siguiera
     # después de generar ya no entraba en ninguna colilla. Se nombra a quién se deja fuera.
-    horas = timeclock.horas_por_usuario_rango(grupo, desde, hasta, solo_cerradas=True)
-    abiertas = sorted(timeclock.jornadas_abiertas(grupo, desde, hasta).values())
+    # ⚠️ v774 · HOR-02/GAS-16: fuera de VERDAD, también si tiene otras cerradas: se le hacía la colilla sin ese día, el aviso
+    # decía «quedó fuera, genera otra vez», y al regenerar se omitía («already existed»). Cerrada, entra en el mismo periodo.
+    _abiertas = timeclock.jornadas_abiertas(grupo, desde, hasta)
+    abiertas = sorted(_abiertas.values())
     # ⚠️ v671 · quien tiene en el periodo una jornada CERRADA imposible (más de 16 h) queda FUERA hasta arreglarla
     # (H27 del ciclo 2: 71.95 h de un olvido se habrían pagado como trabajadas). Se dice a quién y por qué.
     largas = {}
@@ -529,7 +667,6 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
         raise
     except Exception as e:
         logger.warning("payroll.generar: no se pudieron mirar las jornadas largas: %s", e)
-    rates = auth.rate_map(grupo)
     # ⚠️ v347: las ANULADAS no bloquean. Antes se contaban como existentes, así que
     # **no había forma de reemitir el periodo de nadie**: anulabas la nómina mal hecha
     # y al regenerar decía «omitidas: 1» y no creaba nada. Si se puede deshacer, tiene
@@ -542,8 +679,15 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
     # periodos que se solapaban, generados por dos personas a la vez).
     with hojas.cerrojo(w):
         _invalidate()
+        _todas = list_nominas(grupo, incluir_anuladas=True)
+        _vivas = [f for f in _todas if str(f.get("Status", "")).lower() != "anulada"]
         existentes = {(str(f.get("User", "")), str(f.get("PeriodFrom", "")), str(f.get("PeriodTo", "")))
-                      for f in list_nominas(grupo)}
+                      for f in _vivas}
+        # v774 · GAS-09: las de AJUSTE cuya original está anulada: tapan el periodo, y se dice cuál hay que anular
+        _anul = {str(f.get("ID", "")) for f in _todas if str(f.get("Status", "")).lower() == "anulada"}
+        _sueltas = {(str(f.get("User", "")), str(f.get("PeriodFrom", "")), str(f.get("PeriodTo", ""))): f
+                    for f in _vivas if ajusta_a(f) in _anul}
+        ajustes_sueltos = []
 
         # ⚠️ v364: el salto de duplicados de arriba compara la TERNA EXACTA, así que un
         # periodo que SOLAPA con otro ya emitido pasaba sin que nada avisara — y esas horas
@@ -559,22 +703,14 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
         # significaba pagarle $0 esa quincena — y si estuvo fuera el periodo ENTERO, ni
         # siquiera aparecía en `horas`, así que **no se le generaba nómina en absoluto**.
         # Por eso las claves se unen abajo en vez de recorrer solo lo fichado.
-        aus = {}
-        try:
-            from core import ausencias as AU
-            aus = AU.horas_pagadas_grupo(grupo, desde, hasta)
-        except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
-            raise
-        except Exception as e:
-            # Best-effort: un fallo CALCULANDO las ausencias no impide pagar lo trabajado (no poder LEERLAS, sí: v769,
-            # quien estaba de vacaciones salía con 0 $ o sin colilla, y el periodo quedaba como ya generado)
-            logger.warning("payroll.generar: no se pudieron leer las ausencias: %s", e)
+        # v774 · la cuenta entera (horas, tarifa de cada día y ausencias), de la MISMA función que la vista previa
+        previo = calculo(grupo, desde, hasta)
 
         # v432: días en que la ausencia se recortó porque además se fichó. Se informan
         # para que el ajuste NO sea silencioso (ver `ausencias.horas_pagadas_grupo`).
         recortes = []
-        for _k, _v in (aus or {}).items():
-            for _r in _v.get("recortados", []):
+        for _k, _v in previo.items():
+            for _r in _v["recortados"]:
                 recortes.append({"nombre": _v.get("nombre") or _k, "usuario": _k,
                                  "fecha": str(_r["fecha"]), "fichadas": _r["fichadas"],
                                  "pagadas": _r["pagadas"]})
@@ -585,13 +721,16 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
             base_num = _max_num()
         except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
             return {"error": hojas.aviso_sin_ids()}
-        for clave in sorted(set(horas) | set(aus)):
-            info = horas.get(clave) or {
-                "horas": 0.0,
-                "nombre": str((aus.get(clave) or {}).get("nombre") or clave)}
+        for clave, info in sorted(previo.items()):
             if (clave, d_iso, h_iso) in existentes:
-                omitidas += 1
+                _aj = _sueltas.get((clave, d_iso, h_iso))
+                if _aj:
+                    ajustes_sueltos.append({"nombre": info["nombre"], "id": str(_aj.get("ID", "")), "de": ajusta_a(_aj)})
+                else:
+                    omitidas += 1
                 continue
+            if clave in _abiertas:
+                continue                      # ya está en `abiertas`, con su nombre
             if clave in largas:
                 _j = largas[clave]
                 fuera_largas.append(f"{_j['nombre']} ({_j['horas']:.2f} h, {_j['entrada'][8:10]}/{_j['entrada'][5:7]})")
@@ -605,30 +744,29 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
                     solapadas.append({"nombre": s["nombre"], "usuario": clave,
                                       "id": s["id"], "desde": s["desde"], "hasta": s["hasta"]})
                 continue
-            tarifa = _num(rates.get(clave, 0))
-            if tarifa <= 0:
+            tarifa = _num(info["tarifa"])
+            if info["sin_tarifa"]:
                 # ⚠️ v346: se SALTA, no se crea con $0 (ver el docstring).
                 sin_tarifa.append((str(info.get("nombre") or clave), clave))
                 continue
             # ⚠️ v766 · Codex AYL05: el dinero de las horas EXACTAS (sin redondear), redondeado una vez: 451 min a 48 $/h
             # son 360.80 (con 7.52 h, 360.96). `Hours` guarda 4 decimales para que horas × tarifa = base.
-            _exactas = _num(info.get("exactas", info["horas"]))
-            base = round(_exactas * tarifa, 2)
+            _exactas, base = info["horas"], info["base"]
             conceptos = []
 
             # ⚠️ v430: la ausencia pagada va como DEVENGO, **no sumada a `Base`**. `Base` y
             # la columna `Horas` son «lo trabajado», y es contra eso que `conciliacion_mo`
             # (v313) contrasta la jornada fichada: meterlo dentro haría que cada vacación
             # aprobada apareciera como un descuadre («sin explicar») que no existe.
-            _a = aus.get(clave) or {}
-            _ah = _num(_a.get("horas"))
-            monto_aus = round(_ah * tarifa, 2) if _ah > 0 else 0.0
+            _ah, monto_aus = info["aus_h"], info["aus_monto"]
+            if base <= 0 and monto_aus <= 0:
+                continue                      # v774 · HOR-02: una colilla de $0 no se hace (v346)
             if monto_aus > 0:
                 from core import ausencias as _AU
                 conceptos.append({
                     # ⚠️ En idioma BASE, sin `t()`: es el concepto de la COLILLA, que se
                     # imprime y se guarda en la hoja — un documento, no una pantalla (v436).
-                    "concepto": (_AU.etiqueta_ausencias(_a.get("por_tipo"))
+                    "concepto": (_AU.etiqueta_ausencias(info["por_tipo"])
                                  or "Paid absence") + f" — {_ah:g} h",
                     "tipo": "devengo", "monto": monto_aus, "origen": "ausencia", "horas": _ah})   # v766 · sus horas
 
@@ -654,6 +792,7 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
                 json.dumps(conceptos, ensure_ascii=False), str(nt),
                 "", "emitida", "", str(creado_por or ""),
                 clock.now().strftime("%Y-%m-%d %H:%M:%S"),
+                json.dumps(info["tramos"]) if info["tramos"] else "",          # v774 · GAS-05
             ])
             creadas += 1
         if rows:
@@ -672,7 +811,7 @@ def generar(grupo, desde, hasta, super_pct=0.0, ret_pct=0.0, creado_por="") -> d
         _veces[nom] = _veces.get(nom, 0) + 1
     st_txt = [f"{nom} ({clave})" if _veces[nom] > 1 else nom for nom, clave in sin_tarifa]
     return {"creadas": creadas, "omitidas": omitidas, "sin_tarifa": st_txt, "abiertas": abiertas,
-            "solapadas": solapadas, "recortes": recortes, "largas": fuera_largas}
+            "solapadas": solapadas, "recortes": recortes, "largas": fuera_largas, "ajustes_sueltos": ajustes_sueltos}
 
 
 def _find_row(w, nid):
@@ -754,6 +893,12 @@ def anular(nid: str) -> tuple:
     # pagado sin que nadie lo note. Primero se deshace el pago (la pantalla lo dice).
     if str((get_nomina(nid) or {}).get("Status", "")).lower() == "pagada":
         return False, t("A paid payslip cannot be voided: undo the payment first.")
+    # ⚠️ v774 · GAS-09: con una de ajuste viva, el periodo no se puede volver a generar («already existed») y se perdía su
+    # ausencia pagada: primero la de ajuste
+    _aj = ajustes_de(nid, str((get_nomina(nid) or {}).get("Group", "")))
+    if _aj:
+        return False, t("It has an adjustment payslip ({l}): void that one first, or this period could not be generated "
+                        "again.", l=", ".join(_aj))
     try:
         w.update_cell(row, _NCOL["Status"], "anulada")
     except Exception as e:

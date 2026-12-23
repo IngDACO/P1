@@ -106,6 +106,8 @@ finally:
         setattr(P, n, f)
 
 from streamlit.testing.v1 import AppTest                                    # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import toca                                        # noqa: E402  v771: la clave lleva las filas
 
 CAB = r'''
 import streamlit as st
@@ -274,11 +276,11 @@ _dfs = [n for n in ast.walk(_rge) if isinstance(n, ast.Call) and ast.unparse(n.f
 chk("⚠️ las DOS tablas con `single-cell` (un toque abre; antes casilla + «Open»)",
     len(_dfs) == 2 and all(any(k.arg == "selection_mode" and ast.unparse(k.value) == "'single-cell'"
                                for k in d.keywords) for d in _dfs))
-at = _app(pre={"ge_tbl_0": {"selection": {"rows": [], "columns": [], "cells": [(2, "Costo")]}}})
+at = toca(_app(), "ge_tbl_0", 2, "Costo")
 chk("⚠️ una celda de la 3ª fila abre ESA obra en Costs",
     at.session_state["_prjsel_pending"] == "PRJ-3" and at.session_state["_prj_sec_pending"] == "💰 Costos"
     and at.session_state["_ge_tbl_gen"] == 1 if "_prjsel_pending" in at.session_state else False)
-at = _app(pre={"ge_sin_0": {"selection": {"rows": [], "columns": [], "cells": [(0, "Proyecto")]}}})
+at = toca(_app(), "ge_sin_0", 0, "Proyecto")
 chk("⚠️ en la de SIN presupuesto, la obra se abre en Data (para ponérselo)",
     at.session_state["_prjsel_pending"] == "PRJ-5" and at.session_state["_prj_sec_pending"] == "✏️ Datos"
     if "_prjsel_pending" in at.session_state else False)

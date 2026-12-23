@@ -79,7 +79,7 @@ ROTURAS = [
      [(""""superseded_by": CO.sustituida_por(r, _cors)}""", """"superseded_by": ""}""")]),
     # ── Lo que enseña la tarjeta ──
     ("⚠️ el saldo de antes, no el que queda", T,
-     [("""            _tras = s["restantes"] - _num(r.get("Days"))\n""", """            _tras = s["restantes"]\n""")]),
+     [('            _tras = s["restantes"] - s["dias"]\n', '            _tras = s["restantes"]\n')]),
     ("⚠️ sin avisar de que se pasa del saldo", T,
      [("""            if _tras < 0:\n                avisos.append(t("This goes over their balance."))\n""", "")]),
     ("⚠️ sin las obras que pierde", T,

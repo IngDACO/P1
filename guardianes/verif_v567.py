@@ -49,6 +49,8 @@ chk("⚠️ …y el `<span>` flex que encogía, estirado",
     '[class*="st-key-cpxkpi_"]button>div>span{flex:11auto;width:100%;justify-content:flex-start!important;}' in _c, "")
 
 from streamlit.testing.v1 import AppTest                                    # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_prueba import toca                                        # noqa: E402  v771: la clave lleva las filas
 
 CAB = r'''
 import datetime as dt
@@ -135,9 +137,8 @@ chk("⚠️ `single-cell`: un toque en la celda elige (con «single-row» hacía
     _kw.get("selection_mode") == "'single-cell'", _kw.get("selection_mode"))
 at = AppTest.from_string(CAB, default_timeout=90)
 at.session_state["_PRE"] = {"cpxseg_pnl_per": "Todo", "_pnl_tool": "prj",
-                            "pnl_prj_tbl_0": {"selection": {"rows": [], "columns": [],
-                                                            "cells": [(1, "Resultado")]}}}
-at.run()
+                            }
+toca(at.run(), "pnl_prj_tbl_0", 1, "Resultado")
 chk("⚠️ una CELDA de la 2ª fila abre ESA obra en Costs",
     at.session_state["_prjsel_pending"] == "PRJ-2" if "_prjsel_pending" in at.session_state else False,
     at.session_state["_prjsel_pending"] if "_prjsel_pending" in at.session_state else "—")

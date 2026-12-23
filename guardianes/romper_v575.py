@@ -41,9 +41,10 @@ ROTURAS = [
      [('horizontal=True, key="cpxseg_clis_filt", label_visibility="collapsed",\n'
        '                     persist_state="session")',
        'horizontal=True, key="cpxseg_clis_filt", label_visibility="collapsed")')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ abrir un cliente vuelve a pedir la casilla", CU,
-     [('on_select="rerun", selection_mode="single-cell", key=f"cli_tbl_{_gen}",',
-       'on_select="rerun", selection_mode="single-row", key=f"cli_tbl_{_gen}",')]),
+     [('on_select="rerun", selection_mode="single-cell",\n            key=edicion.de_filas(f"cli_tbl_{_gen}"',
+       'on_select="rerun", selection_mode="single-row",\n            key=edicion.de_filas(f"cli_tbl_{_gen}"')]),
     ("al volver, la tabla reabriría el mismo cliente (sin generación)", CU,
      [('        st.session_state["_cli_tbl_gen"] = _gen + 1\n', "")]),
 ]

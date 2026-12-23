@@ -19,8 +19,8 @@ ROTURAS = [
      "            _pag = max(0.0, HORAS_DIA - _ya)",
      "            _pag = HORAS_DIA"),
     ("ausencias.py", "deja de mirar las horas ya fichadas",
-     "        fichadas = timeclock.horas_por_usuario_dia(grupo, d0, d1)",
-     "        fichadas = {}"),
+     '        fichadas = timeclock.horas_por_usuario_dia(grupo, d0, d1, solo_cerradas=True)',
+     '        fichadas = {}'),
     # ⚠️ El ancla incluye la linea ANTERIOR: con solo la de `incluye_findes`, los 40
     # espacios eran SUBCADENA de la misma linea con 45 en otra funcion, asi que el
     # replace pegaba en el sitio equivocado y la rotura no probaba nada (leccion v438).

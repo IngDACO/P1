@@ -34,7 +34,7 @@ _G = {(m, n): getattr(m, n) for m, n in ((P, "update_project"), (alerts, "notify
 RE = r'''
 import streamlit as st
 from core import projects_ui as PU, projects as P, alerts, notify, auth, roster
-P.update_project = lambda pid, campos: (True, "")  # v742 · CADUCADO: la real devuelve (ok, …) y ahora la app lo LEE (antes lo tiraba)
+P.update_project = lambda pid, campos, sobre=None: (True, "")  # v742 · CADUCADO: la real devuelve (ok, …) y ahora la app lo LEE (antes lo tiraba)
 alerts.notify_change = lambda pid, g, txt, quien, dest, nombre: st.session_state.setdefault("_AV", []).append(
     (txt, list(dest)))
 notify.notify_assignment = lambda u, info: {}
@@ -45,7 +45,7 @@ roster.dias_desde = lambda g, pid, desde: dict(st.session_state["_TAB"])
 st.session_state.setdefault("auth", {"usuario": "admin2", "rol": "administrator", "grupo": "G"})
 if st.session_state.get("_GUARDAR"):
     st.session_state["_GUARDAR"] = False
-    PU._guardar_datos_obra("PRJ-T", "G", {"ID": "PRJ-T", "ManualStatus": st.session_state["_PREV"]},
+    PU._guardar_datos_obra("PRJ-T", "G", {"ID": "PRJ-T", "ManualStatus": st.session_state["_PREV"], "FieldAssigned": "campo000;helper1"},
                            {"ManualStatus": ""}, {"nombre": "C7", "cliente": "", "ubic": "", "f_ini": "2026-11-23",
                                                    "f_fin": "2027-01-06", "ind": "",
                                                    "asignados": ["campo000", "helper1"],

@@ -57,7 +57,8 @@ _ge = _src_fn("core/expenses.py", "group_expenses")
 chk("la vista de gastos del grupo usa la MISMA definición", "costo_al_terminar(" in _ge and "* 100.0 / av" not in _ge, _ge[:200])
 _cmp = _src_fn("core/quotes.py", "comparacion")
 chk("«Quoted vs. actual» también, y desde el 10 % como Costs",
-    "costo_al_terminar(" in _cmp and "AVANCE_MIN_PROYECCION" in _cmp and "* 100.0 / av" not in _cmp, _cmp[-600:])
+    "costo_al_terminar(" in _cmp and "publica_prevision(" in _cmp          # v774 · GAS-18: la MISMA regla de Costs (10 %, o ya pasada)
+     and "* 100.0 / av" not in _cmp, _cmp[-600:])
 
 print("\nB. El beneficio estimado de una obra cotizada (H11)")
 _REAL = {k: getattr(m, k) for m, ks in ((E, ("project_expenses", "labor_cost", "project_cost", "desglose_cotizado")),

@@ -95,10 +95,14 @@ ROTURAS = [
     ("⚠️ New project: lo que puso el plano A se queda al cargar el B (X07/X08)", PU,
      [('            if "ns" in _puso_a and st.session_state.get(f"np_ns_{key}") == _puso_a["ns"]:',
        '            if False and "ns" in _puso_a and st.session_state.get(f"np_ns_{key}") == _puso_a["ns"]:')]),
-    ("⚠️ Plumb: el BSR vuelve a ir por la POSICIÓN de la fila (AU10/AU11)", PL,
-     [('    if any(str(x) in por_nombre for x in nombres):', '    if False:')]),
-    ("⚠️ nombres que no casan: ya no se pide confirmar", PL,
-     [('    return (antes + [0.0] * n)[:n], bool(_medido)', '    return (antes + [0.0] * n)[:n], False')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
+    ("⚠️ Plumb: el BSR vuelve a ir por la POSICIÓN de la fila (AU10/AU11)", 'core/ascensores.py',
+     [('    if any(x in de for x in nombres):',
+       '    if False:')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
+    ("⚠️ nombres que no casan: ya no se pide confirmar", 'core/ascensores.py',
+     [('    return en_fila, any(medido(v) for v in antes)',
+       '    return en_fila, False')]),
     ("⚠️ mientras se pide confirmar, se calcula igual (con los BSR quizá cambiados de ascensor)", PL,
      [('    if st.session_state.get("_plb_bsr_confirmar"):\n        # v761 · A3 (Codex AUL04)',
        '    if False:\n        # v761 · A3 (Codex AUL04)')]),

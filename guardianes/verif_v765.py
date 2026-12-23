@@ -249,8 +249,10 @@ st.session_state["_R"] = [f["ID"] for f in IU.filtrar(st.session_state["_FS"], "
     _us = [{"User": "ana", "Name": "Ana", "PayrollID": "N-7"}, {"User": "eva", "Name": "Ana", "PayrollID": "N-7"},
            {"User": "leo", "Name": "Leo", "PayrollID": "N-8"}]
     auth.list_users = lambda g: _us
-    TC.horas_por_usuario_dia = lambda g, a, b: {"ana": {_d0: 3.25}, "eva": {_d0: 4.75}, "leo": {_d0: 8}}
+    TC.horas_por_usuario_dia = lambda g, a, b, **k: {"ana": {_d0: 3.25}, "eva": {_d0: 4.75}, "leo": {_d0: 8}}
     TC.jornada_y_proyecto = lambda *a, **k: {}
+    guarda(TC, "jornadas_abiertas", "jornadas_largas")
+    TC.jornadas_abiertas, TC.jornadas_largas = (lambda *a, **k: {}), (lambda *a, **k: [])        # v774 · HOR-01
     AU.horas_pagadas_dia = lambda g, a, b: {}
     AU.excesos_por_decidir = lambda *a, **k: []
     r = CT.partes("G", _d0, _d0 + timedelta(days=13))
@@ -278,7 +280,7 @@ st.session_state["_R"] = [f["ID"] for f in IU.filtrar(st.session_state["_FS"], "
         chk(f"AML04: si no se pueden leer {_q}, el parte queda INCOMPLETO", r["incompleto"] is True, r.get("fallidas"))
     TC.horas_por_usuario_dia = _roto
     _cv = CT.csv_partes("G", _d0, _d0 + timedelta(days=13))
-    TC.horas_por_usuario_dia = lambda g, a, b: {"ana": {_d0: 3.25}}
+    TC.horas_por_usuario_dia = lambda g, a, b, **k: {"ana": {_d0: 3.25}}
     chk("…`csv_partes` lo pasa a la pantalla", _cv.get("incompleto") is True, _cv.get("incompleto"))
     chk("…y la pantalla NO deja descargarlo, y lo dice",
         'disabled = not r [ "filas" ] or bool ( r . get ( "incompleto" ) )' in _pc

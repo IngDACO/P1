@@ -155,6 +155,8 @@ INV.facturado_por_proyecto = lambda g: dict(FACT)
 INV.list_facturas = lambda g=None, *a, **k: []
 Q.cotizacion_de_proyecto = lambda pid: None
 auth.group_margin_default = lambda g: 0.0
+from core import contable as _CT727                                         # noqa: E402
+_CT727.criterio_compras = lambda g: (0.0, True)          # v774 · GAS-06: el GST de los recibos, sin leer la hoja
 
 # ── (1) el coste ───────────────────────────────────────────────────────────────────────────────────────────────
 sec("1. El coste de un trabajo, y el de una obra con los suyos (D3, T5)")
@@ -367,8 +369,9 @@ chk("Needs you today: «2 jobs done — to close and invoice» y «1 job to sche
     "2 jobs done — to close and invoice" in _fr and "1 job to schedule" in _fr, _fr)
 _dn = {x["slug"]: x for x in OU.dinero("G", [])}
 _wb = [x for x in _dn.values() if x.get("etq") == "Work to bill"]
-chk("Cash & billing: «Work to bill» suma el aislado hecho ($800 · 1)", _wb and _wb[0]["valor"].replace("\\", "") == "$800"
-    and _wb[0]["pie"].endswith("· 1"), _wb)
+# v773 · al día (INI-03): ya no depende de las obras ACTIVAS que recibe, es la misma lista de Summary: la obra ($3,500) y el aislado
+chk("Cash & billing: «Work to bill» suma el aislado hecho ($3,500 + $800 · 2)", _wb and _wb[0]["valor"].replace("\\", "") == "$4,300"
+    and _wb[0]["pie"].endswith("· 2"), _wb)
 
 # ── (5) las pantallas ──────────────────────────────────────────────────────────────────────────────────────────
 sec("5. Las pantallas (AppTest, en este proceso: lo sustituido sigue puesto)")

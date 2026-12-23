@@ -99,7 +99,7 @@ _w = _WS()
 _PLANO = {"ns": 10, "modelo": "ES1_R2", "params": {"TKSW": 980}}
 _o = (Q._ws, Q._ids_frescos, Q._id_libre, Q._invalidate)
 Q._ws = lambda: _w
-Q._ids_frescos = lambda: (7, 4)
+Q._ids_frescos = lambda grupo=None: (7, 4)
 Q._id_libre = lambda mx: "COT-0008"
 Q._invalidate = lambda: None
 try:

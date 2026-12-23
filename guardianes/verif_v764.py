@@ -703,7 +703,7 @@ PU._ordenes_section("PRJ-1", "G")
         o.session_state["_IGUAL"] = igual
         o.run()
         next(x for x in o.text_input if x.label == "Supplier").set_value("Schindler Parts")
-        next(x for x in o.number_input if x.label == "Value").set_value(83.47)
+        next(x for x in o.number_input if x.label in ("Value", "Value (incl. GST)")).set_value(83.47)          # v774 · GAS-06
         next(x for x in o.text_input if x.label == "Description").set_value("Guide rails")
         next(b for b in o.button if "Record order" in str(b.label)).click()
         o.run()

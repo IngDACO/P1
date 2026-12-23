@@ -49,7 +49,7 @@ ROTURAS = [
      # v742 · re-anclada: «(${valor:,.2f}). » sale ahora también en el aviso del gasto sin enlazar. La misma rotura
      [("(${valor:,.2f}).\"", "({valor:,.2f}).\"")]),
     ("H9: la vista previa de la nómina sin las ausencias pagadas", PY,
-     [("        _aus = _AUP.horas_pagadas_grupo(grupo, desde, hasta) or {}", "        _aus = {}")]),
+     [('    _aus = {k: v for k, v in horas.items() if v["aus_h"] > 0} ', '    _aus = {} ')]),
     ("H10: el día antes del inicio de la obra ya no avisa", PU,
      [("            if _ini_o and _dia < _ini_o:", "            if False:")]),
     ("H14: reanudar ya no se reconoce", PU,
@@ -87,7 +87,7 @@ ROTURAS = [
     ("H24: el importe vuelve a «$%,.2f» («$-20,811.60»)", IU,
      [('                t("Amount"), format="dollar",\n', '                t("Amount"), format="$%,.2f",\n')]),
     ("H25: la línea de la certificación pierde el depósito", CU,
-     [('    _menos = ("%s %s · " % (t("deposit"), _dinero(deposito))) if deposito > 0.005 else ""', '    _menos = ""')]),
+     [('    _menos = (("%s %s · " % (t("deposit"), _dinero(deposito))) if deposito > 0.005 else\n', '    _menos = ("" if deposito > 0.005 else\n')]),
     ("H25: la lista vuelve al neto sin el depósito", CU,
      [("                    _txt = _linea_claim(r, _neto - _dep_l, _dep_l)", "                    _txt = _linea_claim(r, _neto)")]),
     ("H26: anular ya no mira de qué certificación es", IU,

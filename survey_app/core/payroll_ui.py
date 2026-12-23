@@ -122,6 +122,52 @@ def horas_sin_pagar_section(grupo, pref, desde=None, hasta=None):
             st.rerun()
 
 
+def ausencias_distintas_section(grupo):
+    """v774 · GAS-07/HOR-06: una ausencia pagada registrada, aprobada o cancelada DESPUÉS de su colilla. No se ajusta sola:
+    se dice cuánto, y dónde se arregla."""
+    try:
+        _l = payroll.ausencias_distintas(grupo)
+    except Exception as e:
+        logger.warning("ausencias_distintas_section: %s", e)
+        return
+    if not _l:
+        return
+    st.warning(t(":material/event_busy: **Paid absences that changed after the payslip** (recorded, approved or cancelled later). "
+                 "To settle one, void its payslip and generate the period again, or add the item to it by hand:"))
+    for x in _l[:8]:
+        c1, c2 = st.columns([4, 2])
+        _q = (t("**{h} h** of paid absence are not in it", h=f"{x['dif']:.2f}") if x["dif"] > 0
+              else t("it pays **{h} h** of absence that no longer stand", h=f"{-x['dif']:.2f}"))
+        c1.markdown(t("**{n}** · {d} → {h} · {p}: {q}", n=literal_md(x["nombre"]), d=_dmy(x["desde"]), h=_dmy(x["hasta"]),
+                      p=x["nid"], q=_q))
+        if c2.button(t(":material/open_in_new: Open {p}", p=x["nid"]), key=edicion.clave("nom_aus", x["nid"]), width="stretch"):
+            st.session_state["_nom_open"] = x["nid"]
+            st.rerun()
+
+
+def sin_colilla_section(grupo):
+    """v774 · GAS-11: quien se quedó fuera de un periodo ya generado (una jornada abierta, una de más de 16 h, sin tarifa).
+    Al arreglarlo, nada volvía a nombrarlo: «Generate» propone ya el periodo siguiente."""
+    try:
+        _l = payroll.sin_colilla(grupo)
+    except Exception as e:
+        logger.warning("sin_colilla_section: %s", e)
+        return
+    if not _l:
+        return
+    st.warning(t(":material/person_alert: **No payslip yet in a period that was already generated:**"))
+    for x in _l[:8]:
+        c1, c2 = st.columns([4, 2])
+        c1.markdown(t("**{n}** · {d} → {h} · {x}", n=literal_md(x["nombre"]), d=_dmy(x["desde"]), h=_dmy(x["hasta"]),
+                      x=" + ".join(([t("{h} h worked", h=f"{x['horas']:.2f}")] if x["horas"] > 0 else [])
+                                   + ([t("{h} h of paid absence", h=f"{x['aus_h']:.2f}")] if x["aus_h"] > 0 else []))))
+        if c2.button(t(":material/payments: Generate that period"), key=edicion.clave("nom_falta", x["usuario"], x["desde"]),
+                     width="stretch"):
+            st.session_state["_nom_gen_periodo"] = (x["desde"], x["hasta"])
+            st.session_state["_nom_gen"] = True
+            st.rerun()
+
+
 # ── Vista admin ──────────────────────────────────────────────────
 def render_nominas(grupo):
     """Lista de nóminas + lo que la pantalla CALLABA (v319).
@@ -172,6 +218,8 @@ def render_nominas(grupo):
         st.rerun()
 
     horas_sin_pagar_section(grupo, "nom_lst")
+    ausencias_distintas_section(grupo)
+    sin_colilla_section(grupo)
 
     if not noms:
         st.caption(t("No payslips yet. Generate the first one with «Generate payroll»."))
@@ -296,9 +344,18 @@ def render_nominas(grupo):
         st.rerun()
 
 
+def fin_de_mes_desde(d):
+    """El último día de un mes que empieza en `d`: el anterior al mismo día del mes siguiente (01/12 → 31/12; 15/01 → 14/02;
+    31/01 → 27/02, porque el 31 de febrero es el 28). La cuenta de `xero_nomina.periodo_de`."""
+    import calendar
+    a, m = (d.year + 1, 1) if d.month == 12 else (d.year, d.month + 1)
+    return d.replace(year=a, month=m, day=min(d.day, calendar.monthrange(a, m)[1])) - timedelta(days=1)
+
+
 def _generar(grupo):
     if st.button(t(":material/arrow_back: Cancel"), key="nom_gen_back"):
         st.session_state.pop("_nom_gen", None)
+        st.session_state.pop("_nom_gen_periodo", None)
         st.rerun()
     st.markdown(t("## :material/add_circle: Generate payroll"))
 
@@ -312,8 +369,12 @@ def _generar(grupo):
     # ⚠️ v663 · el periodo por defecto acaba AYER: acabar hoy pagaba un día a medias (en el ciclo 1,
     # lo que campo000 fichó esa tarde quedó dentro de un periodo ya pagado y fuera de toda colilla).
     _h0 = hoy - timedelta(days=1)
-    _len = {"Semanal": 6, "Quincenal": 13, "Mensual": 29}.get(per, 6)
-    _d0 = _h0 - timedelta(days=_len)
+    _len = {"Semanal": 6, "Quincenal": 13}.get(per, 6)
+    # ⚠️ v774 · GAS-14: «Monthly» es un MES, no 30 días: proponía 01/12 → 30/12 y el 31 caía en la nómina siguiente. Sin
+    # ninguna antes, el mes natural anterior
+    _d0 = (_h0 - timedelta(days=_len)) if per != "Mensual" else (hoy.replace(day=1) - timedelta(days=1)).replace(day=1)
+    if per == "Mensual":
+        _h0 = fin_de_mes_desde(_d0)
     # ⚠️ v671 · el periodo SIGUIENTE al último generado (H15 del ciclo 2: proponía 03/11–09/11, ya generado y pagado
     # en parte, y al generar decía «0 created. 2 already existed»)
     try:
@@ -323,9 +384,14 @@ def _generar(grupo):
         _ult = None
     if _ult is not None:
         _d0 = _ult + timedelta(days=1)
-        _h0 = _d0 + timedelta(days=_len)
+        _h0 = fin_de_mes_desde(_d0) if per == "Mensual" else _d0 + timedelta(days=_len)
         st.caption(t(":material/event_available: Payroll is generated up to {u}: the next period starts on {d}.",
                      u=_ult.strftime("%d/%m/%Y"), d=_d0.strftime("%d/%m/%Y")))
+    # v774 · GAS-11: desde «No payslip yet», el periodo de esa persona ya puesto (en la clave: v771)
+    _ped = st.session_state.get("_nom_gen_periodo")
+    if _ped:
+        _d0, _h0 = _pdt(_ped[0]), _pdt(_ped[1])
+        per = f"{per}_{_ped[0]}_{_ped[1]}"
     c1, c2 = st.columns(2)
     desde = c1.date_input(t("From"), value=_d0, key=f"nom_desde_{per}", format="DD/MM/YYYY")
     hasta = c2.date_input(t("To"), value=_h0, key=f"nom_hasta_{per}", format="DD/MM/YYYY")
@@ -333,7 +399,7 @@ def _generar(grupo):
         st.warning(t(":material/today: The period reaches **today**: whatever is clocked later today "
                      "will fall in a period that is already paid. Finish it yesterday unless the day is over."))
 
-    _sup = auth.group_num_setting(grupo, "DefaultSuper", 11.5)
+    _sup = auth.group_num_setting(grupo, "DefaultSuper", payroll.SUPER_DEFECTO)
     _ret = auth.group_num_setting(grupo, "DefaultWithholding", 0.0)
     c3, c4 = st.columns(2)
     sup = c3.number_input(t("Superannuation % (employer contribution)"), min_value=0.0, max_value=100.0,
@@ -343,13 +409,17 @@ def _generar(grupo):
     st.caption(t(":material/info: The super and withholding percentages come from the company and can be edited here and on each payslip. This is not a certified tax calculation; check the amounts."))
 
     # v663 · lo mismo que pagará `payroll.generar`: solo jornadas cerradas, y quién se queda fuera
-    horas = timeclock.horas_por_usuario_rango(grupo, desde, hasta, solo_cerradas=True)
-    rates = auth.rate_map(grupo)
-    _abiertas = sorted(timeclock.jornadas_abiertas(grupo, desde, hasta).values())
+    horas = payroll.calculo(grupo, desde, hasta)
+    horas = {k: v for k, v in horas.items() if v["horas"] > 0 or v["aus_h"] > 0}
+    _ab = timeclock.jornadas_abiertas(grupo, desde, hasta)
+    _abiertas = sorted(_ab.values())
     if _abiertas:
-        st.warning(t(":material/schedule: **Workday still open:** {l}. An open workday is not paid "
-                     "yet (its hours keep growing): close it in Timeclock, then generate — the same "
-                     "period takes it without duplicating.", l=", ".join(literal_md(x) for x in _abiertas)))
+        st.warning(t(":material/schedule: **Workday still open:** {l}. They are left out until it is closed (its hours keep "
+                     "growing). They close it in Timeclock, or you do in Finance → Hours; then generate the same period: it "
+                     "takes them without duplicating.", l=", ".join(literal_md(x) for x in _abiertas)))
+        if st.button(t(":material/build: Close it in Hours"), key="nom_gen_ir_abiertas"):
+            from core import home_ui
+            home_ui.navegar("finanzas", "⏱ Horas")
     # ⚠️ v671 · una jornada CERRADA imposible (más de 16 h) en el periodo deja a esa persona fuera (H27 del ciclo 2)
     try:
         _lg = timeclock.jornadas_largas(grupo, desde=desde, hasta=hasta)
@@ -376,19 +446,12 @@ def _generar(grupo):
     # ⚠️ v703 · H9 del ciclo 7: la vista previa solo multiplicaba horas × tarifa, y la colilla salió con un día de
     # vacaciones pagadas ($14.85 en la vista previa, $454.85 la colilla); y con alguien SOLO de vacaciones el botón
     # ni se activaba («Nobody has workday hours»). Las ausencias pagadas, de la MISMA función que usa `generar`.
-    try:
-        from core import ausencias as _AUP
-        _aus = _AUP.horas_pagadas_grupo(grupo, desde, hasta) or {}
-    except Exception:
-        _aus = {}                         # es una vista previa: que falle no puede impedir generar
-    _aus = {k: v for k, v in _aus.items() if _num((v or {}).get("horas")) > 0}
-    for _k, _v in _aus.items():
-        horas.setdefault(_k, {"nombre": str(_v.get("nombre") or _k), "horas": 0.0})
+    _aus = {k: v for k, v in horas.items() if v["aus_h"] > 0}            # v774 · de `payroll.calculo`, como la colilla
     if horas:
         st.markdown(t("**{n} user(s)** with workday hours in the period:", n=len(horas)))
         # ⚠️ v574 · quien no tiene tarifa se dice ANTES de generar (salía a $0 en la
         # vista previa y el aviso llegaba después, cuando ya se había saltado).
-        _sin = sorted(str(v["nombre"]) for k, v in horas.items() if _num(rates.get(k, 0)) <= 0)
+        _sin = sorted(str(v["nombre"]) for k, v in horas.items() if v["sin_tarifa"])
         if _sin:
             st.warning(t(":material/person_off: No hourly rate: **{l}** — they will be skipped "
                          "(their payslip would be zero). Set the rate first, or generate and add "
@@ -400,23 +463,23 @@ def _generar(grupo):
         # ⚠️ v672 · quien deja fuera una jornada de más de 16 h NO lleva base en la tabla: la vista previa lo
         # enseñaba con sus 180.65 h y su base mientras el aviso de arriba decía que se quedaba fuera (visto
         # verificando v671). Misma clave que `payroll.generar` (`usuario`).
-        _fuera = {str(j.get("usuario", "")) for j in _lg}
+        _fuera = {str(j.get("usuario", "")) for j in _lg} | set(_ab)
         # ⚠️ v574 · `$%,d` TRUNCA (trampa 20): una tarifa de $30.55 salía «$30». Céntimos.
         st.dataframe(pd.DataFrame([{
             "Usuario": v["nombre"], "Horas": round(v["horas"], 2),            # v663: 2 decimales
-            "Rate/h": round(_num(rates.get(k, 0)), 2),
-            "Base": (None if (k in _fuera and k not in _ya) else round(v["horas"] * _num(rates.get(k, 0)), 2)),
+            "Rate/h": round(_num(v["tarifa"]), 2),
+            "Base": (None if (k in _fuera and k not in _ya) else v["base"]),
             # v703 · H9: lo que la colilla pagará además, de ausencias pagadas (vacaciones, baja). Las dos columnas solo
             # si alguien tiene ausencias pagadas en el periodo (una columna entera vacía se pinta «None», verif_v467)
-            **({"Leave": round(_num((_aus.get(k) or {}).get("horas")), 2),
-                "LeavePay": round(_num((_aus.get(k) or {}).get("horas")) * _num(rates.get(k, 0)), 2)}
-               if _aus else {}),
+            **({"Leave": v["aus_h"], "LeavePay": v["aus_monto"]} if _aus else {}),
             # v671 · H15: ya tiene colilla de ESE periodo (no se duplica: «already exists»)
             "Nota": (t("already on {n} ({h} h)", n=_ya[k].get("ID", ""), h=f"{_num(_ya[k].get('Hours')):.2f}")
-                     if k in _ya else t("Left out: fix the workday of more than 16 h first") if k in _fuera
+                     if k in _ya else t("Left out: their workday is still open") if k in _ab
+                     else t("Left out: fix the workday of more than 16 h first") if k in _fuera
                      else t("Overlaps {n} ({d} → {a}): it will be skipped", n=_sol[k][0]["id"],
                             d=_dmy(_sol[k][0]["desde"]), a=_dmy(_sol[k][0]["hasta"])) if _sol.get(k)
-                     else _nota_tarifa(rates.get(k, 0))),
+                     else t("Two rates in the period: {l}", l=" + ".join(f"{x['horas']:.2f} h × ${x['tarifa']:,.2f}" for x in v["tramos"]))
+                     if v["tramos"] else _nota_tarifa(v["tarifa"])),
         } for k, v in sorted(horas.items())]), width="stretch", hide_index=True,
             column_config=tabla.cfg(None, {"Usuario": st.column_config.TextColumn(t("Employee")),
                            "Rate/h": st.column_config.NumberColumn(t("Rate/h"), format="$%,.2f"),
@@ -426,6 +489,19 @@ def _generar(grupo):
                            "Nota": st.column_config.TextColumn(t("Note"))}))
     else:
         st.info(t("Nobody has workday hours in that period."))
+
+    # v774 · HOR-14 (D10 del usuario): la oficina puede aprobarse sus propias horas, pero se dice antes de pagarlas
+    try:
+        from core import correcciones as _CO
+        _prop = sorted({str(r.get("Name") or r.get("User")) for r in _CO.list_group(grupo) if _CO.propia(r)
+                        and str(r.get("Status", "")) == _CO.APROBADA and _pdt(str(r.get("NewValue", ""))[:10])
+                        and desde <= _pdt(str(r.get("NewValue", ""))[:10]) <= hasta})
+    except Exception as e:
+        logger.warning("payroll_ui._generar propias: %s", e)
+        _prop = []
+    if _prop:
+        st.caption(t(":material/how_to_reg: With time fixes in this period approved by themselves: {l}.",
+                     l=", ".join(literal_md(x) for x in _prop)))
 
     # ⚠️ v633 · Una baja sobre el saldo sin decidir: esos días no se pagan, y se dice ANTES de generar.
     try:
@@ -476,12 +552,16 @@ def _generar(grupo):
         if _sol:
             _líneas = "\n".join(t("- **{n}** already has `{i}` from {d} to {h}", n=s["nombre"],
                                   i=s["id"], d=_dmy(s["desde"]), h=_dmy(s["hasta"])) for s in _sol)
-            flash.error(t(":material/event_repeat: **Nothing was generated** because the chosen "
+            flash.error(t(":material/event_repeat: **No payslip for these people**, because the chosen "
                           "period overlaps payslips already issued — the same hours would be paid "
                           "twice:")
                         + "\n\n" + _líneas + "\n\n"
                         + t("Adjust the dates so they do not overlap, or void those payslips in "
                             "the list below and generate again."))
+        for _x in res.get("ajustes_sueltos") or []:                    # v774 · GAS-09
+            flash.error(t(":material/event_repeat: **{n}** was not generated: `{a}` was voided, but its adjustment payslip "
+                          "`{b}` is still there. Void it and generate this same period again.", n=literal_md(_x["nombre"]),
+                          a=_x["de"], b=_x["id"]))
         # ⚠️ v432: días en que la persona tenía ausencia pagada Y además fichó. Un día
         # vale UNA jornada, así que la ausencia paga solo lo que falta — y se DICE.
         _rec = res.get("recortes") or []
@@ -495,6 +575,7 @@ def _generar(grupo):
                          "one working day is paid per day:") + "\n\n" + _l
                        + (("\n\n" + t("…and more.")) if len(_rec) > 12 else ""))
         st.session_state.pop("_nom_gen", None)
+        st.session_state.pop("_nom_gen_periodo", None)
         st.rerun()
 
 
@@ -518,8 +599,12 @@ def _detalle(grupo, nid):
     from core import theme as _T
     st.markdown(t("## :material/payments: Payslip — {n}", n=f.get("Name", "")))
     # ⚠️ v574 · fechas DD/MM/YYYY y el estado TRADUCIDO (decía «status: **emitida**»)
-    st.markdown(t("Period **{p}** · {h} h × {r} = base pay **{b}** · {e}",
-                  p=_periodo(f), h=f"{_num(f.get('Hours')):.2f}", r=_T.dinero(f.get("HourlyRate")),   # v663
+    # ⚠️ v774 · GAS-17: las horas con los decimales que tienen («7.5167 h × $48.00 = $360.80»): con dos, la cuenta impresa no
+    # daba. Y con dos tarifas en el periodo (GAS-05), cada tramo
+    _tr = payroll.tramos_de(f)
+    _cuenta = (" + ".join(f"{payroll.horas_txt(x['horas'])} h × {_T.dinero(x['tarifa'])}" for x in _tr) if _tr
+               else f"{payroll.horas_txt(f.get('Hours'))} h × {_T.dinero(f.get('HourlyRate'))}")
+    st.markdown(t("Period **{p}** · {c} = base pay **{b}** · {e}", p=_periodo(f), c=_cuenta,
                   b=_T.dinero(base), e=f"{_EST_ICONO.get(est, '')} {_estado_txt(est)}".strip()))   # v672 · H5
 
     # ⚠️ v574 · arriba lo que se decide (neto, PDF, pagar/deshacer/anular) y los conceptos

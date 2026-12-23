@@ -148,7 +148,8 @@ chk("se apilan la nota de la alarma y la fecha de la credencial (las medidas cor
 chk("cada slug apilado es un panel de verdad", all(s in NU.PANELES for s in NU._APILA_SLUGS))
 chk("…y ninguno es prefijo de otro (`opsn_<slug>_` no casa con otro panel)",
     not [(s, x) for s in NU._APILA_SLUGS for x in NU.PANELES if x != s and x.startswith(s + "_")])
-chk("…y sus claves son `opsn_<slug>_<i>_…` (las que pone `_panel`)", 'f"opsn_{s}_{i}"' in fuente("core/necesita_ui.py"))
+chk("…y sus claves son `opsn_<slug>_<ID>_…` (v771: las de `claves_de`; eran por su puesto)",
+    all(k.startswith("opsn_%s_" % s) for s in NU._APILA_SLUGS for k in NU.claves_de(s, [{"ID": "X-1"}, {"id": "P1"}])))
 _bloq = P[P.find("@container opsn (max-width:%dpx){" % NU._APILA_PX):]
 _bloq = _bloq[:_bloq.find("\n}")]
 chk("en el primer escalón, cada fila de esos paneles pasa a `wrap` y cada columna a todo el ancho",

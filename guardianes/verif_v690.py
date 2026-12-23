@@ -89,9 +89,13 @@ _OBRAS = [{"ID": "PRJ-46", "Group": "G", "Name": "C5 — Lift 1", "Client": "C5 
           {"ID": "PRJ-47", "Group": "G", "Name": "C5 — viejo", "Client": "c5 — bayview lifts pty ltd", "ClientID": ""},
           {"ID": "PRJ-48", "Group": "G", "Name": "Otra", "Client": "Meridian", "ClientID": "CLI-2"}]
 _UPD, _BORR = [], []
+from core import auditoria as _AUD                                         # noqa: E402
+_AUD.registrar = lambda *a, **k: None         # v773 · renombrar un cliente queda en el rastro: aquí, sin escribirlo de verdad
 _d = [_sustituir(C, _ws=lambda: (_HC, None), _records=lambda: [dict(x) for x in _HC.filas], _invalidate=lambda: None),
       _sustituir(P, list_projects=lambda **k: [dict(x) for x in _OBRAS],
-                 update_project=lambda pid, f: (_UPD.append((pid, dict(f))), (True, "ok"))[1]),
+                 # v773 · al día (XER-07): las obras y los trabajos se cambian de UNA vez (`projects.renombrar_cliente`); cuáles
+                 # toca, con la hoja de verdad, lo prueba verif_v773
+                 renombrar_cliente=lambda g, cid, viejo, nuevo: (_UPD.append((g, cid, viejo, nuevo)), (2, 0))[1]),
       _sustituir(Q, renombrar_cliente_borradores=lambda g, cid, n: (_BORR.append((g, cid, n)), 2)[1])]
 try:
     _ok, _m = C.renombrar("CLI-8", "Meridian", "G")
@@ -101,12 +105,11 @@ try:
     _ok, _m = C.renombrar("CLI-8", "  C5 —  Bayview Lifts   (Sydney) ", "G")
     chk("renombrado (con los espacios limpios) en la ficha", _ok and _HC.filas[0]["Name"] == "C5 — Bayview Lifts (Sydney)",
         (_ok, _m, _HC.filas[0]["Name"]))
-    chk("sus DOS obras (la de su ID y la que casaba por el nombre viejo) con el nombre nuevo Y su ID; la otra no",
-        sorted(_UPD) == [("PRJ-46", {"Client": "C5 — Bayview Lifts (Sydney)", "ClientID": "CLI-8"}),
-                         ("PRJ-47", {"Client": "C5 — Bayview Lifts (Sydney)", "ClientID": "CLI-8"})], _UPD)
+    chk("sus obras se piden una vez, con el nombre viejo (para las que casaban por él), el nuevo y su ID",
+        _UPD == [("G", "CLI-8", "C5 — Bayview Lifts Pty Ltd", "C5 — Bayview Lifts (Sydney)")], _UPD)
     chk("sus borradores de cotización, también", _BORR == [("G", "CLI-8", "C5 — Bayview Lifts (Sydney)")], _BORR)
-    chk("y lo dice: «2 project(s) and 2 draft quote(s)… keep the name they were issued with»",
-        "2 project(s) and 2 draft quote(s)" in _m and "keep the name they were issued with" in _m, _m)
+    chk("y lo dice: «2 project(s), 0 job(s) and 2 draft quote(s)… keep the name they were issued with»",      # v773 · y los trabajos
+        "2 project(s), 0 job(s) and 2 draft quote(s)" in _m and "keep the name they were issued with" in _m, _m)
     _ok, _m = C.renombrar("CLI-8", "C5 — Bayview Lifts (Sydney)", "G")
     chk("el mismo nombre otra vez no escribe nada", _ok and "Nothing changed" in _m, _m)
 finally:

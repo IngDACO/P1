@@ -21,16 +21,16 @@ TOPE_S = 600
 ROTURAS = [
     ("⚠️ el Caso 1 vuelve a calcular sin tramos (A = 0)", RU,
      [("            if A <= 0:\n", "            if False:\n")]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ los resultados viejos del Caso 1 vuelven a pasar por buenos", RU,
-     [('            _vig = _e.get("firma") == _ahora\n            if not _vig:\n                _aviso_viejo()\n'
-       '            _lk, _lg = _e.get("lfkk", lfkk), _e.get("lfgk", lfgk)\n            _cifras([("a"',
-       '            _vig = True\n            if not _vig:\n                _aviso_viejo()\n'
-       '            _lk, _lg = _e.get("lfkk", lfkk), _e.get("lfgk", lfgk)\n            _cifras([("a"')]),
+     [('            _vig = _e.get("firma") == _ahora and list(_e.get("nombres") or []) == list(_lifts)      # v771 · y los mismos ascensores\n            if not _vig:\n                _aviso_viejo()\n            _lk, _lg = _e.get("lfkk", lfkk), _e.get("lfgk", lfgk)\n            _cifras([("a"',
+       '            _vig = True\n            if not _vig:\n                _aviso_viejo()\n            _lk, _lg = _e.get("lfkk", lfkk), _e.get("lfgk", lfgk)\n            _cifras([("a"')]),
     ("⚠️ las cifras vuelven a tomar LFKK/LFGK de AHORA", RU,
      [('            _lk, _lg = _e.get("lfkk", lfkk), _e.get("lfgk", lfgk)\n            _cifras([("a"',
        '            _lk, _lg = lfkk, lfgk\n            _cifras([("a"')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ cambiar el nº de ascensores vuelve a BORRAR las L", RU,
-     [('                                 "L (mm)": (_prev + [0.0] * n)[:n]})\n',
+     [('                                 "L (mm)": _prev})\n',
        '                                 "L (mm)": [0.0] * n})\n')]),
     ("⚠️ el Caso 2 vuelve a decidir por el TEXTO de la opción", RU,
      [('        subcaso = "encima" if sub == _S1 else "debajo"      # código del motor (`compute_case2`)\n',
@@ -38,8 +38,10 @@ ROTURAS = [
     # v753 · re-anclada: el aviso tiene dos ramas (con y sin los nombres del plano); se vacía la lista que las alimenta, la misma rotura
     ("⚠️ el Caso 2 vuelve a calcular con un ascensor en 0", RU,
      [("            _vacios = [i for i, s in enumerate(_sin) if len(s) == 4]\n", "            _vacios = []\n")]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("el Caso 2 vuelve a borrar las columnas al cambiar el nº de ascensores", RU,
-     [("            for _c, _v in _prev.items():\n", "            for _c, _v in {}.items():\n")]),
+     [('**{f"Elevador {i+1}": _prev[i] for i in range(n)}})',
+       '**{f"Elevador {i+1}": [""] * 4 for i in range(n)}})')]),
     ("cambiar el sub-caso deja de dejar viejo el resultado", RU,
      [("        _ahora = _firma(2, lfkk, lfgk, n, subcaso,\n", "        _ahora = _firma(2, lfkk, lfgk, n,\n")]),
     # v762 · re-anclada: las cotas pasan por `num.cota` (A4 de Codex, 21/12) y cambiaron la forma; y lleva la composición de A (AZL05); la misma rotura
@@ -61,9 +63,10 @@ ROTURAS = [
     ("las cifras dejan de llevar al diagrama", RU,
      [('                st.session_state["_bajar_cpx_rc_dibujo"] = True\n', "")]),
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ vuelve «Elev.» al diagrama", RC,
-     [('    txt = nombres[i] if 0 <= i < len(nombres) else _d("Lift {n}", n=i + 1)',
-       '    txt = nombres[i] if 0 <= i < len(nombres) else _d("Elev.") + f" {i + 1}"')]),
+     [('    txt = ascensores.rotulo(nombres, i, _d)',
+       '    txt = _d("Elev.") + f" {i + 1}"')]),
     ("⚠️ el nombre vuelve sin medir ni escapar («&» rompe el SVG)", RC,
      [("                f'font-weight=\"bold\">{texto_svg.cabe(proyecto, _libre, 9, True)}</text>')\n",
        "                f'font-weight=\"bold\">{proyecto}</text>')\n")]),

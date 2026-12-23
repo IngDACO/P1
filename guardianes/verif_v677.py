@@ -357,7 +357,7 @@ SOL = ([{"ID": "AUS-0007", "Type": "vacaciones", "From": "2026-11-16", "To": "20
        if st.session_state.get("_SOL") else [])
 AU.solapadas = lambda *a, **k: list(SOL)
 AU.saldo = lambda g, u, tp, ref=None: {"asignados": 20.0, "usados": 2.0, "restantes": 18.0, "pendientes": 0.0,
-                                       "disponibles": 18.0, "ilimitado": tp == "libre", "periodo": None}
+                                       "disponibles": 18.0, "ilimitado": tp == "libre", "periodo": {"desde": __import__("datetime").date(2026, 1, 1), "hasta": __import__("datetime").date(2026, 12, 31), "origen": "natural", "ingreso": None}}
 st.session_state.setdefault("_RO", [])
 AUI.registrar_oficina = lambda *a: (st.session_state["_RO"].append(a), (True, "Recorded."))[1]
 AUI.render_bandeja("G")
@@ -393,11 +393,11 @@ import streamlit as st
 from core import auth_ui as AUT, ausencias as AU
 AU.is_configured = lambda: True
 AU.saldo = lambda g, u, tp, ref=None: ({"asignados": 20.0, "usados": 1.0, "pendientes": 1.0, "disponibles": 18.0,
-                                        "restantes": 19.0, "ilimitado": False, "periodo": None} if tp == "vacaciones" else
+                                        "restantes": 19.0, "ilimitado": False, "periodo": {"desde": __import__("datetime").date(2026, 1, 1), "hasta": __import__("datetime").date(2026, 12, 31), "origen": "natural", "ingreso": None}} if tp == "vacaciones" else
                                        {"asignados": 10.0, "usados": 0.0, "pendientes": 0.0, "disponibles": 10.0,
-                                        "restantes": 10.0, "ilimitado": False, "periodo": None} if tp == "enfermedad" else
+                                        "restantes": 10.0, "ilimitado": False, "periodo": {"desde": __import__("datetime").date(2026, 1, 1), "hasta": __import__("datetime").date(2026, 12, 31), "origen": "natural", "ingreso": None}} if tp == "enfermedad" else
                                        {"asignados": 0.0, "usados": 3.0, "pendientes": 0.0, "disponibles": -3.0,
-                                        "restantes": -3.0, "ilimitado": True, "periodo": None})
+                                        "restantes": -3.0, "ilimitado": True, "periodo": {"desde": __import__("datetime").date(2026, 1, 1), "hasta": __import__("datetime").date(2026, 12, 31), "origen": "natural", "ingreso": None}})
 AUT._saldo_ausencias("G", "ana", "fk")
 '''
 at = AppTest.from_string(FICHA, default_timeout=60)
@@ -426,7 +426,7 @@ SOL = ([{"ID": "AUS-0007", "Type": "vacaciones", "From": "2026-11-19", "To": "20
        if st.session_state.get("_SOL") else [])
 AU.solapadas = lambda *a, **k: list(SOL)
 AU.saldo = lambda g, u, tp, ref=None: {"asignados": 20.0, "usados": 2.0, "restantes": 18.0, "pendientes": 0.0,
-                                       "disponibles": 18.0, "ilimitado": tp == "libre", "periodo": None}
+                                       "disponibles": 18.0, "ilimitado": tp == "libre", "periodo": {"desde": __import__("datetime").date(2026, 1, 1), "hasta": __import__("datetime").date(2026, 12, 31), "origen": "natural", "ingreso": None}}
 AUI.render_mis_ausencias()
 '''
 at = AppTest.from_string(MIAS, default_timeout=120)

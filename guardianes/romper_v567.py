@@ -54,8 +54,10 @@ ROTURAS = [
        '"Margen %": r["margen"],')]),
     ("el margen deja de ir a la derecha", PU,
      [('st.column_config.TextColumn(t("Margin %"), alignment="right")', 'st.column_config.TextColumn(t("Margin %"))')]),
+    # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ vuelve «single-row» (solo con la casilla)", PU,
-     [('selection_mode="single-cell", key=f"pnl_prj_tbl_{_gen}",', 'selection_mode="single-row", key=f"pnl_prj_tbl_{_gen}",')]),
+     [('selection_mode="single-cell", key=edicion.de_filas(f"pnl_prj_tbl_{_gen}"',
+       'selection_mode="single-row", key=edicion.de_filas(f"pnl_prj_tbl_{_gen}"')]),
     ("⚠️ la celda elegida se ignora", PU,
      [('[c[0] for c in (getattr(_sel, "cells", None) or [])]', "[]")]),
 ]

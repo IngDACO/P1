@@ -199,7 +199,10 @@ def montar(SP, P, prj, creditos=(), actividades=None, plan=None, otra_obra=True)
     acts = Hoja(libro, "Activities", P.ACTIVITIES_HEADERS,
                 ([_ajena] if otra_obra else [])
                 + [dict({"ProjectID": pid, "Order": str(o), "Progress": "0",
-                         "DurationDays": "1"}, **v) for o, v in actividades.items()])
+                         "DurationDays": "1",
+                         # v772 · con su NOMBRE y su peso, como en la hoja: el crédito de una etapa va por ellos (PRA-01)
+                         **({"Name": plan[int(o) - 1].get("nombre", ""), "Weight": str(plan[int(o) - 1].get("peso", ""))}
+                            if plan and 0 < int(o) <= len(plan) else {})}, **v) for o, v in actividades.items()])
     prjs = Hoja(libro, "Projects", P.PROJECTS_HEADERS,
                 ([_ajena] if otra_obra else []) + [dict(prj)])
     auditado = []

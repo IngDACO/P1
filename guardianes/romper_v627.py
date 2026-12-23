@@ -22,16 +22,16 @@ ROTURAS = [
     ("⚠️ lo pendiente deja de contar en lo disponible", M,
      [('            "disponibles": round(asignados - usados - pend, 1),\n', '            "disponibles": round(asignados - usados, 1),\n')]),
     ("⚠️ el motor deja pedir más de lo disponible", M,
-     [('    if _ex and cfg["aprobacion"]:\n        return t("You are asking for {n}', '    if False:\n        return t("You are asking for {n}')]),
+     [('    if _mal and cfg["aprobacion"]:\n        return t("You are asking for {n}', '    if False:\n        return t("You are asking for {n}')]),
     ("⚠️⚠️ el motor tampoco deja registrar una baja sin saldo", M,
-     [('    if _ex and cfg["aprobacion"]:\n        return t("You are asking for {n}', '    if _ex:\n        return t("You are asking for {n}')]),
+     [('    if _mal and cfg["aprobacion"]:\n        return t("You are asking for {n}', '    if _mal:\n        return t("You are asking for {n}')]),
     ("⚠️ vuelve a escribirse el exceso, que se desincroniza", M,
      # v677 · re-anclada: «CreatedBy» puede ser la oficina (`por_oficina`, H2 del ciclo 3). La misma rotura
      [('            "", str(por_oficina or usuario), hoy,\n',
        '            (f"Over the balance by {_ex}" if _ex else ""), str(por_oficina or usuario), hoy,\n')]),
     ("lo que no tiene tope excede", M,
-     [('    return 0 if s["ilimitado"] else max(0, int(dias - max(s["disponibles"], 0)))\n',
-       '    return max(0, int(dias - max(s["disponibles"], 0)))\n')]),
+     [('        x["exceso"] = 0 if x["ilimitado"] else max(0, int(x["dias"] - max(x["disponibles"], 0)))\n',
+       '        x["exceso"] = max(0, int(x["dias"] - max(x["disponibles"], 0)))\n')]),
     ("el choque, otra vez en ISO", M,
      [("""{dmy(_r.get('From'))} → {dmy(_r.get('To'))}, {t(str(_r.get('Status')))}).")""",
        """{_r.get('From')} → {_r.get('To')}, {t(str(_r.get('Status')))}).")""")]),
@@ -68,16 +68,16 @@ ROTURAS = [
     ("⚠️ desaparece el contador", U,
      [('            st.caption(_txt)\n', '')]),
     ("el contador no resta", U,
-     [("""                _txt += " · " + t("{n} left after this", n=f"{_s['disponibles'] - _n:.0f}")\n""",
-       """                _txt += " · " + t("{n} left after this", n=f"{_s['disponibles']:.0f}")\n""")]),
+     [('                _txt += " · " + t("{n} left after this", n=f"{x[\'disponibles\'] - x[\'dias\']:.0f}")',
+       '                _txt += " · " + t("{n} left after this", n=f"{x[\'disponibles\']:.0f}")')]),
     ("⚠️ el botón deja enviar lo imposible", U,
      [('type="primary", width="stretch", key="aus_enviar", disabled=bool(_no)):', 'type="primary", width="stretch", key="aus_enviar"):')]),
     ("⚠️ la pantalla bloquea la baja sin saldo", U,
-     [('        elif _ex and cfg["aprobacion"]:\n            _no = t(', '        elif _ex:\n            _no = t(')]),
+     [('        elif _ex and cfg["aprobacion"]:\n            _m = next(', '        elif _ex:\n            _m = next(')]),
     ("no avisa de que la baja pasa del saldo", U,
      [('        elif _ex:\n            st.warning(t(":material/warning: This goes', '        elif False:\n            st.warning(t(":material/warning: This goes')]),
     ("⚠️ la oficina no se entera del exceso", U,
-     [('    _avisar_admins(grupo, nombre, tipo, desde, hasta, cfg, _ex)\n', '    _avisar_admins(grupo, nombre, tipo, desde, hasta, cfg)\n')]),
+     [('    _avisar_admins(grupo, nombre, tipo, desde, hasta, cfg, _ex,\n', '    _avisar_admins(grupo, nombre, tipo, desde, hasta, cfg, 0,\n')]),
     ("⚠️ un toque vuelve a cancelar", U,
      [('                st.session_state["_aus_mia_cancelar"] = aid\n                st.rerun()\n            return\n',
        '                st.session_state["_aus_mia_accion"] = aid\n                st.rerun()\n            return\n')]),
@@ -164,8 +164,8 @@ ROTURAS = [
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", M,
-           [("""    """ + '"""v627 · Cuántos de esos `dias` pasan del saldo disponible (0 si el tipo no tiene tope)."""' + """""",
-             """    """ + '"""v627 · (control) Cuántos de esos `dias` pasan del saldo disponible."""' + """""")])
+           [('    """v627 · Cuántos de esos días pasan del saldo disponible de SU año (0 si el tipo no tiene tope)."""',
+             '    """v627 · (control) Cuántos de esos días pasan del saldo disponible de SU año."""')])
 
 
 def corre():

@@ -109,7 +109,8 @@ _ps_t = ast.parse(io.open(os.path.join(RAIZ, "core", "prestart_ui.py"), encoding
 _ps_f = next(n for n in ast.walk(_ps_t) if isinstance(n, ast.FunctionDef) and n.name == "_projects_for")
 _ps_r = [ast.unparse(n.value) for n in ast.walk(_ps_f) if isinstance(n, ast.Return)]
 chk("el Pre-Start de un trabajo: `_projects_for` devuelve la lista de Fichaje tal cual",
-    _ps_r == ["timeclock_ui._proyectos_para(rol, usuario, grupo)[0]"], _ps_r)
+    # v774 · al día (HOR-08): y la obra donde está fichado hoy
+    _ps_r == ["con_la_fichada(timeclock_ui._proyectos_para(rol, usuario, grupo)[0], usuario, grupo)"], _ps_r)
 for rel, fn, minimo, por in (("core/timeclock_ui.py", "_proyectos_para", 3, "dónde se ficha (campo, oficina, dueño)"),
                              ("core/projects.py", "project_hours_bulk", 1, "las horas por ID"),
                              ("core/roster.py", "trabajos_idx", 1, "el tablero resuelve su nombre"),

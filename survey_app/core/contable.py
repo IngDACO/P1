@@ -793,10 +793,26 @@ def partes(grupo: str, desde, hasta) -> dict:
     # ── de dónde salen las horas ──
     try:
         from core import timeclock as _TC
-        jornada = _TC.horas_por_usuario_dia(grupo, d0, d1) or {}
+        # ⚠️ v774 · HOR-01/GAS-01: las reglas de la NÓMINA (`payroll.generar`). Contaba una jornada abierta «hasta ahora» (un
+        # olvido del viernes eran 73 h de parte en Xero) y las cerradas imposibles de más de 16 h, sin avisar. Quien tiene
+        # una de las dos queda FUERA hasta arreglarla, como en la nómina.
+        jornada = _TC.horas_por_usuario_dia(grupo, d0, d1, solo_cerradas=True) or {}
+        _abiertas = _TC.jornadas_abiertas(grupo, d0, d1)
+        _largas = {}
+        for _j in _TC.jornadas_largas(grupo, desde=d0, hasta=d1):
+            _largas.setdefault(_j["usuario"], _j)
+        fuera = set(_abiertas) | set(_largas)
+        if _abiertas:
+            avisos.append(t("Left out because their workday is still open: {q}. Close it (Finance → Hours) and export this "
+                            "period again.", q=", ".join(sorted(_abiertas.values()))))
+        if _largas:
+            avisos.append(t("Left out because they have a workday of more than 16 h to fix first: {q}. Fix it in Finance → "
+                            "Hours and export this period again.",
+                            q=", ".join(f"{j['nombre']} ({j['horas']:.2f} h, {j['entrada'][8:10]}/{j['entrada'][5:7]})"
+                                        for j in _largas.values())))
     except Exception as e:
         logger.warning("contable: no se pudo leer la jornada de %s: %s", grupo, e)
-        jornada = {}
+        jornada, fuera = {}, set()
         fallidas.append("jornada")
         avisos.append(
             t("The clocked hours could not be read: the timesheet is incomplete."))
@@ -830,7 +846,7 @@ def partes(grupo: str, desde, hasta) -> dict:
             _por_codigo.setdefault(_c, []).append(u)
 
     filas, sin_id, de_baja = [], [], []
-    claves = sorted(set(jornada) | set(aus))
+    claves = sorted((set(jornada) | set(aus)) - fuera)
     for clave in claves:
         u = por_login.get(clave) or {}
         nombre = str(u.get("Name", "") or aus.get(clave, {}).get("nombre") or clave)

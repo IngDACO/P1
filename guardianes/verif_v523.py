@@ -535,7 +535,7 @@ SP.plan_de_obra = lambda prj: PLAN
 SP.version_desfasada = lambda prj: ""
 SP.acreditado = lambda pid: dict(ss["_hecho"].get(pid, {}))
 SP.acreditar = _acreditar
-SP.de_parte = lambda pid, lid: [c for x in ss["_cred"] for c in x["creditos"]
+SP.de_parte = lambda pid, lid, *a: [c for x in ss["_cred"] for c in x["creditos"]
                                 if c["nota"] == lid and x["pid"] == pid]
 if ss["_vista"] == "admin":
     DLU.render_admin("PRJ-9001", "cliente1", key_prefix="adm")

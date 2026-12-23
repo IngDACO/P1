@@ -143,7 +143,8 @@ _ps_f = next(n for n in ast.walk(ast.parse((RAIZ / "core" / "prestart_ui.py").re
              if isinstance(n, ast.FunctionDef) and n.name == "_projects_for")
 chk("el Pre-Start: la lista de Fichaje tal cual (con sus localizaciones; si no, no se podría hacer su pre-start)",
     [ast.unparse(n.value) for n in ast.walk(_ps_f) if isinstance(n, ast.Return)],
-    ["timeclock_ui._proyectos_para(rol, usuario, grupo)[0]"])
+    # v774 · al día (HOR-08): y la obra donde está fichado, aunque ya no salga en ella (para poder salir)
+    ["con_la_fichada(timeclock_ui._proyectos_para(rol, usuario, grupo)[0], usuario, grupo)"])
 
 # ⚠️ El fallback del fichaje es el caso que NO se ve en la lista de arriba: la misma
 # función pide internos en la rama de asignados y NO debe pedirlos en la de «no tiene

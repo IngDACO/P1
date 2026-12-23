@@ -236,7 +236,9 @@ I.list_facturas = lambda g: [{"Number": "0006", "ClientName": "C1", "Total": 250
                              {"Number": "0007", "ClientName": "C1", "Total": 1000, "Collected": 0, "Status": "emitida",
                               "_e": "pendiente"}]
 I.estado_cobro = lambda f: f.get("_e")
-I.por_certificar = lambda pid, grupo, prj=None: {"certificable": 500.0 if pid == "P2" else 0}
+# v773 · al día (INI-03): «Work to bill» es la MISMA lista que Summary (`finance.sin_facturar_ids`), que pide el diccionario entero
+I.por_certificar = lambda pid, grupo, prj=None: {"certificable": 500.0 if pid == "P2" else 0, "pendiente": 500.0 if pid == "P2" else 0,
+                                                 "adelanto": 0.0, "retenido": 0.0}
 Q.resumen = lambda g: {"por_estado": {Q.ENVIADA: 2}, "en_calle": 5000}
 E.group_expenses = lambda g: {"proyectos": [{"id": "P2", "over_proj": True}]}
 O.atrasadas = lambda g: [{"ProjectID": "P2", "Description": "Rails", "dias": 3}]
@@ -417,7 +419,7 @@ chk("una fila de la tabla → ESA obra (por `_prjsel_pending`, el camino de siem
 # ⚠️ CADUCADO por v733 (a propósito): el verbo DESPLIEGA la fila en el Home; ir a la obra es el enlace de abajo
 at, _b = pulsa("opsn_v_alarmas")
 chk("v733 · «Resolve» de la alarma DESPLIEGA sus casos, sin salir del Home", _b and ss(at, "_opsn_abierta") == "alarmas"
-    and ss(at, "_prjsel_pending") is None and boton(at, "opsn_alarmas_1_ok") is not None,
+    and ss(at, "_prjsel_pending") is None and len([b for b in at.button if str(b.key or "").startswith("opsn_alarmas_") and str(b.key).endswith("_ok")]) >= 2,      # v771: por su ID
     (ss(at, "_opsn_abierta"), ss(at, "_prjsel_pending")))
 at, _b = pulsa("opsn_ir_alarmas", _opsn_abierta="alarmas")
 chk("…y su enlace de abajo (una obra) → esa obra", _b and ss(at, "_prjsel_pending") == "P2")

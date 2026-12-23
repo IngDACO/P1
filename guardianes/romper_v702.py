@@ -43,7 +43,7 @@ ROTURAS = [
     ("el PDF pierde «Less deposit recovered»", PD,
      [('        if _mdep > 0:\n            _filas_c.append', '        if False:\n            _filas_c.append')]),
     ("el neto del PDF no resta el depósito", PD,
-     [('[d("NET AMOUNT PAYABLE"), _money(_bruto - _mdep - _ret)]', '[d("NET AMOUNT PAYABLE"), _money(_bruto - _ret)]')]),
+     [('_a_pagar(_bruto - _mdep - _ret, _fac)', '_a_pagar(_bruto - _ret, _fac)')]),
     ("vuelve «Mark paid» aunque haya factura", CU,
      [('                    elif b1.button(t("Mark paid"), key=f"{key_prefix}_pay_{r.get(\'ID\')}"):',
        '                    if b1.button(t("Mark paid"), key=f"{key_prefix}_pay_{r.get(\'ID\')}"):')]),

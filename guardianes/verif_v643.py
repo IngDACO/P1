@@ -236,12 +236,13 @@ chk("con lo pedido y lo estimado", x["committed_orders"] == 50.0 and x["estimate
 chk("por facturar, redondeado", x["pending_to_invoice"] == 700.46, x["pending_to_invoice"])
 _pnl.clear()
 x, m = ej("get_money")
-chk("⚠️ por defecto, este mes hasta hoy", _pnl == [("cliente1", dt.date(2026, 11, 1), HOY)] and x["period"] == {"from": "01/11/2026", "to": "03/11/2026"}, _pnl)
+# v774 · al día (IAS-07): y otra lectura SIN fechas, para lo que se debe HOY (no es de este mes)
+chk("⚠️ por defecto, este mes hasta hoy", _pnl == [("cliente1", dt.date(2026, 11, 1), HOY), ("cliente1", None, None)] and x["period"] == {"from": "01/11/2026", "to": "03/11/2026"}, _pnl)
 _pl = x["profit_and_loss"]
 # ⚠️ v663 · CADUCADO a propósito: «invoiced» lleva el impuesto y se llama así; el ingreso y el
 # beneficio van SIN él (`income_ex_tax`, `profit_ex_tax`). El sustituto de `pnl` no da `ingresos`:
 # cae a lo facturado.
-chk("el P&L con sus cifras exactas", _pl["invoiced_incl_tax"] == 5000.0 and _pl["income_ex_tax"] == 5000.0 and _pl["collected"] == 3000.0 and _pl["overdue"] == 500.0 and _pl["profit_ex_tax"] == 3200.0 and _pl["payroll_cost"] == 1500.0, _pl)
+chk("el P&L con sus cifras exactas", _pl["invoiced_incl_tax"] == 5000.0 and _pl["income_ex_tax"] == 5000.0 and _pl["collected"] == 3000.0 and "overdue" not in _pl and x["balances_today_all_invoices"]["overdue"] == 500.0 and _pl["profit_ex_tax"] == 3200.0 and _pl["payroll_cost"] == 1500.0, _pl)
 chk("⚠️ dice qué cuenta: un 0 no es que nadie trabajara", "does not mean nobody worked" in x["profit_and_loss_counts"] and "payslips already generated" in x["profit_and_loss_counts"], x)
 chk("⚠️ las obras, la peor primero", [j["project_id"] for j in x["jobs_by_estimated_profit_lowest_first"]] == ["PRJ-2", "PRJ-1"], x["jobs_by_estimated_profit_lowest_first"])
 chk("sobre presupuesto", x["over_budget"][0]["id"] == "PRJ-1")
@@ -258,7 +259,7 @@ INV.pendiente_por_proyecto, CT.MAX_LISTA = _o2
 chk("⚠️ facturas abiertas: ni cobradas ni anuladas", [f["number"] for f in x["open_invoices"]] == ["F-1"] and x["open_invoices"][0]["status"] == "vencida", x["open_invoices"])
 _pnl.clear()
 ej("get_money", {"from": "2026-01-01", "to": "2026-03-31"})
-chk("el periodo pedido", _pnl == [("cliente1", dt.date(2026, 1, 1), dt.date(2026, 3, 31))], _pnl)
+chk("el periodo pedido", _pnl == [("cliente1", dt.date(2026, 1, 1), dt.date(2026, 3, 31)), ("cliente1", None, None)], _pnl)
 x, m = ej("get_money", {"from": "2026-03-31", "to": "2026-01-01"})
 chk("⚠️ un periodo al revés no da cifras", m and "period" in x, x)
 x, m = ej("get_money", {"from": "ayer"})

@@ -225,7 +225,7 @@ try:
         "61,410" in _k["cpxkpi_money_bud_PRJ-0001"].label and _k["cpxkpi_money_bud_PRJ-0001"].label.endswith("Costs"))
     at.button(key="cpxkpi_money_fac_PRJ-0001").click().run()
     chk("«Invoiced» abre la tabla de SUS facturas (con generación en la clave, trampa 31)",
-        not at.exception and any(getattr(d, "key", "") == "prj_facs_tbl_PRJ-0001_0" for d in at.dataframe)
+        not at.exception and any(str(getattr(d, "key", "")).startswith("prj_facs_tbl_PRJ-0001_0_") for d in at.dataframe)      # v771: + las filas
         and "_prj_facs_tbl_PRJ-0001_gen" not in at.session_state
         and at.button(key="cpxkpi_money_fac_PRJ-0001").label.endswith("Hide its invoices"),
         ([e.value for e in at.exception][:1], [getattr(d, "key", "") for d in at.dataframe]))
@@ -278,8 +278,9 @@ _bds = ast.unparse(_bd) if _bd else ""
 _tf = ast.unparse(funcion(fuente("core/invoices_ui.py"), "tabla_facturas"))
 chk("al abrir una factura de la tabla: Finance → Invoices con ella, y la tabla cambia de clave (la de Invoices: trampa 31)",
     "_IU.tabla_facturas(_facs, f'prj_facs_tbl_{pid}', con_cliente=False)" in _bds
-    and "st.session_state['_fac_open'] = str(_fsel.get('ID', ''))" in _bds and "('finanzas', '🧾 Facturas')" in _bds
-    and "st.session_state[_gk] = _gen + 1" in _tf and "key=f'{clave}_{_gen}'" in _tf)
+    and "_IU.abrir(_fsel.get('ID', ''))" in _bds          # v773 · XER-11: una sola forma de abrirla (quita el alta a medias)
+    and "('finanzas', '🧾 Facturas')" in _bds
+    and "st.session_state[_gk] = _gen + 1" in _tf and "key=edicion.de_filas(f'{clave}_{_gen}'," in _tf)
 _dp = funcion(_pu, "_detalle_proyecto")
 chk("la cabecera de la obra la pinta (con lo que falta por facturar, como el botón de antes)",
     _dp is not None and "_barra_dinero(pid, grupo, prj, _pend_cab)" in ast.unparse(_dp)

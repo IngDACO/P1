@@ -180,13 +180,15 @@ chk("dice cuántas, de más de 16 h, y por qué importa",
 _md = " ".join(m.value for m in at.markdown)
 chk("…cada una con su persona, entrada → salida (DD/MM/YYYY) y horas",
     "hjg,ujgjg" in _md and "23/10/2026 06:23 → 26/10/2026 06:20" in _md and "71.95 h" in _md, _md[:300])
-at.button(key="gh_fix_0").click().run()
-_di = [x for x in at.date_input if x.key == "gh_fixd_0"]
-_ti = [x for x in at.time_input if x.key == "gh_fixt_0"]
+# v771: la hora puesta es de ESA jornada (persona + entrada), no del puesto en la lista
+_KG = "%s_" + next(b.key for b in at.button if str(b.key).startswith("gh_fix_"))[len("gh_fix_"):]
+at.button(key=_KG % "gh_fix").click().run()
+_di = [x for x in at.date_input if x.key == _KG % "gh_fixd"]
+_ti = [x for x in at.time_input if x.key == _KG % "gh_fixt"]
 chk("«Fix it» propone el día de la entrada y 8 h después (14:23)", _di and _di[0].value == date(2026, 10, 23)
     and _ti and _ti[0].value == time(14, 23), (_di and _di[0].value, _ti and _ti[0].value))
 _ti[0].set_value(time(15, 0))
-at.button(key="gh_fixok_0").click().run()
+at.button(key=_KG % "gh_fixok").click().run()
 _ll = list(at.session_state["_LL"]) if "_LL" in at.session_state else []
 chk("«Apply the real end» corrige con la hora puesta, quien lo hace y la jornada exacta",
     _ll and _ll[0][1] == "campo000" and _ll[0][3] == "2026-10-23 06:23:27" and _ll[0][4] == "2026-10-26 06:20:24"
@@ -231,6 +233,7 @@ class _WSP:
 
 _wp = _WSP()
 from core import ausencias as AU                                           # noqa: E402
+from dobles_nomina import dias as _dd, tarifas as _tt                      # noqa: E402  v774 · la nómina lee día a día
 _d = [_sustituir(PR, _ws=lambda: (_wp, None), list_nominas=lambda g, **k: [], _max_num=lambda: 0,
                  _ids_nuevos=lambda mx, n: [f"NOM-{9000 + i}" for i in range(n)]),
       _sustituir(T, horas_por_usuario_rango=lambda g, d, h, **k: {"campo000": {"nombre": "hjg,ujgjg", "horas": 188.92},
@@ -238,8 +241,9 @@ _d = [_sustituir(PR, _ws=lambda: (_wp, None), list_nominas=lambda g, **k: [], _m
                  jornadas_abiertas=lambda g, d, h: {},
                  jornadas_largas=lambda g, **k: [{"usuario": "campo000", "nombre": "hjg,ujgjg", "horas": 71.95,
                                                   "entrada": "2026-10-23 06:23:27"}]),
-      _sustituir(A, rate_map=lambda g: {"campo000": 55.0, "admin2": 45.0}),
-      _sustituir(AU, horas_pagadas_grupo=lambda g, d, h: {})]
+      _sustituir(T, horas_por_usuario_dia=_dd(T)),
+      _sustituir(A, rate_map=lambda g: {"campo000": 55.0, "admin2": 45.0}, tarifas=_tt(A)),
+      _sustituir(AU, horas_pagadas_grupo=lambda g, d, h: {}, horas_pagadas_dia=lambda g, d, h: {})]
 try:
     _r = PR.generar("G", "2026-10-20", "2026-10-26", 11.5, 0.0, "admin2")
 finally:
@@ -323,6 +327,9 @@ T.jornadas_abiertas = lambda g, d, h: {}
 T.jornadas_largas = lambda g, **k: [{"usuario": "campo000", "nombre": "hjg,ujgjg", "horas": 71.95,
     "entrada": "2026-10-23 06:23:27"}]
 auth.rate_map = lambda g: {"admin2": 45.0}
+from dobles_nomina import dias as _dd, tarifas as _tt                # v774 · la nómina lee día a día y la tarifa con su fecha
+T.horas_por_usuario_dia = _dd(T)
+auth.tarifas = _tt(auth)
 auth.group_num_setting = lambda g, k, d: d
 # ⚠️ sustituida: el clic de «Settle» llega a `_accion_pendiente`, y la real ESCRIBIRÍA en la hoja
 st.session_state.setdefault("_LL", [])
@@ -351,9 +358,10 @@ _df = at.dataframe[0].value if at.dataframe else None
 chk("H15 · con el periodo ya generado, la vista previa dice «already on NOM-0001 (0.19 h)»",
     _df is not None and "already on NOM-0001 (0.19 h)" in list(_df["Nota"]), None if _df is None else list(_df["Nota"]))
 _bs = {b.key: str(b.label) for b in at.button}
+_ks = next((k for k in _bs if str(k).startswith("nom_gen_saldar_NOM-0001_")), "")           # v771: por su colilla
 chk("…y ofrece la colilla de ajuste de las +0.13 h (estaba pagada)",
-    "Adjustment payslip (+0.13 h)" in _bs.get("nom_gen_saldar_0", ""), _bs)
-at.button(key="nom_gen_saldar_0").click().run()
+    "Adjustment payslip (+0.13 h)" in _bs.get(_ks, ""), _bs)
+at.button(key=_ks).click().run()
 chk("…y al pulsarlo salda ESA colilla con esas horas (por la acción diferida)",
     ("saldar", "NOM-0001", 0.13) in list(at.session_state["_LL"]), list(at.session_state["_LL"]))
 _n, _ap = funcion("core/payroll_ui.py", "_accion_pendiente")
@@ -373,7 +381,7 @@ chk("al generar, el aviso de quién quedó fuera por una jornada de más de 16 h
 sec("4. La colilla (H25)")
 # v757 · al día: detrás va «Trade» (el oficio, D7 del tracker); SuperFund sigue al final de lo de antes
 chk("Login lleva la columna SuperFund, al final (detrás, solo Trade, v757)",
-    A.LOGIN_HEADERS[A.LOGIN_HEADERS.index("SuperFund"):] == ["SuperFund", "Trade"])
+    A.LOGIN_HEADERS[A.LOGIN_HEADERS.index("SuperFund"):] == ["SuperFund", "Trade", "RateHistory"])        # v774
 _n, _fu = funcion("core/auth_ui.py", "_ficha_usuario")
 chk("…y se pone en la ficha de la persona", 'auth.set_login_setting(sel, "SuperFund", _sf)' in _fu)
 from core import payslip_pdf as PP                                         # noqa: E402
