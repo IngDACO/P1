@@ -280,6 +280,9 @@ def _aplicar_nav_pending():
     p = st.session_state.pop("_admin_nav_pending", None)
     if not p:
         return
+    # ⚠️ v781 · INI-04: ir a otro sitio termina la búsqueda. Los resultados ocupan la pantalla mientras haya algo escrito, y el menú, la
+    # campana y «←» cambiaban la sección por dentro sin que se viera: parecían rotos hasta borrar la caja a mano.
+    st.session_state["_search_clear"] = True
     seccion, sub_label = p if isinstance(p, (tuple, list)) else (p, None)
     lbl = next((l for k, l in _secciones() if k == seccion), None)
     if lbl:
@@ -562,6 +565,10 @@ _ABIERTO_EN_SUB = {("proyectos", "📊 Proyectos"): "_admin_open_proj",
                    ("finanzas", "👥 Nóminas"): "_nom_open"}
 
 
+# v781 · INI-13: y las secciones SIN sub-pestañas: tocar «Inventory» con un equipo abierto no hacía nada (Library ya volvía, v629)
+_ABIERTO_EN_SECCION = {"inventario": ("_inv_open", "_inv_nuevo"), "contactos": ("_cli_open",)}
+
+
 # v603 · lo ABIERTO encima de una sección (una ficha o un alta), por convención de nombre:
 # `_cli_open`, `_admin_open_proj`, `_fac_nueva`, `_inv_nuevo`… — 14 claves hoy, todas de
 # VISTA (ninguna cambia dentro de la misma pantalla). verif_v603 vigila que toda clave
@@ -770,6 +777,8 @@ def sidebar_menu() -> str:
                 if _k == "biblioteca" and st.session_state.get("_lib_open"):
                     from core import library_ui
                     library_ui._volver()
+                for _ab in _ABIERTO_EN_SECCION.get(_k, ()):
+                    _cerrar(_ab)
                 navegar(_k)
         if _open:                              # acordeón: solo la DESPLEGADA muestra sus hijas
             _sk, _subs = _SUBS[_k]
@@ -930,7 +939,9 @@ def render_topbar(grupo):
             # v707 · corto: a 375 px la caja mide 175 y se leía «Search projects, people, as» (busca lo mismo que antes:
             # obras, personas, equipos, facturas…)
             st.text_input(t("Search"), key="topbar_search", label_visibility="collapsed",
-                          placeholder=t("Search projects, jobs…"))   # v667 · v727: «jobs» ya son los trabajos (JOB-####)
+                          # v781 · INI-12: el propietario no tiene empresa: solo se le busca (y se le ofrece) la biblioteca
+                          placeholder=t("Search the library…") if _rol() == "owner" else
+                          t("Search projects, jobs…"))   # v667 · v727: «jobs» ya son los trabajos (JOB-####)
     with cver:
         # v297: la versión vivía en la banda azul COPEX de la nav vieja. Esa banda no
         # vuelve (el admin lleva sin ella desde v190 y no se echó en falta), pero la
@@ -1101,6 +1112,31 @@ def _es_ese_documento(doc, clase: str, numero) -> bool:
     return bool(_d) and int(_d) == doc[1]
 
 
+def _en_la_biblioteca(_rank) -> list:
+    """Lo que casa en la biblioteca técnica, que es de todos (v472)."""
+    out = []
+    try:
+        from core import library as LIB
+        # v472 · **0 llamadas nuevas**: la biblioteca es GLOBAL, o sea que vive en el
+        # libro MAESTRO, cuyo lote ya viene caliente de la propia sesión (`Login` se
+        # lee antes que nada). Añadirla solo suma dos rangos a ese `batchGet`.
+        for _it in LIB.list_items():
+            _lid = str(_it.get("ID", ""))
+            r = _rank(_lid, _it.get("Title"), _it.get("Brand"), _it.get("Model"),
+                      _it.get("Section"), _it.get("Notes"))
+            if r is None:
+                continue
+            _pie = " · ".join(x for x in [str(_it.get("Brand", "")).strip(),
+                                          str(_it.get("Model", "")).strip(),
+                                          str(_it.get("Section", "")).strip()] if x)
+            out.append({"tipo": "biblioteca", "icono": ":material/menu_book:", "orden": r,
+                        "titulo": str(_it.get("Title", "")) or _lid, "pie": _pie,
+                        "id": _lid})
+    except Exception as e:
+        logger.warning("buscar: biblioteca falló: %s", e)
+    return out
+
+
 def buscar(q: str, grupo) -> list:
     """Busca en proyectos, personas y trabajos. Devuelve [{tipo, titulo, pie, ...}].
 
@@ -1121,7 +1157,6 @@ def buscar(q: str, grupo) -> list:
     if len(qn) < 2 and _doc is None:     # con 1 letra todo coincide: no es útil
         return []
     out = []
-
     def _rank(*campos) -> int:
         """0 = ID exacto · 1 = empieza por · 2 = contiene · None = no coincide."""
         if len(qn) < 2:
@@ -1138,6 +1173,11 @@ def buscar(q: str, grupo) -> list:
             elif qn in cn:
                 mejor = 2 if mejor is None else min(mejor, 2)
         return mejor
+
+    # ⚠️ v781 · INI-12: al propietario se le buscaba en la empresa «» y se le decía «No matches in projects, people…», que era falso; y lo
+    # único que salía (otra cuenta de propietario) llevaba a una sección que no tiene.
+    if _rol() == "owner":
+        return sorted(_en_la_biblioteca(_rank), key=lambda x: (x["orden"], _norm_busq(x["titulo"])))
 
     try:
         from core import projects as P
@@ -1217,25 +1257,7 @@ def buscar(q: str, grupo) -> list:
     except Exception as e:
         logger.warning("buscar: trabajos falló: %s", e)
 
-    try:
-        from core import library as LIB
-        # v472 · **0 llamadas nuevas**: la biblioteca es GLOBAL, o sea que vive en el
-        # libro MAESTRO, cuyo lote ya viene caliente de la propia sesión (`Login` se
-        # lee antes que nada). Añadirla solo suma dos rangos a ese `batchGet`.
-        for _it in LIB.list_items():
-            _lid = str(_it.get("ID", ""))
-            r = _rank(_lid, _it.get("Title"), _it.get("Brand"), _it.get("Model"),
-                      _it.get("Section"), _it.get("Notes"))
-            if r is None:
-                continue
-            _pie = " · ".join(x for x in [str(_it.get("Brand", "")).strip(),
-                                          str(_it.get("Model", "")).strip(),
-                                          str(_it.get("Section", "")).strip()] if x)
-            out.append({"tipo": "biblioteca", "icono": ":material/menu_book:", "orden": r,
-                        "titulo": str(_it.get("Title", "")) or _lid, "pie": _pie,
-                        "id": _lid})
-    except Exception as e:
-        logger.warning("buscar: biblioteca falló: %s", e)
+    out += _en_la_biblioteca(_rank)
 
     # ⚠️ v667 · activos, facturas y cotizaciones (ciclo 1: «ACT-0005» no daba nada). Solo la oficina: el
     # propietario no tiene Inventory ni Finance. Lecturas ya cacheadas por sus pantallas.
@@ -1351,7 +1373,10 @@ def _pantalla_busqueda(q: str, grupo) -> bool:
             st.session_state["_search_clear"] = True
             st.rerun()
 
-    if not res:
+    if not res and _rol() == "owner":
+        st.info(t(":material/search_off: No matches in the library. Projects, people and invoices are searched inside each company, by "
+                  "its office."))
+    elif not res:
         st.info(t(":material/search_off: No matches in projects, people, jobs, the library, assets, invoices or quotes. The search covers name, ID, number, client, location, login, email, brand, model and serial."))
         return True
 

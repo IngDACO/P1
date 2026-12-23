@@ -165,15 +165,6 @@ def is_configured() -> bool:
     return timeclock.is_configured()
 
 
-# ── Hojas ────────────────────────────────────────────────────────
-def _ws_trab():
-    try:
-        return timeclock.get_sheet(TRAB_SHEET, TRAB_HEADERS)
-    except Exception as e:
-        logger.warning("roster/trabajos: no se pudo abrir la hoja: %s", e)
-        return None
-
-
 def _ws_roster():
     try:
         return timeclock.get_sheet(ROSTER_SHEET, ROSTER_HEADERS)
@@ -182,6 +173,7 @@ def _ws_roster():
         return None
 
 
+# ── Hojas ────────────────────────────────────────────────────────
 @st.cache_data(ttl=120, show_spinner=False)
 def _trab_records_cached(libro: str) -> list:
     """Registros de TRABAJOS_SHEET (por lote, v339)."""

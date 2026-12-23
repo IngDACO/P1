@@ -79,8 +79,16 @@ def _esc(s) -> str:
 
 def _ir(sec, sub=None, **estado):
     """A una sección (y sub-pestaña) con lo que pida la pantalla de destino; sin una obra abierta de antes."""
-    from core import projects_ui as PU
+    from core import home_ui, projects_ui as PU
     st.session_state.pop("_admin_open_proj", None)
+    # ⚠️ v781 · INI-08: y sin el filtro ni la ficha que quedaran de antes. «View all 13 projects» enseñaba las 2 de «Overdue», y «Overdue
+    # invoices» abría la factura cobrada que se había dejado abierta. Al VOLVER a la cartera sus filtros se recuerdan (v558); aquí se
+    # ha tocado «ver todas».
+    if sub:
+        for k in home_ui._claves_abiertas(sec, sub):
+            home_ui._cerrar(k)
+    if (sec, sub) == ("proyectos", "📊 Proyectos"):
+        estado.setdefault("_cart_pending", {})
     for k, v in estado.items():
         st.session_state[k] = v
     PU._ir_a(sec, sub)
@@ -439,10 +447,11 @@ def ir_indicador(slug, d, etq):
         _ir("proyectos", "📊 Proyectos", _cart_pending={"filtro": "🔴 Retraso"})
     else:
         _lst = {"vencidos": d["vencidos"], "porvencer": d["por_vencer"], "sinasig": d["sin_asignar"],
-                "alarmas": d["alarmas"], "partes": d.get("partes_por_revisar", [])}.get(slug) or []
+                "alarmas": d["alarmas"], "partes": d.get("partes_por_revisar", []),
+                "near": d["near_miss"]}.get(slug) or []            # v781 · INI-09: caía en la cartera entera
         if _lst:
             _ir("proyectos", "📊 Proyectos",
-                _cart_pending={"solo": {"motivo": etq, "ids": [str(x.get("id", "")) for x in _lst]}})
+                _cart_pending={"solo": {"motivo": etq, "ids": list(dict.fromkeys(str(x.get("id", "")) for x in _lst))}})
         else:
             _ir("proyectos", "📊 Proyectos")
 
@@ -1070,7 +1079,6 @@ def revisar(grupo, filas, d) -> tuple:
     desplegar); `irs`: el «Open … ›» de cada uno; `abrir`: el texto de ese enlace con uno y con varios."""
     from core import admin_digest
     nom = {f["pid"]: f["nombre"] for f in filas}
-    por_nombre = {f["nombre"]: f["pid"] for f in filas}
     out, limpio, sin_ver = [], [], []
     _sin_d = d is None
     d = d or {}
@@ -1147,9 +1155,8 @@ def revisar(grupo, filas, d) -> tuple:
     _nm_l = list(d.get("near_miss", []))
     _tipo("near_miss", ":orange[:material/health_and_safety:]",
           lambda n: _pl(n, "{n} near miss reported", "{n} near misses reported"), t("Read"), "ambar",
-          [(f"{corto(x['proyecto'])} · {dmy(x['fecha'])}", por_nombre.get(x["proyecto"]),
-            (lambda p=por_nombre.get(x["proyecto"]): _abrir_obra(p)) if por_nombre.get(x["proyecto"])
-            else (lambda: _ir("herramientas", "🦺 Pre-Start"))) for x in _nm_l],
+          # ⚠️ v781 · INI-10: por su ID. Se buscaba por el NOMBRE: con dos «Darling Park — North», el near miss de una abría la otra
+          [(f"{corto(x['proyecto'])} · {dmy(x['fecha'])}", x["id"], lambda p=x["id"]: _abrir_obra(p)) for x in _nm_l],
           vacio=t("near misses"), casos=_nm_l, fallo=_sin_d)
     try:
         _nm = admin_digest.nombres_usuarios()

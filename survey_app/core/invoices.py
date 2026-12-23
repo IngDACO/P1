@@ -406,22 +406,6 @@ def pendiente_por_proyecto(grupo: str, incluir_archivados: bool = True, incluir_
     return out
 
 
-def resumen_cliente(grupo: str, cliente_id: str) -> dict:
-    """{facturado, cobrado, pendiente, vencido, n} de un cliente."""
-    fac = cob = venc = 0.0
-    n = 0
-    for f in list_facturas(grupo, cliente_id):
-        if str(f.get("Status", "")).lower() == "anulada":
-            continue
-        n += 1
-        fac += _num(f.get("Total"))
-        cob += _num(f.get("Collected"))
-        if estado_cobro(f) == "vencida":
-            venc += _num(f.get("Total")) - _num(f.get("Collected"))
-    return {"facturado": round(fac, 2), "cobrado": round(cob, 2),
-            "pendiente": round(fac - cob, 2), "vencido": round(venc, 2), "n": n}
-
-
 # ── Escrituras ───────────────────────────────────────────────────
 def _ids_frescos(col: str = "ID") -> list:
     """Los IDs LEÍDOS DE LA HOJA, saltándose la caché.

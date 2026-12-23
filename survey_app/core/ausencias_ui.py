@@ -25,11 +25,6 @@ logger = logging.getLogger(__name__)
 _MAX_MIAS = 10             # las solicitudes que se ven de entrada; el resto, con un botón
 
 
-def _kpi(label, valor, pie=None, color=None):
-    from core.projects_ui import _kpi_card       # el kit de siempre (v283)
-    return _kpi_card(label, valor, color, pie=pie)
-
-
 def _chip_estado(e: str) -> str:
     """v677 · con mayúscula, como el resto de la app (H1 del ciclo 3: «🟢 approved» junto a «In progress»)."""
     from core.i18n import estado as _estado

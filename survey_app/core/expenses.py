@@ -183,16 +183,6 @@ def _mismo_proyecto(fila, pid: str, nombre: str) -> bool:
     return timeclock.es_del_proyecto(fila, pid, nombre)
 
 
-def _horas_de(r) -> float:
-    """Horas de una fila de fichaje; las sesiones ABIERTAS cuentan lo transcurrido.
-
-    ⚠️ v766 · Codex AYL05: EXACTAS (`timeclock.horas_fila`, la definición de la nómina y de Horas). Con las `Hours`
-    guardadas a 2 decimales, 451 min a 48 $/h costaban 360.96 en la obra y 360.80 en Horas."""
-    if str(r.get("Status", "")).strip().upper() == "ABIERTO":
-        return timeclock.elapsed_seconds(r.get("Clock In")) / 3600.0
-    return timeclock.horas_fila(r)
-
-
 def filas_de(pid, nombre, grupo) -> list:
     """Los fichajes de esa obra. v774 · GAS-19: dentro de una pasada de grupo (`core.pasada`), el fichaje se reparte por obra
     una sola vez; antes cada obra lo recorría y lo copiaba entero."""

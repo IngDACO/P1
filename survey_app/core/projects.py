@@ -232,11 +232,6 @@ def es_interno(prj) -> bool:
     return str(tipo or "").strip() in TIPOS_INTERNOS
 
 
-def solo_obras(proys) -> list:
-    """Las que SÍ son obra (para cualquier cifra que se le cobre a un cliente)."""
-    return [p for p in proys if not es_interno(p)]
-
-
 def solo_internas(proys) -> list:
     """Las localizaciones internas (para el costo de estructura)."""
     return [p for p in proys if es_interno(p)]
@@ -939,7 +934,7 @@ def list_projects(grupo: str = None, agrupacion_id: str = None,
 def list_locations(grupo: str = None, incluir_cerradas: bool = False) -> list:
     """Las localizaciones internas del grupo (oficina/almacén/taller).
 
-    La cara B de `solo_obras`: quien quiera hablar de estructura pide esto, en vez
+    Quien quiera hablar de estructura pide esto, en vez
     de acordarse de pasar `incluir_internos=True` y filtrar a mano.
     """
     out = solo_internas(list_projects(grupo=grupo, incluir_archivados=True,
@@ -1370,52 +1365,6 @@ def list_activities(pid: str) -> list:
     return out
 
 
-def update_activity_progress(pid: str, orden, avance, fecha_inicio="", fecha_fin="",
-                             nota=None) -> tuple:
-    """El usuario de campo actualiza el Avance% (0-100) de una actividad.
-    Recalcula el avance y el estado del proyecto."""
-    aws, err = _activities_ws()
-    if err:
-        return False, err
-    avance = max(0.0, min(100.0, _num(avance)))
-    from core import hojas
-    with hojas.cerrojo(aws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-        recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
-        target = None
-        for i, r in enumerate(recs):
-            if str(r.get("ProjectID", "")) == str(pid) and str(r.get("Order", "")) == str(orden):
-                target = i + 2
-                break
-        if target is None:
-            return False, t("Activity not found.")
-        aws.update_cell(target, _ACOL["Progress"], str(avance))
-        if fecha_inicio:
-            aws.update_cell(target, _ACOL["ActualStartDate"], fecha_inicio)
-        if fecha_fin:
-            aws.update_cell(target, _ACOL["ActualEndDate"], fecha_fin)
-        if nota is not None:
-            aws.update_cell(target, _ACOL["Note"], nota)
-
-    # Recalcular el avance del proyecto EN MEMORIA (recs ya leídas, sin re-leer)
-    proj_acts = []
-    for r in recs:
-        if str(r.get("ProjectID", "")) != str(pid):
-            continue
-        rr = dict(r)
-        if str(rr.get("Order", "")) == str(orden):
-            rr["Progress"] = avance
-        proj_acts.append(rr)
-    nuevo  = compute_avance(proj_acts)
-    prj    = get_project(pid)                       # cacheado
-    manual = str(prj.get("ManualStatus", "")) if prj else ""
-    _tipo  = str(prj.get("Type", "")) if prj else ""
-    _okp, _mp = update_project(pid, {"Progress": nuevo, "Status": derive_estado(nuevo, manual, _tipo)})
-    # update_project ya invalida el caché de lecturas
-    if not _okp:   # ⚠️ v742 · la actividad SÍ quedó; el % de la obra no: se dice (salía «Project: 40%»)
-        return False, t("The activity was saved, but the project progress could not be updated: {e}", e=_mp)
-    return True, f"{t('Progress updated. Project')}: {nuevo}%"
-
-
 def _recompute_project_avance(pid):
     """Recalcula el avance y el estado del proyecto según sus actividades actuales.
 
@@ -1613,7 +1562,7 @@ def save_field_progress(pid, cambios) -> tuple:
     trabajo (la fecha del parte), no el de guardar. Sin ellos, «hoy», como siempre — así
     escribe la rejilla a mano. Y un inicio que llega ANTERIOR al guardado lo adelanta: un
     parte del lunes confirmado cuando la etapa ya tenía inicio el miércoles.
-    ⚠️ Reemplaza el `update_activity_progress` por-actividad (hasta 5 update_cell
+    ⚠️ Reemplaza el guardado por-actividad (hasta 5 update_cell
     cada uno) — el escenario de 429 que v80/v150 ya arreglaron en otros sitios.
     """
     aws, err = _activities_ws()

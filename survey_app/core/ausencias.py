@@ -472,7 +472,7 @@ def horas_pagadas_grupo(grupo, desde, hasta) -> dict:
 
     ⚠️ Es de GRUPO y no por persona a propósito: `payroll.generar` la necesita para
     todo el equipo, y llamarla en el bucle recorrería la lista una vez por trabajador.
-    `horas_pagadas` (una persona) sale de aquí, para que haya UNA definición de qué
+    Lo de una persona sale también de aquí, para que haya UNA definición de qué
     día de ausencia se paga (la lección de los cinco `_num` divergentes de v323).
     ⚠️ v484 — AGREGA desde `horas_pagadas_dia`, que es donde vive el criterio. Antes
     lo calculaba aquí, y el parte de horas necesita el mismo dato día a día: dos
@@ -568,13 +568,6 @@ def horas_pagadas_dia(grupo, desde, hasta) -> dict:
         e["por_tipo"][tipo] = e["por_tipo"].get(tipo, 0) + len(_d)
         e["dias_contados"] += len(_d)
     return out
-
-
-def horas_pagadas(grupo, usuario, desde, hasta) -> dict:
-    """Lo mismo, para UNA persona. Delega para no duplicar el criterio."""
-    return (horas_pagadas_grupo(grupo, desde, hasta).get(str(usuario))
-            or {"horas": 0.0, "dias": 0.0, "por_tipo": {},
-                "nombre": str(usuario), "recortados": []})
 
 
 def etiqueta_ausencias(por_tipo: dict) -> str:

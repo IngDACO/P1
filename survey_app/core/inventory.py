@@ -325,6 +325,17 @@ def problema_compra(fecha_compra) -> str:
 _DONDE_ESTA = ("Status", "LocationType", "LocationRef", "AssignedTo")
 
 
+FUERA = ("project", "user")          # donde está un equipo que alguien sacó
+
+
+def por_devolver(a) -> bool:
+    """¿Tiene vuelta que registrar? Lo que no está disponible, y lo que dice «Available» estando en manos de alguien (v781 · INI-05)."""
+    _st = str((a or {}).get("Status", ""))
+    if _st == BAJA:
+        return False
+    return _st != DISPONIBLE or bool(str(a.get("AssignedTo", "") or "").strip()) or str(a.get("LocationType", "")) == "user"
+
+
 def update_activo(aid: str, fields: dict, si: dict = None) -> tuple:
     # ⚠️ v599 · el nombre es obligatorio también al EDITAR: se guardaba un activo sin nombre
     # («Asset updated.» y la ficha sin título, visto en producción)
@@ -359,6 +370,12 @@ def update_activo(aid: str, fields: dict, si: dict = None) -> tuple:
             if (_est == BAJA) != (_act in ("NO", "FALSE", "0")):
                 return False, t("A written-off asset only comes back with «Reactivate», and an asset is "
                                 "only written off with «Write off».")
+        # ⚠️ v781 · INI-05: «Available» y en manos de alguien a la vez no puede ser. Prestado → reparación → «Available» lo dejaba así: a Ana
+        # le seguía saliendo como suyo y atrasado, y su «I returned it» no se podía confirmar («There is nothing to return»).
+        if str(fields.get("Status", "")) == DISPONIBLE and str(actual.get("Status", "")) != DISPONIBLE:
+            if str(fields.get("LocationType", actual.get("LocationType", ""))) in FUERA:
+                return False, t("It is still out ({u}): record its return with «Check in / return».", u=ubic_str(actual))
+            fields = {"AssignedTo": "", "ReturnDate": "", **fields}
         batch = [{"range": f"{_col_letter(_ACOL[k])}{row}", "values": [[str(v)]]}
                  for k, v in fields.items() if k in _ACOL]
         if batch:
@@ -710,7 +727,7 @@ def entrada(aid, grupo, bodega="", nota="", creado_por="") -> tuple:
     if not a:
         return False, t("Asset not found.")
     # ⚠️ v600 · nada que devolver si ya está disponible (un 2º toque repetía la entrada)
-    if str(a.get("Status", "")) in (DISPONIBLE, BAJA):
+    if not por_devolver(a):
         return False, t("There is nothing to return: the asset is {e}.",
                         e=etiqueta(str(a.get("Status", ""))))
     desde = ubic_str(a)
@@ -725,10 +742,12 @@ def entrada(aid, grupo, bodega="", nota="", creado_por="") -> tuple:
 
 
 def traslado(aid, grupo, hacia_tipo, hacia_ref, nota="", creado_por="") -> tuple:
-    """Cambia la ubicación (sin cambiar la custodia)."""
+    """Cambia la ubicación de lo que está fuera o en el almacén (sin cambiar la custodia); darlo a una obra o a una persona es una SALIDA."""
     a = get_activo(aid)
     if not a:
         return False, t("Asset not found.")
+    if str(hacia_tipo) in FUERA and not por_devolver(a):        # v781 · INI-05: quedaba «Available» en manos de alguien
+        return False, t("It is available: hand it over with «Check out», so it has someone responsible and a return date.")
     # ⚠️ v600 · a donde ya está no es un traslado (un 2º toque lo repetía)
     if (str(hacia_tipo) == str(a.get("LocationType", ""))
             and str(hacia_ref or "").strip() == str(a.get("LocationRef", "") or "").strip()):
@@ -746,7 +765,13 @@ def traslado(aid, grupo, hacia_tipo, hacia_ref, nota="", creado_por="") -> tuple
     if hacia_tipo == REPARACION:
         cambios["Status"] = MANTENIMIENTO
     elif str(a.get("LocationType", "")) == REPARACION and str(a.get("Status", "")) == MANTENIMIENTO:
-        cambios["Status"] = DISPONIBLE
+        # v781 · INI-05: al almacén vuelve disponible y sin nadie a cargo; a una obra o a una persona, EN USO (y suyo, si no era de nadie)
+        if str(hacia_tipo) in FUERA:
+            cambios["Status"] = EN_USO
+            if hacia_tipo == "user" and not str(a.get("AssignedTo", "") or "").strip():
+                cambios["AssignedTo"] = hacia_ref
+        else:
+            cambios.update({"Status": DISPONIBLE, "AssignedTo": "", "ReturnDate": ""})
     ok, msg = update_activo(aid, cambios, si=a)
     if not ok:
         return ok, msg

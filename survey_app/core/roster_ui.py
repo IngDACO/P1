@@ -528,21 +528,8 @@ def _vista_dia_cuadrilla(grupo, lunes, staff, datos, tidx, dia):
     st.caption(t("Hatched = assigned with no time slot («all day»)  ·  a person with two blocks at the same time overlaps themselves"))
 
 
-def _asignar_al_dia(grupo, lunes, usuario, sem_persona, dia, pid, ini, fin):
-    """Añade el proyecto (con franja) al día de la persona SIN pisar sus otras asignaciones;
-    guarda la semana completa (1 escritura)."""
-    def _cambia(sem):                       # v769 · HOR-04: sobre lo que hay AHORA en la hoja, no sobre la caché
-        cur = R._norm_cell(sem.get(dia, {}))
-        if str(pid) not in [it["asig"] for it in cur["items"]]:
-            cur["items"].append({"asig": str(pid), "ini": ini, "fin": fin})
-        sem[dia] = {"items": [{"a": it["asig"], "i": it["ini"], "f": it["fin"]} for it in cur["items"]],
-                    "nota": cur["nota"]}
-        return sem
-    return R.cambiar_persona(grupo, lunes, usuario, _cambia)
-
-
 def _asignar_dias(grupo, lunes, usuario, sem_persona, dias_sel, pid, ini, fin):
-    """v678 · `_asignar_al_dia` para VARIOS días de la semana (H6 del ciclo 3), en UNA escritura: sin pisar sus otras
+    """v678 · Asignar VARIOS días de la semana (H6 del ciclo 3), en UNA escritura: sin pisar sus otras
     asignaciones ni las ausencias (una celda con Leave/OFF se salta)."""
     def _cambia(sem):                       # v769 · HOR-04, como arriba
         for dia in dias_sel:

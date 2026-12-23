@@ -24,18 +24,6 @@ def literal_md(texto) -> str:
     return _MD_ESPECIAL.sub(r"\\\1", str(texto or ""))
 
 
-def enlace_md(texto, url) -> str:
-    """v603 · `[texto](url)` con el texto escapado y la URL sin nada que corte el enlace.
-
-    ⚠️ Un email como enlace va SIEMPRE por aquí, nunca dentro de un `<a>` HTML: el markdown
-    de Streamlit 1.64 vuelve a enlazar el email que es el TEXTO del `<a>`, y un enlace no cabe
-    dentro de otro — el navegador deja uno VACÍO delante (medido en producción, la ficha del
-    cliente). Y nunca el email suelto: el autoenlace se equivoca con «zz_prueba+obra*1@…»
-    (enlaza solo «1@…»)."""
-    _u = urllib.parse.quote(str(url or ""), safe=":/@+._-~!*',;=?&%#")
-    return f"[{literal_md(texto)}]({_u})"
-
-
 def maps_url(location) -> str:
     """URL de Google Maps para el texto de ubicación, o '' si está vacío."""
     loc = str(location or "").strip()

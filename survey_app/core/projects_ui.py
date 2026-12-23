@@ -1639,7 +1639,8 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
                              help=t("«Installation», «Ripout» and the combined type generate the project schedule from the stage catalogue; the combined one runs both tracks as a single 100%."))
         # ⚠️ Por el helper, NUNCA comparando el tipo aquí: los tres caminos que
         # generan cronograma tienen que decidir con la MISMA regla (v470).
-        _es_inst = P.genera_cronograma(_tipo)
+        # (v781 · PRA-18: la fecha de fin a mano y la actividad única «Execution» se quitaron: desde v726 aquí solo se crean obras, y todas
+        # llevan cronograma; una entrega es un trabajo.)
         # v512 · lo que hay que decidir ANTES de armar el plan. Va aquí, fuera del form,
         # por la misma razón que el tipo: dentro no escribiría hasta el submit y la
         # fecha de fin estimada de abajo se calcularía sobre un plan incompleto.
@@ -1655,31 +1656,21 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
         f1, f2 = st.columns(2)
         f_ini = f1.date_input(t("Start date"), value=clock.today(), key=f"np_ini_{key}",
                               format="DD/MM/YYYY")
-        f_fin_manual = None
-        _sch_prev = None
-        if _es_inst:
-            ns = f2.number_input(t("Number of stops (NS) *"), min_value=2, max_value=50,
-                                 step=1, key=f"np_ns_{key}",
-                                 help=(t("Read from the drawing.") if (_plano or {}).get("ns")
-                                       else t("It sets how long the activities take.")))
-            # La fecha de FIN no se teclea: sale del NS + las actividades estándar de
-            # instalación (`build_schedule`), cuyas duraciones escalan con el NS. Preview:
-            try:
-                _sch_prev = build_schedule(int(ns), f_ini, {},
-                                           custom_rows=_filas_etapas(_tipo, ns, key))
-                # v698 · D1: días de trabajo, de lunes a viernes
-                st.caption(t(":material/event_available: Estimated finish: **{f}** ({n} working days, Monday to Friday) — from the NS and the standard activities.",
-                             f=_sch_prev["fecha_fin"].strftime("%d/%m/%Y"),
-                             n=_sch_prev["total_dias"]))
-            except Exception:
-                _sch_prev = None
-        else:
-            # v306: un delivery/ripout no tiene paradas ni el plan de 11 actividades,
-            # así que la fecha de fin SÍ se teclea (para instalación sigue saliendo sola).
-            ns = 2                      # mínimo válido; no se usa para nada aquí
-            f_fin_manual = f2.date_input(t("Estimated finish date"), value=clock.today(),
-                                         key=f"np_fin_{key}", format="DD/MM/YYYY",
-                                         help=t("This project type has no standard schedule, so you set the date yourself."))
+        ns = f2.number_input(t("Number of stops (NS) *"), min_value=2, max_value=50,
+                             step=1, key=f"np_ns_{key}",
+                             help=(t("Read from the drawing.") if (_plano or {}).get("ns")
+                                   else t("It sets how long the activities take.")))
+        # La fecha de FIN no se teclea: sale del NS + las actividades estándar de
+        # instalación (`build_schedule`), cuyas duraciones escalan con el NS. Preview:
+        try:
+            _sch_prev = build_schedule(int(ns), f_ini, {},
+                                       custom_rows=_filas_etapas(_tipo, ns, key))
+            # v698 · D1: días de trabajo, de lunes a viernes
+            st.caption(t(":material/event_available: Estimated finish: **{f}** ({n} working days, Monday to Friday) — from the NS and the standard activities.",
+                         f=_sch_prev["fecha_fin"].strftime("%d/%m/%Y"),
+                         n=_sch_prev["total_dias"]))
+        except Exception as e:
+            logger.warning("projects_ui: la fecha de fin del alta: %s", e)
 
         # La Ubicación se toma de la dirección que buscaste en el mapa → ya no se pide
         # dos veces (v272).
@@ -1775,36 +1766,20 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
             else:
                 cli, _cli_id = "", ""
 
-            # v306: el cronograma DEPENDE del tipo. Antes se generaba el plan de
-            # instalación siempre, así que un delivery nacía con 11 actividades falsas —
-            # y ese plan alimenta avance, curva S, SPI y el indicador «En retraso».
-            if _es_inst:
-                # ⚠️ v512: sin responder qué clase de desmontaje es, la demolición se
-                # queda FUERA del plan y la obra nacería midiendo su avance sobre un
-                # denominador al que le falta el trabajo más grande del rip-out. Se
-                # para aquí en vez de elegir una opción por su cuenta.
-                if _pendientes:
-                    st.error(t("Answer this first: {q}",
-                               q=" · ".join(p["pregunta"] for p in _pendientes)))
-                    # v558 · `return`, no `st.stop()`: este corta solo el alta, aquél
-                    # cortaba también todo lo que la pantalla pinta después.
-                    return
-                sched = build_schedule(int(ns), f_ini, {},
-                                       custom_rows=_filas_etapas(_tipo, ns, key))
-                _fin_d = sched.get("fecha_fin")
-                _acts = sched.get("activities", [])
-            else:
-                _fin_d = f_fin_manual
-                # ⚠️ UNA actividad genérica, no CERO: el avance del proyecto es
-                # Σ(peso·avance)/Σpeso sobre sus actividades, así que sin ninguna el
-                # proyecto se quedaría clavado en 0% para siempre y el campo no tendría
-                # dónde reportar. Con una sola, avanza 0→100 sin fingir un plan de obra.
-                _dias = max(1, ((f_fin_manual - f_ini).days + 1) if f_fin_manual else 1)
-                _acts = [{"nombre": "Execution", "duracion": _dias, "peso": 1}]
-            # ⚠️ v558 · la fecha de fin, UNA para los dos caminos. Antes lo de después
-            # leía `sched`, que solo existe para instalación: crear un Delivery u Other
-            # ESCRIBÍA la obra y luego reventaba («cannot access local variable 'sched'»),
-            # sin avisar a los asignados ni llenar el planificador.
+            # ⚠️ v512: sin responder qué clase de desmontaje es, la demolición se
+            # queda FUERA del plan y la obra nacería midiendo su avance sobre un
+            # denominador al que le falta el trabajo más grande del rip-out. Se
+            # para aquí en vez de elegir una opción por su cuenta.
+            if _pendientes:
+                st.error(t("Answer this first: {q}",
+                           q=" · ".join(p["pregunta"] for p in _pendientes)))
+                # v558 · `return`, no `st.stop()`: este corta solo el alta, aquél
+                # cortaba también todo lo que la pantalla pinta después.
+                return
+            sched = build_schedule(int(ns), f_ini, {},
+                                   custom_rows=_filas_etapas(_tipo, ns, key))
+            _fin_d = sched.get("fecha_fin")
+            _acts = sched.get("activities", [])
             _fin = _fin_d.strftime("%Y-%m-%d") if _fin_d else ""
             ok, res = P.create_project(
                 grupo=grupo, nombre=nom.strip(), cliente=cli, cliente_id=_cli_id, ubicacion=ubi,
@@ -1820,8 +1795,7 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
                 # v512: el plan de etapas se SELLA con la obra (versión de pesos +
                 # condicionales), para que recalibrar el catálogo mañana no mueva el
                 # avance de las obras que ya están reclamando.
-                stage_plan=(P.plan_nuevo(_tipo, _cond_elegidas(key))
-                            if _es_inst else ""))
+                stage_plan=P.plan_nuevo(_tipo, _cond_elegidas(key)))
             if not ok:
                 st.error(f"It could not be created: {res}")
                 return
@@ -1863,7 +1837,7 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
                         .replace("{n}", _n_act)
                         + " " + t("The survey and the other tools can now feed it."))
             # v718 · creada con false car y sin encargado: no se bloquea (decisión del usuario), pero se avisa
-            if _es_inst and st.session_state.get(_clave_fc(key)) and not ing:
+            if st.session_state.get(_clave_fc(key)) and not ing:
                 flash.aviso(t(":material/engineering: It has no head installer: until it has one, everyone on site "
                               "has to sign the daily false car check, and the bell keeps reminding the office."))
             if asg:
@@ -2538,6 +2512,13 @@ def _panel_proyectos(grupo: str):
                             persist_state="session",
                             help=t("Archived ones do not appear in lists or reports; open them from here to restore them."))
     proys = P.list_projects(grupo=grupo, incluir_archivados=_ver_arch)
+    # ⚠️ v781 · INI-09: una alarma de SEGURIDAD de una obra archivada cuenta en el Home a propósito (v694), y al tocarla la cartera decía
+    # «0 of 12»: quien iba a resolverla creía que no había nada. Las que pide el Home, estén archivadas o no.
+    _pide = {str(x) for x in (st.session_state.get("_cart_solo") or {}).get("ids", [])}
+    if _pide and not _ver_arch:
+        _estan = {str(p.get("ID", "")) for p in proys}
+        proys = proys + [p for p in P.list_projects(grupo=grupo, incluir_archivados=True)
+                         if str(p.get("ID", "")) in _pide - _estan]
     if not _ver_arch:
         _n_arch = len([p for p in P.list_projects(grupo=grupo, incluir_archivados=True)
                        if str(p.get("Status", "")) == P.ARCHIVADO])
@@ -4276,7 +4257,9 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                         # v771 · sin tocarlo conserva SU ficha: una archivada no sale en la lista, y guardar cualquier otra cosa le
                         # borraba el enlace
                         cliente = _ecli_new.strip()
-                        _ecli_id = _cur_cid if cliente == _cur_txt else ""
+                        # v781 · PRA-14: y un nombre escrito que ya tiene ficha es esa ficha (nacía otro cliente suelto con el mismo nombre)
+                        _ecli_id = _cur_cid if cliente == _cur_txt else next(
+                            (str(c.get("ID", "")) for c in _cli_fichas if _C._norm(c.get("Name", "")) == _C._norm(cliente)), "")
                     else:
                         cliente, _ecli_id = "", ""
                     _campos = {   # todo en UNA escritura (batch) → sin rate limit

@@ -7,6 +7,7 @@ Movimientos (entradas/salidas) y el escaneo que abre la ficha llegan en la Fase 
 v599 · probada pantalla por pantalla en producción: ver HISTORIAL.md («Inventory»).
 """
 import functools
+from datetime import date
 import logging
 import zlib
 
@@ -111,15 +112,18 @@ def _indice_de(opciones, actual) -> int:
     return opciones.index(actual) if actual in opciones else 0
 
 
-def _fecha_input(label, valor, key, desde_hoy=False):
+def _fecha_input(label, valor, key, desde_hoy=False, hasta_hoy=False):
     """date_input opcional (None permitido) → devuelve ISO o ''.
 
-    v599 · `desde_hoy`: no deja elegir un día pasado (la devolución prevista)."""
+    v599 · `desde_hoy`: no deja elegir un día pasado (la devolución prevista). v781 · `hasta_hoy`: ni uno futuro (la compra)."""
     # ⚠️ v767 · A15 (Codex BAL04): `num.parse_date`, día primero. Con `fromisoformat` un «03/12/2026» salía vacío, y
     # al guardar una nota se perdían la fecha de compra (con ella, la depreciación) y la de la revisión (su alerta).
     from core.num import parse_date as _pdt
     d0 = _pdt(valor)
-    _kw = {"min_value": clock.today()} if desde_hoy else {}
+    # ⚠️ v781 · INI-06: sin límites, Streamlit pone HOY − 10 años: la compra de una máquina de 2013 no se podía elegir, tecleada se
+    # descartaba sin parar el formulario, y el equipo quedaba sin fecha (sin depreciar: $45,000 para siempre). Lo ya guardado siempre cabe.
+    _kw = {"min_value": clock.today() if desde_hoy else min(date(1980, 1, 1), d0 or clock.today()),
+           "max_value": max(clock.today() if hasta_hoy else clock.today().replace(year=clock.today().year + 20, day=1), d0 or clock.today())}
     # ⚠️ v600 · que se pueda VACIAR: creado con la fecha, se borraba en pantalla y se enviaba la
     # de antes (la revisión de un activo no se podía quitar, visto en producción)
     v = ui.fecha_opcional(label, d0, key, format="DD/MM/YYYY", **_kw)
@@ -208,6 +212,7 @@ def _filtrar(categoria="Todas", estado="Todos", ubicacion="Todas"):
     st.session_state["inv_catf"] = categoria
     st.session_state["inv_estf"] = estado
     st.session_state["inv_ubicf"] = ubicacion
+    st.session_state["inv_ver_baja"] = False            # v781 · INI-14: las cifras cuentan solo los activos, y la lista enseñaba más
     st.session_state["_bajar_cpx_inv_tabla"] = True
 
 
@@ -303,7 +308,11 @@ def render_inventario(grupo):
                                                 t("Service overdue") if o == _FILTRO_MANT else _etq(o)),
                          key="inv_estf", persist_state="session")
     # v600 · por UBICACIÓN (lo piden las filas «By location» de los informes)
-    ubic_f = f4.selectbox(t("Location"), ["Todas"] + INV.UBIC_TIPOS,
+    # v781 · INI-14: y los tipos que TIENEN los equipos («Other», de una salida a otro sitio), como las categorías
+    _ubis_f = ["Todas"] + INV.UBIC_TIPOS + sorted({str(a.get("LocationType", "")).strip() for a in acts} - set(INV.UBIC_TIPOS) - {""})
+    if st.session_state.get("inv_ubicf") not in _ubis_f:
+        _ubis_f.append(st.session_state.get("inv_ubicf") or "Todas")
+    ubic_f = f4.selectbox(t("Location"), list(dict.fromkeys(_ubis_f)),
                           format_func=lambda o: t("All") if o == "Todas" else _etq(o),
                           key="inv_ubicf", persist_state="session")
     _rows = acts
@@ -429,7 +438,7 @@ def _detalle(grupo, aid):
         def _nueva_gen():
             st.session_state[f"_inv_acc_gen_{aid}"] = _ag + 1
 
-        if _est == "available":
+        if not INV.por_devolver(a):                 # v781 · INI-05: lo que está en manos de alguien se DEVUELVE, diga lo que diga su estado
             # v599 · a ANCHO COMPLETO: en media columna el nombre de la obra salía cortado
             with st.expander(t(":material/logout: Check out / hand over"), key=f"exp_inv_sal_{aid}"):
                 _dt = st.selectbox(t("Destination"), ["project", "user", "other"],
@@ -495,8 +504,11 @@ def _detalle(grupo, aid):
             # ⚠️ v600 · el panel NACE con donde está ahora (desactivado hasta que se cambie algo):
             # tras registrar volvía a «warehouse» vacío y un 2º toque lo trasladaba otra vez
             _t0, _r0 = str(a.get("LocationType", "")), str(a.get("LocationRef", "") or "")
-            _tt = st.selectbox(t("New location (type)"), INV.UBIC_TIPOS, key=f"inv_ttt_{aid}_{_ag}",
-                               index=_indice_de(INV.UBIC_TIPOS, _t0),
+            _tts = INV.UBIC_TIPOS if INV.por_devolver(a) else [x for x in INV.UBIC_TIPOS if x not in INV.FUERA]
+            if _tts != INV.UBIC_TIPOS:
+                st.caption(t("To hand it over to a project or a person, use «Check out»."))
+            _tt = st.selectbox(t("New location (type)"), _tts, key=f"inv_ttt_{aid}_{_ag}",
+                               index=_indice_de(_tts, _t0),
                                format_func=_etq)
             # ⚠️ v599 · una obra o una persona se ELIGEN (por su ID / usuario): era texto libre
             if _tt == "project":
@@ -694,7 +706,7 @@ def _detalle(grupo, aid):
         c3, c4 = st.columns(2)
         with c3:                                   # v599 · era una columna vacía
             f_compra = _fecha_input(t("Purchase date"), a.get("PurchaseDate"),
-                                    f"inv_fc_{aid}_{a.get('PurchaseDate', '')}")
+                                    f"inv_fc_{aid}_{a.get('PurchaseDate', '')}", hasta_hoy=True)
         # v667 · «%g»: 5 años se ve «5», no «5.00» (ciclo 1); medio año sigue cabiendo («2.5»)
         vida = c4.number_input(t("Useful life (years)"), min_value=0.0, step=1.0, format="%g",
                                value=_num(a.get("UsefulLifeYears")))
@@ -908,7 +920,7 @@ def _registro(grupo):
                                key=f"inv_reg_vida_{_g}")
         c3, c4 = st.columns(2)
         with c3:
-            f_compra = _fecha_input(t("Purchase date"), "", f"inv_reg_fc_{_g}")
+            f_compra = _fecha_input(t("Purchase date"), "", f"inv_reg_fc_{_g}", hasta_hoy=True)
         with c4:
             prox = _fecha_input(t("Next maintenance"), "", f"inv_reg_pm_{_g}")
         nota = st.text_area(t("Note"), height=70, key=f"inv_reg_nota_{_g}")
@@ -942,6 +954,7 @@ def _registro(grupo):
         if _foto is not None:
             try:
                 foto_id = _subir_foto(_foto)
+                _sin_foto = not foto_id             # v781 · INI-16: sin permiso de Drive vuelve vacío, no lanza
             except Exception as e:
                 # ⚠️ v323: era un `pass` mudo. El activo se creaba igual (correcto,
                 # la foto es accesoria) pero el usuario ADJUNTÓ una foto y se le
@@ -1025,7 +1038,7 @@ def _tocar_informe(clave, filas, campo):
     if campo == "categoria":
         _filtrar(categoria=_v if _v != "—" else "Todas")
     else:
-        _filtrar(ubicacion=_v if _v in INV.UBIC_TIPOS else "Todas")
+        _filtrar(ubicacion=_v if str(_v or "").strip() not in ("", "—") else "Todas")
 
 
 def _tocar_categoria(clave):
