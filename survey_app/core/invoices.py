@@ -32,6 +32,7 @@ FACTURAS_HEADERS = [
     # v488: la factura en Xero. ⚠️ AL FINAL: las filas se escriben por POSICIÓN y
     # `_FCOL` también, así que una columna en medio desplazaría las siguientes (v363).
     "XeroInvoiceID", "XeroSentAt",
+    "XeroTenantID",            # v773 · XER-03: a QUÉ organización de Xero fue
 ]
 _FCOL = {h: i + 1 for i, h in enumerate(FACTURAS_HEADERS)}
 
@@ -234,7 +235,8 @@ def barra_dinero(pid: str, grupo: str, prj: dict = None) -> dict:
     facturado = round(_num(facturado_por_proyecto(grupo).get(str(pid), 0.0)), 2)
     ganado = round(min(ingreso, max(0.0, ganado_de(rev, p, avance))), 2)
     pendiente = round(max(0.0, ingreso - facturado), 2)
-    certificable = round(min(pendiente, max(0.0, ganado - facturado)), 2)
+    retenido = min(pendiente, retenido_de(pid, modelo))
+    certificable = round(min(pendiente - retenido, max(0.0, ganado - facturado - retenido)), 2)
     adelantado = round(max(0.0, facturado - ganado), 2)
     cerrado = precio_cerrado(rev)
 
@@ -252,13 +254,26 @@ def barra_dinero(pid: str, grupo: str, prj: dict = None) -> dict:
         caso = "listo"
     elif adelantado > 0.5:
         caso = "adelantado"
+    elif retenido > 0.005 and pendiente - retenido <= 0.005:
+        caso = "retenido"                # v773 · COB-04: solo queda lo que guarda el cliente
     else:
         caso = "nada"
     return {"modelo": modelo, "cerrado": cerrado, "total": ingreso if cerrado else None, "ingreso": ingreso,
             "facturado": facturado, "pendiente": pendiente, "ganado": ganado, "certificable": certificable,
-            "adelantado": adelantado, "avance": avance, "caso": caso,
+            "adelantado": adelantado, "avance": avance, "caso": caso, "retenido": round(retenido, 2),
             "pct_facturado": _pc(facturado), "pct_listo": _pc(certificable), "pct_hecho": _pc(ganado),
             "presupuesto": round(_num(p.get("Budget")), 2)}
+
+
+def retenido_de(pid: str, modelo: str = "cotizado") -> float:
+    """La RETENCIÓN de la obra que sigue en manos del cliente (v773 · COB-04): es trabajo hecho y sin facturar, pero no se
+    factura con una factura normal, sino liberándola al terminar. Contarla como «lista para facturar» ofrecía $5,000 de
+    una obra certificada entera; emitida así y liberada después, se cobraba dos veces ($105,000 de $100,000).
+    Solo una obra cotizada certifica."""
+    if str(modelo) != "cotizado":
+        return 0.0
+    from core import claims as _CL
+    return round(_num(_CL.retenido(pid)["pendiente"]), 2)
 
 
 def facturas_de_proyecto(grupo: str, pid: str) -> list:
@@ -285,16 +300,18 @@ def por_certificar(pid: str, grupo: str, prj: dict = None) -> dict:
         avance = max(0.0, min(100.0, float(str(p.get("Progress", "") or 0).replace(",", "."))))
     except (TypeError, ValueError):
         avance = 0.0
-    ganado = certificable = 0.0
+    ganado = certificable = retenido = 0.0
     modelo = ""
     if pendiente > 0:
         rev = F.project_revenue(pid, grupo, p)
         modelo = str(rev.get("modelo", ""))
         ya = _num(facturado_por_proyecto(grupo).get(str(pid), 0.0))
         ganado = ganado_de(rev, p, avance)            # v758 · la regla, en UN sitio (la usa también la barra de dinero)
-        certificable = round(min(pendiente, max(0.0, ganado - ya)), 2)
+        retenido = round(min(pendiente, retenido_de(pid, modelo)), 2)            # v773 · COB-04
+        certificable = round(min(pendiente - retenido, max(0.0, ganado - ya - retenido)), 2)
     return {"pendiente": pendiente, "avance": avance, "ganado": ganado, "certificable": certificable,
-            "modelo": modelo, "adelanto": round(max(0.0, pendiente - certificable), 2)}
+            "retenido": retenido, "modelo": modelo,
+            "adelanto": round(max(0.0, pendiente - certificable - retenido), 2)}
 
 
 def dinero_por_proyecto(grupo: str, incluir_archivados: bool = True) -> dict:
@@ -485,7 +502,9 @@ def create_factura(grupo, cliente_id, cliente_nombre, lineas, impuesto_pct=0.0,
     lineas = [ln for ln in (lineas or []) if _num(ln.get("importe")) != 0 or str(ln.get("concepto", "")).strip()]
     if not lineas:
         return False, t("The invoice has no lines.")
-    subtotal = round(sum(_num(ln.get("importe")) for ln in lineas), 2)
+    # v773 · COB-14: cada línea en CÉNTIMOS al emitirla: 3 × 33.333 salían como 33.33 × 3 con «Subtotal $100.00»
+    lineas = [dict(ln, importe=round(_num(ln.get("importe")), 2)) for ln in lineas]
+    subtotal = round(sum(ln["importe"] for ln in lineas), 2)
     impuesto = round(subtotal * _num(impuesto_pct) / 100.0, 2)
     total = round(subtotal + impuesto, 2)
     _marca = str(marca or "").strip()
@@ -509,7 +528,7 @@ def create_factura(grupo, cliente_id, cliente_nombre, lineas, impuesto_pct=0.0,
                json.dumps(lineas, ensure_ascii=False, default=str),
                str(subtotal), str(_num(impuesto_pct)), str(impuesto), str(total),
                "0", "", "emitida", str(nota or ""), str(creado_por or ""),
-               clock.now().strftime("%Y-%m-%d %H:%M:%S"), json.dumps([]), "", ""]
+               clock.now().strftime("%Y-%m-%d %H:%M:%S"), json.dumps([]), "", "", ""]
         try:
             w.append_row(row, value_input_option="RAW")
         except Exception as e:                  # v770 · enseñaba una traza; y a veces la fila SÍ llegó
@@ -601,6 +620,12 @@ def registrar_cobro(fid: str, monto, fecha="", marca="") -> tuple:
             _invalidate()          # v770 · tras un error no se sabe qué quedó: que la pantalla lo lea
             return False, str(e)
     _invalidate()
+    if real < _m - 0.005:
+        # ⚠️ v773 · COB-13: la pantalla de otra pestaña creía que quedaba más: se guardaban $400 de los $1,000 y decía
+        # «Payment recorded.», sin nada que contara los otros $600 que pagó el cliente
+        return True, t("Only {r} was left to collect, so {r} was recorded of the {m}: the other {x} is not recorded "
+                       "anywhere. If the client paid it, record it on another invoice of theirs or refund it.",
+                       r=_dinero(real, True), m=_dinero(_m, True), x=_dinero(_m - real, True))
     return True, t("Payment recorded.")
 
 
@@ -692,9 +717,22 @@ def sincronizar_cobros(cobrado_xero: dict, cuando: str, bajar=None) -> tuple:
     return True, res
 
 
-def marcar_xero(marcas: dict, cuando: str) -> tuple:
+def soltar_xero(fids, quien: str = "") -> tuple:
+    """Suelta la factura de Xero de esas facturas, para poder mandarlas otra vez (v773 · XER-03): anulada, borrada o de
+    otra organización, se quedaban en «It is already in Xero» sin salida. Quien llama ya comprobó en Xero que no está."""
+    antes = {str(f.get("ID", "")): str(f.get("XeroInvoiceID", "") or "") for f in _records()}
+    ok, msg = marcar_xero({str(x): "" for x in fids}, "", "")
+    if ok:
+        for x in fids:
+            _rastro(str(x), get_factura(str(x)) or {}, {"XeroInvoiceID": [antes.get(str(x), ""), ""]}, "soltar_xero")
+    return ok, msg
+
+
+def marcar_xero(marcas: dict, cuando: str, tenant: str = "") -> tuple:
     """Apunta el InvoiceID de Xero de varias facturas: 1 lectura FRESCA + 1 escritura.
 
+    `tenant` = la organización a la que fueron (v773 · XER-03: columna `XeroTenantID`): al conectar otra (la real tras la
+    de prueba), las que se mandaron a la primera no están en la segunda y se pueden mandar.
     `marcas` = {ID de COPEX: InvoiceID de Xero}. ⚠️ No usa `_find_row` una vez por
     factura: un lote de 50 serían 50 lecturas contra el techo de 60/min (v339).
     ⚠️ La columna se busca por su NOMBRE en la cabecera real de la hoja, no por la
@@ -718,12 +756,15 @@ def marcar_xero(marcas: dict, cuando: str) -> tuple:
         if "XeroInvoiceID" not in cab or "XeroSentAt" not in cab or "ID" not in cab:
             return False, t("The invoices sheet has no Xero columns yet.")
         ci, cx, cs = cab.index("ID"), cab.index("XeroInvoiceID"), cab.index("XeroSentAt")
+        ct = cab.index("XeroTenantID") if "XeroTenantID" in cab else None
         rangos = []
         for n, fila in enumerate(vals[1:], start=2):
             fid = fila[ci] if ci < len(fila) else ""
             if fid in marcas:
                 rangos.append({"range": f"{_col_letter(cx + 1)}{n}", "values": [[str(marcas[fid])]]})
                 rangos.append({"range": f"{_col_letter(cs + 1)}{n}", "values": [[str(cuando)]]})
+                if ct is not None:
+                    rangos.append({"range": f"{_col_letter(ct + 1)}{n}", "values": [[str(tenant)]]})
         if not rangos:
             return False, t("Invoice not found.")
         try:
@@ -766,10 +807,10 @@ def ultimo_cobro_quitable(f: dict):
     return None, None
 
 
-def _dinero(v) -> str:
+def _dinero(v, escapado: bool = False) -> str:
     """«$3,000.00» con separador de miles (v670: los avisos decían «$3000.00»). Un solo importe por mensaje: dos «$»
-    en el mismo markdown abren una fórmula (v309)."""
-    return "${:,.2f}".format(round(_num(v), 2))
+    en el mismo markdown abren una fórmula (v309); con varios, `escapado=True` (v773)."""
+    return ("\\$" if escapado else "$") + "{:,.2f}".format(round(_num(v), 2))
 
 
 def _hoy_iso() -> str:
@@ -906,8 +947,11 @@ def sacar_cobros(fid: str, destino: str, quien: str = "", anular_tambien: bool =
                                     "open invoice of this client.", m=_dinero(cob))
                 n_g = filas[str(destino)]
                 prev_g = round(_num(g.get("Collected")), 2)
+                # ⚠️ v773 · XER-05: si la que se anula está en Xero, este dinero ya se apuntó (o se apuntará) allí con
+                # ella: en Xero se mueve a mano, y COPEX no lo vuelve a mandar (salía dos veces en el banco)
+                _en_x = {"xero": True} if str(f.get("XeroInvoiceID", "") or "").strip() else {}
                 hist_g = cobros_de(g) + [{"fecha": hoy, "monto": cob, "origen": TRASPASO_ENTRA,
-                                          "de": str(f.get("Number", "")), "por": str(quien or "")}]
+                                          "de": str(f.get("Number", "")), "por": str(quien or ""), **_en_x}]
                 rangos += [{"range": f"{_col_letter(cc + 1)}{n_g}", "values": [[str(round(prev_g + cob, 2))]]},
                            {"range": f"{_col_letter(cj + 1)}{n_g}", "values": [[json.dumps(hist_g, ensure_ascii=False)]]}]
                 cobros.append({"fecha": hoy, "monto": -cob, "origen": TRASPASO_SALE, "a": str(g.get("Number", "")),
@@ -929,6 +973,15 @@ def sacar_cobros(fid: str, destino: str, quien: str = "", anular_tambien: bool =
     return True, " ".join(partes)
 
 
+def aviso_xero(f: dict, con_cobros: bool = False) -> str:
+    """Lo que hay que hacer en Xero al anular aquí una factura que está allí («» si no está). ⚠️ v773 · XER-05: no se
+    decía en ningún sitio, y en Xero seguía por cobrar (se le reclama al cliente y su impuesto se declara)."""
+    if not str((f or {}).get("XeroInvoiceID", "") or "").strip():
+        return ""
+    return t("⚠️ It is also in Xero: void it there too, COPEX does not.") + (
+        (" " + t("And move its payments there by hand: COPEX does not send them again.")) if con_cobros else "")
+
+
 def anular(fid: str, destino_cobros: str = None, quien: str = "", _desde_reclamacion: bool = False) -> tuple:
     """Anula la factura. ⚠️ v669 · Con dinero COBRADO hay que decir adónde va (`destino_cobros`: DEVOLVER o el ID
     de otra factura del cliente): si no, se niega — antes el cobro se quedaba en el limbo (H20).
@@ -946,6 +999,9 @@ def anular(fid: str, destino_cobros: str = None, quien: str = "", _desde_reclama
                 return False, t("This invoice belongs to claim #{n}, and only the latest claim of a project can be "
                                 "cancelled: the ones after it were issued on top of it.", n=_r.get("Number", "?"))
     res = _anular_factura(f, fid, destino_cobros, quien)
+    if res[0]:
+        _ax = aviso_xero(f, bool(destino_cobros) and round(_num((f or {}).get("Collected")), 2) > 0)
+        res = (True, (res[1] + " " + _ax).strip()) if _ax else res
     if res[0] and _cids:
         from core import claims as _CL
         # ⚠️ v742 · se dice lo que PASÓ: «Its claim was cancelled too» salía aunque la certificación siguiera contando

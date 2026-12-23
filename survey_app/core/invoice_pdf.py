@@ -31,12 +31,8 @@ C_MUTE  = colors.HexColor("#7a8699")
 logger = logging.getLogger(__name__)
 
 
-from core.pdf_texto import esc_pdf       # v653 · el texto de la hoja, escapado
+from core.pdf_texto import dinero as _money, esc_pdf, parrafos_pdf       # v653 · el texto de la hoja, escapado
 from core.fallos import LecturaFallida
-
-
-def _money(v) -> str:
-    return f"${_num(v):,.2f}"
 
 
 def _dmy(iso) -> str:
@@ -167,7 +163,7 @@ def generate_invoice_pdf(factura: dict, cliente: dict = None, grupo_nombre: str 
                   Spacer(1, 8)]
     tot = Table([
         [d("Subtotal"), _money(factura.get("Subtotal"))],
-        [d("Tax ({pct}%)", pct=f"{imp_pct:.0f}"), _money(factura.get("Tax"))],
+        [d("Tax ({pct}%)", pct=f"{imp_pct:g}"), _money(factura.get("Tax"))],        # v773 · COB-14: 7,5 % salía «8%»
         [d("TOTAL"), _money(factura.get("Total"))],
         [d("Paid"), _money(factura.get("Collected"))],
         [d("Balance due"), _money(por_cobrar)],
@@ -183,7 +179,7 @@ def generate_invoice_pdf(factura: dict, cliente: dict = None, grupo_nombre: str 
         story += bloque_pago(_ident, str(factura.get("Number", "") or factura.get("ID", "")), marca, Hb, H)
 
     if str(factura.get("Note", "")).strip():
-        story += [Paragraph(f"<b>{d('Note:')}</b> {esc_pdf(factura.get('Note'))}", sm)]
+        story += [Paragraph(f"<b>{d('Note:')}</b> {parrafos_pdf(factura.get('Note'))}", sm)]
 
     doc.build(story)
     return buf.getvalue()

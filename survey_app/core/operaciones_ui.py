@@ -800,22 +800,12 @@ def dinero(grupo, filas) -> list:
     except Exception as e:
         logger.warning("operaciones_ui.dinero facturas: %s", e)
     try:
-        from core import invoices as I
-        from core import projects as P
-        _cert, _n = 0.0, 0
-        for f in filas:
-            _c = _num(I.por_certificar(f["pid"], grupo, P.get_project(f["pid"]) or {}).get("certificable"))
-            _cert += _c
-            _n += 1 if _c > 0.005 else 0
-        # v727 · E3: y los trabajos AISLADOS hechos y sin facturar (su precio − lo facturado: la regla del Summary). El
-        # de una obra ya está en la de ella (su coste sube lo ganado, `project_revenue`).
-        from core import jobs as J
-        for j in J.list_jobs(grupo, incluir_archivados=True):
-            if str(j.get("ParentID", "")).strip():
-                continue
-            _c = _num(I.por_certificar(str(j.get("ID", "")), grupo, j).get("certificable"))
-            _cert += _c
-            _n += 1 if _c > 0.005 else 0
+        # ⚠️ v773 · INI-03: la MISMA lista a la que lleva (Summary → «Earned, not invoiced»), con las terminadas, en pausa y
+        # archivadas: sumaba solo las activas, así que al acabar la obra su dinero desaparecía del Home ($40,000 aquí y
+        # $200,000 allí). Incluye los trabajos aislados hechos (v727).
+        from core import finance as F
+        _sf = F.sin_facturar_ids(grupo)
+        _cert, _n = round(sum(v for _p, _nom, v in _sf), 2), len(_sf)
         out.append({"slug": "facturar", "valor": T.dinero(_cert, 0), "etq": t("Work to bill"),
                     "pie": t("done and not invoiced · {n}", n=_n),
                     # v727 · a la lista que lo suma (Summary → «Earned, not invoiced»): obras y trabajos, cada uno con

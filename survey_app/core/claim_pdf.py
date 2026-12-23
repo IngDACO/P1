@@ -45,12 +45,8 @@ C_MUTE = colors.HexColor("#7a8699")
 logger = logging.getLogger(__name__)
 
 
-from core.pdf_texto import esc_pdf       # v653 · el texto de la hoja, escapado
+from core.pdf_texto import dinero as _money, esc_pdf, parrafos_pdf       # v653 · el texto de la hoja, escapado
 from core.fallos import LecturaFallida
-
-
-def _money(v) -> str:
-    return f"${_num(v):,.2f}"
 
 
 def _menos(v) -> str:
@@ -68,6 +64,29 @@ def _es_liberacion(rec: dict) -> bool:
     except Exception as e:
         logger.warning("claim_pdf: no se pudo resolver la clase de documento: %s", e)
         return False
+
+
+def _cobrada(factura) -> bool:
+    try:
+        from core import invoices as _I
+        return _I.estado_cobro(factura) == "cobrada"
+    except Exception as e:
+        logger.warning("claim_pdf: el cobro de la factura no se pudo mirar: %s", e)
+        return False
+
+
+def _a_pagar(neto, factura) -> list:
+    """Las filas de lo que se paga (v773 · COB-01): con su factura, el neto, el impuesto y el total de ELLA (y lo pagado,
+    si lo hay); sin factura (las de antes de v702), el neto, dicho sin impuesto."""
+    if not factura:
+        return [[d("NET AMOUNT PAYABLE (before tax)"), _money(neto)]]
+    _tot, _cob = _num(factura.get("Total")), _num(factura.get("Collected"))
+    filas = [[d("Net amount (before tax)"), _money(factura.get("Subtotal"))],
+             [d("Tax ({pct}%)", pct=f"{_num(factura.get('TaxPct')):g}"), _money(factura.get("Tax"))]]
+    if _cob > 0.005:
+        filas += [[d("Total of tax invoice no. {n}", n=factura.get("Number", "")), _money(_tot)],
+                  [d("Paid"), _menos(_cob)]]
+    return filas + [[d("TOTAL PAYABLE (tax included)"), _money(_tot - _cob)]]
 
 
 def generate_claim_pdf(rec: dict, variaciones: list = None, cliente: dict = None,
@@ -123,10 +142,16 @@ def generate_claim_pdf(rec: dict, variaciones: list = None, cliente: dict = None
     # ── cabecera: de quién es la obra y qué documento es ─────────────────────
     # ⚠️ v672 · fechas DD/MM/YYYY (H14: iban en ISO) y sin «Status» (H11: «issued» es un estado INTERNO; una
     # anulada lleva su sello «VOID» más abajo)
+    # ⚠️ v773 · COB-01: SU factura (desde v702 cada certificación nace con una). Este papel pedía el neto SIN impuesto y
+    # con su propio número de referencia: quien pagaba por él dejaba el GST sin pagar ($47,500 de $52,250) y con una
+    # referencia que no está en la factura.
+    _fac = rec.get("_factura") if isinstance(rec.get("_factura"), dict) else {}
     _filas_meta = [
         [Paragraph(d("Claim no."), sm), Paragraph(esc_pdf(rec.get("Number", "")), Hb)],
         [Paragraph(d("Date"), sm), Paragraph(esc_pdf(dmy(rec.get("Date", ""))), H)],
     ]
+    if _fac:
+        _filas_meta.append([Paragraph(d("Tax invoice no."), sm), Paragraph(esc_pdf(_fac.get("Number", "")), Hb)])
     if str(rec.get("PeriodTo", "")).strip():
         _filas_meta.append([Paragraph(d("Period to"), sm),
                             Paragraph(esc_pdf(dmy(rec.get("PeriodTo"))), H)])
@@ -171,12 +196,15 @@ def generate_claim_pdf(rec: dict, variaciones: list = None, cliente: dict = None
         # hoy: el PDF de una vieja listaba variaciones aprobadas después, que su total congelado no incluye. Si aun así
         # no suman lo congelado (una aprobada el mismo día, después), va UNA línea con lo congelado, sin desglose.
         _fecha_doc = _pdt(rec.get("Date"))           # v767 · A15: por FECHA (el texto «03/12» no compara)
-        _aprob = [v for v in (variaciones or [])
-                  if str(v.get("Status", "")) == "approved"
+        def _de(estados):
+            _l = [v for v in (variaciones or [])
+                  if str(v.get("Status", "")) in estados
                   and (not _fecha_doc or _pdt(v.get("DecidedDate")) is None
                        or _pdt(v.get("DecidedDate")) <= _fecha_doc)]
-        if _aprob and abs(round(sum(_num(v.get("Amount")) for v in _aprob), 2) - round(_vv, 2)) > 0.005:
-            _aprob = []
+            return _l if abs(round(sum(_num(v.get("Amount")) for v in _l), 2) - round(_vv, 2)) <= 0.005 else []
+        # v773 · COB-10: o las que entonces contaban y hoy ya van dentro del precio de la cotización
+        from core import claims as _C0
+        _aprob = _de((_C0.APROBADA,)) or _de((_C0.APROBADA, _C0.INCLUIDA))
         for v in _aprob:
             filas.append(["%s %s — %s" % (d("Variation"), v.get("Number", ""),
                                           str(v.get("Description", ""))[:70]),
@@ -208,8 +236,10 @@ def generate_claim_pdf(rec: dict, variaciones: list = None, cliente: dict = None
                     [d("Value of this claim"), _money(_bruto)]]
         if _mdep > 0:
             _filas_c.append([d("Less deposit recovered"), _menos(_mdep)])
-        _filas_c += [[d("Less retention ({pct}%)", pct=f"{_ret_pct:g}"), _menos(_ret)],
-                     [d("NET AMOUNT PAYABLE"), _money(_bruto - _mdep - _ret)]]
+        elif _mdep < 0:                      # v773 · COB-09
+            _filas_c.append([d("Deposit no longer invoiced: added back"), _money(-_mdep)])
+        _filas_c.append([d("Less retention ({pct}%)", pct=f"{_ret_pct:g}"), _menos(_ret)])
+        _filas_c += _a_pagar(_bruto - _mdep - _ret, _fac)
         calc = Table(_filas_c, colWidths=[133 * mm, 45 * mm])
         calc.setStyle(_est_tab)
         calc.setStyle(TableStyle([
@@ -228,8 +258,7 @@ def generate_claim_pdf(rec: dict, variaciones: list = None, cliente: dict = None
         _antes_lib = round(_num(_r.get("liberado")) - _imp, 2)
         if _antes_lib > 0:
             filas.append([d("Less previously released"), _menos(_antes_lib)])
-        filas += [[d("Released in this claim"), _money(_imp)],
-                  [d("NET AMOUNT PAYABLE"), _money(_imp)]]
+        filas += [[d("Released in this claim"), _money(_imp)]] + _a_pagar(_imp, _fac)
         t2 = Table(filas, colWidths=[133 * mm, 45 * mm])
         t2.setStyle(_est_tab)
         t2.setStyle(TableStyle([
@@ -257,11 +286,13 @@ def generate_claim_pdf(rec: dict, variaciones: list = None, cliente: dict = None
                             ParagraphStyle("vd", parent=ss["Normal"], fontSize=16, leading=20,
                                            fontName="Helvetica-Bold", textColor=colors.HexColor("#c0392b"))),
                   Spacer(1, 8)]
-    elif not _pagada:
-        story += bloque_pago(_ident, str(rec.get("ID", "") or rec.get("Number", "")), marca, Hb, H)
+    elif not _pagada and not (_fac and _cobrada(_fac)):
+        # ⚠️ v773 · COB-01: la referencia es el nº de la FACTURA, con el que se casa el cobro; y cobrada ella, no se pide
+        story += bloque_pago(_ident, str(_fac.get("Number", "") or rec.get("ID", "") or rec.get("Number", "")), marca,
+                             Hb, H)
 
     if str(rec.get("Note", "")).strip():
-        story += [Paragraph(f"<b>{d('Note:')}</b> {esc_pdf(rec.get('Note'))}", sm)]
+        story += [Paragraph(f"<b>{d('Note:')}</b> {parrafos_pdf(rec.get('Note'))}", sm)]
 
     doc.build(story)
     return buf.getvalue()

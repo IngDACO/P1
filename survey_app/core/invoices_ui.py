@@ -74,6 +74,14 @@ def _est_celda(f) -> str:
     return f"{_EST_PUNTO.get(I.estado_cobro(f), '')} " + _estado_txt(I.estado_cobro(f))
 
 
+def abrir(fid) -> None:
+    """Deja ABIERTA esa factura (quien llama navega). ⚠️ v773 · XER-11: con «New invoice» a medias se pintaba el alta, no la
+    factura pedida desde el buscador, la obra, la ficha del cliente, la certificación o el trabajo."""
+    for _k in ("_fac_nueva", "_fac_cli_falta", "_fac_cli_sin_ficha", "_fac_prj_pending"):
+        st.session_state.pop(_k, None)
+    st.session_state["_fac_open"] = str(fid)
+
+
 def _dmy(iso) -> str:
     """«2026-10-13» → «13/10/2026» (v569: la lista, los cobros y el PDF iban en ISO)."""
     s = str(iso or "").strip()[:10]
@@ -311,11 +319,12 @@ def _detalle_factura(grupo, fid):
                 "Concepto": str(x.get("concepto", "")),
                 "Importe":  round(_num(x.get("importe")), 2),
             } for x in _ln]), width="stretch", hide_index=True,
-                column_config=tabla.cfg(None, {"Importe": st.column_config.NumberColumn(t("Amount"), format="$%,.2f")}))
+                # v773 · COB-14: «dollar», «-$2,500.00» (con printf, «$-2,500.00» en toda certificación con retención)
+                column_config=tabla.cfg(None, {"Importe": st.column_config.NumberColumn(t("Amount"), format="dollar")}))
         _imp_pct = _num(f.get("TaxPct"))
         st.markdown(t("Subtotal: **{s}**  ·  Tax ({p}%): **{i}**  ·  Total: **{t}**")
                     .replace("{s}", _T.dinero(_num(f.get("Subtotal"))))
-                    .replace("{p}", f"{_imp_pct:.0f}").replace("{i}", _T.dinero(_num(f.get("Tax"))))
+                    .replace("{p}", f"{_imp_pct:g}").replace("{i}", _T.dinero(_num(f.get("Tax"))))
                     .replace("{t}", _T.dinero(total)))
         if str(f.get("Note", "")).strip():
             st.caption(t("Note: {x}").replace("{x}", str(f.get("Note"))))
@@ -415,6 +424,21 @@ def _detalle_factura(grupo, fid):
                 if _cl_n:
                     st.caption(t(":material/link: It is the invoice of claim #{n}: voiding it cancels that claim "
                                  "too, and it stops counting as claimed.", n=_cl_n))
+                # v773 · XER-05: en Xero sigue por cobrar si no se anula también allí
+                _ax = I.aviso_xero(f, cob > 0.005)
+                if _ax:
+                    st.warning(_ax)
+                # v773 · COB-09: un depósito que las certificaciones ya descontaron
+                try:
+                    from core import claims as _CLd
+                    for _pd in sorted({str(ln.get("proyecto_id", "")) for ln in I.lineas_de(f) if _CLd.es_linea_deposito(ln)
+                                       and not ln.get("reclamacion") and ln.get("proyecto_id")}):
+                        _rec = _num(_CLd.deposito_de(_pd, grupo)["recuperado"])
+                        if _rec > 0.005:
+                            st.warning(t(":material/savings: The claims of this project already took {x} of the deposit "
+                                         "off: with this invoice voided, the next claim adds it back.", x=_T.dinero(_rec)))
+                except Exception as e:
+                    logger.warning("invoices_ui: el depósito de %s: %s", fid, e)
                 # ⚠️ v669 · con dinero COBRADO, antes se dice adónde va (H20)
                 _dest = None
                 if cob > 0.005:
@@ -727,6 +751,16 @@ def _nueva_factura(grupo):
         pend = _c["pendiente"]
         _pend_de[str(p.get("ID", ""))] = pend
         _nom_p = literal_md(str(p.get("Name", "")))
+        # ⚠️ v773 · COB-04: la retención que guarda el cliente no se pide con una factura normal: se LIBERA (si no, se cobra
+        # dos veces). Se dice, y la línea sale sin ella.
+        if _num(_c.get("retenido")) > 0.005:
+            _notas.append(t(":material/lock: **{x}** of **{p}** is retention the client holds: it is not invoiced here. When "
+                            "the work is complete, release it in the project (Costs → Progress claims → Retention).",
+                            x=_T0.dinero(_c["retenido"]), p=_nom_p))
+            pend = round(pend - _num(_c["retenido"]), 2)
+            _pend_de[str(p.get("ID", ""))] = max(0.0, pend)
+            if pend <= 0.005:
+                continue
         if pend <= 0:
             # ⚠️ v669 · con UNA obra elegida y nada por facturar, la tabla salía con una línea vacía sin decir por
             # qué (ciclo 2, H29: PRJ-0039 facturada entera); una cancelada lo dice a su manera (H19)
@@ -822,11 +856,8 @@ def _nueva_factura(grupo):
                 t("Project"), options=["(none)"] + prj_names, required=False),
         }))
 
-    try:
-        from core import contable
-        _plazo = int(contable.identidad(grupo).get("plazo") or 14)
-    except Exception:
-        _plazo = 14                       # sin plazo configurado, el estándar de la casa
+    from core import contable
+    _plazo = contable.plazo_pago(grupo)               # sin plazo configurado, el estándar de la casa (v773: el 0 vale)
 
     c1, c2, c3 = st.columns(3)
     _fecha = c1.date_input(t("Date"), value=clock.today(), key="fac_fecha", format="DD/MM/YYYY")
@@ -837,18 +868,34 @@ def _nueva_factura(grupo):
     _venc = c2.date_input(t("Due date"),
                           value=clock.today() + _timedelta(days=_plazo),
                           key="fac_venc", format="DD/MM/YYYY")
-    _imp = c3.number_input(t("Tax % (GST/VAT)"), min_value=0.0, max_value=100.0, step=1.0,
-                           value=float(auth.group_tax_default(grupo)), key="fac_imp")
+    # ⚠️ v773 · COB-07: con UNA obra cotizada, el impuesto que el cliente ACEPTÓ (el de su cotización, como hace la
+    # certificación), no el de la empresa: una aceptada al 0 % por $1,000 salía a $1,100. La obra, en la clave (v771).
+    _imp0, _kimp, _cimp = float(auth.group_tax_default(grupo)), "fac_imp", {}
+    if len(_scope_prjs) == 1:
+        try:
+            from core import quotes as _Qi
+            _cimp = _Qi.cotizacion_de_proyecto(_pid1) or {}
+        except Exception as e:
+            logger.warning("invoices_ui: el impuesto de la cotización de %s: %s", _pid1, e)
+        if _cimp:
+            _imp0, _kimp = float(_num(_cimp.get("TaxPct"))), f"fac_imp_{_pid1}"
+    _imp = c3.number_input(t("Tax % (GST/VAT)"), min_value=0.0, max_value=100.0, step=1.0, value=_imp0, key=_kimp,
+                           help=(t("The tax of the accepted quote No. {n}.", n=_cot_num(_cimp)) if _cimp else None))
+    if _cimp and abs(_num(_imp) - _imp0) > 1e-9:
+        st.warning(t(":material/warning: The client accepted this quote with {a}% tax and this invoice uses {b}%.",
+                     a=f"{_imp0:g}", b=f"{_num(_imp):g}"))
     _nota = st.text_input(t("Note (optional)"), key="fac_nota")
 
     # Vista previa de totales
-    _lineas = []
+    _lineas, _sin_concepto = [], 0
     for _, r in _ed.iterrows():
-        imp = _num(r.get("Importe"))
-        con = str(r.get("Concepto", "")).strip()
+        imp = round(_num(r.get("Importe")), 2)            # v773 · COB-14: en céntimos, como se emite
+        # ⚠️ v773 · COB-08: una celda vacía llega como None (o NaN) y `str(None)` es «None»: así salía en la factura
+        con = "" if pd.isna(r.get("Concepto")) else str(r.get("Concepto")).strip()
         if imp == 0 and not con:
             continue
-        pnom = str(r.get("Project", ""))
+        _sin_concepto += 0 if con else 1
+        pnom = "" if pd.isna(r.get("Project")) else str(r.get("Project"))
         _lineas.append({"concepto": con, "importe": imp,
                         "proyecto_id": _pid_by_lbl.get(pnom, "")})
     _sub = round(sum(l["importe"] for l in _lineas), 2)
@@ -879,6 +926,9 @@ def _nueva_factura(grupo):
     if st.button(t(":material/receipt_long: Issue invoice"), type="primary", key="fac_emit"):
         if not _lineas:
             st.error(t("Add at least one line with an amount."))
+            return
+        if _sin_concepto:                             # v773 · COB-08
+            st.error(t("Say what each line is for: {n} line(s) have an amount and no item.", n=_sin_concepto))
             return
         # v702 · ya admite líneas negativas (D3): una factura que en total no cobra nada no es una factura
         if _sub <= 0:

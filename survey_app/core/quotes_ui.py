@@ -218,6 +218,13 @@ def render_cotizaciones(grupo):
 
 
 # ── Nueva cotización ─────────────────────────────────────────────
+def abrir(cid) -> None:
+    """Deja ABIERTA esa cotización (quien llama navega). ⚠️ v773 · XER-11: el alta a medias se pinta DELANTE, así que desde
+    el buscador, un trabajo o el catálogo salía «New quote» y no la pedida. Su borrador se conserva (v583)."""
+    st.session_state.pop("_cot_nueva", None)
+    st.session_state["_cot_open"] = str(cid)
+
+
 def _editor_lineas(grupo, key: str, lineas: list) -> list:
     """Selector del catálogo + tabla editable (cantidad y **ganancia por línea**)."""
     from core import auth
@@ -293,11 +300,11 @@ def _editor_lineas(grupo, key: str, lineas: list) -> list:
     for i, l in enumerate(lineas):
         if i >= len(ed) or bool(ed.iloc[i]["Quitar"]):
             continue
-        cant, gan = _num(ed.iloc[i]["Cant."]), _num(ed.iloc[i]["Ganancia $"])
-        if cant <= 0:
-            continue
+        # ⚠️ v773 · XER-02: con cantidad 0 (la que el plano no dice, o la celda vaciada) la línea se QUEDA: se descartaba en
+        # la misma pasada que la pintaba, y la cotización salía sin las puertas. Solo la quita «Remove».
+        cant, gan = max(0.0, _num(ed.iloc[i]["Cant."])), _num(ed.iloc[i]["Ganancia $"])
         _c0, _g0 = _num(l.get("cantidad")), Q.ganancia_de(l)
-        _gan_tecleada = abs(gan - _g0) >= 0.005
+        _gan_tecleada = abs(gan - _g0) >= 0.005 and cant > 0
         _cant_cambia = abs(cant - _c0) > 1e-9
         # ⚠️ v730 · E05 de Codex: con la GANANCIA tecleada pasaba lo de H1 del ciclo 7 con la cantidad — el «Markup %»
         # y el «Price» de la fila (bloqueados: son consecuencia) seguían en 20 % y $612 con el resumen ya en 10 % y $561.
@@ -321,6 +328,8 @@ def _editor_lineas(grupo, key: str, lineas: list) -> list:
         st.session_state[f"{key}_lineas"] = nuevas
         st.session_state[f"{key}_edgen"] = st.session_state.get(f"{key}_edgen", 0) + 1
         st.rerun()
+    if Q.sin_cantidad(nuevas):
+        st.error(Q.aviso_sin_cantidad(nuevas), icon=":material/priority_high:")
     return nuevas
 
 
@@ -808,6 +817,9 @@ def _detalle(grupo, cid):
     elif est in (Q.ENVIADA, Q.VENCIDA):
         if a1.button(t(":material/check_circle: The client accepted it"), key=f"cot_ok_{cid}",
                      type="primary", width="stretch"):
+            if Q.extras_aprobados(c):                # v773 · COB-10: primero, si los extras ya van en esta versión
+                st.session_state[f"_cot_extras_{cid}"] = True
+                st.rerun()
             ok, msg = Q.set_estado(cid, Q.ACEPTADA)
             (flash.exito if ok else st.error)(msg)
             if ok:
@@ -825,6 +837,27 @@ def _detalle(grupo, cid):
             ok, msg = Q.set_estado(cid, Q.ENVIADA)
             (flash.exito if ok else st.error)(msg)
             if ok:
+                st.rerun()
+    if est in (Q.ENVIADA, Q.VENCIDA) and st.session_state.get(f"_cot_extras_{cid}"):
+        _ext = Q.extras_aprobados(c)
+        with st.container(border=True, key=f"cpx_cot_extras_{cid}"):
+            st.markdown(t("**Does this version already include the approved variations of {p}?**", p=literal_md(_pnom_t)))
+            for _v in _ext:
+                st.markdown("- **#%s** %s — %s" % (_v.get("Number", "?"), T.dinero(_num(_v.get("Amount"))),
+                                                   literal_md(str(_v.get("Description", "")))))
+            _sv, _tv = _num(c.get("Subtotal")), sum(_num(v.get("Amount")) for v in _ext)
+            _x1, _x2, _x3 = st.columns(3)
+            _inc = (True if _x1.button(t("Yes: the contract is {x}", x=T.dinero(_sv)), key=f"cot_ext_si_{cid}",
+                                       type="primary", width="stretch") else
+                    False if _x2.button(t("No, add them: {x}", x=T.dinero(_sv + _tv)), key=f"cot_ext_no_{cid}",
+                                        width="stretch") else None)
+            if _inc is not None:
+                ok, msg = Q.set_estado(cid, Q.ACEPTADA, incluye_variaciones=_inc)
+                st.session_state.pop(f"_cot_extras_{cid}", None)
+                (flash.exito if ok else flash.error)(msg)
+                st.rerun()
+            if _x3.button(t(":material/close: Cancel"), key=f"cot_ext_x_{cid}", width="stretch"):
+                st.session_state.pop(f"_cot_extras_{cid}", None)
                 st.rerun()
     if est in (Q.ENVIADA, Q.VENCIDA) and st.session_state.get(f"_cot_rech_{cid}"):
         with st.container(border=True, key=f"cpx_cot_rech_{cid}"):

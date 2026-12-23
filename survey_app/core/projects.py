@@ -1253,6 +1253,32 @@ def update_project(pid: str, fields: dict, sobre: dict = None) -> tuple:
         # y el histórico se quedaba con un hueco que nadie podía explicar.
         logger.warning("projects: no se pudo auditar %s: %s", pid, e)
     return True, t("Project updated.")
+
+
+def renombrar_cliente(grupo, cid, viejo, nuevo) -> tuple:
+    """El nombre nuevo de un cliente (y su ID, donde solo casaba por el nombre) en TODAS sus obras y trabajos, en una lectura
+    y una escritura: `(obras, trabajos)`. LANZA si no se puede: quien llama no da nada por hecho.
+
+    ⚠️ v773 · XER-07: era un `update_project` por obra (con 25, el techo de 60 lecturas/min), los fallos se callaban y los
+    trabajos (JOB-####) no se miraban: la obra que fallaba y casaba por el nombre dejaba de ser de ese cliente."""
+    from core import clientes as _C, hojas
+    pws, err = _projects_ws()
+    if err:
+        raise RuntimeError(err)
+    with hojas.cerrojo(pws):
+        recs = valores.canonizar(columnas.canonizar(pws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
+        _toca = [(i + 2, r) for i, r in enumerate(recs) if str(r.get("Group", "")) == str(grupo)
+                 and _C.es_del_cliente(r, cid, _C._norm(viejo))
+                 and (str(r.get("Client", "")) != str(nuevo) or str(r.get("ClientID", "")) != str(cid))]
+        if _toca:
+            pws.batch_update([{"range": f"{_col_letter(_PCOL[k])}{n}", "values": [[str(v)]]}
+                              for n, _r in _toca for k, v in (("Client", nuevo), ("ClientID", cid))],
+                             value_input_option="RAW")
+    _invalidate()
+    _jobs = sum(1 for _n, r in _toca if es_trabajo(r))
+    return len(_toca) - _jobs, _jobs
+
+
 def delete_project(pid: str) -> tuple:
     pws, err = _projects_ws()
     if err:
@@ -1443,7 +1469,10 @@ def _heredar(suyas: list, j: int) -> dict:
             pares = []
             for o, lag in plan.parse(c):
                 pares += [(o2, lag + l2) for o2, l2 in suyo] if o == d else [(o, lag)]
-            out[i] = plan.formatear(list(dict.fromkeys(pares))) or plan.SIN_PREDECESORA
+            _mx = {}
+            for o, lag in pares:                  # la misma dos veces: manda el desfase mayor
+                _mx[o] = max(lag, _mx.get(o, lag))
+            out[i] = plan.formatear(list(_mx.items())) or plan.SIN_PREDECESORA
     return out
 
 
@@ -2326,14 +2355,14 @@ def fijar_baseline(pid: str, usuario: str = "") -> tuple:
     sched = (ps or {}).get("sched")
     if not sched or not sched.get("activities"):
         return False, t("This project has no schedule to freeze yet.")
-    bl = {}
+    nueva = []
 
     def _con(hay):
         # ⚠️ v772 · DAT-14: con la celda que `update_project` lee bajo el cerrojo de la hoja. Se buscaba la fila y se leía en dos
         # llamadas sueltas: si en medio se borraba otra obra, la línea base «original» era la de la fila de al lado.
         actual = json.loads(str(hay or "").strip() or "{}")          # ilegible → lanza: no se escribe a ciegas
-        bl.update(BL.fijar(actual if isinstance(actual, dict) else {}, sched, usuario, clock.now().strftime("%Y-%m-%d %H:%M")))
-        return json.dumps(bl, ensure_ascii=False)
+        nueva[:] = [BL.fijar(actual if isinstance(actual, dict) else {}, sched, usuario, clock.now().strftime("%Y-%m-%d %H:%M"))]
+        return json.dumps(nueva[0], ensure_ascii=False)
     try:
         ok, msg = update_project(pid, {}, sobre={"BaselineJSON": _con})
     except Exception as e:
@@ -2341,7 +2370,7 @@ def fijar_baseline(pid: str, usuario: str = "") -> tuple:
         return False, f"{t('Could not read the current baseline, so nothing was changed')}: {e}"
     if not ok:
         return False, msg
-    return True, (t("Baseline set.") if not bl.get("historial")
+    return True, (t("Baseline set.") if not (nueva and nueva[0].get("historial"))
                   else t("Baseline updated. The original plan is still kept."))
 
 # ══════════════════════════════════════════════════════════

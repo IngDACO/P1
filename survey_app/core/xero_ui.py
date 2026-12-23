@@ -39,13 +39,14 @@ def _flash_resultado(res: dict):
         flash.exito(t("{n} invoice(s) sent to Xero.", n=len(res["enviadas"])))
     if res["vinculadas"]:
         flash.info(t("{n} invoice(s) were already in Xero with the same number and were "
-                     "linked instead of duplicated.", n=len(res["vinculadas"])))
+                     "linked instead of duplicated.", n=len(res["vinculadas"]))
+                   + " " + t("No. {l}", l=", ".join(_md(x[1]) for x in res["vinculadas"])))          # v773 · XER-01
     # v704 · D4 del ciclo 7: lo cobrado en COPEX que fue a Xero con la factura
     from core import theme as T
     for _fid, numero, total in res.get("cobros", []):
         flash.exito(t("Invoice {n}: {m} collected in COPEX sent to Xero.", n=numero or "—", m=T.dinero(total)))
     for _fid, numero, msgs in res["errores"]:
-        flash.error(t("Invoice {n}: {m}", n=numero or "—", m=" · ".join(msgs)))
+        flash.error(t("Invoice {n}: {m}", n=numero or "—", m=" · ".join(_md(m) for m in msgs)))
     for a in res["avisos"]:
         flash.aviso(a)
 
@@ -71,6 +72,12 @@ def _flash_cobros(res: dict):
         flash.aviso(t("Invoice {n} has {c} of credit notes or prepayments applied in Xero. "
                       "That is not money received, so it is not counted as collected here.",
                       n=numero or "—", c=T.dinero(credito)))
+    for _fid, numero, monto in res.get("a_mover", []):               # v773 · XER-05
+        flash.aviso(t("Invoice {n}: {m} of it came from a voided invoice that is in Xero. Move that payment there by hand: "
+                      "COPEX does not send it.", n=numero or "—", m=T.dinero(monto)))
+    if res.get("anuladas_vivas"):
+        flash.aviso(t("Voided in COPEX but still open in Xero, so they are still being claimed there: {l}. Void them in "
+                      "Xero too.", l=", ".join(_md(x[1] or x[0]) for x in res["anuladas_vivas"])))
     for _fid, numero, est in res["muertas"]:
         flash.aviso(t("Invoice {n} is {e} in Xero: nothing was changed here.",
                       n=numero or "—", e=est.lower()))
@@ -137,7 +144,7 @@ def _pendientes(grupo, desde, hasta) -> dict:
         if not contable.documento_venta(f, etq, fichas):
             continue
         total += 1
-        if not str(f.get("XeroInvoiceID", "") or "").strip():
+        if not X.xid_de(f, grupo):                # v773 · XER-03: en ESTA organización
             pend.append(str(f.get("ID", "")))
     return {"pendientes": pend, "enviables": total}
 
@@ -233,8 +240,7 @@ def render_conexion(grupo, desde=None, hasta=None):
     # ⚠️ v584 · sin ninguna factura enviada el botón solo contestaba «no hay nada»: se dice
     # sin hacer pulsar (las facturas salen de un lector ya cacheado, 0 lecturas nuevas)
     from core import invoices as _INV
-    if not any(str(f.get("XeroInvoiceID", "") or "").strip()
-               for f in _INV.list_facturas(grupo)):
+    if not any(X.xid_de(f, grupo) for f in _INV.list_facturas(grupo)):
         st.caption(t(":material/info: No invoice has been sent to Xero yet: once one is, "
                      "this brings what is collected there."))
     elif st.button(t(":material/download: Bring payments from Xero"), key="xero_traer_cobros"):
@@ -244,9 +250,14 @@ def render_conexion(grupo, desde=None, hasta=None):
             flash.info(t("No invoice of this company has been sent to Xero yet."))
         _flash_cobros(res)
         st.session_state["_xero_por_mandar"] = list(res.get("por_mandar") or [])   # v704 · D4
+        # v773 · XER-03: las que allí ya no están, para poder mandarlas otra vez
+        st.session_state["_xero_sueltas"] = ([(str(a), b, str(c).lower()) for a, b, c in res["muertas"]]
+                                             + [(str(a), b, "") for a, b in res["no_encontradas"]])
+        st.session_state.pop("_xero_su_conf", None)
         st.session_state.pop("_xero_pm_conf", None)
         st.rerun()
     _por_mandar_section(grupo)
+    _sueltas_section(grupo)
 
     # ⚠️ v489: era un desplegable TITULADO «Disconnect Xero» con una casilla y el botón
     # dentro. El título parecía el botón y solo abría el desplegable: en producción el
@@ -313,7 +324,8 @@ def _cuenta_banco_section(grupo):
     if c1.button(t("Use this account"), key="xero_cb_ok", type="primary", disabled=not sel):
         x = next(z for z in lista if z["id"] == sel)
         ok, msg = contable.guardar_claves(grupo, {"xero_cuenta_banco": {"id": x["id"], "codigo": x["codigo"],
-                                                                         "nombre": x["nombre"]}})
+                                                                         "nombre": x["nombre"],
+                                                                         "tenant": X.estado(grupo)["tenant_id"]}})
         (flash.exito if ok else flash.error)(
             t("Payments recorded in COPEX will go to «{c}» in Xero.", c=_md(x["nombre"])) if ok else msg)
         if ok:
@@ -375,10 +387,43 @@ def _por_mandar_section(grupo):
                 st.rerun()
 
 
+def _sueltas_section(grupo):
+    """v773 · XER-03: las facturas que COPEX creía en Xero y allí están anuladas, borradas o no se encuentran. Era un
+    callejón: «It is already in Xero» para siempre. Una a una, preguntando."""
+    su = st.session_state.get("_xero_sueltas") or []
+    if not su:
+        return
+    with st.container(border=True, key="cpx_xero_sueltas"):
+        st.warning(t(":material/link_off: **No longer in Xero.** If one was voided or deleted there on purpose, void it here "
+                     "too (Finance → Invoices). If it has to be in the books, send it again.") + "\n\n" + "\n".join(
+            "- " + (t("Invoice {n}: {e} in Xero", n=_md(n), e=_md(e)) if e else t("Invoice {n}: not found in Xero", n=_md(n)))
+            for _fid, n, e in su))
+        for fid, n, _e in su:
+            if st.session_state.get("_xero_su_conf") == fid:
+                st.caption(t("Send invoice {n} to Xero as a new one?", n=_md(n)))
+                y, k = st.columns(2)
+                if y.button(t("Yes, send it again"), key=f"xero_su_si_{fid}", type="primary"):
+                    with st.spinner(t("Sending to Xero…")):
+                        res = X.reenviar(grupo, fid)
+                    _flash_resultado(res)
+                    st.session_state.pop("_xero_su_conf", None)
+                    if res["enviadas"] or res["vinculadas"]:
+                        st.session_state["_xero_sueltas"] = [z for z in su if z[0] != fid]
+                    st.rerun()
+                if k.button(t("Cancel"), key=f"xero_su_no_{fid}"):
+                    st.session_state.pop("_xero_su_conf", None)
+                    st.rerun()
+            elif st.button(t(":material/send: Send invoice {n} again", n=_md(n)), key=f"xero_su_{fid}", type="tertiary"):
+                st.session_state["_xero_su_conf"] = fid
+                st.rerun()
+
+
 def boton_factura(grupo, f):
     """En el detalle de una factura: dónde está en Xero, o el botón para mandarla."""
     fid = str(f.get("ID", ""))
-    xid = str(f.get("XeroInvoiceID", "") or "").strip()
+    xid = X.xid_de(f, grupo)
+    if not xid and str(f.get("XeroInvoiceID", "") or "").strip():             # v773 · XER-03
+        st.caption(t(":material/link_off: It was sent to another Xero organisation: it is not in the one connected now."))
     if xid:
         est = X.estado(grupo)
         # v703 · H22 del ciclo 7: salía en ISO, «2026-11-23 17:38:31»; como el resto de la app, «23/11/2026 17:38»

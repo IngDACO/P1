@@ -83,7 +83,6 @@ _SECRETOS = ("XERO_CLIENT_ID", "XERO_CLIENT_SECRET", "XERO_TOKEN_KEY")
 _STATE_MAX_S = 30 * 60          # un login con MFA puede tardar; más no hace falta
 _TIMEOUT = 30
 _POR_LOTE = 50                  # tope recomendado por Xero por petición
-_GST_AU = 10.0                  # OUTPUT = «GST on Income», 10 %
 _CUPO_MIN = 55                  # Xero: 60 llamadas/min por organización; margen de 5
 _ESPERA_429 = 20                # un 429 con espera corta se reintenta UNA vez
 
@@ -659,20 +658,22 @@ def completar_conexion(grupo: str, usuario: str, code: str, state: str) -> tuple
 
     try:
         ws = _ws(crear=True)
-        cab, filas = _leer(ws)
-        n, previa = next(((i, x) for i, x in filas if _norm(x.get("Group")) == _norm(grupo)),
-                         (None, {}))
-        campos = {"Group": grupo, "TenantID": elegida.get("tenantId", ""),
-                  "TenantName": elegida.get("tenantName", ""), "ShortCode": corto,
-                  "ConnectionID": elegida.get("id", ""), "TokenEnc": _cifra(paquete),
-                  "Status": CONECTADA, "ConnectedBy": usuario,
-                  "ConnectedAt": clock.now().strftime("%Y-%m-%d %H:%M:%S"),
-                  "RefreshedAt": ""}
-        if n is None:
-            ws.append_row([str(campos.get(h, "")) for h in HEADERS],
-                          value_input_option="RAW")
-        else:
-            _escribe(ws, n, cab, campos)
+        from core import hojas
+        with hojas.cerrojo(ws):                  # v773 · dos conectando a la vez: una fila por empresa, no dos
+            cab, filas = _leer(ws)
+            n, previa = next(((i, x) for i, x in filas if _norm(x.get("Group")) == _norm(grupo)),
+                             (None, {}))
+            campos = {"Group": grupo, "TenantID": elegida.get("tenantId", ""),
+                      "TenantName": elegida.get("tenantName", ""), "ShortCode": corto,
+                      "ConnectionID": elegida.get("id", ""), "TokenEnc": _cifra(paquete),
+                      "Status": CONECTADA, "ConnectedBy": usuario,
+                      "ConnectedAt": clock.now().strftime("%Y-%m-%d %H:%M:%S"),
+                      "RefreshedAt": ""}
+            if n is None:
+                ws.append_row([str(campos.get(h, "")) for h in HEADERS],
+                              value_input_option="RAW")
+            else:
+                _escribe(ws, n, cab, campos)
     except Exception as e:
         logger.error("xero: conexión autorizada pero NO guardada: %s", e)
         return False, t("Xero authorised the connection but it could not be saved. "
@@ -680,6 +681,11 @@ def completar_conexion(grupo: str, usuario: str, code: str, state: str) -> tuple
     _PENDIENTES.pop(_norm(grupo), None)
     _VIVOS.pop(_norm(grupo), None)
     _invalida()
+
+    if any(_norm(x.get("Group")) != _norm(grupo) and str(x.get("TenantID", "") or "") == str(elegida.get("tenantId", ""))
+           for _i, x in filas):
+        avisos.append(t("Another company in COPEX is connected to this same Xero organisation: both number their invoices "
+                        "from 0001, so their numbers will clash there. Use one organisation for each company."))
 
     viejo = str(previa.get("ConnectionID", "") or "")
     if viejo and viejo != elegida.get("id") and previa.get("TenantID") != elegida.get("tenantId"):
@@ -735,6 +741,21 @@ def desconectar(grupo: str) -> tuple:
 # ─────────────────────────────────────────────────────────────────────────────
 # Facturas
 # ─────────────────────────────────────────────────────────────────────────────
+def xid_de(f: dict, grupo: str = "", tenant: str = None) -> str:
+    """El InvoiceID de esa factura en la organización CONECTADA, o "" si no está en ella.
+
+    ⚠️ v773 · XER-03: la factura guardaba el ID y no de qué organización era. Tras probar con la Demo Company y conectar la
+    real (o al reiniciarse la demo, cada 28 días), COPEX decía «Every invoice is already in Xero», y en la contabilidad no
+    había ninguna; mandarla contestaba «It is already in Xero». Las de antes de v773 no lo dicen: se dan por buenas, y si
+    allí no están, «Bring payments» deja mandarlas otra vez."""
+    xid = str((f or {}).get("XeroInvoiceID", "") or "").strip()
+    suya = str((f or {}).get("XeroTenantID", "") or "").strip()
+    if not xid or not suya:
+        return xid
+    hoy = str(estado(grupo or str((f or {}).get("Group", ""))).get("tenant_id", "") if tenant is None else tenant or "").strip()
+    return "" if hoy and hoy != suya else xid
+
+
 def estado_envio(grupo: str) -> str:
     """Borrador o aprobada, según los ajustes contables de la empresa."""
     from core import contable
@@ -764,7 +785,9 @@ def payload_factura(doc: dict, *, cuenta: str, estado: str, categoria: str = "",
             item["Tracking"] = [{"Name": categoria, "Option": opciones[ln["opcion"]]}]
         lineas.append(item)
     distintas = {ln["opcion"] for ln in doc["lineas"] if ln["opcion"]}
-    return {"Type": "ACCREC", "Contact": {"Name": doc["contacto"]},
+    # v773 · XER-08: el contacto de Xero de ese cliente si ya tiene uno; si no, por su nombre de hoy
+    return {"Type": "ACCREC", "Contact": ({"ContactID": doc["contacto_id"]} if doc.get("contacto_id")
+                                          else {"Name": doc["contacto"]}),
             "InvoiceNumber": doc["numero"],
             "Reference": (next(iter(distintas)) if len(distintas) == 1 else "")[:255],
             "Date": doc["fecha"].isoformat(), "DueDate": doc["vence"].isoformat(),
@@ -779,8 +802,44 @@ def _clave_idempotencia(grupo: str, cuerpo: dict) -> str:
     return "copex-" + hashlib.sha256(base.encode()).hexdigest()[:40]
 
 
+def _contactos_en_xero(grupo: str, docs: list) -> dict:
+    """{ClientID: ContactID} de los clientes de `docs` que ya tienen una factura en Xero (v773 · XER-08).
+
+    ⚠️ Xero casa el contacto por el NOMBRE: un cliente renombrado aquí nacía allí como otro, con la deuda partida. Se coge
+    el contacto de su última factura enviada, y solo si allí se llama como el cliente (hoy o en aquella factura): un enlace
+    equivocado de antes no se propaga. Sin poder leerlo, por el nombre, como siempre."""
+    from core import invoices
+    ids = {d["cliente_id"] for d in docs if d.get("cliente_id")}
+    tenant = str(estado(grupo).get("tenant_id", "") or "")
+    ultima = {}
+    for f in invoices.list_facturas(grupo):
+        cid = str(f.get("ClientID", "") or "")
+        if cid in ids and xid_de(f, grupo, tenant) and str(f.get("Created", "")) >= str((ultima.get(cid) or {}).get("Created", "")):
+            ultima[cid] = f
+    if not ultima:
+        return {}
+    en_xero, _err = _leer_facturas_xero(grupo, [xid_de(f, grupo, tenant) for f in ultima.values()])
+    nombres = {d["cliente_id"]: d["contacto"] for d in docs}
+    out = {}
+    for cid, f in ultima.items():
+        c = (en_xero.get(xid_de(f, grupo, tenant)) or {}).get("Contact") or {}
+        if str(c.get("ContactID", "") or "") and _norm(c.get("Name")) in {_norm(nombres.get(cid)), _norm(f.get("ClientName"))}:
+            out[cid] = str(c["ContactID"])
+    return out
+
+
+def es_la_misma(doc: dict, inv: dict) -> bool:
+    """¿La factura de Xero con ese número es ESTA? Mismo total al céntimo y mismo cliente (v773 · XER-01)."""
+    if inv.get("Total") in (None, "") or abs(round(_num(inv.get("Total")), 2) - round(_num(doc.get("total")), 2)) > 0.005:
+        return False
+    c = inv.get("Contact") or {}
+    if doc.get("contacto_id") and str(c.get("ContactID", "") or "") == doc["contacto_id"]:
+        return True
+    return bool(_norm(c.get("Name"))) and _norm(c.get("Name")) in {_norm(doc["contacto"]), _norm(doc.get("contacto_emitido"))}
+
+
 def _ya_en_xero(grupo: str, numeros: list) -> tuple:
-    """({número: {InvoiceID, Status}}, error). Solo facturas de venta vivas."""
+    """({número: {InvoiceID, Status, Total, Contact}}, error). Solo facturas de venta vivas."""
     encontradas, error = {}, ""
     simples = [x for x in numeros if "," not in x and '"' not in x]
     raros = [x for x in numeros if x not in simples and '"' not in x]
@@ -795,7 +854,8 @@ def _ya_en_xero(grupo: str, numeros: list) -> tuple:
             if (str(inv.get("Type", "")).upper() == "ACCREC"
                     and str(inv.get("Status", "")).upper() in _VIVAS):
                 encontradas[str(inv.get("InvoiceNumber", ""))] = {
-                    "InvoiceID": inv.get("InvoiceID", ""), "Status": inv.get("Status", "")}
+                    "InvoiceID": inv.get("InvoiceID", ""), "Status": inv.get("Status", ""),
+                    "Total": inv.get("Total"), "Contact": inv.get("Contact") or {}}
     return encontradas, error
 
 
@@ -862,6 +922,7 @@ def enviar_facturas(grupo: str, fids: list) -> dict:
         fichas = contable.fichas_clientes(grupo)
         seg = bool(cfg.get("seguimiento", True))
         categoria = str(cfg.get("categoria_seguimiento", "Project") or "").strip()
+        tenant = str(estado(grupo).get("tenant_id", "") or "")               # v773 · XER-03
 
         docs, vistos = [], set()
         for fid in dict.fromkeys(str(x) for x in (fids or [])):
@@ -870,7 +931,7 @@ def enviar_facturas(grupo: str, fids: list) -> dict:
             if not f or _norm(f.get("Group")) != _norm(grupo):
                 res["errores"].append((fid, numero, [t("Invoice not found.")]))
                 continue
-            if str(f.get("XeroInvoiceID", "") or "").strip():
+            if xid_de(f, grupo, tenant):
                 res["errores"].append((fid, numero, [t("It is already in Xero.")]))
                 continue
             doc = contable.documento_venta(f, etq, fichas)
@@ -890,7 +951,7 @@ def enviar_facturas(grupo: str, fids: list) -> dict:
                     problemas.append(t("It has no client name."))
                 if not doc["fecha"]:
                     problemas.append(t("Its date cannot be read."))
-                if doc["pct"] and abs(doc["pct"] - _GST_AU) > 1e-9:
+                if doc["pct"] and abs(doc["pct"] - contable.GST_AU) > 1e-9:
                     problemas.append(t("Its tax is {p}% and Xero's «GST on Income» is 10%.",
                                        p=f"{doc['pct']:g}"))
                 if not doc["numero"].strip():
@@ -922,12 +983,24 @@ def enviar_facturas(grupo: str, fids: list) -> dict:
                     t("Xero could not be checked for this number ({e}); nothing was sent.",
                       e=err)]))
             return res
+        _cont = _contactos_en_xero(grupo, [d for _f, d in docs])
         marcas, nuevos = {}, []
         for fid, doc in docs:
+            doc["contacto_id"] = _cont.get(doc.get("cliente_id"), "")
             if doc["numero"] in existentes:
-                xid = existentes[doc["numero"]]["InvoiceID"]
-                res["vinculadas"].append((fid, doc["numero"], xid))
-                marcas[fid] = xid
+                _x = existentes[doc["numero"]]
+                if not es_la_misma(doc, _x):
+                    # ⚠️ v773 · XER-01: COPEX numera desde «0001» en cada empresa. Si allí hay otra con ese número (de otra
+                    # herramienta, o de otra empresa), se ENLAZABA con ella: la buena no llegaba nunca a la contabilidad, y
+                    # sus cobros se apuntaban en la factura del otro cliente.
+                    res["errores"].append((fid, doc["numero"], [t(
+                        "Xero already has an invoice with this number, for «{c}» and {m}, and it is not this one: nothing "
+                        "was linked or sent. If it IS the same, make its contact and total match there and send it again; "
+                        "if not, change that number in Xero.", c=str((_x.get("Contact") or {}).get("Name", "") or "—"),
+                        m="{:,.2f}".format(_num(_x.get("Total"))))]))
+                    continue
+                res["vinculadas"].append((fid, doc["numero"], _x["InvoiceID"]))
+                marcas[fid] = _x["InvoiceID"]
             else:
                 nuevos.append((fid, doc))
 
@@ -970,7 +1043,7 @@ def enviar_facturas(grupo: str, fids: list) -> dict:
                     marcas[fid] = xid
 
         if marcas:
-            ok, msg = invoices.marcar_xero(marcas, clock.now().strftime("%Y-%m-%d %H:%M:%S"))
+            ok, msg = invoices.marcar_xero(marcas, clock.now().strftime("%Y-%m-%d %H:%M:%S"), tenant)
             if not ok:
                 res["avisos"].append(t("The invoices reached Xero but could not be marked "
                                        "here ({e}); sending them again links them instead of "
@@ -1024,7 +1097,11 @@ def cuenta_banco(grupo: str) -> dict:
     """{id, codigo, nombre} de la cuenta del banco de Xero donde van los cobros de COPEX, o {} si no se eligió."""
     from core import contable
     v = contable.mapa(grupo).get("xero_cuenta_banco") or {}
-    return dict(v) if isinstance(v, dict) and str(v.get("id", "") or "").strip() else {}
+    if not isinstance(v, dict) or not str(v.get("id", "") or "").strip():
+        return {}
+    # v773 · XER-03: la cuenta es de UNA organización; tras conectar otra, apuntaba a una que allí no existe
+    _suya, _hoy = str(v.get("tenant", "") or ""), str(estado(grupo).get("tenant_id", "") or "")
+    return {} if _suya and _hoy and _suya != _hoy else dict(v)
 
 
 def cuentas_banco(grupo: str) -> tuple:
@@ -1041,20 +1118,34 @@ def cuentas_banco(grupo: str) -> tuple:
     return [x for x in out if x["id"]], ""
 
 
-def cobros_para_xero(f: dict, pagado_xero) -> list:
+def movido_en_xero(f: dict) -> float:
+    """Lo cobrado que llegó de una factura ANULADA que ya estaba en Xero (`invoices.sacar_cobros`): allí se mueve a mano. ⚠️
+    v773 · XER-05: se ofrecía mandarlo como un pago nuevo, y el banco de Xero acababa con el doble."""
+    from core import invoices
+    return round(sum(_num(c.get("monto")) for c in invoices.cobros_de(f) if isinstance(c, dict)
+                     and c.get("origen") == invoices.TRASPASO_ENTRA and c.get("xero")), 2)
+
+
+def cobros_para_xero(f: dict, pagado_xero, abonado=0, debe=None) -> list:
     """Los pagos que COPEX manda a Xero para que lo cobrado cuadre: [{fecha, monto}]. Función PURA.
+
+    ⚠️ v773 · XER-04: `abonado` = lo que allí ya cubre una nota de crédito o un anticipo (un depósito que el contable metió
+    como *prepayment*), y `debe` = lo que le queda por pagar: sin mirarlos, el depósito se mandaba otra vez, como un pago
+    que nadie hizo. Tampoco va lo que hay que mover allí a mano (`movido_en_xero`).
 
     Con Xero a 0 y el historial de COPEX entero, uno por cobro con SU fecha (el contable los casa con el banco); si
     Xero ya tiene una parte, o el historial no suma lo cobrado, UNO por la diferencia, con la fecha del último cobro.
     Nunca más de lo que falta: mandar dos veces no cobra dos veces."""
     from core import invoices
-    copex = round(_num(f.get("Collected")), 2)
-    pagado = round(_num(pagado_xero), 2)
+    copex = round(_num(f.get("Collected")) - movido_en_xero(f), 2)
+    pagado = round(_num(pagado_xero) + _num(abonado), 2)
     falta = round(copex - pagado, 2)
+    if debe is not None:
+        falta = round(min(falta, _num(debe)), 2)
     if falta <= 0.005:
         return []
-    hist = [c for c in invoices.cobros_de(f) if isinstance(c, dict) and str(c.get("origen", "")) != "xero"]
-    if (pagado <= 0.005 and hist
+    hist = [c for c in invoices.cobros_de(f) if isinstance(c, dict) and str(c.get("origen", "")) != "xero" and not c.get("xero")]
+    if (pagado <= 0.005 and abs(falta - copex) < 0.01 and hist
             and all(_num(c.get("monto")) > 0 and _parse_date(c.get("fecha")) for c in hist)
             and abs(sum(_num(c.get("monto")) for c in hist) - copex) < 0.01):
         return [{"fecha": _parse_date(c.get("fecha")).isoformat(), "monto": round(_num(c.get("monto")), 2)}
@@ -1101,7 +1192,7 @@ def mandar_cobros(grupo: str, fids: list) -> dict:
         objetivo = []
         for fid in dict.fromkeys(str(x) for x in (fids or [])):
             f = todas.get(fid)
-            xid = str((f or {}).get("XeroInvoiceID", "") or "").strip()
+            xid = xid_de(f, grupo) if f else ""
             if not f or not xid or _norm(f.get("Status")) == "anulada":
                 res["errores"].append((fid, str((f or {}).get("Number", "")), [t("It is not in Xero.")]))
                 continue
@@ -1125,7 +1216,7 @@ def mandar_cobros(grupo: str, fids: list) -> dict:
                 res["errores"].append((fid, numero, [t("It is {e} in Xero: a payment can only go to an approved "
                                                        "invoice.", e=est.lower() or "—")]))
                 continue
-            for p in cobros_para_xero(f, inv.get("AmountPaid")):
+            for p in cobros_para_xero(f, inv.get("AmountPaid"), inv.get("AmountCredited"), inv.get("AmountDue")):
                 pagos.append({"Invoice": {"InvoiceID": xid}, "Account": {"AccountID": cb["id"]},
                               "Date": p["fecha"], "Amount": p["monto"], "Reference": f"COPEX {numero}"[:255]})
                 de_quien.append((fid, numero))
@@ -1159,7 +1250,7 @@ def aceptar_cifra_xero(grupo: str, fid: str) -> tuple:
     from core import invoices
     from core import theme as T
     f = invoices.get_factura(fid) or {}
-    xid = str(f.get("XeroInvoiceID", "") or "").strip()
+    xid = xid_de(f, grupo)
     if not f or not xid or _norm(f.get("Group")) != _norm(grupo):
         return False, t("Invoice not found.")
     en_xero, err = _leer_facturas_xero(grupo, [xid])
@@ -1178,10 +1269,37 @@ def aceptar_cifra_xero(grupo: str, fid: str) -> tuple:
     return True, t("Invoice {n}: collected set to {m}, as in Xero.", n=f.get("Number", ""), m=T.dinero(pagado))
 
 
+def reenviar(grupo: str, fid: str) -> dict:
+    """Manda OTRA VEZ una factura que en Xero está anulada, borrada o no se encuentra (v773 · XER-03): se vuelve a mirar
+    allí, se suelta su ID y se envía. El mismo resultado que `enviar_facturas`."""
+    from core import invoices
+    res = {"enviadas": [], "vinculadas": [], "errores": [], "avisos": [], "cobros": []}
+    f = invoices.get_factura(fid) or {}
+    num, xid = str(f.get("Number", "")), xid_de(f, grupo)
+    if not f or _norm(f.get("Group")) != _norm(grupo):
+        res["errores"].append((fid, num, [t("Invoice not found.")]))
+        return res
+    if xid:
+        en_xero, err = _leer_facturas_xero(grupo, [xid])
+        if err:
+            res["errores"].append((fid, num, [t("Xero could not be read ({e}); nothing was changed.", e=err)]))
+            return res
+        est = str((en_xero.get(xid) or {}).get("Status", "")).upper()
+        if est and est not in _MUERTAS:
+            res["errores"].append((fid, num, [t("It is {e} in Xero, so it was not sent again.", e=est.lower())]))
+            return res
+        ok, msg = invoices.soltar_xero([fid])
+        if not ok:
+            res["errores"].append((fid, num, [msg]))
+            return res
+    return enviar_facturas(grupo, [fid])
+
+
 def traer_cobros(grupo: str) -> dict:
     """Trae de Xero lo cobrado de las facturas ya enviadas. Dirección Xero → COPEX.
 
-    {actualizadas, iguales, en_borrador, muertas, con_credito, no_encontradas, errores, avisos}
+    {actualizadas, iguales, en_borrador, muertas, con_credito, no_encontradas, errores, avisos} y, desde v773,
+    `a_mover` (un cobro que allí hay que mover a mano) y `anuladas_vivas` (anuladas aquí y vivas allí).
 
     Decisiones del usuario (fase 2.3-C): el cobro lo registra el contable EN XERO, se trae
     con un BOTÓN, las facturas siguen saliendo en borrador (y se avisa de las que por eso
@@ -1197,15 +1315,24 @@ def traer_cobros(grupo: str) -> dict:
     from core import invoices
 
     res = {"actualizadas": [], "iguales": [], "en_borrador": [], "muertas": [],
-           "con_credito": [], "no_encontradas": [], "errores": [], "avisos": [], "por_mandar": []}
+           "con_credito": [], "no_encontradas": [], "errores": [], "avisos": [], "por_mandar": [],
+           "a_mover": [], "anuladas_vivas": []}
     with _cerrojo(grupo):
         try:
-            facturas = [f for f in invoices.list_facturas(grupo)
-                        if str(f.get("XeroInvoiceID", "") or "").strip()
-                        and _norm(f.get("Status")) != "anulada"]
+            tenant = str(estado(grupo).get("tenant_id", "") or "")
+            _todas = [f for f in invoices.list_facturas(grupo) if xid_de(f, grupo, tenant)]
+            facturas = [f for f in _todas if _norm(f.get("Status")) != "anulada"]
+            _anuladas = [f for f in _todas if _norm(f.get("Status")) == "anulada"]
         except Exception as e:
             res["errores"].append(str(e))
             return res
+        if _anuladas:
+            # ⚠️ v773 · XER-05: anulada aquí y viva allí sigue por cobrar en la contabilidad, y nadie lo decía
+            en_xero, err = _leer_facturas_xero(grupo, [xid_de(f, grupo, tenant) for f in _anuladas])
+            if err:
+                res["errores"].append(err)
+            res["anuladas_vivas"] = [(f.get("ID"), str(f.get("Number", ""))) for f in _anuladas if str((en_xero.get(
+                xid_de(f, grupo, tenant)) or {}).get("Status", "")).upper() in _VIVAS]
         if not facturas:
             return res
         por_xid = {}
@@ -1242,7 +1369,12 @@ def traer_cobros(grupo: str) -> dict:
                 # confirmar la cifra de Xero (`aceptar_cifra_xero`)
                 _copex = round(_num(f.get("Collected")), 2)
                 if pagado < _copex - 0.005:
-                    res["por_mandar"].append((f.get("ID"), numero, _copex, pagado))
+                    # ⚠️ v773 · XER-04/05: lo que allí ya cubre un anticipo, o hay que mover a mano, no se ofrece mandar
+                    _mov = movido_en_xero(f)
+                    if _mov > 0 and pagado + credito < _copex - 0.005:
+                        res["a_mover"].append((f.get("ID"), numero, _mov))
+                    if pagado + credito < _copex - _mov - 0.005:
+                        res["por_mandar"].append((f.get("ID"), numero, _copex, pagado))
                     continue
                 cambios[str(f.get("ID"))] = {"cobrado": pagado, "fecha": fecha.isoformat()}
         for xid, f in por_xid.items():

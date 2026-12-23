@@ -764,11 +764,13 @@ def _dinero(job, grupo, obras) -> None:
                    else t("{n} invoice(s)", n=len(facs)) if facs else t("nothing yet")), "#8e44ad")]
         k = _cifras(f"jobm_{jid}", items)
         if k == "precio" and pr.get("origen") == "quote" and pr.get("cotizacion"):
-            st.session_state["_cot_open"] = str(pr.get("cotizacion"))
+            from core import quotes_ui as _QU
+            _QU.abrir(pr.get("cotizacion"))               # v773 · XER-11
             st.session_state["_admin_nav_pending"] = ("finanzas", "📄 Cotizaciones")
             st.rerun()
         elif k == "fac" and facs and precio <= fact + 0.005:
-            st.session_state["_fac_open"] = str(facs[0].get("ID", ""))
+            from core import invoices_ui as _IU
+            _IU.abrir(facs[0].get("ID", ""))              # v773 · XER-11
             st.session_state["_admin_nav_pending"] = ("finanzas", "🧾 Facturas")
             st.rerun()
         elif k == "fac" and precio > fact + 0.005 and J.estado(job) in (J.HECHO,):

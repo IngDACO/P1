@@ -297,9 +297,8 @@ def _usos(grupo, cid):
             # ⚠️ v583 · el ALTA de cotización, si seguía abierta (p. ej. tras «Set it in
             # Catalogue»), va DELANTE de la cotización pedida: visto en producción, el botón
             # abría «New quote». Se cierra el alta; su borrador se conserva (`_cot_borrador`,
-            # `new_lineas`) y vuelve con «New quote».
-            st.session_state.pop("_cot_nueva", None)
-            st.session_state["_cot_open"] = str(c.get("ID", ""))
+            # `new_lineas`) y vuelve con «New quote». v773 · en `quotes_ui.abrir`, para todos los que abren una.
+            QU.abrir(c.get("ID", ""))
             from core import projects_ui as _PU
             _PU._ir_a("finanzas", "📄 Cotizaciones")
     if len(cots) > 8:

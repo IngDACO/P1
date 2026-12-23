@@ -82,7 +82,9 @@ PROGRESO, LIBERACION = "", "retention_release"
 
 # Variación: propuesta → aprobada | rechazada. Solo la APROBADA es dinero.
 PROPUESTA, APROBADA, RECHAZADA = "proposed", "approved", "rejected"
-V_ESTADOS = (PROPUESTA, APROBADA, RECHAZADA)
+# ⚠️ v773 · COB-10: aprobada, pero la versión NUEVA de la cotización ya la lleva en su precio: no se suma otra vez.
+INCLUIDA = "in the quote"
+V_ESTADOS = (PROPUESTA, APROBADA, RECHAZADA, INCLUIDA)
 
 # Reclamación: emitida → pagada. Una anulada no cuenta para lo reclamado.
 EMITIDA, PAGADA, ANULADA = "issued", "paid", "cancelled"
@@ -210,8 +212,16 @@ def valor_variaciones(pid) -> float:
     return round(sum(_num(v.get("Amount")) for v in variaciones(pid, APROBADA)), 2)
 
 
-def retencion_pct(grupo) -> float:
-    """El % de retención del grupo, o el habitual en obra si nadie lo ha tocado."""
+def retencion_pct(grupo, pid="") -> float:
+    """El % de retención que se PROPONE para la próxima certificación de `pid`: el de la última de esa obra (es del
+    CONTRATO: con «sin retención» en la primera, la segunda no vuelve al 5 %), si no el del grupo, si no el habitual.
+
+    ⚠️ v773 · COB-06 (D6 del usuario: «un campo por certificación, con el 5 % puesto»): era siempre el 5 % y no había
+    ninguna pantalla donde cambiarlo; con un contrato sin retención, cada factura salía un 5 % corta."""
+    if pid:
+        _avs = [r for r in reclamaciones(pid) if not es_liberacion(r)]
+        if _avs and str(_avs[-1].get("RetentionPct", "") or "").strip():
+            return _num(_avs[-1].get("RetentionPct"))
     try:
         from core import contable
         v = (contable.mapa(grupo) or {}).get("retencion_pct")
@@ -354,7 +364,14 @@ def emitir_la_que_falta(pid, grupo, creado_por="", prj=None) -> tuple:
 
 
 def _menos_deposito(dp, pct) -> float:
-    """Lo que esta certificación recupera del depósito: en proporción al avance (al 100 %, entero). v702 · D3."""
+    """Lo que esta certificación recupera del depósito: en proporción al avance (al 100 %, entero). v702 · D3.
+
+    ⚠️ v773 · COB-09: NEGATIVO cuando las certificaciones ya descontaron MÁS depósito del que hay facturado (se anuló su
+    factura): esa parte se suma otra vez al neto. Con $30,000 anulados y $15,000 ya descontados, la obra se quedaba en
+    $85,000 facturados de $100,000, y decía que no quedaba nada que reclamar."""
+    _de_mas = round(_num(dp["recuperado"]) - _num(dp["deposito"]), 2)
+    if _de_mas > 0.005:
+        return -_de_mas
     return round(max(0.0, min(dp["pendiente"], dp["deposito"] * pct / 100.0 - dp["recuperado"])), 2)
 
 
@@ -367,6 +384,9 @@ def _lineas_certificacion(pid, n, cid, d, nombre) -> list:
         ls.append({"concepto": t("Less deposit (invoice No. {n})", n=", ".join(d["deposito"]["numeros"]) or "—"),
                    "importe": -d["menos_deposito"], "proyecto_id": str(pid), "tipo": L_DEPOSITO,
                    "reclamacion": cid})
+    elif d["menos_deposito"] < 0:                     # v773 · COB-09
+        ls.append({"concepto": t("Deposit no longer invoiced: added back"), "importe": -d["menos_deposito"],
+                   "proyecto_id": str(pid), "tipo": L_DEPOSITO, "reclamacion": cid})
     if d["retencion"] > 0:
         ls.append({"concepto": t("Less retention ({p}%)", p="%g" % d["retencion_pct"]), "importe": -d["retencion"],
                    "proyecto_id": str(pid), "tipo": L_RETENCION, "reclamacion": cid})
@@ -405,10 +425,11 @@ def es_ultima(cid) -> tuple:
     return _num(r.get("Number")) == _ult, r
 
 
-def calcular(pid, grupo, pct=None, prj=None) -> dict:
+def calcular(pid, grupo, pct=None, prj=None, ret_pct=None) -> dict:
     """Lo que se puede reclamar HOY, sin escribir nada.
 
-    `pct` = avance a reclamar; si no se da, el avance real de la obra. Se devuelve todo
+    `pct` = avance a reclamar; si no se da, el avance real de la obra. `ret_pct` = la retención de ESTA certificación
+    (v773 · D6); si no se da, la que se propone (`retencion_pct`). Se devuelve todo
     lo que va a congelarse, para que la pantalla enseñe exactamente lo que se guardará.
     """
     _c, _cid = contrato(pid)
@@ -431,15 +452,16 @@ def calcular(pid, grupo, pct=None, prj=None) -> dict:
     # reclamación de este periodo es 0, no una devolución. Devolver dinero ya cobrado es
     # una nota de crédito, otro documento con otras consecuencias — no se hace en silencio.
     _bruto = round(max(0.0, _hecho - _antes), 2)
-    _ret_pct = retencion_pct(grupo)
+    _ret_pct = max(0.0, min(100.0, _num(ret_pct))) if ret_pct is not None else retencion_pct(grupo, pid)
     _ret = round(_bruto * _ret_pct / 100.0, 2)
     _r = retenido(pid)
     # ⚠️ v702 · D3 del ciclo 7: el DEPÓSITO facturado se recupera en proporción al avance (al 100 %, entero), como se
     # hace en obra. Ciclo 7: C7 con $20,811.60 de depósito y una certificación al 10,6 % lo cobraba dos veces.
     _fallo = ""
     try:
-        _dp = deposito_de(pid, grupo) if _bruto > 0 else {"deposito": 0.0, "recuperado": 0.0, "pendiente": 0.0,
-                                                           "numeros": [], "otras": 0.0}
+        # v773 · COB-09: también sin trabajo nuevo (puede quedar por devolver lo descontado de un depósito anulado)
+        _dp = (deposito_de(pid, grupo) if _bruto > 0 or _antes > 0 else
+               {"deposito": 0.0, "recuperado": 0.0, "pendiente": 0.0, "numeros": [], "otras": 0.0})
     except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
         raise
     except Exception as e:
@@ -531,9 +553,48 @@ def decidir_variacion(vid, aprobada: bool, quien="", grupo=None) -> tuple:
     return True, t("Variation approved.") if aprobada else t("Variation rejected.")
 
 
+def en_la_cotizacion(pid, si: bool, vid="", quien="") -> tuple:
+    """Marca variaciones aprobadas de la obra como YA INCLUIDAS en el precio de la cotización (o las vuelve a sumar):
+    `vid` = una; sin él, todas las que tocan. `(ok, cuántas | error)`.
+
+    ⚠️ v773 · COB-10: con la v1 de $100,000 y un extra aprobado de $10,000, aceptar la v2 de $110,000 «que ya lo lleva»
+    dejaba el contrato en $120,000, y eso se certificaba y se facturaba."""
+    w = _ws(VARIACIONES, V_HEADERS)
+    if w is None:
+        return False, _motivo_sin_hoja()
+    from core import hojas
+    _de, _a = (APROBADA, INCLUIDA) if si else (INCLUIDA, APROBADA)
+    with hojas.cerrojo(w):
+        try:
+            from core import columnas, valores
+            recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), VARIACIONES)
+        except Exception as e:
+            return False, str(e)
+        _toca = [(i + 2, r) for i, r in enumerate(recs) if str(r.get("ProjectID", "")) == str(pid)
+                 and str(r.get("Status", "")) == _de and (not vid or str(r.get("ID", "")) == str(vid))]
+        if not _toca:
+            _invalidate()
+            return True, 0
+        try:
+            w.batch_update([{"range": f"{_col_letter(_VCOL['Status'])}{n}", "values": [[_a]]} for n, _r in _toca],
+                           value_input_option="RAW")
+        except Exception as e:
+            _invalidate()
+            return False, f"{t('Error updating')}: {e}"
+    _invalidate()
+    try:
+        from core import auditoria
+        for _n, r in _toca:
+            auditoria.registrar("variacion", str(r.get("ID", "")), {"Status": [_de, _a]}, grupo=str(r.get("Group", "")))
+    except Exception as e:
+        logger.warning("claims.en_la_cotizacion(%s): rastro: %s", pid, e)
+    return True, len(_toca)
+
+
 def crear_reclamacion(pid, grupo, pct=None, periodo_hasta="", nota="",
-                      creado_por="", prj=None) -> tuple:
-    """Emite la reclamación CONGELANDO los números de hoy."""
+                      creado_por="", prj=None, ret_pct=None) -> tuple:
+    """Emite la reclamación CONGELANDO los números de hoy. `ret_pct` = su retención (v773 · D6; sin decirla, la que se
+    propone)."""
     w = _ws(RECLAMACIONES, C_HEADERS)
     if w is None:
         return False, _motivo_sin_hoja()
@@ -545,11 +606,11 @@ def crear_reclamacion(pid, grupo, pct=None, periodo_hasta="", nota="",
         _leer_fresco()                              # v710 · lo que se factura, con la hoja de AHORA
         if sin_su_factura(pid, grupo):              # v770 · COB-02: primero, la que se quedó a medias
             return False, t("The last claim of this project has no invoice yet: issue it first («Issue its invoice»).")
-        d = calcular(pid, grupo, pct, prj)
+        d = calcular(pid, grupo, pct, prj, ret_pct)
         if not d["hay_contrato"]:
             return False, t("This project has no accepted quote, so there is no contract value "
                             "to claim against.")
-        if d["bruto"] <= 0:
+        if d["bruto"] <= 0 and d["menos_deposito"] >= 0:
             return False, t("There is nothing new to claim: the work done has already been "
                             "claimed in full.")
         _no = no_se_emite(d)
@@ -628,10 +689,7 @@ def _emitir_factura(pid, grupo, lineas, prj=None, creado_por="", nota="", marca=
         from core import invoices as _I, projects as P, quotes as Q, contable
         _p = prj or P.get_project(pid) or {}
         _cot = Q.cotizacion_de_proyecto(pid) or {}
-        try:
-            _plazo = int(contable.identidad(grupo).get("plazo") or 14)
-        except Exception:
-            _plazo = 14
+        _plazo = contable.plazo_pago(grupo)
         _hoy = clock.today(grupo)
         ok, fid = _I.create_factura(grupo, str(_p.get("ClientID", "") or _cot.get("ClientID", "")),
                                     str(_p.get("Client", "") or _cot.get("ClientName", "")), lineas,
@@ -676,6 +734,27 @@ def puede_liberar(pid, prj=None) -> tuple:
         return False, t("Retention is released once the project is complete; this one is "
                         "at {pct}%.", pct=round(_av, 1))
     return True, t("{amount} of retention is still held.", amount=_dinero(_p))          # v672 · H14
+
+
+def aviso_liberacion(pid, grupo, importe, prj=None) -> str:
+    """Lo que hay que saber ANTES de pedir esta retención: con ella, lo facturado de la obra pasaría de su precio («» si
+    no pasa). ⚠️ v773 · COB-04: la retención se ofrecía también en una factura normal («Ready to invoice»); si se facturó
+    así, liberarla la cobra otra vez ($105,000 de un contrato de $100,000)."""
+    try:
+        from core import invoices as _I
+        _ya = _num(_I.facturado_por_proyecto(grupo).get(str(pid), 0.0))
+        _precio = round(contrato(pid)[0] + valor_variaciones(pid), 2)
+    except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
+        raise
+    except Exception as e:
+        logger.warning("claims.aviso_liberacion(%s): %s", pid, e)
+        return ""
+    _mas = round(_ya + _num(importe) - _precio, 2)
+    if _precio <= 0 or _mas <= 0.005:
+        return ""
+    return t("With this release, {f} would be invoiced for a price of {p}: {m} over it. If the retention was already "
+             "invoiced from Invoices, releasing it charges it twice.", f=_dinero(_ya + _num(importe), escapado=True),
+             p=_dinero(_precio, escapado=True), m=_dinero(_mas, escapado=True))
 
 
 def crear_liberacion(pid, grupo, importe=None, nota="", creado_por="", prj=None) -> tuple:

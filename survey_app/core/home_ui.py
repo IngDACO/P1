@@ -1318,10 +1318,12 @@ def _abrir_resultado(res: dict):
         st.session_state["_inv_open"] = res["id"]
         navegar("inventario", None)
     elif res["tipo"] == "factura":                    # v667
-        st.session_state["_fac_open"] = res["id"]
+        from core import invoices_ui as _IU
+        _IU.abrir(res["id"])                          # v773 · XER-11
         navegar("finanzas", "🧾 Facturas")
     elif res["tipo"] == "cotizacion":                 # v667
-        st.session_state["_cot_open"] = res["id"]
+        from core import quotes_ui as _QU
+        _QU.abrir(res["id"])                          # v773 · XER-11
         navegar("finanzas", "📄 Cotizaciones")
     elif res["tipo"] == "trabajo" and str(res.get("id", "")).startswith("JOB-"):     # v726
         st.session_state["_job_open"] = res["id"]
@@ -1638,8 +1640,8 @@ def _ir_alerta(destino, grupo):
         st.session_state["_equipo_open"] = str(destino[1])
         navegar("autogestion", "🧰 Equipo")
     elif destino[0] == "cotizacion":              # v689 · H21: a ESA cotización
-        st.session_state.pop("_cot_nueva", None)
-        st.session_state["_cot_open"] = str(destino[1])
+        from core import quotes_ui as _QU
+        _QU.abrir(destino[1])
         navegar("finanzas", "📄 Cotizaciones")
     elif destino[0] == "riel":                    # v754 · D6: a Rails, con el riel en «Add rail»
         st.session_state["_riel_pedido"] = (str(destino[1]), destino[2])

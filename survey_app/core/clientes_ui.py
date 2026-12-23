@@ -202,7 +202,9 @@ def render_contactos(grupo):
     costos  = ({str(r["id"]): _num(r.get("total")) for r in expenses.group_expenses(grupo)["proyectos"]}
                if expenses.is_configured() else {})
 
-    fichas_by_id   = {str(f.get("ID", "")): f for f in fichas}
+    # ⚠️ v773 · XER-12: el nombre de una obra, por su ID, con TODAS las fichas (también las archivadas): sin ellas, la obra
+    # de un cliente renombrado y archivado salía con el nombre viejo, «No record», y «Save record» creaba otro cliente
+    fichas_by_id   = {str(f.get("ID", "")): f for f in C.list_clientes(grupo, incluir_inactivos=True)}
     fichas_by_norm = {_norm(f.get("Name")): f for f in fichas}
 
     # Proyectos agrupados por cliente (ID-primero, respaldo por nombre)
@@ -211,7 +213,9 @@ def render_contactos(grupo):
         k, disp = C.client_key(p, fichas_by_id)
         if not k:
             continue
-        by_client.setdefault(k, {"nombre": disp, "proys": []})["proys"].append(p)
+        _bc = by_client.setdefault(k, {"nombre": disp, "proys": [], "cid": ""})
+        _bc["proys"].append(p)
+        _bc["cid"] = _bc["cid"] or str((fichas_by_id.get(str(p.get("ClientID", "")).strip()) or {}).get("ID", ""))
 
     all_keys = set(by_client) | set(fichas_by_norm)
     if not all_keys:
@@ -225,6 +229,7 @@ def render_contactos(grupo):
         pr = by_client.get(k, {}).get("proys", [])
         disp = f.get("Name") or by_client.get(k, {}).get("nombre") or "—"
         activos, av, hrs, cost, al = _agregados(pr, horas, alarmas, costos)
+        f = f or fichas_by_id.get(by_client.get(k, {}).get("cid", ""), {})       # v773 · la archivada tiene ficha
         rows.append({"key": k, "disp": disp, "ficha": bool(f), "cid": str(f.get("ID", "")),
                      "archivado": str(f.get("Active", "SI")).upper() in ("NO", "FALSE", "0"),
                      "ContactName": f.get("ContactName", ""), "Phone": f.get("Phone", ""),
@@ -530,7 +535,7 @@ def _detalle_cliente(grupo, key):
             else:
                 _fsel = IU.tabla_facturas(_fr, f"cli_facs_{cid}", con_cliente=False)
                 if _fsel:
-                    st.session_state["_fac_open"] = str(_fsel.get("ID", ""))
+                    IU.abrir(_fsel.get("ID", ""))
                     st.session_state["_admin_nav_pending"] = ("finanzas", "🧾 Facturas")
                     st.rerun()
         else:
@@ -573,14 +578,15 @@ def _cotizaciones_del_cliente(grupo, f, cid):
                     f"{_T.dinero(rep.get('Total'), 0)}"
                     + (" · " + t("{n} versions", n=len(_vs)) if len(_vs) > 1 else ""))
             if cols[i % 2].button(_lbl, key=f"cli_cot_{_rid}", width="stretch"):
-                st.session_state.pop("_cot_nueva", None)
-                st.session_state["_cot_open"] = _rid
+                QU.abrir(_rid)
                 st.session_state["_admin_nav_pending"] = ("finanzas", "📄 Cotizaciones")
                 st.rerun()
     if str(f.get("Active", "SI")).upper() not in ("NO", "FALSE", "0"):
         if st.button(t(":material/add_circle: New quote for this client"), key=f"cli_newcot_{cid}"):
             st.session_state.pop("_cot_open", None)
-            st.session_state.pop("_cot_borrador", None)
+            # ⚠️ v773 · XER-06: de cero de verdad. Soltaba el cliente y la nota y dejaba las líneas y el PLANO del alta a
+            # medias de otro cliente: la obra de este nacía con las paradas y las cotas del primero.
+            QU._limpiar_nueva()
             st.session_state["_cot_nueva"] = True
             st.session_state["cot_new_cli"] = str(f.get("Name", ""))   # el alta la elige por su nombre (único)
             st.session_state["_admin_nav_pending"] = ("finanzas", "📄 Cotizaciones")

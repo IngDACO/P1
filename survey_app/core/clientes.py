@@ -296,27 +296,26 @@ def renombrar(cid, nuevo, grupo) -> tuple:
     _p = problema_nombre(cid, nuevo, grupo)                # v767 · la misma regla que mira la ficha antes de guardar
     if _p:
         return False, _p
+    # ⚠️ v773 · XER-07: la FICHA, la última. Si las obras o los borradores no se pueden escribir, el nombre sigue siendo el
+    # viejo y se puede repetir: antes la ficha iba primero, los fallos se callaban, y repetirlo contestaba «Nothing changed».
+    try:
+        from core import projects as P, quotes as Q
+        n_obras, n_trab = P.renombrar_cliente(grupo, cid, viejo, nuevo)
+        n_borr = Q.renombrar_cliente_borradores(grupo, cid, nuevo)
+    except Exception as e:
+        logger.warning("clientes.renombrar %s: %s", cid, e)
+        return False, t("The client was not renamed: its projects or draft quotes could not be updated ({e}). Try again in a "
+                        "moment.", e=e)
     ok, msg = update_cliente(cid, {"Name": nuevo})
     if not ok:
         return ok, msg
-    n_obras = 0
     try:
-        from core import projects as P
-        for p in P.list_projects(grupo=grupo, incluir_archivados=True):
-            if es_del_cliente(p, cid, _norm(viejo)) and (str(p.get("Client", "")) != nuevo
-                                                         or str(p.get("ClientID", "")) != str(cid)):
-                _ok_p, _ = P.update_project(str(p.get("ID", "")), {"Client": nuevo, "ClientID": cid})
-                n_obras += 1 if _ok_p else 0
+        from core import auditoria
+        auditoria.registrar("cliente", cid, {"Name": [viejo, nuevo]}, grupo=str(grupo))
     except Exception as e:
-        logger.warning("clientes.renombrar: las obras de %s no se actualizaron: %s", cid, e)
-    n_borr = 0
-    try:
-        from core import quotes as Q
-        n_borr = Q.renombrar_cliente_borradores(grupo, cid, nuevo)
-    except Exception as e:
-        logger.warning("clientes.renombrar: los borradores de %s no se actualizaron: %s", cid, e)
-    return True, t("Client renamed: «{a}» → «{b}». Updated: {o} project(s) and {q} draft quote(s). Quotes already sent "
-                   "and invoices keep the name they were issued with.", a=viejo, b=nuevo, o=n_obras, q=n_borr)
+        logger.warning("clientes.renombrar: rastro de %s: %s", cid, e)
+    return True, t("Client renamed: «{a}» → «{b}». Updated: {o} project(s), {j} job(s) and {q} draft quote(s). Quotes already "
+                   "sent and invoices keep the name they were issued with.", a=viejo, b=nuevo, o=n_obras, j=n_trab, q=n_borr)
 
 
 def abierto(grupo, cid, proys=None) -> list:
@@ -331,6 +330,13 @@ def abierto(grupo, cid, proys=None) -> list:
         _vivas = [p for p in proys if str(p.get("Status", "")) not in ("Completed", "Cancelled", "Archived")]
         if _vivas:
             out.append(t("{n} project(s) not finished", n=len(_vivas)))
+        # v773 · XER-07: y sus TRABAJOS, que `list_projects` oculta (con uno a medias se archivaba sin avisar)
+        from core import jobs as J
+        _nom = _norm(get_cliente(cid).get("Name"))
+        _jobs = [j for j in J.list_jobs(grupo) if es_del_cliente(j, cid, _nom)
+                 and J.estado(j) not in (J.HECHO, J.CERRADO, J.ARCHIVADO, J.CANCELADO)]
+        if _jobs:
+            out.append(t("{n} job(s) not finished", n=len(_jobs)))
     except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
         raise
     except Exception as e:

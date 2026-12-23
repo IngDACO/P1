@@ -297,7 +297,7 @@ def remapear_actividades(pid, mapa) -> int:
         raise RuntimeError("PurchaseOrders")
     with hojas.cerrojo(w):
         lote = []
-        for i, r in enumerate(columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))):
+        for i, r in enumerate(valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)):
             v = str(r.get("ActivityOrder", "") or "").strip()
             if str(r.get("ProjectID", "")) != str(pid) or not v:
                 continue

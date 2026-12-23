@@ -25,12 +25,8 @@ C_LIGHT = colors.HexColor("#e8f1fb")
 C_MUTE = colors.HexColor("#7a8699")
 
 
-from core.pdf_texto import esc_pdf       # v653 · el texto de la hoja, escapado
+from core.pdf_texto import dinero as _money, esc_pdf, parrafos_pdf       # v653 · el texto de la hoja, escapado
 from core.fallos import LecturaFallida
-
-
-def _money(v) -> str:
-    return f"${_num(v):,.2f}"
 
 
 def generate_quote_pdf(cot: dict, cliente: dict = None, grupo_nombre: str = "") -> bytes:
@@ -96,7 +92,7 @@ def generate_quote_pdf(cot: dict, cliente: dict = None, grupo_nombre: str = "") 
     for l in Q.lineas_de(cot):
         txt = str(l.get("concepto", ""))
         desc = str(l.get("descripcion", "") or "").strip()
-        celda = [Paragraph(esc_pdf(txt), H)] + ([Paragraph(esc_pdf(desc), sm)] if desc else [])
+        celda = [Paragraph(esc_pdf(txt), H)] + ([Paragraph(parrafos_pdf(desc), sm)] if desc else [])
         cant = _num(l.get("cantidad"))
         uni = str(l.get("unidad", "") or "")
         # v582 · un SERVICIO no lleva unidad (cuesta horas × tarifa × cantidad): las líneas
@@ -139,7 +135,7 @@ def generate_quote_pdf(cot: dict, cliente: dict = None, grupo_nombre: str = "") 
 
     nota = str(cot.get("Note", "") or "").strip()
     if nota:
-        story += [Paragraph(f"<b>{d('Notes')}</b>", Hb), Paragraph(esc_pdf(nota), H), Spacer(1, 8)]
+        story += [Paragraph(f"<b>{d('Notes')}</b>", Hb), Paragraph(parrafos_pdf(nota), H), Spacer(1, 8)]
     story += [Paragraph(
         d("This quote is valid until {v}. Prices are subject to written "
           "confirmation after that date.", v=dmy(cot.get("ValidUntil"))), sm)]

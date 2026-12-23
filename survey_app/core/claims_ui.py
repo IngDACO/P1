@@ -12,6 +12,7 @@ import logging
 from core import claims as CL
 from core import flash
 from core.i18n import t, estado as _estado_txt
+from core.maps import literal_md
 from core.num import dmy as _dmy
 from core.num import num as _num
 
@@ -35,7 +36,8 @@ def _dinero(v) -> str:
 def _linea_claim(r, neto, deposito=0.0) -> str:
     """La línea de una certificación de avance en «Claims issued»: número, fecha, %, el neto (UNO: con depósito, el de
     su factura) y lo que se le restó. v672 · H14: la fecha DD/MM/YYYY y el % sin «.0». v703 · H25: un solo neto."""
-    _menos = ("%s %s · " % (t("deposit"), _dinero(deposito))) if deposito > 0.005 else ""
+    _menos = (("%s %s · " % (t("deposit"), _dinero(deposito))) if deposito > 0.005 else
+              ("%s %s · " % (t("deposit added back"), _dinero(-deposito))) if deposito < -0.005 else "")     # v773 · COB-09
     return "**#%s** %s · %s%% · %s %s — %s%s %s" % (
         r.get("Number", "?"), _dmy(r.get("Date", "")), "%g" % _num(r.get("PctComplete", 0)), t("net"),
         _dinero(neto), _menos, t("retention"), _dinero(r.get("Retention")))
@@ -43,8 +45,8 @@ def _linea_claim(r, neto, deposito=0.0) -> str:
 
 def _abrir_factura(fid):
     """v702 · D3: de la certificación a SU factura (en `on_click`: antes del cuerpo, la trampa 39)."""
-    st.session_state["_fac_open"] = fid
-    from core import home_ui
+    from core import home_ui, invoices_ui
+    invoices_ui.abrir(fid)                      # v773 · XER-11
     home_ui.navegar("finanzas", "🧾 Facturas")
 
 
@@ -72,7 +74,7 @@ def _descarga(pid, grupo, r, vars_, prj, d, key_prefix, factura=None):
                          if str(ln.get("tipo", "")) == CL.L_DEPOSITO), 2)
         # ⚠️ v765 · A10, AFL07: la retención de ESTE documento (hasta su número), no la de hoy
         _bytes = claim_pdf.generate_claim_pdf(
-            dict(r, _menos_deposito=_md, _factura=str((factura or {}).get("Number", ""))), vars_, _cli, grupo, prj,
+            dict(r, _menos_deposito=_md, _factura=dict(factura or {})), vars_, _cli, grupo, prj,      # v773 · COB-01
             CL.retenido(pid, hasta=r.get("Number")))
         _es_lib = CL.es_liberacion(r)
         st.download_button(
@@ -98,6 +100,10 @@ def _retencion(pid, grupo, prj, d, key_prefix):
     st.caption("%s · %s" % (t("{x} held", x=_dinero(d["retenido_pendiente"])), _motivo))
     if not _puede:
         return
+    # ⚠️ v773 · COB-04: si con ella lo facturado pasa del precio, se dice ANTES del botón
+    _av = CL.aviso_liberacion(pid, grupo, d["retenido_pendiente"], prj)
+    if _av:
+        st.warning(_av, icon=":material/warning:")
     with st.form(f"{key_prefix}_ret_{pid}", enter_to_submit=False):
         r1, r2 = st.columns([1, 2])
         _imp = r1.number_input(
@@ -117,6 +123,17 @@ def _retencion(pid, grupo, prj, d, key_prefix):
             (flash.exito if ok else st.error)(msg)
             if ok:
                 st.rerun()
+
+
+def _version_aceptada(pid) -> int:
+    """La versión de la cotización por la que va la obra, si NO es la primera (0 si lo es o no se sabe)."""
+    try:
+        from core import quotes as Q
+        _v = int(_num((Q.cotizacion_de_proyecto(pid) or {}).get("Version"), 1))
+        return _v if _v > 1 else 0
+    except Exception as e:
+        logger.warning("claims_ui: la versión de %s: %s", pid, e)
+        return 0
 
 
 def render(pid, grupo, prj, editable=True, key_prefix="clm"):
@@ -179,13 +196,21 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
         else:
             # ⚠️ v670 · el % FUERA del formulario (ciclo 2, H13): dentro, la vista previa no se movía al escribirlo
             # y se emitía a ciegas. Con clave: lo escrito sobrevive a la pasada.
-            _pct = float(d["pct"])
+            _pct, _rp = float(d["pct"]), float(d["retencion_pct"])
             if editable:
-                _pct = st.number_input(t("Progress to claim (%)"), min_value=0.0, max_value=100.0,
+                _q1, _q2 = st.columns(2)
+                # ⚠️ v773 · COB-06 (D6): la retención de ESTA certificación, con el 5 % (o la de la anterior) ya puesto.
+                # La clave lleva la propuesta: si otra certificación la cambia, la caja nace con la nueva (v771).
+                _rp = _q2.number_input(t("Retention (%)"), min_value=0.0, max_value=100.0, value=float(d["retencion_pct"]),
+                                       step=0.5, key=f"{key_prefix}_retpct_{pid}_{len(recs)}_{d['retencion_pct']:g}",
+                                       help=t("What the client holds back from this claim. 0 if the contract has no "
+                                              "retention. The next claim starts with the one you use here."))
+                _pct = _q1.number_input(t("Progress to claim (%)"), min_value=0.0, max_value=100.0,
                                        value=float(d["pct"]), step=1.0, key=f"{key_prefix}_pct_{pid}",
                                        help=t("Defaults to the project's real progress. Lower it to claim less "
                                               "than what is done."))
-            dv = d if abs(_pct - float(d["pct"])) < 1e-9 else CL.calcular(pid, grupo, _pct, prj)
+            dv = (d if abs(_pct - float(d["pct"])) < 1e-9 and abs(_rp - float(d["retencion_pct"])) < 1e-9
+                  else CL.calcular(pid, grupo, _pct, prj, _rp))
             # v702 · D3 del ciclo 7: con depósito, la certificación recupera su parte (en proporción al avance)
             if dv.get("menos_deposito", 0) > 0:
                 st.markdown(
@@ -199,6 +224,15 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
                              "all of it at 100%.", x=_dinero(_dpi.get("deposito", 0)),
                              n=", ".join(_dpi.get("numeros") or []) or "—",
                              r=_dinero(_num(_dpi.get("recuperado")) + _num(dv["menos_deposito"]))))
+            elif dv.get("menos_deposito", 0) < 0:                 # v773 · COB-09
+                st.markdown(
+                    t("Progress **{p}%** → work done {h} · already claimed {a} · "
+                      "**this claim {b}** + deposit added back {dp} − retention {r} ({rp}%) = **net {n}**",
+                      p=("%.1f" % dv["pct"]), h=_dinero(dv["hecho"]), a=_dinero(dv["antes"]),
+                      b=_dinero(dv["bruto"]), dp=_dinero(-dv["menos_deposito"]), r=_dinero(dv["retencion"]),
+                      rp=("%.1f" % dv["retencion_pct"]), n=_dinero(dv["neto"])))
+                st.caption(t("Earlier claims took off {x} of a deposit whose invoice is no longer there: this claim adds "
+                             "it back.", x=_dinero(-dv["menos_deposito"])))
             else:
                 st.markdown(
                     t("Progress **{p}%** → work done {h} · already claimed {a} · "
@@ -234,7 +268,7 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
                     if st.form_submit_button(t(":material/send: Issue claim"), width="stretch", disabled=bool(_no)):
                         ok, msg = CL.crear_reclamacion(
                             pid, grupo, _pct, _hasta.strftime("%Y-%m-%d") if _hasta else "",
-                            _nota, st.session_state.get("auth", {}).get("usuario", ""), prj)
+                            _nota, st.session_state.get("auth", {}).get("usuario", ""), prj, _rp)
                         (flash.exito if ok else st.error)(msg)
                         if ok:
                             st.rerun()
@@ -348,14 +382,27 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
         st.markdown(t("**:material/edit_note: Variations**"))
         st.caption(t("Only approved variations change the contract value. A proposed one "
                      "is not money yet."))
+        _otra_version = _version_aceptada(pid)
         for v in vars_:
             _e = str(v.get("Status", ""))
-            _ic = {CL.APROBADA: ":green[:material/check_circle:]",
+            _ic = {CL.APROBADA: ":green[:material/check_circle:]", CL.INCLUIDA: ":gray[:material/check_circle:]",
                    CL.RECHAZADA: ":red[:material/cancel:]"}.get(_e, ":orange[:material/pending:]")
-            st.markdown("%s **#%s** %s — %s  \n&nbsp;&nbsp;&nbsp;:gray[%s]"
-                        % (_ic, v.get("Number", "?"), _dinero(v.get("Amount")),
-                           v.get("Description", ""), _estado_txt(_e)),          # v672 · «Approved», no «approved» (H5)
-                        unsafe_allow_html=True)
+            # ⚠️ v773 · COB-15: la descripción, como TEXTO (iba en un HTML sin escapar: «Door <Level 3>» perdía el nivel)
+            st.markdown("%s **#%s** %s — %s" % (_ic, v.get("Number", "?"), _dinero(v.get("Amount")),
+                                                 literal_md(str(v.get("Description", "")))))
+            st.caption(_estado_txt(_e))                                         # v672 · «Approved», no «approved» (H5)
+            # ⚠️ v773 · COB-10: la aprobada que el precio de la cotización ya lleva (una v2 aceptada con el extra dentro)
+            # no se suma otra vez; y vuelta atrás, si no era así
+            if editable and _otra_version and _e in (CL.APROBADA, CL.INCLUIDA):
+                _si = _e == CL.APROBADA
+                if st.button(t(":material/playlist_remove: The quote v{v} already includes it", v=_otra_version) if _si else
+                             t(":material/playlist_add: It is not in the quote: add it to the price again"),
+                             key=f"{key_prefix}_enq_{v.get('ID')}", type="tertiary"):
+                    ok, msg = CL.en_la_cotizacion(pid, _si, v.get("ID"))
+                    (flash.exito if ok else flash.error)(
+                        (t("Variation #{n} no longer adds to the price: the quote already has it.", n=v.get("Number", "?"))
+                         if _si else t("Variation #{n} adds to the price again.", n=v.get("Number", "?"))) if ok else msg)
+                    st.rerun()
             if editable and _e == CL.PROPUESTA:
                 a1, a2 = st.columns(2)
                 _quien = st.session_state.get("auth", {}).get("usuario", "")

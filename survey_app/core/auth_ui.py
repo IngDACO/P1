@@ -8,7 +8,7 @@ from datetime import date
 from html import escape as _esc_html
 import streamlit as st
 
-from core.num import dmy as _dmy, num as _num
+from core.num import dmy as _dmy
 import pandas as pd
 
 from core import auth
@@ -1019,6 +1019,7 @@ def _owner_grupos():
                               vacio=t("— choose a company —"))
             if gfsel:
                 _gf = next((g for g in grupos if g["Group"] == gfsel), {})
+                from core.contable import dias_plazo as _dias_plazo       # v773 · COB-12: el 0 es «al recibir», no 14
                 _abn_now = str(_gf.get("ABN", "") or "").strip()
                 if not _abn_now:
                     st.warning(t(":material/warning: This company has no ABN: the invoices "
@@ -1031,7 +1032,7 @@ def _owner_grupos():
                 _abn = fc2.text_input(t("ABN"), value=_abn_now, key=edicion.clave("fisc_abn", gfsel))
                 _plazo = st.number_input(t("Payment terms (days)"), min_value=0, max_value=180,
                                          step=1,
-                                         value=int(_num(_gf.get("PaymentTermsDays")) or 14),
+                                         value=_dias_plazo(_gf.get("PaymentTermsDays")),
                                          key=edicion.clave("fisc_plazo", gfsel),
                                          help=t("The due date of a new invoice is the date "
                                                 "of issue plus these days."))
@@ -1073,7 +1074,7 @@ def _owner_grupos():
                                    "BankAccountNumber": _cta.replace(" ", "").replace("-", "").strip()}
                         # solo lo que cambia: cada campo es una escritura y dos lecturas (techo de 60/min)
                         _ahora = {c: str(_gf.get(c, "") or "").strip() for c in _nuevos}
-                        _ahora["PaymentTermsDays"] = str(int(_num(_gf.get("PaymentTermsDays")) or 14))   # el que se ve
+                        _ahora["PaymentTermsDays"] = str(_dias_plazo(_gf.get("PaymentTermsDays")))   # el que se ve
                         _cambian = [c for c, v in _nuevos.items() if _ahora[c] != v]
                         _r = [auth.set_group_setting(gfsel, c, _nuevos[c]) for c in _cambian]
                         _malo = next((m for ok, m in _r if not ok), "")

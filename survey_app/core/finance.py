@@ -756,6 +756,12 @@ def contrato_sin_ganar_ids(grupo: str) -> list:
     return _por_obra(grupo, "adelanto")
 
 
+def retenido_ids(grupo: str) -> list:
+    """`[(id, nombre, importe)]` — la retención que guardan los clientes (v773 · COB-04): trabajo hecho que se pide
+    liberándola al terminar, no con una factura. Aparte de lo listo para facturar y de lo que falta por ganar."""
+    return _por_obra(grupo, "retenido")
+
+
 def _por_obra(grupo: str, clave: str) -> list:
     from core import invoices as INV
     _din = INV.dinero_por_proyecto(grupo)

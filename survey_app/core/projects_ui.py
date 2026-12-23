@@ -3644,13 +3644,16 @@ def _barra_dinero(pid: str, grupo: str, prj: dict, pendiente: float):
         _ley.append(_cua.format(c=_T.AMBAR, x="") + t("Work done, not invoiced {x}", x=f'<b>{_dh(b["certificable"])}</b>'))
     _ley.append(_cua.format(c=_T.AZUL, x="") + t("Invoiced {x}", x=f'<b>{_dh(b["facturado"])}</b>')
                 + (f' · {_pct(b["pct_facturado"])}%' if _cerrado else ""))
+    _rete = b.get("retenido", 0.0)            # v773 · COB-04
+    if _rete > 0.005:
+        _ley.append(_cua.format(c=_T.PISTA, x=_gris) + t("Retention held by the client {x}", x=f'<b>{_dh(_rete)}</b>'))
     if _cerrado and b["certificable"] > 0.005:
         _ley.append(_cua.format(c=_T.AMBAR, x="") + t("Work done, not invoiced {x}", x=f'<b>{_dh(b["certificable"])}</b>'))
-        _resto = round(b["pendiente"] - b["certificable"], 2)
+        _resto = round(b["pendiente"] - b["certificable"] - _rete, 2)
         if _resto > 0.005:
             _ley.append(_cua.format(c=_T.PISTA, x=_gris) + t("Rest of the contract {x}", x=f'<b>{_dh(_resto)}</b>'))
-    elif _cerrado and b["pendiente"] > 0.005:
-        _ley.append(_cua.format(c=_T.PISTA, x=_gris) + t("Not invoiced {x}", x=f'<b>{_dh(b["pendiente"])}</b>'))
+    elif _cerrado and b["pendiente"] - _rete > 0.005:
+        _ley.append(_cua.format(c=_T.PISTA, x=_gris) + t("Not invoiced {x}", x=f'<b>{_dh(round(b["pendiente"] - _rete, 2))}</b>'))
     if _cerrado:
         _ley.append('<span style="color:#c5cbd3;">|</span> '
                     + t("Work done {x}", x=f'<b>{_pct(b["avance"])}%</b>')
@@ -3673,6 +3676,7 @@ def _barra_dinero(pid: str, grupo: str, prj: dict, pendiente: float):
     _chips = {"adelantado": (t("Invoiced ahead of the work · {x}", x=_dh(b["adelantado"])), "#fff4e0", _T.AMBAR_TXT),
               "listo": (t("Ready to invoice · {x}", x=_dh(b["certificable"])), "#fff4e0", _T.AMBAR_TXT),
               "entera": (t("Fully invoiced"), "#e8f6ee", _T.VERDE),
+              "retenido": (t("Invoiced, less the retention · {x}", x=_dh(_rete)), "#e8f6ee", _T.VERDE),
               "nada": (t("Nothing to invoice yet"), "#eef1f5", _T.GRIS_SUAVE)}
     _c, _bg, _fg = _chips[b["caso"]]
     st.markdown(f'<div><span style="display:inline-block;border-radius:999px;padding:3px 10px;font-size:13px;'
@@ -3738,7 +3742,7 @@ def _barra_dinero(pid: str, grupo: str, prj: dict, pendiente: float):
         # la tabla de Finance → Invoices: lleva su generación en la clave (trampa 31: al volver no reabre la misma)
         _fsel = _IU.tabla_facturas(_facs, f"prj_facs_tbl_{pid}", con_cliente=False)
         if _fsel:
-            st.session_state["_fac_open"] = str(_fsel.get("ID", ""))
+            _IU.abrir(_fsel.get("ID", ""))                # v773 · XER-11
             st.session_state["_admin_nav_pending"] = ("finanzas", "🧾 Facturas")
             st.rerun()
 
@@ -6615,6 +6619,10 @@ def render_pnl(grupo: str):
     except Exception:
         _sfc = []
     try:
+        _sfr = F.retenido_ids(grupo)                 # v773 · COB-04
+    except Exception:
+        _sfr = []
+    try:
         # ⚠️ v579 · la obra que NO tiene ganancia (`a_costo`), la misma regla que
         # Profitability: por el % de mano de obra contaba también la de ganancia FIJA
         # (en producción, «No margin · 3 jobs» con una de ellas a $50 de ganancia)
@@ -6665,6 +6673,12 @@ def render_pnl(grupo: str):
                 # v727 · E1–E3: cuándo entra un trabajo aislado en esta lista
                 st.caption(t("A standalone job counts once its crew marks it Done, at its price, minus what is "
                              "already invoiced. A job of a project counts inside its project."))
+        if _sfr:                                     # v773 · COB-04: se pide liberándola, no con una factura
+            st.caption(t("Retention the clients hold: {x}. It is released in the project (Costs → Progress claims), not "
+                         "invoiced:", x=T.dinero(sum(v for _p, _n, v in _sfr), 0)))
+            for _pid, _nom, _v in _sfr[:8]:
+                if st.button(f":material/lock: {_nom} · {T.dinero_justo(_v)}", key=f"pnlret_{_pid}", type="tertiary"):
+                    _ir_obra(_pid, "💰 Costos")
         # ⚠️ v669 · el contrato que queda por delante NO es trabajo hecho (ciclo 2, H22): se dice aparte, y
         # facturarlo es pedir un adelanto
         if _sfc:
@@ -6723,7 +6737,7 @@ def render_pnl(grupo: str):
          _dt["por_cobrar"] > 0, "finanzas", "🧾 Facturas", _det_cobrar),
         # v669 · lo GANADO y sin facturar (H22); el contrato por delante sale en su detalle
         ("sinfac", ":material/request_quote:", t("Earned, not invoiced"),
-         T.dinero(sum(v for _p, _n, v in _sf), 0), bool(_sf), bool(_sf) or bool(_sfc), "finanzas", "🧾 Facturas",
+         T.dinero(sum(v for _p, _n, v in _sf), 0), bool(_sf), bool(_sf) or bool(_sfc) or bool(_sfr), "finanzas", "🧾 Facturas",
          _det_sinfac),
         ("pagar", ":material/payments:", t("To pay"), T.dinero(_dt["por_pagar"], 0), False,
          _dt["por_pagar"] > 0, "finanzas", "👥 Nóminas", _det_pagar),

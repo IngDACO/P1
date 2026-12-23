@@ -184,8 +184,12 @@ def linea_de(item: dict, cantidad=1, margen_pct=None, ganancia=None) -> dict:
         "costo_unit_x": (_num(item.get("EstHours")) * _num(item.get("HourlyRate"))) if _serv
                         else _num(item.get("UnitCost")),
         "horas_unit": _num(item.get("EstHours")) if _serv else 0.0,
+        # ⚠️ v773 · XER-02: con cantidad 0 (la que el plano no dice), la de UNA unidad: con 0.0, al poner después las 10 la
+        # línea salía a precio de costo
         "ganancia_unit": ((_num(ganancia) / cant) if ganancia is not None else (precio - costo) / cant)
-                         if cant > 0 else 0.0,
+                         if cant > 0 else (
+                             CAT.precio_venta_de(item, 1) - CAT.costo_de(item, 1) if _venta > 0
+                             else CAT.costo_de(item, 1) * _num(margen_pct, 0.0) / 100.0),
     }
 
 
@@ -359,6 +363,18 @@ def sin_importe(lineas) -> bool:
 
 
 
+def sin_cantidad(lineas) -> list:
+    """Los conceptos de las líneas con cantidad 0 (v773 · XER-02). Una línea sin cantidad se queda en la cotización y para el
+    guardado: la decisión del usuario de v509 («la línea entra con cantidad CERO y marcada, nunca omitida: abarataría en
+    silencio y se descubre al facturar») solo duraba una pasada, porque el editor descartaba la fila."""
+    return [str(l.get("concepto", "") or "—") for l in lineas or [] if _num(l.get("cantidad")) <= 0]
+
+
+def aviso_sin_cantidad(lineas) -> str:
+    _f = sin_cantidad(lineas)
+    return (t("Set the quantity of: {l}. (To take a line out, tick «Remove».)", l=", ".join(_f)) if _f else "")
+
+
 def ganancia_de(linea: dict) -> float:
     """Lo que se gana en esa línea, en dinero. Derivado: no se guarda aparte para que
     no pueda desacompasarse del precio (la lección de los helpers divergentes de v323)."""
@@ -490,26 +506,19 @@ def vista(c, todas=None) -> str:
 
 def renombrar_cliente_borradores(grupo, cliente_id, nombre) -> int:
     """v690 · El nombre nuevo de un cliente en sus cotizaciones en BORRADOR (las enviadas conservan el suyo: son el
-    documento que el cliente tiene). Una escritura. Devuelve cuántas cambiaron."""
+    documento que el cliente tiene). Una escritura. Devuelve cuántas cambiaron. ⚠️ v773 · XER-07: LANZA si no puede (devolvía
+    0, y `renombrar` decía «Updated: 0» como si no hubiera ninguna)."""
     w = _ws()
     if w is None:
-        return 0
-    try:
-        recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
-    except Exception as e:
-        logger.warning("quotes.renombrar_cliente_borradores: %s", e)
-        return 0
+        raise RuntimeError(timeclock.motivo_sin_hoja())
+    recs = valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
     lote = [{"range": f"{_col_letter(_COL['ClientName'])}{i + 2}", "values": [[str(nombre)]]}
             for i, r in enumerate(recs)
             if str(r.get("Group", "")) == str(grupo) and str(r.get("ClientID", "")) == str(cliente_id)
             and estado_de(r) == BORRADOR and str(r.get("ClientName", "")) != str(nombre)]
     if not lote:
         return 0
-    try:
-        w.batch_update(lote, value_input_option="RAW")
-    except Exception as e:
-        logger.warning("quotes.renombrar_cliente_borradores: %s", e)
-        return 0
+    w.batch_update(lote, value_input_option="RAW")
     _invalidate()
     return len(lote)
 
@@ -633,9 +642,12 @@ def rechazos_por_motivo(grupo) -> dict:
 
 
 # ── Escrituras ───────────────────────────────────────────────────
-def _ids_frescos() -> tuple:
+def _ids_frescos(grupo=None) -> tuple:
     """IDs y números LEÍDOS DE LA HOJA, saltándose la caché: un ID sacado de datos de
-    hasta 120 s puede salir REPETIDO, y el ID es la identidad (v323)."""
+    hasta 120 s puede salir REPETIDO, y el ID es la identidad (v323).
+
+    ⚠️ v773 · COB-16: el NÚMERO, solo con las de su empresa (como las facturas): con dos en el mismo libro, la primera
+    cotización de la segunda salía con el 0004, y su serie le decía cuánto cotiza la otra."""
     from core import hojas
     # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
     # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
@@ -648,6 +660,8 @@ def _ids_frescos() -> tuple:
                 mx_id = max(mx_id, int(i.split("-")[1]))
             except Exception:
                 pass
+        if grupo is not None and str(r.get("Group", "")) != str(grupo):
+            continue
         try:
             mx_num = max(mx_num, int(_num(r.get("Number"))))
         except Exception:
@@ -696,6 +710,8 @@ def crear(grupo, cliente_id, cliente_nombre, lineas, impuesto_pct=0.0,
     # cabecera (la columna DrawingJSON), y una petición inválida no tiene por qué escribir nada.
     if not lineas:
         return False, t("Add at least one line to the quote.")
+    if sin_cantidad(lineas):                        # v773 · XER-02
+        return False, aviso_sin_cantidad(lineas)
     if sin_importe(lineas):                         # v764 · A6b
         return False, t("A quote needs at least one line with an amount.")
     if not str(cliente_nombre or "").strip():
@@ -710,7 +726,7 @@ def crear(grupo, cliente_id, cliente_nombre, lineas, impuesto_pct=0.0,
     # sacar la v2 dos veces a la vez da dos «v2».
     with hojas.cerrojo(w):
         try:
-            mx_id, mx_num = _ids_frescos()
+            mx_id, mx_num = _ids_frescos(grupo)
             cid = _id_libre(mx_id)
             if version is None:
                 version = _version_siguiente(grupo, numero)
@@ -766,6 +782,8 @@ def _set(w, row, campos: dict) -> tuple:
 def guardar_lineas(cid, lineas, impuesto_pct=None, nota=None) -> tuple:
     """Reemplaza las líneas y recalcula los totales. Solo en BORRADOR."""
     # ⚠️ v764 · A6b: sin una línea con importe no se guarda (antes de abrir la hoja, trampa 59)
+    if sin_cantidad(lineas):                        # v773 · XER-02
+        return False, aviso_sin_cantidad(lineas)
     if sin_importe(lineas):
         return False, t("A quote needs at least one line with an amount.")
     w = _ws()
@@ -796,7 +814,7 @@ def guardar_lineas(cid, lineas, impuesto_pct=None, nota=None) -> tuple:
     return True, t("Quote updated.")
 
 
-def set_estado(cid, estado, motivo="", nota_motivo="") -> tuple:
+def set_estado(cid, estado, motivo="", nota_motivo="", incluye_variaciones=None) -> tuple:
     """Cambia el estado. v689 · un rechazo guarda su MOTIVO (`MOTIVOS_RECHAZO`, ciclo 5 H16) y volver a «sent» lo
     borra; y ACEPTAR una versión de un trato que ya tiene obra es aceptar una VARIACIÓN (D1): `aceptar_variacion`."""
     if estado not in ESTADOS:
@@ -807,7 +825,7 @@ def set_estado(cid, estado, motivo="", nota_motivo="") -> tuple:
         _c0 = get_cotizacion(cid)
         if (_c0 and estado_de(_c0) in (ENVIADA, VENCIDA) and not str(_c0.get("ProjectID", "") or "").strip()
                 and obra_del_trato(_c0)[0]):
-            return aceptar_variacion(cid)
+            return aceptar_variacion(cid, incluye_variaciones)
     w = _ws()
     if w is None:
         return False, timeclock.motivo_sin_hoja()   # v510: no mientas, puede ser un 429
@@ -816,6 +834,8 @@ def set_estado(cid, estado, motivo="", nota_motivo="") -> tuple:
         return False, t("Quote not found.")
     antes = estado_de(c)
     # ⚠️ v764 · A6b: un borrador sin una línea con importe no se envía (Codex W10/WL05: «enviada» a $0.00)
+    if estado == ENVIADA and antes == BORRADOR and sin_cantidad(lineas_de(c)):
+        return False, aviso_sin_cantidad(lineas_de(c))
     if estado == ENVIADA and antes == BORRADOR and sin_importe(lineas_de(c)):
         return False, t("A quote needs at least one line with an amount.")
     if antes == ACEPTADA and estado != ACEPTADA and str(c.get("ProjectID", "")).strip():
@@ -844,10 +864,20 @@ def set_estado(cid, estado, motivo="", nota_motivo="") -> tuple:
     return True, t("Quote marked as {e}.", e=_etq(estado))
 
 
-def aceptar_variacion(cid) -> tuple:
+def extras_aprobados(c) -> list:
+    """Las variaciones APROBADAS de la obra de ese trato, que se suman a su precio (v773 · COB-10); [] si no hay obra."""
+    from core import claims as _CL
+    _pid = obra_del_trato(c)[0] if c else ""
+    return _CL.variaciones(_pid, _CL.APROBADA) if _pid else []
+
+
+def aceptar_variacion(cid, incluye_variaciones=None) -> tuple:
     """Acepta una VERSIÓN de un trato que ya tiene obra (v689, D1 del usuario): la enlaza a esa obra, que pasa a
     valer su precio (`cotizacion_de_proyecto` coge la versión aceptada más alta) y a tener su COSTO cotizado de
-    presupuesto (la regla de `aceptar_y_crear_proyecto`). Nunca crea otra obra. Idempotente."""
+    presupuesto (la regla de `aceptar_y_crear_proyecto`). Nunca crea otra obra. Idempotente.
+
+    ⚠️ v773 · COB-10: con extras ya APROBADOS en la obra hay que decir si esta versión los lleva (`incluye_variaciones`):
+    si sí, dejan de sumarse. Sin preguntarlo, una v2 de $110,000 «con la puerta extra» dejaba el contrato en $120,000."""
     c = get_cotizacion(cid)
     if not c:
         return False, t("Quote not found.")
@@ -859,6 +889,10 @@ def aceptar_variacion(cid) -> tuple:
     lineas = lineas_de(c)
     if not lineas:
         return False, t("The quote has no lines.")
+    _extras = extras_aprobados(c)
+    if _extras and incluye_variaciones is None:
+        return False, t("Say first whether this version already includes the {n} approved variation(s) of the project.",
+                        n=len(_extras))
     _tot = totales(lineas, _num(c.get("TaxPct")))
     w = _ws()
     if w is None:
@@ -873,6 +907,11 @@ def aceptar_variacion(cid) -> tuple:
         return False, err
     _invalidate()
     from core import projects as P
+    from core import claims as _CL
+    _mal_v = ""
+    if _extras and incluye_variaciones:
+        _ok_v, _res_v = _CL.en_la_cotizacion(pid, True)
+        _mal_v = "" if _ok_v else str(_res_v)
     _ok_p, _msg_p = P.update_project(pid, {"Budget": str(_tot["costo"])})   # ⚠️ el COSTO, como al crearla
     if not _ok_p:
         logger.warning("quotes.aceptar_variacion: el presupuesto de %s no se actualizó: %s", pid, _msg_p)
@@ -883,12 +922,32 @@ def aceptar_variacion(cid) -> tuple:
     except Exception as e:
         logger.warning("quotes: no se pudo auditar la variación %s: %s", cid, e)
     _p = tras_guardar(P.get_project, pid) or {}
+    _var = tras_guardar(_CL.valor_variaciones, pid) or 0.0
     _msg = t("Version {v} accepted as a variation of v{a}: {p} now goes by its price ({price}) and has its quoted "
              "cost ({cost}) as budget.", v=_ver(c), a=_ver(prev), p=str(_p.get("Name") or pid),
              price=f"${_tot['subtotal']:,.2f}", cost=f"${_tot['costo']:,.2f}")
+    if _var:                        # v773 · COB-10: el precio que resulta, dicho
+        _msg += " " + t("With the approved variations ({v}), its contract is {c}.", v=f"${_var:,.2f}",
+                        c=f"${_tot['subtotal'] + _var:,.2f}")
+    if _mal_v:
+        _msg += " " + t("⚠️ Its approved variations could not be taken out of the price ({e}): do it in the project, Costs → "
+                        "Progress claims → Variations.", e=_mal_v)
     if not _ok_p:
         _msg += " " + t("The project's budget could not be updated: change it in its Data.")
     return True, _msg
+
+
+def cliente_hoy(c) -> str:
+    """El nombre que tiene HOY el cliente de esa cotización (por su ID); si la ficha no se encuentra, el que traía. La v2
+    (v767) y la obra o el trabajo que nacen de ella (v773 · XER-12: nacían con el nombre viejo)."""
+    try:
+        from core import clientes as _CL
+        _f = _CL.get_cliente(str(c.get("ClientID", "") or "")) if str(c.get("ClientID", "") or "").strip() else {}
+        if _f and str(_f.get("Group", "")) == str(c.get("Group", "")) and str(_f.get("Name", "") or "").strip():
+            return str(_f.get("Name"))
+    except Exception as e:
+        logger.warning("quotes.cliente_hoy(%s): %s", c.get("ID"), e)
+    return str(c.get("ClientName", "") or "")
 
 
 def nueva_version(cid, creado_por="") -> tuple:
@@ -901,15 +960,8 @@ def nueva_version(cid, creado_por="") -> tuple:
     if not c:
         return False, t("Quote not found.")
     # ⚠️ v767 · Codex AKL04: la v2 es un documento NUEVO: lleva el nombre del cliente de hoy (por su ID), no el que
-    # tenía cuando se mandó la v1. Si la ficha no se encuentra, el que traía.
-    _cli = str(c.get("ClientName", "") or "")
-    try:
-        from core import clientes as _CL
-        _f = _CL.get_cliente(str(c.get("ClientID", "") or "")) if str(c.get("ClientID", "") or "").strip() else {}
-        if _f and str(_f.get("Group", "")) == str(c.get("Group", "")) and str(_f.get("Name", "") or "").strip():
-            _cli = str(_f.get("Name"))
-    except Exception as e:
-        logger.warning("quotes.nueva_version: el nombre del cliente de %s: %s", cid, e)
+    # tenía cuando se mandó la v1.
+    _cli = cliente_hoy(c)
     # ⚠️ v768 · D3: la versión la calcula `crear` (`version=None`), bajo el cerrojo de la hoja con el alta: sacar la v2
     # dos veces a la vez daba dos «v2». Y sin leer la hoja, `crear` contesta `aviso_sin_ids` (A16).
     ok, nuevo = crear(c.get("Group"), c.get("ClientID"), _cli,
@@ -1082,7 +1134,7 @@ def aceptar_y_crear_proyecto(cid, nombre="", tipo="Installation", fecha_inicio=N
     _pl = plano_de(c)                                   # v664: el plano con que se cotizó
     ok, res = P.create_project(
         c.get("Group"), str(nombre).strip() or f"{c.get('ClientName','')} — No. {c.get('Number','')}",
-        cliente=str(c.get("ClientName", "")), cliente_id=str(c.get("ClientID", "")),
+        cliente=cliente_hoy(c), cliente_id=str(c.get("ClientID", "")),      # v773 · XER-12: con su nombre de hoy
         modelo=str(_pl.get("modelo") or ""),
         ubicacion=str(ubicacion), ns=int(_num(ns)), fecha_inicio=ini.isoformat(),
         fecha_fin_est=fin, activities=acts,
@@ -1153,7 +1205,7 @@ def aceptar_y_crear_trabajo(cid, tipo_id, titulo, ubicacion="", creado_por="") -
               "horas": round(sum(_num(li.get("horas")) for li in lineas), 2)}
     ok, res = J.crear(str(c.get("Group", "")), tipo_id,
                       str(titulo).strip() or f"{c.get('ClientName', '')} — No. {c.get('Number', '')}",
-                      cliente=str(c.get("ClientName", "")), cliente_id=str(c.get("ClientID", "")),
+                      cliente=cliente_hoy(c), cliente_id=str(c.get("ClientID", "")),
                       direccion=str(ubicacion or ""), precio=precio, creado_por=creado_por)
     if not ok:
         return False, res

@@ -95,6 +95,7 @@ def conceptos() -> tuple:
         pag = ()
     return (ORDINARIAS,) + pag
 
+GST_AU = 10.0                # «GST on Income», 10 % (v773: aquí, para el CSV y para la API)
 _FECHA = "%d/%m/%Y"          # AU, día primero: lo mismo en Xero y en MYOB
 _MAX_OPCION = 50             # tope de una opción de seguimiento en Xero
 
@@ -102,6 +103,24 @@ _MAX_OPCION = 50             # tope de una opción de seguimiento en Xero
 # ─────────────────────────────────────────────────────────────────────────────
 # Configuración del grupo
 # ─────────────────────────────────────────────────────────────────────────────
+PLAZO_DEFECTO = 14               # días, solo si la empresa no ha puesto ninguno
+
+
+def dias_plazo(celda) -> int:
+    """El plazo de pago guardado, o 14 si la celda está VACÍA. ⚠️ v773 · COB-12: con `… or 14`, un 0 («al recibir») se
+    guardaba, se decía guardado, y seguían siendo 14 días en todas partes."""
+    return max(0, int(_num(celda, PLAZO_DEFECTO))) if str(celda if celda is not None else "").strip() else PLAZO_DEFECTO
+
+
+def plazo_pago(grupo: str) -> int:
+    """El plazo de pago del grupo, para quien solo quiere eso; sin poder leerlo, el de fábrica (como antes)."""
+    try:
+        return int(identidad(grupo)["plazo"])
+    except Exception as e:
+        logger.warning("contable.plazo_pago(%s): %s", grupo, e)
+        return PLAZO_DEFECTO
+
+
 def identidad(grupo: str) -> dict:
     """Identidad fiscal del grupo: {abn, legal, plazo}.
 
@@ -111,7 +130,7 @@ def identidad(grupo: str) -> dict:
     return {
         "abn": auth.group_text_setting(grupo, "ABN", ""),
         "legal": auth.group_text_setting(grupo, "LegalName", "") or str(grupo or ""),
-        "plazo": int(_num(auth.group_text_setting(grupo, "PaymentTermsDays", "")) or 14),
+        "plazo": dias_plazo(auth.group_text_setting(grupo, "PaymentTermsDays", "")),
         # v672 · contacto del emisor y datos de pago (H24 del ciclo 2), para los PDF que piden dinero
         "direccion": auth.group_text_setting(grupo, "Address", ""),
         "email": auth.group_text_setting(grupo, "ContactEmail", ""),
@@ -473,7 +492,13 @@ def documento_venta(f: dict, etq: dict, fichas: dict):
     return {
         "id": str(f.get("ID", "")),
         "numero": str(f.get("Number", "")),
-        "contacto": str(f.get("ClientName", "") or cli.get("Name", "")),
+        # ⚠️ v773 · XER-08: el CONTACTO de la contabilidad es el cliente (su `ClientID`), con el nombre que tiene HOY: con
+        # el escrito en la factura, un cliente renombrado se partía en dos contactos, o caía en el de otro que se llame
+        # ahora como él antes. El PDF ya emitido conserva el suyo (v690).
+        "contacto": str(cli.get("Name", "") or f.get("ClientName", "")),
+        "contacto_emitido": str(f.get("ClientName", "") or ""),
+        "cliente_id": str(f.get("ClientID", "") or ""),
+        "total": round(sum(netos) + sum(impuestos), 2),
         "email": str(cli.get("Email", "")),
         "direccion": str(cli.get("Address", "")),
         "fecha": fecha_d,
@@ -495,6 +520,9 @@ def motivo_fuera(f: dict) -> str:
     líneas ilegibles se quedaba fuera del CSV sin un aviso (`documento_venta` devuelve None, como a una anulada)."""
     if str(f.get("Status", "")).strip().lower() in _ANULADAS:
         return ""
+    _fe = str(f.get("Date", "") or "").strip()
+    if not _parse_date(_fe):               # v773 · COB-11: una fecha ilegible la dejaba fuera de cualquier periodo, callada
+        return t("its date «{v}» is not a real date", v=_fe or "—")
     if invoices.lineas_de(f):
         return ""
     if str(f.get("LinesJSON", "") or "").strip() not in ("", "[]"):
@@ -526,10 +554,11 @@ def csv_ventas(grupo: str, perfil: str, desde=None, hasta=None) -> dict:
     if not tiene_datos_pago(ident):
         avisos.append(aviso_sin_pago())           # v672 · H24
 
+    # v773 · COB-11: la de fecha ilegible no está en ningún periodo, así que se dice en todos
     facturas = [f for f in invoices.list_facturas(grupo)
-                if _rango(f.get("Date"), desde, hasta)]
+                if _rango(f.get("Date"), desde, hasta) or not _parse_date(f.get("Date"))]
     for f in sorted(facturas, key=lambda x: str(x.get("Number", ""))):
-        doc = documento_venta(f, etq, fichas)
+        doc = documento_venta(f, etq, fichas) if _parse_date(f.get("Date")) else None
         if not doc:
             _m = motivo_fuera(f)
             if _m:
@@ -549,6 +578,10 @@ def csv_ventas(grupo: str, perfil: str, desde=None, hasta=None) -> dict:
             avisos.append(t("Invoice {n} does NOT add up: its lines and tax come to {a} and the invoice says {b}. "
                             "Check it in Invoices before importing.", n=doc["numero"],
                             a=_numero(_num(f.get("Total")) + doc["descuadre"]), b=_numero(f.get("Total"))))
+        if perfil == "xero" and doc["pct"] and abs(doc["pct"] - GST_AU) > 1e-9:
+            # v773 · COB-11: por la API se rechaza por esto mismo; el CSV se lo daba a «GST on Income» sin decir nada
+            avisos.append(t("Invoice {n}: its tax is {p}% and Xero's «GST on Income» is 10%. Check its tax rate in Xero "
+                            "after importing.", n=doc["numero"], p=f"{doc['pct']:g}"))
         docs += 1
         for ln in doc["lineas"]:
             opcion = ln["opcion"]
@@ -611,8 +644,12 @@ def csv_compras(grupo: str, perfil: str, desde=None, hasta=None) -> dict:
     dentro = bool(cfg.get("gastos_incluyen_impuesto", True))
 
     filas, avisos, opciones, proveedores = [], [], set(), {}
-    gastos = [g for g in (expenses.list_group(grupo) or [])
-              if _rango(g.get("Date"), desde, hasta)]
+    _todos = expenses.list_group(grupo) or []
+    gastos = [g for g in _todos if _rango(g.get("Date"), desde, hasta)]
+    # v773 · COB-11: los de fecha ilegible, dichos (no están en ningún periodo)
+    avisos += [t("Expense {n} ({m}) is NOT in the file: its date «{v}» is not a real date. Correct it in Expenses.",
+                 n=str(g.get("ID", "")), m=_numero(g.get("Amount")), v=str(g.get("Date", "") or "—"))
+               for g in _todos if _num(g.get("Amount")) and not _parse_date(g.get("Date"))]
     usadas = set()
     _padres = _padres_trabajo(grupo)
     for g in sorted(gastos, key=lambda x: str(x.get("ID", ""))):
