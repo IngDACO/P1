@@ -58,7 +58,9 @@ jobs:
 
       - name: Install
         if: steps.sec.outputs.ok == 'true'
-        run: pip install -q --require-hashes --only-binary :all: -r .github/requisitos_manana.txt
+        # ⚠️ En bloque: «:all: » en la misma línea que `run:` deja el archivo sin validez para YAML (v780 → v783)
+        run: |
+          pip install -q --require-hashes --only-binary :all: -r .github/requisitos_manana.txt
 
       - name: Send
         if: steps.sec.outputs.ok == 'true'
