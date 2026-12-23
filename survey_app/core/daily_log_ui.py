@@ -1190,7 +1190,10 @@ def render_campo(pid, grupo, usuario, key_prefix="fld", ir_avance=None) -> None:
     if len(txt or "") > DL.MAX_TEXTO * 0.8:
         st.caption(t("{n} of {max} characters.", n=len(txt), max=DL.MAX_TEXTO))
 
-    with st.expander(t("It is not for today"), icon=":material/event:", key=f"{key_prefix}_exp_otrodia_{pid}"):
+    # v782 · B12 (AC04 de Codex): plegado no se veía que el parte iba a otro día
+    _dsel = st.session_state.get(_kf)
+    with st.expander(t("It is not for today") + (f" — **{_dsel.strftime('%d/%m/%Y')}**" if _dsel and _dsel != _hoy else ""),
+                     icon=":material/event:", key=f"{key_prefix}_exp_otrodia_{pid}"):
         dia = st.date_input(t("Day being reported"), value=_hoy, max_value=_hoy,
                             key=_kf, format="DD/MM/YYYY")
     # ⚠️ v767 · Codex AC10/ACL03: el MISMO parte de la misma persona, obra y día se pregunta antes de guardarlo otra vez

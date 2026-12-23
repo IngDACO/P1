@@ -1356,7 +1356,10 @@ def _hoy_caja(nombre, usuario, grupo, hoy, sem):
         st.html(f"<div class='tc-hrow'><div class='tc-h'>{html.escape(t('Today'))}</div>"
                 f"<div class='tc-cap'>{html.escape(t('Tap a figure for your entries'))}</div></div>")
         figs = [("jorn", timeclock.hm(hoy["general"]), t("Workday (paid)"), hoy["general"]),
-                ("proy", timeclock.hm(hoy["proyecto"]), t("On sites"), hoy["proyecto"]),
+                # v782 · B22 (AYL03 de Codex): el almacén o la oficina, aparte
+                ("proy", timeclock.hm(round(hoy["proyecto"] - hoy.get("interno", 0.0), 2)),
+                 t("On sites · {h} in the office or store", h=timeclock.hm(hoy["interno"])) if hoy.get("interno") else t("On sites"),
+                 hoy["proyecto"]),
                 ("sina", timeclock.hm(hoy["sin_asignar"]), t("Travel or waiting"), hoy["sin_asignar"]),
                 ("sem", timeclock.hm(sem["general"]), t("This week · {n} day(s)", n=sem["dias"]), sem["general"])]
         if hoy["sin_asignar"] > 2:            # más de 2 h sin obra: se ve (lo hacía la tarjeta)

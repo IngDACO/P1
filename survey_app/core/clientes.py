@@ -254,6 +254,15 @@ def update_cliente(cid: str, fields: dict) -> tuple:
     return True, t("Client updated.")
 
 
+def archivado_igual(grupo, nombre) -> str:
+    """v782 · B17 (AK16 de Codex): el ID de la ficha ARCHIVADA que ya tiene ese nombre, o "": «already exists» sin verla en la lista
+    dejaba el alta sin salida."""
+    for r in _records():
+        if str(r.get("Group", "")) == str(grupo) and _norm(r.get("Name")) == _norm(nombre):
+            return str(r.get("ID", "")) if str(r.get("Active", "SI")).upper() in ("NO", "FALSE", "0") else ""
+    return ""
+
+
 def set_activo(cid: str, activo: bool) -> tuple:
     """Archivar / restaurar, con SU mensaje (v602: archivar volvía a la lista sin decir nada)."""
     ok, msg = update_cliente(cid, {"Active": "SI" if activo else "NO"})

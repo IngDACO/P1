@@ -204,14 +204,15 @@ def render_buffer_cut_tab():
         st.warning(t(":material/warning: You changed data since the last calculation. What is "
                      "below belongs to the previous one — press **{b}** to update it.",
                      b=t("Calculate the shims") if _hyd else t("Calculate cuts")))
-    _n_warn = sum(1 for b in res["buffers"] if b["warn"])
+    # v782 · B27 (AR12 de Codex): un hidráulico no «se revisa»: se le ponen o quitan suplementos. Decía 0 con tres por ajustar
+    _n_warn = sum(1 for b in res["buffers"] if b["warn"] or (_rhyd and BC.accion(b, res) in ("quitar", "poner")))
     # v594 · ACTIVAS (eran HTML): HKP lleva al diagrama; los buffers y «To check», a la tabla.
     # ⚠️ v762 · A11 (Codex AR12/AR13): «(drawing)» solo si el valor SALIÓ del plano; tecleado, «(by hand)»
     _origen = res.get("del_plano", True)          # uno guardado antes de v762 decía «(drawing)»
     _K3 = [("hkp", t("{s} (drawing)", s=_rS) if _origen else t("{s} (by hand)", s=_rS),
             f"{cota(res['HKP'])} mm", "cpx_bc_dibujo"),
            ("n", t("Buffers"), str(len(res["buffers"])), "cpx_bc_tabla"),
-           ("rev", t("To check"), str(_n_warn), "cpx_bc_tabla")]
+           ("rev", t("To adjust") if _rhyd else t("To check"), str(_n_warn), "cpx_bc_tabla")]
     st.markdown(T.por_fila("cpx_bc_kpis", 3)
                 + ("<style>.st-key-cpxkpi_bc_rev button{border-left-color:#c0392b!important}</style>"
                    if _n_warn else ""), unsafe_allow_html=True)

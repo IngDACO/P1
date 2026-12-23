@@ -71,9 +71,18 @@ def render_mis_ausencias():
         st.warning(t(":material/warning: Absences need Google Sheets configured."))
         return
     _accion_mia(grupo, usuario, nombre)      # v627 · ACCIÓN DIFERIDA (v555)
+    _ver_la_enviada()
     _saldos(grupo, usuario)
     _pedir(grupo, usuario, nombre)
     _mis_solicitudes(grupo, usuario)
+
+
+def _ver_la_enviada() -> None:
+    """v782 · B1 (S04 de Codex) · «Request sent (AUS-0012)» sale arriba y la solicitud está debajo del formulario: se llega tocando."""
+    _rec = _recien()
+    if _rec and st.button(t(":material/arrow_downward: See request {i}", i=_rec), key="aus_ver_enviada", type="tertiary"):
+        st.session_state["_bajar_cpx_aus_lista"] = True
+        st.rerun()
 
 
 def _saldos(grupo, usuario):

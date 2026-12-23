@@ -95,7 +95,7 @@ _CSS = f"""
    ancho útil. Se notaba en HOME, donde las 3 columnas caían a 345/248/248 px sobre
    una pantalla de 1440. A 2rem se recuperan 96 px para TODAS las pantallas. */
 div.block-container {{
-  padding-top: 2.2rem; padding-bottom: 6rem; max-width: 1400px;
+  padding-top: 2.2rem; padding-bottom: 9.5rem; max-width: 1400px;
   padding-left: 2rem; padding-right: 2rem;
 }}
 /* ⚠️ v707 · El marco (decisión del usuario al repasar el diseño, 24/11):
@@ -104,7 +104,8 @@ div.block-container {{
    · sin ellos, con el menú lateral abierto la barra de la app sube 40 px. Con él cerrado NO: en la cabecera va «>>»
      (lo que lo abre, también en el móvil) y la barra quedaría debajo;
    · la cabecera transparente ya no tapa los clics de lo que sube (solo sus botones los reciben);
-   · abajo 6rem (eran 3): la insignia de Streamlit Cloud (fuera de la app, no se puede quitar) no tapa lo último. */
+   · abajo 9.5rem (eran 3; v782 · B9: 6): ni la insignia de Streamlit Cloud ni la burbuja del asistente (llega a 132 px del borde) tapan
+     lo último de la página («Remove» de una cotización quedaba debajo a 639 px). */
 [data-testid="stToolbarActions"], [data-testid="stMainMenu"] {{ display: none !important; }}
 [data-testid="stApp"]:not(:has([data-testid="stExpandSidebarButton"])) div.block-container {{ margin-top: -40px; }}
 /* ⚠️ también sus DIV: la barra de herramientas (`stToolbar`, z-index 999990) pone su propio `pointer-events: auto` y

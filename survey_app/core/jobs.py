@@ -771,6 +771,11 @@ def restaurar(jid, usuario) -> tuple:
     return _guardar(jid, d, {"Status": volver, "ManualStatus": volver if volver in MANUALES else ""})
 
 
+def sin_cargo(job) -> bool:
+    """v782 · B18 (AL10 de Codex): un trabajo que NO se cobra, dicho a propósito. Un 0 a secas es «todavía sin precio»."""
+    return bool((datos(job).get("precio") or {}).get("gratis"))
+
+
 def necesita_prestart(job) -> bool:
     return pide_prestart(tipo_de(job))
 

@@ -884,6 +884,8 @@ def _archivos_section(pid: str):
     _kb = f"_arch_borrar_{pid}"
     _pend = st.session_state.pop(_kb, None)
     if _pend:
+        # v782 · B32 (BG15 de Codex): Drive tarda (13 s medidos) y no se veía nada. Un `toast` se ve estés donde estés de la página
+        st.toast(t("Deleting «{x}»…", x=_pend.get("nombre") or t("file")), icon=":material/delete:", duration="long")
         try:
             _did = _pend.get("did")
             # ⚠️ v748 · D2b · «Make current» copia una revisión con el MISMO archivo: si otra fila lo usa, el archivo
@@ -1050,14 +1052,15 @@ def _archivos_section(pid: str):
             "Name A–Z": "Name A–Z", "Type": "Type"}
 
     c1, c2, c3 = st.columns([2, 1.5, 1.5])
+    # v782 · B6 (V15 de Codex) · los tres, recordados al volver a la obra: abrir un cálculo desde aquí y volver los vaciaba
     q = c1.text_input(t(":material/search: Search"), key=f"arch_q_{pid}",
-                      placeholder=t("name, type…")).strip()
+                      placeholder=t("name, type…"), persist_state="session").strip()
     # v749 · el recuento cambia al subir o borrar: sin esto la caja decía «All (18)» con 19 y el clic siguiente quitaba
     # el filtro elegido (visto al medir v748)
     ui.etiquetas_al_dia(f"arch_t_{pid}", tipos, _tlabel)
-    tsel = c2.selectbox(t("Type"), tipos, format_func=_tlabel, key=f"arch_t_{pid}")
+    tsel = c2.selectbox(t("Type"), tipos, format_func=_tlabel, key=f"arch_t_{pid}", persist_state="session")
     orden = c3.selectbox(t("Order"), list(_ORD), format_func=lambda o: t(_ORD[o]),
-                         key=f"arch_o_{pid}")
+                         key=f"arch_o_{pid}", persist_state="session")
 
     vis = entries
     if tsel != "Todos":
@@ -1350,6 +1353,9 @@ def _nueva_revision(pid, e, g):
             if up is None:
                 st.error(t("Choose a file first."))
                 return
+            if drive_store.no_es_lo_que_dice(up.name, up.getvalue()):          # v782 · B3
+                st.error(t("«{x}» is not a readable PDF: open it on your computer and export it again.", x=up.name))
+                return
             # ⚠️ trampa 37 · subir y escribir es LENTO y esta caja tiene clave: solo se apunta y se relanza
             st.session_state[f"_arch_revnueva_{pid}"] = {
                 "bytes": up.getvalue(), "nombre": up.name, "mime": up.type or "application/octet-stream",
@@ -1438,7 +1444,10 @@ def _subir_documento(pid, es_campo, sube_tipos, usuario):
             tipo = "foto"
         else:
             # v616 · por su etiqueta (salían los valores internos: «informe_cliente», «foto»…)
-            tipo = st.selectbox(t("2 · Type"), sube_tipos, key=f"uptipo_{pid}",
+            # v782 · B16 (AI07 de Codex): en una sede el documento nace interno; «Client report», que ve el campo, venía puesto
+            _tp0 = (sube_tipos.index("informe_admin") if "informe_admin" in sube_tipos
+                    and P.es_interno(P.get_project(pid) or {}) else 0)
+            tipo = st.selectbox(t("2 · Type"), sube_tipos, key=f"uptipo_{pid}", index=_tp0,
                                 format_func=lambda x: _TIPO_LABEL.get(x, x))
             # v744 · B6: lo que decide quién lo ve, dicho donde se elige
             st.caption((":material/visibility: " if tipo in _CAMPO_VER else ":material/lock: ") + _quien_ve(tipo))
@@ -1466,10 +1475,13 @@ def _subir_documento(pid, es_campo, sube_tipos, usuario):
                 st.error(t("Drive did not delete it. Try again."))
         if not es_campo:
             st.caption(t("A new version of a file in the list? Tap it and use «Add revision»."))
+        # v782 · B16 (AI09 de Codex): sin archivo, el botón espera («Choose a file first.» se quedaba después de elegirlo)
         if st.button(t(":material/save: {n} · Save to the project", n=2 if es_campo else 3), key=f"upbtn_{pid}",
-                     type="primary"):
+                     type="primary", disabled=up is None, help=t("Choose the file first.") if up is None else None):
             if up is None:
                 st.error(t("Choose a file first."))
+            elif drive_store.no_es_lo_que_dice(up.name, up.getvalue()):        # v782 · B3
+                st.error(t("«{x}» is not a readable PDF: open it on your computer and export it again.", x=up.name))
             else:
                 fid = None
                 try:
@@ -4818,7 +4830,10 @@ def _dashboard_agrupacion(ag, grupo):
         # 472 px y el nombre se iba al desplazar.
         rows.append({
             "Elevador": p.get("Name"),
-            "Avance %": _pct_tabla(p.get("Progress")),         # v731 · la columna pinta «%d%%»: nunca «0» con algo hecho
+            # v782 · B15 (AG08, AW05 de Codex): el número va AL LADO del nombre de la barra, con la regla de la ficha («<1%»: la barra
+            # solo sabe pintar un entero y decía «1%»)
+            "Avance %": _pct_tabla(p.get("Progress")),
+            "Avance txt": _pct(p.get("Progress")) + "%",
             # ⚠️ v558 · era otra «Status» (v444) y pisaba el estado del ascensor.
             "Pace": (f"{delays[pid]:.0f} d behind" if pid in delays
                      else (f"{aheads[pid]:.0f} d ahead" if pid in aheads else "on time")),
@@ -4835,8 +4850,9 @@ def _dashboard_agrupacion(ag, grupo):
     # «0.000000» y los nombres girados y cortados.
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config=tabla.cfg(None, {
         "Elevador": st.column_config.Column(t("Lift"), pinned=True),
+        "Avance txt": st.column_config.TextColumn("%", width=52),
         "Avance %": st.column_config.ProgressColumn(t("Progress"), min_value=0, max_value=100,
-                                                    format="%d%%", width="small"),
+                                                    format=" ", width="small"),
         "Hours": st.column_config.NumberColumn(t("Hours"), format="%.2f", width="small"),
         "Cost": st.column_config.NumberColumn(t("Cost"), format="$%,.2f", width="small"),
         "Alerts": st.column_config.Column(t("Alerts"), width="small"),
@@ -6434,6 +6450,8 @@ def _costos_section(pid, grupo, gastos, can_delete, key_prefix):
             column_config=tabla.cfg(None, {
                 "Rate/h": st.column_config.NumberColumn(t("Rate/h"), format="$%,.2f"),
                 "Costo": st.column_config.NumberColumn(t("Cost"), format="$%,.2f")}))
+        # v782 · B21 (AY05 de Codex): 7,98 h × $40 no da los $319,37 de la fila
+        st.caption(t("The cost uses the exact time clocked; the hours shown are rounded to 2 decimals."))
         if lb["sin_tarifa"]:
             st.warning(t(":material/warning: With no hourly rate, their hours add **$0** to the "
                          "cost: **{x}**. The rate is set in each person's record, in "
@@ -6604,7 +6622,8 @@ def render_expenses(pid, grupo, can_delete=False, key_prefix="ex",
                     st.rerun()
                 if can_delete and st.session_state.get(f"_{key_prefix}_delconf") == _rid:
                     st.warning(t("Delete this receipt of {m}? It cannot be undone.",
-                                 m=theme.dinero(_amt, 2 if abs(_amt - round(_amt)) > 1e-9 else 0)))
+                                 m=theme.dinero(_amt, 2 if abs(_amt - round(_amt)) > 1e-9 else 0))
+                               + "  \n" + _lbl)           # v782 · B13 (AD17): cuál es (fecha, categoría, proveedor, descripción)
                     _y, _k = st.columns(2)
                     if _y.button(t(":material/delete: Yes, delete it"), key=f"{key_prefix}_delsi_{_rid}",
                                  type="primary"):
@@ -6967,7 +6986,8 @@ def render_pnl(grupo: str):
             if _cur == "conc":
                 _pnl_conciliacion(_cc, T, periodo_completo=(_desde is None))
             elif _cur == "cli":
-                st.markdown(t("**Invoiced by client**"))
+                # v782 · B20 (AP03 de Codex): «Income» va sin GST y este detalle con él
+                st.markdown(t("**Invoiced by client**") + " " + t("— GST included; «Income» above is without it"))
                 if d.get("por_cliente"):
                     st.markdown(_barras_html(d["por_cliente"], d["facturado"] or 1, T.AZUL),
                                 unsafe_allow_html=True)
@@ -6981,6 +7001,11 @@ def render_pnl(grupo: str):
                 if len(_comp) > 1:
                     st.markdown(t("**Cost breakdown**"))
                     st.markdown(_torta_html(_comp, d["costo_total"]), unsafe_allow_html=True)
+                    _cats = d.get("compras_por_categoria") or {}
+                    if len(_cats) > 1:                    # v782 · B13 (AD12 de Codex): Expenses las separa y Summary no
+                        st.markdown(t("**Purchases by category**"))
+                        st.markdown(_barras_html([(_etq(k), v) for k, v in sorted(_cats.items(), key=lambda x: -x[1])],
+                                                 d["compras"] or 1, "#BA7517"), unsafe_allow_html=True)
                 elif _comp:
                     st.caption(t("All the cost in the period is **{x}** ({v}): there is nothing "
                                  "to split.").replace("{x}", _comp[0][0])
@@ -8285,12 +8310,12 @@ def render_group_hours(grupo: str):
     # ⚠️ v320: «Labour charged to jobs» es lo que se CARGA a las obras (horas imputadas ×
     # tarifa), no lo que se paga: llamarla «costo» a secas la confundía con el P&L.
     _K = [("pers", t("People"), str(activos), t("with hours in the period"), "tabla"),
-          ("jorn", t("Workday"), f"{tot_jorn:.1f} h", t("clocked shifts"), "general"),
-          ("proy", t("On projects"), f"{tot_proy:.1f} h", t("charged to projects and jobs"), "obras")]
+          ("jorn", t("Workday"), _h1(tot_jorn), t("clocked shifts"), "general"),
+          ("proy", t("On projects"), _h1(tot_proy), t("charged to projects and jobs"), "obras")]
     # v425: la tarjeta de estructura solo aparece si hay algo que contar.
     if tot_intn > 0:
-        _K.append(("intn", t("On overhead"), f"{tot_intn:.1f} h", t("office, warehouse"), "interno"))
-    _K += [("sina", t("Unallocated"), "—" if _dudoso else f"{tot_sina:.1f} h",
+        _K.append(("intn", t("On overhead"), _h1(tot_intn), t("office, warehouse"), "interno"))
+    _K += [("sina", t("Unallocated"), "—" if _dudoso else _h1(tot_sina),
             t("cannot be worked out") if _dudoso else t("{p}% of the workday", p=f"{pct_sina:.0f}"),
             "sin_asignar"),
            ("cost", t("Labour charged to projects and jobs"), theme.dinero(tot_cost, 0),
@@ -8452,7 +8477,9 @@ def render_group_hours(grupo: str):
             por[_k] = por.get(_k, 0.0) + _h
             _nom_id[_k] = (d.get("nombres_proyecto") or {}).get(_k, _k)
     # ⚠️ Fuera las de 0.0 h: un fichaje de segundos redondea a 0.0 y solo hacía ruido.
-    por = {k: h for k, h in por.items() if round(h, 1) > 0}
+    # v782 · B21 (AY06, AY18 de Codex): con dos decimales, como el resto de tablas de horas: con uno, la suma de las filas no daba la
+    # tarjeta (17,1 y 17,0) y un minuto desaparecía
+    por = {k: h for k, h in por.items() if round(h, 2) > 0}
     _rep = _Counter(_nom_id[k] for k in por)
 
     def _rot(k):
@@ -8475,14 +8502,14 @@ def render_group_hours(grupo: str):
             _pg = st.session_state.get("_gh_ptbl_gen", 0)
             # v577 · una tabla (el nombre ENTERO, salía cortado a 190 px) y un toque abre la obra
             _pev = st.dataframe(pd.DataFrame([{
-                "Proyecto": _rot(k), "Share": round(100 * h / _tot), "Horas": round(h, 1)}
+                "Proyecto": _rot(k), "Share": _pct_tabla(100 * h / _tot), "Horas": round(h, 2)}
                 for k, h in _fp]), width="stretch", hide_index=True,
                 on_select="rerun", selection_mode="single-cell", key=edicion.de_filas(f"gh_ptbl_{_pg}", [k for k, _h in _fp]),
                 column_config=tabla.cfg(None, {
                     "Proyecto": st.column_config.TextColumn(t("Project"), pinned=True),
                     "Share": st.column_config.ProgressColumn(t("Share of the hours"), min_value=0,
                                                              max_value=100, format="%d%%"),
-                    "Horas": st.column_config.NumberColumn(t("Hours"), format="%.1f h")}))
+                    "Horas": st.column_config.NumberColumn(t("Hours"), format="%.2f h")}))
             st.caption(t("Tap a project to open it."))
         _ps = getattr(_pev, "selection", None)
         _pr = [c[0] for c in (getattr(_ps, "cells", None) or [])] or list(getattr(_ps, "rows", None) or [])
@@ -8595,7 +8622,15 @@ def _horas_txt(h) -> str:
     h = float(h or 0)
     if h == 0:
         return "0 h"
+    if h < 0.1:                                  # v782 · B21 (AT13 de Codex): 0,02 h no es «0.0 h»
+        return f"{max(h, 0.01):.2f} h"
     return f"{h:.1f} h" if h < 10 else f"{h:,.0f} h"
+
+
+def _h1(h) -> str:
+    """Las horas de una TARJETA de Finance → Hours: con un decimal, y con dos por debajo de 0,1 h (v782 · B21)."""
+    h = float(h or 0)
+    return f"{h:.2f} h" if 0 < abs(h) < 0.1 else f"{h:.1f} h"
 
 
 def _loc_estado_lbl(p) -> str:
@@ -9078,7 +9113,8 @@ def render_localizaciones(grupo: str):
     st.caption(t("Offices, stores and workshops: this is where people clock in, do the pre-start and charge admin costs. **They have no schedule and no progress, and their cost is never charged to a project or job or invoiced to a client.**"))
     _abiertas = sum(1 for p in _vis if str(p.get("Status")) == P.INTERNO_ABIERTA)
     _cerradas = len(_vis) - _abiertas
-    _cab = t("**Locations — {n}** · {a} open").replace("{n}", str(len(_vis))).replace("{a}", str(_abiertas))
+    # v782 · B16 (AI26 de Codex): el total cuenta las que se ven («1 · 1 open · 1 archived» con dos en la lista)
+    _cab = t("**Locations — {n}** · {a} open").replace("{n}", str(len(_vis) + (len(_arch) if _ver_arch else 0))).replace("{a}", str(_abiertas))
     if _cerradas:
         _cab += " · " + t("{c} closed").replace("{c}", str(_cerradas))
     # v565 · con «Show archived», la cabecera las cuenta: decía «0 · 0 open» enseñando una

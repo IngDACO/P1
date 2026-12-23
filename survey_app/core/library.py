@@ -364,7 +364,9 @@ def paginas() -> dict:
     for r in _records():
         lid = str(r.get("ID", "")).strip()
         if lid:
-            grupos.setdefault(_norm(r.get("Title", "")).strip(), []).append(lid)
+            # v782 · B34 (AJL03 de Codex): dentro de su sección y su tipo, que es por donde se filtra: «2/3» contaba una foto con el
+            # mismo título de otra sección, que no salía en la lista
+            grupos.setdefault((_norm(r.get("Title", "")).strip(), _norm(r.get("Section", "")), _norm(r.get("Type", ""))), []).append(lid)
     out = {}
     for ids in grupos.values():
         if len(ids) > 1:

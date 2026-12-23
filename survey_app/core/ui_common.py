@@ -18,6 +18,8 @@ import functools
 
 import streamlit as st
 
+from core.i18n import t
+
 # ⚠️ NO se envuelve en `t()`: es una CONSTANTE de módulo, evaluada al importar, y el
 # idioma se resuelve por sesión. `elegir()` la traduce al pintarla.
 SIN_SELECCION = "— choose an option —"
@@ -36,6 +38,12 @@ def elegir(label: str, opciones, key: str, vacio: str = None, **kw):
     if not sel or sel == vacio:
         return None
     return opciones[sel] if es_dict else sel
+
+
+def cifras_del_total(filtrado) -> None:
+    """v782 · B20 (AT15, BA12 de Codex): con la lista filtrada, las cifras de arriba siguen siendo las de todo. Se dice."""
+    if filtrado:
+        st.caption(t("The figures above count everything; only the list is filtered."))
 
 
 def confirmar_borrado(key: str, texto: str = "I confirm I want to delete it") -> bool:

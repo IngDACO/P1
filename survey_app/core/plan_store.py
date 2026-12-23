@@ -39,9 +39,17 @@ def actual() -> tuple:
     return st.session_state.get(_K_NOM), st.session_state.get(_K_BYT)
 
 
+# Lo que cada herramienta recuerda de un PDF subido a mano (su huella y para qué obra): `plan_ui.plano_a_mano`
+_IDENTIDADES = ("plb_pdf_name", "rc_pdf_name", "bc_pdf_name", "belt_pdf_name", "_plb_pdf_det")
+
+
 def limpiar() -> None:
-    for k in (_K_NOM, _K_BYT):
+    """v782 · B7 (AE11, AR24 de Codex) · «Forget this drawing». Vaciar el cargador no lo olvidaba (a propósito, v128: una pasada sin el
+    archivo no puede perderlo) y no había otra forma. Lo ya tecleado o leído se queda: no es del PDF, es del cálculo. El cargador
+    estrena clave: conserva su archivo y lo volvería a guardar en la pasada siguiente."""
+    for k in (_K_NOM, _K_BYT) + _IDENTIDADES + tuple(x + "_obra" for x in _IDENTIDADES):
         st.session_state.pop(k, None)
+    st.session_state["_plano_gen"] = int(st.session_state.get("_plano_gen", 0) or 0) + 1
 
 
 def huella(archivo) -> str:
@@ -100,14 +108,19 @@ def selector(label: str, key: str, ayuda: str = "") -> object:
     """
     nom, byt = actual()
     if nom and byt:
+        if st.button(t(":material/close: Forget this drawing"), key=f"{key}_olvidar", type="tertiary",
+                     help=t("The tools stop offering «{x}». What is already typed or read stays.", x=nom)):
+            limpiar()
+            st.rerun()
         opc = [f"{t('Use the loaded drawing')} · {nom}", t("Load another drawing")]
         elec = st.radio(label, opc, key=f"{key}_src", horizontal=True,
                         label_visibility="visible", help=ayuda or None)
         if elec == opc[0]:
             return _Plano(byt, nom)
 
+    _g = int(st.session_state.get("_plano_gen", 0) or 0)
     up = st.file_uploader(label if not (nom and byt) else t("New drawing (PDF)"),
-                          type=["pdf"], key=key, help=ayuda or None)
+                          type=["pdf"], key=key + (f"_{_g}" if _g else ""), help=ayuda or None)
     if up is not None:
         try:
             guardar(up.name, up.getvalue())

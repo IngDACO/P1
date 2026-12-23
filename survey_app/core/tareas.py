@@ -202,6 +202,12 @@ def hechas(pid) -> list:
                   key=lambda r: (str(r.get("DoneAt", "")), str(r.get("ID", ""))), reverse=True)
 
 
+def del_grupo(grupo) -> list:
+    """Las PENDIENTES de todas las obras de la empresa (v782 · B4: el buscador de arriba)."""
+    return [r for r in _records() if str(r.get("Group", "")) == str(grupo) and _activa(r) and not hecha(r)
+            and str(r.get("Text", "")).strip()]
+
+
 def para_oficina(grupo) -> list:
     """v747 · D1 · Las PENDIENTES «For Office» de todas las obras de la empresa (las pide el Home), la que vence antes
     primero."""

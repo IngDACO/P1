@@ -269,8 +269,16 @@ def render_rail_cut_tab():
                 [str(x) for x in base["Elevador"]] if base is not None and "Elevador" in base else [], _prev, _filas_n)
             # v534 · El rótulo de cada fila salía en español («Elevador 1») en una pantalla
             # en inglés. Es solo lo que se LEE: la columna sigue llamándose igual.
+            # v782 · B24 (AZ15 de Codex): bajar a 1 ascensor y volver a 3 perdía las longitudes: la de un ascensor que sale de la
+            # tabla se guarda con su nombre (en la misma tabla recordada, que la obra nueva olvida) y vuelve con él
+            _fuera = dict(getattr(st.session_state.get("rc_L_df"), "attrs", {}).get("fuera") or {})
+            if base is not None and "Elevador" in base:
+                _fuera.update({str(e): medida(x) for e, x in zip(base["Elevador"], base["L (mm)"])
+                               if str(e) not in _filas_n and medida(x)})
+            _prev = [x or medida(_fuera.pop(f, 0.0)) for f, x in zip(_filas_n, _prev)]
             base = pd.DataFrame({"Elevador": _filas_n,
                                  "L (mm)": _prev})
+            base.attrs["fuera"] = _fuera
             if _hubo:
                 estado_vivo.tabla_nueva("rc")
         _pide = plan_ui.sin_confirmar("_rc_L_confirmar", "rc_L_ok")

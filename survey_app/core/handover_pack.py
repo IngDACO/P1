@@ -277,6 +277,9 @@ def indice_obra(prj, filas, res, malos, acts, incluidos, fuera, empresa, prepara
                         P_(_fecha(a.get("ActualEndDate")) or "—", "c")])
         h.append(_tabla(_ta, [10 * mm, 88 * mm, 20 * mm, 31 * mm, 31 * mm]))
     h.append(Spacer(1, 8))
+    # v782 · B3 (TL02 de Codex): que un archivo esté no dice que alguien lo haya leído
+    h.append(P_(d("«On file» means that a file is attached to that item. The app does not check what the file says: read it "
+                  "before handing over."), "pie"))
     h.append(P_(d("This is the installer's handover file, not a compliance certificate. The certifier's, the "
                   "electrical and the Safe-to-Operate certificates are issued by third parties."), "pie"))
     doc.build(h)

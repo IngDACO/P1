@@ -363,6 +363,8 @@ def _render_caso2(_prj, _pr, _lifts=()):
         with _cols_l[i % len(_cols_l)].container(border=True, key=f"cpx_belt2_lift_{i}"):
             _pos = st.segmented_control(t("{l} · car sill is", l=plan_ui.nombre_ascensor(_lifts, i)), list(BL.POSICIONES),
                                         format_func=t, key=f"belt_pos_{i}")
+            if _pos == "Level" and st.session_state.get(f"belt_dcs_{i}"):
+                st.session_state[f"belt_dcs_{i}"] = 0.0       # v782 · B25 (BD10 de Codex): a nivel es 0; se veían los 12,50 de antes
             _dcs = st.number_input(t("DCSFFLP · {l} (mm)", l=plan_ui.nombre_ascensor(_lifts, i)), min_value=0.0, step=0.5,
                                    key=f"belt_dcs_{i}", disabled=(_pos == "Level"),
                                    help=glosario.ayuda("DCSFFLP"))     # v753 · del glosario

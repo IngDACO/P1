@@ -230,7 +230,12 @@ def _hacer_pendiente(grupo) -> None:
             msg = t("Job {j} archived.", j=jid) if ok else msg
         elif a == "restaurar":
             ok, msg = J.restaurar(jid, yo)
-            msg = t("Job {j} restored.", j=jid) if ok else msg
+            if ok:                        # v782 · B18 (AL21 de Codex): dónde ha quedado y qué toca ahora
+                _ahora = J.estado(J.get(jid) or {})
+                msg = t("Job {j} restored.", j=jid) + " " + (
+                    t("It is cancelled, as before: press «Restore» again to bring it back to «To schedule».") if _ahora == J.CANCELADO
+                    else t("It is in «To schedule»: give it a date and its crew.") if _ahora == J.POR_PROGRAMAR
+                    else t("It is closed, as before."))
         elif a == "programar":
             ok, msg = J.programar(jid, yo, p.get("desde"), p.get("hasta"), p.get("h1"), p.get("h2"),
                                   p.get("crew") or [], al_tablero=p.get("tablero", True), avisos=avisos)
@@ -243,6 +248,8 @@ def _hacer_pendiente(grupo) -> None:
         elif a == "tipo_nuevo":
             ok, msg = J.crear_tipo(grupo, **(p.get("datos") or {}), creado_por=yo)
             msg = t("Job type {x} created.", x=msg) if ok else msg
+            if ok:                        # v782 · B18 (AL03 de Codex): el formulario se vacía al CREARLO; rechazado, conserva lo escrito
+                st.session_state["_jobt_gen"] = st.session_state.get("_jobt_gen", 0) + 1
         elif a == "tipo_editar":
             ok, msg = J.actualizar_tipo(jid, p.get("cambios") or {})
         elif a == "sembrar":
@@ -488,13 +495,19 @@ def _precio(grupo, tp, pref, actual=None):
                            key=f"{pref}_hest")
     precio = d.number_input(t("Price ex GST"), min_value=0.0, value=float(actual.get("precio", 0) or 0), step=50.0,
                             key=f"{pref}_precm")
+    # v782 · B18 (AL10 de Codex): 0 es «sin precio todavía»; un trabajo que no se cobra se dice aquí
+    gratis = not _de_cot and float(precio) <= 0 and st.checkbox(
+        t("No charge: this job is not invoiced"), value=bool(actual.get("gratis")), key=f"{pref}_gratis")
     if not _de_cot:
         st.caption(t("Not in the catalogue: the price is set on this job. Add the service in Finance → Catalogue to "
                      "reuse it next time."))
-    if actual and _def not in sid and abs(float(precio) - _num(actual.get("precio"))) < 0.005 and abs(float(h_est) - _num(actual.get("horas"))) < 1e-9:
+    if actual and _def not in sid and abs(float(precio) - _num(actual.get("precio"))) < 0.005 and abs(float(h_est) - _num(actual.get("horas"))) < 1e-9 \
+            and gratis == bool(actual.get("gratis")):
         return None
     if _de_cot:                                    # otro importe, la misma cotización: su número y su coste se quedan
         return {**actual, "horas": h_est, "precio": round(float(precio), 2)}
+    if gratis:
+        return {"origen": "typed", "horas": h_est, "precio": 0.0, "gratis": True}
     return {"origen": "typed", "horas": h_est, "precio": round(float(precio), 2)} if precio or h_est else {}
 
 
@@ -792,11 +805,11 @@ def _dinero(job, grupo, obras) -> None:
             fact = 0.0
         _org = (t("accepted quote {n}", n=pr.get("numero", "")) if pr.get("origen") == "quote"
                 else t("catalogue: {s}", s=pr.get("concepto", "")) if pr.get("origen") == "catalogue"
-                else t("typed on this job") if precio else t("no price yet"))
+                else t("typed on this job") if precio else t("no charge") if J.sin_cargo(job) else t("no price yet"))
         gan = rev.get("ganancia", 0.0)
         T.section(t("Money"), t("price, what it cost and what is left"))
-        items = [("precio", t("Price ex GST"), T.dinero_justo(precio) if precio else "—", _org,
-                  T.AZUL if precio else T.AMBAR),
+        items = [("precio", t("Price ex GST"), T.dinero_justo(precio) if precio or J.sin_cargo(job) else "—", _org,
+                  T.AZUL if precio or J.sin_cargo(job) else T.AMBAR),
                  ("coste", t("Cost so far"), T.dinero_justo(c["total"]), t("labour + receipts"), T.AMBAR),
                  ("gan", t("Profit"), T.dinero_justo(gan) if precio else "—",
                   (t("{p}% of the price", p=f"{100 * gan / precio:.0f}") if precio else t("set its price")),
@@ -932,7 +945,7 @@ def _acciones(job, grupo) -> None:
     T.section(t("Actions"))
     aislado = J.es_aislado(job)
     if est == J.HECHO:
-        if aislado:
+        if aislado and not J.sin_cargo(job):
             # v727 · «Close and invoice»: cierra y abre la factura nueva con su cliente, su línea y su precio. E1: sin
             # precio, lo pide aquí con su coste a la vista (que nada salga a $0)
             from core import finance as F
@@ -1212,7 +1225,6 @@ def _tipos(grupo) -> None:
     with st.expander(t("New type"), icon=":material/add:", expanded=not tipos, key=f"exp_jobt_nuevo_{g}_{not tipos}"):
         datos = _campos_tipo(grupo, f"jobtn{g}")
         if st.button(t(":material/add: Create type"), type="primary", key=f"jobtn{g}_crear", width="stretch"):
-            st.session_state["_jobt_gen"] = g + 1
             _diferir("tipo_nuevo", "", datos={
                 "nombre": datos["Name"], "color": datos["Color"], "modo": datos["Mode"], "certs": datos["Certs"],
                 "checklist": datos["Checklist"], "servicio_id": datos["ServiceID"],

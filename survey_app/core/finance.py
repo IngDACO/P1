@@ -578,21 +578,28 @@ def pnl(grupo: str, desde=None, hasta=None) -> dict:
     # pantalla lo dice. Si no se puede leer el criterio, van como están y `compras_sin_gst` es False.
     _sin_gst = False
     compras = compras_bruto
+    _de_cat = lambda f: _num(f.get("Amount"))                   # noqa: E731 · v782 · B13: cada categoría, con la misma regla
     try:
         from core import contable as _CT
         _pct, _dentro = _CT.criterio_compras(grupo)
         if _dentro and _num(_pct):
             compras = round(sum(_CT.compra_sin_impuesto(r.get("Amount"), _num(_pct), True)[0] for r in _filas_c), 2)
             _sin_gst = True
+            _de_cat = lambda f: _CT.compra_sin_impuesto(f.get("Amount"), _num(_pct), True)[0]       # noqa: E731
     except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
         raise
     except Exception as e:
         logger.warning("finance.pnl(%s): el impuesto de las compras no se pudo leer: %s", grupo, e)
+    _cats = {}
+    for r in _filas_c:
+        _k = str(r.get("Category", "") or "").strip() or E.SIN_CATEGORIA
+        _cats[_k] = _cats.get(_k, 0.0) + _num(_de_cat(r))
     costo_total = round(costo_nomina + compras, 2)
     ganancia = round(ingresos - costo_total, 2)                       # v663: sin el GST
     return {"facturado": facturado, "ingresos": ingresos, "impuesto": impuesto, "cobrado": cobrado,
             "por_cobrar": round(facturado - cobrado, 2), "vencido": vencido,
             "costo_nomina": costo_nomina, "compras": compras, "costo_total": costo_total,
+            "compras_por_categoria": {k: round(v, 2) for k, v in _cats.items()},
             # v765 · D4: lo gastado con su impuesto y si `compras` va sin él
             "compras_bruto": compras_bruto, "compras_gst": round(compras_bruto - compras, 2),
             "compras_sin_gst": _sin_gst,

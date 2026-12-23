@@ -1283,7 +1283,8 @@ def resumen_hoy(nombre: str, grupo: str = "", usuario: str = "") -> dict:
     llevas EN EL DIA, que es lo que se quiere saber. Dia natural, no ultimas 24 h.
     """
     hoy = clock.now().date()
-    out = {"general": 0.0, "proyecto": 0.0, "sin_asignar": 0.0, "por_proyecto": {}}
+    out = {"general": 0.0, "proyecto": 0.0, "sin_asignar": 0.0, "interno": 0.0, "por_proyecto": {}}
+    _int = None                                      # v782 · B22: se mira solo si hay algo fichado en una obra o una sede
     for r in _cached_records():                      # lectura cacheada (display)
         if not _matches(r, usuario, nombre, grupo):
             continue
@@ -1297,10 +1298,15 @@ def resumen_hoy(nombre: str, grupo: str = "", usuario: str = "") -> dict:
             out["general"] += h
         else:
             out["proyecto"] += h
+            if _int is None:
+                _int = _ids_internos(grupo)
+            if str(pid_of(r)).strip() in _int:       # v782 · B22 (AYL03 de Codex): el almacén no es «On sites»
+                out["interno"] += h
             pn = _nombre_actual(pid_of(r), r.get("Project", "")) or t("(no project)")
             out["por_proyecto"][pn] = round(out["por_proyecto"].get(pn, 0.0) + h, 2)
     out["general"] = round(out["general"], 2)
     out["proyecto"] = round(out["proyecto"], 2)
+    out["interno"] = round(out["interno"], 2)
     out["sin_asignar"] = round(max(0.0, out["general"] - out["proyecto"]), 2)
     return out
 

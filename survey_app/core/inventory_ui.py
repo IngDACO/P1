@@ -316,6 +316,7 @@ def render_inventario(grupo):
                           format_func=lambda o: t("All") if o == "Todas" else _etq(o),
                           key="inv_ubicf", persist_state="session")
     _rows = acts
+    ui.cifras_del_total(bool(q) or cat_f != "Todas" or est_f != "Todos" or ubic_f != "Todas")          # v782 · B20
     if q:
         # v743 · sin acentos ni mayúsculas (A7), la regla de `busqueda`
         _rows = [a for a in _rows if busqueda.contiene(

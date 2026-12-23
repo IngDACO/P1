@@ -35,4 +35,6 @@ def contiene(q, *textos) -> bool:
     qn = normalizar(q).strip()
     if not qn:
         return True
-    return qn in normalizar(" ".join("" if x is None else str(x) for x in textos))
+    # v782 · B17 (AK06 de Codex): cada palabra, en cualquier orden, como la biblioteca («park hotel» encuentra «Hotel Park»)
+    _donde = normalizar(" ".join("" if x is None else str(x) for x in textos))
+    return all(p in _donde for p in qn.split())

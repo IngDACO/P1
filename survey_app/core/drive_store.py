@@ -251,6 +251,12 @@ def _hacer_miniatura(datos: bytes, lado: int) -> bytes:
 _MINIATURA_REINTENTO_S = 15 * 60
 
 
+def no_es_lo_que_dice(nombre, datos) -> bool:
+    """v782 · B3 (TL04 de Codex): un «.pdf» que por dentro no es un PDF. Se adjuntaba sin aviso, contaba como documento del expediente y no se
+    podía abrir. (La norma deja hasta 1 KB delante de la cabecera.)"""
+    return str(nombre or "").strip().lower().endswith(".pdf") and b"%PDF" not in bytes(datos or b"")[:1024]
+
+
 def miniaturas(file_ids, lado: int = 360) -> dict:
     """v604 · {fileId: bytes de la miniatura} — las que falten, bajadas EN PARALELO.
 

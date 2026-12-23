@@ -323,6 +323,8 @@ def _subir(pid, fh, item) -> tuple:
     """Sube el documento a Drive y lo registra contra su ítem del expediente."""
     try:
         from core import drive_store as DS
+        if DS.no_es_lo_que_dice(fh.name, fh.getvalue()):
+            return False, t("«{x}» is not a readable PDF: open it on your computer and export it again.", x=fh.name)
         did = DS.upload(pid, fh.name, fh.getvalue(), fh.type or "application/octet-stream")
         if not did:
             return False, t("The file could not be uploaded to Drive.")

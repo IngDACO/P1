@@ -17,6 +17,7 @@ import streamlit as st
 from core import clock, contable, edicion, flash, tabla
 from core.i18n import etiqueta as _etq
 from core.i18n import t
+from core.num import dmy as _dmy
 
 
 def _periodo(grupo):
@@ -299,13 +300,15 @@ def render_contable(grupo):
 
     # v584 · con «All» el fichero se llamaba `xero_bills_todo_todo.csv` (en español)
     _suf = f"{desde}_{hasta}" if desde and hasta else "all"
+    # v782 · B31 (BF06 de Codex): los botones dicen de qué fechas es el fichero
+    _peri = f" · {_dmy(desde)} – {_dmy(hasta)}" if desde and hasta else " · " + t("all dates")
     d1, d2 = st.columns(2)
     d1.download_button(
-        t(":material/download: Invoices (CSV)"), data=ventas["csv"].encode("utf-8"),
+        t(":material/download: Invoices (CSV)") + _peri, data=ventas["csv"].encode("utf-8"),
         file_name=f"{perfil}_invoices_{_suf}.csv", mime="text/csv",
         disabled=not ventas["filas"], width="stretch", key="cont_dl_ventas")
     d2.download_button(
-        t(":material/download: Expenses (CSV)"), data=compras["csv"].encode("utf-8"),
+        t(":material/download: Expenses (CSV)") + _peri, data=compras["csv"].encode("utf-8"),
         file_name=f"{perfil}_bills_{_suf}.csv", mime="text/csv",
         disabled=not compras["filas"], width="stretch", key="cont_dl_compras")
 

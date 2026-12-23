@@ -24,6 +24,7 @@ from core import projects as P
 from core.num import num as _num, pct as _pct, parse_date as _pdt
 from core import tabla
 from core import theme as _T0
+from core import ui_common as ui
 from core.maps import literal_md
 import logging
 logger = logging.getLogger(__name__)
@@ -54,6 +55,8 @@ _EST_PUNTO = {"pendiente": "⚪", "parcial": "🟠", "cobrada": "🟢", "vencida
               "anulada": "⚫"}
 # Filtro de la lista: ID interno → (estados que entran, rótulo)
 _FILTROS = {"Todas": (None, "All"),
+            # v782 · B28 (BB12 de Codex): lo que suma la tarjeta «Invoiced»; abría «All», con las anuladas dentro
+            "Emitidas": (("pendiente", "parcial", "vencida", "cobrada"), "Invoiced"),
             "Pendientes": (("pendiente", "parcial", "vencida"), "Outstanding"),
             "Vencidas": (("vencida",), "Overdue"),
             "Cobradas": (("cobrada",), "Collected"),      # v765 · `filtrar` usa `con_cobro` (lo de la tarjeta)
@@ -174,7 +177,7 @@ def cifras_cobro(facturas, pref):
     _cob = sum(_num(f.get("Collected")) for f in facturas if con_cobro(f))
     _venc = sum(_num(f.get("Total")) - _num(f.get("Collected"))
                 for f in facturas if I.estado_cobro(f) == "vencida")
-    _K = [("fac", t("Invoiced"), _T.dinero(_fac, 0), t("all invoices"), "Todas"),
+    _K = [("fac", t("Invoiced"), _T.dinero(_fac, 0), t("all invoices"), "Emitidas"),
           ("cob", t("Collected"), _T.dinero(_cob, 0), t("received so far"), "Cobradas"),
           ("pen", t("Outstanding"), _T.dinero(_fac - _cob, 0), t("still to collect"), "Pendientes"),
           ("ven", t("Overdue"), _T.dinero(_venc, 0), t("past the due date"), "Vencidas")]
@@ -207,6 +210,7 @@ def filtrar(facturas, pref, clave):
     _filt = st.radio(t("Filter"), list(_FILTROS), format_func=lambda o: t(_FILTROS[o][1]),
                      horizontal=True, key=clave, label_visibility="collapsed",
                      persist_state="session")
+    ui.cifras_del_total((_filt or "Todas") != "Todas")
     if _filt == "Cobradas":
         return [f for f in facturas if con_cobro(f)]
     _entran = _FILTROS.get(_filt or "Todas", (None, ""))[0]
@@ -456,8 +460,11 @@ def _detalle_factura(grupo, fid):
                         st.warning(t("Void invoice No. {n}? It cannot be undone.")
                                    .replace("{n}", str(f.get("Number", ""))) + _y_cl)
                     _y, _k = st.columns(2)
+                    _sin_dest = cob > 0.005 and not _dest
+                    if _sin_dest:
+                        st.caption(t(":orange[Choose above what happens with the money collected.]"))
                     if _y.button(t(":material/block: Yes, void it"), key=f"fac_anul_si_{fid}",
-                                 type="primary"):
+                                 type="primary", disabled=_sin_dest):
                         st.session_state.pop("_fac_anular_conf", None)
                         st.session_state["_fac_anular"] = (fid, _dest)
                         st.rerun()
@@ -481,7 +488,8 @@ def _destino_cobros(f, clave):
         g = _num_de.get(o, {})
         return t("Move it to invoice No. {n} (outstanding {s})", n=str(g.get("Number", "")),
                  s=_T.dinero(round(_num(g.get("Total")) - _num(g.get("Collected")), 2)))
-    return st.radio(t("What happens with the money collected"), _ops, format_func=_rot, key=clave)
+    # v782 · B10 (AB12 de Codex): sin nada elegido de antemano: «Refund it» venía puesto, y es una decisión de dinero
+    return st.radio(t("What happens with the money collected"), _ops, format_func=_rot, key=clave, index=None)
 
 
 def _nombre_de(login: str) -> str:
@@ -515,6 +523,25 @@ def _historial_cobros(f):
         if _nota:
             _txt += " · " + _nota + (f" ({literal_md(_por)})" if _por else "")
         st.markdown(_txt)
+
+
+def _adelanto(p, certificable, propuesto, texto) -> dict:
+    """v782 · B14 (AF20 de Codex): el aviso de facturar por adelantado, con lo que hace falta para rehacerlo si se cambia el importe."""
+    return {"pid": str(p.get("ID", "")), "nom": literal_md(str(p.get("Name", "") or p.get("ID", ""))), "cert": _num(certificable),
+            "prop": _num(propuesto), "texto": texto}
+
+
+def _texto_adelanto(n, lineas) -> str:
+    """Con la línea como se propuso, el aviso de siempre. Con otro importe, el de ESE importe: seguía diciendo el precio entero con un
+    depósito de $500 ya tecleado. "" si lo que suman las líneas de la obra cabe en lo hecho."""
+    suma = round(sum(_num(ln.get("importe")) for ln in lineas or [] if str(ln.get("proyecto_id", "")) == n["pid"]), 2)
+    if abs(suma - n["prop"]) < 0.005:
+        return n["texto"]
+    de_mas = round(suma - max(0.0, n["cert"]), 2)
+    if de_mas <= 0.005:
+        return ""
+    return t(":material/warning: **{p}**: {x} of these lines is **in advance** (the work done and not invoiced yet is worth {c}).",
+             p=n["nom"], x=_T0.dinero(de_mas), c=_T0.dinero(max(0.0, n["cert"])))
 
 
 def avisos_de_mas(lineas, grupo, pend_de=None, prjs=None) -> list:
@@ -568,7 +595,21 @@ def _cot_num(c) -> str:
 
 
 def _nueva_factura(grupo):
-    if st.button(t(":material/arrow_back: Cancel"), key="fac_new_back"):
+    # v782 · B11 (AB20 de Codex): con el borrador empezado, se pregunta: un toque sin querer tiraba las líneas
+    _sale = st.button(t(":material/arrow_back: Cancel"), key="fac_new_back")
+    if _sale and st.session_state.get("_fac_borrador"):
+        st.session_state["_fac_salir_conf"] = True
+        _sale = False
+    if st.session_state.get("_fac_salir_conf") and st.session_state.get("_fac_borrador"):
+        st.warning(t("Leave this invoice? What you typed is lost."))
+        _s1, _s2 = st.columns(2)
+        _sale = _s1.button(t("Yes, leave it"), key="fac_salir_si", type="primary", width="stretch")
+        if _s2.button(t("Keep editing"), key="fac_salir_no", width="stretch"):
+            st.session_state.pop("_fac_salir_conf", None)
+            st.rerun()
+    if _sale:
+        for _x in ("_fac_salir_conf", "_fac_borrador"):
+            st.session_state.pop(_x, None)
         st.session_state.pop("_fac_nueva", None)
         st.session_state.pop("_fac_cli_sin_ficha", None)      # v558
         st.session_state.pop("_fac_cli_falta", None)          # v765
@@ -805,46 +846,48 @@ def _nueva_factura(grupo):
             from core import jobs as _J
             _prj = _J.concepto_factura(p)
             if _c["certificable"] <= 0.005:
-                _notas.append(t(":material/warning: **{p}** is not done yet: invoicing it now is **in advance**.",
-                                p=_nom_p))
+                _notas.append(_adelanto(p, 0.0, imp, t(
+                    ":material/warning: **{p}** is not done yet: invoicing it now is **in advance**.", p=_nom_p)))
             _pre.append({"Concepto": _prj, "Importe": imp, "Project": _lbl.get(str(p.get("ID", "")), "")})
             continue
         if _c["certificable"] <= 0.005:
             imp = pend
             if _c["avance"] <= 0:
-                _notas.append(t(":material/warning: **{p}** has no progress yet: its line invoices the whole "
-                                "price still to invoice ({x}) **in advance**. For a deposit, type its amount.",
-                                p=_nom_p, x=_T0.dinero(pend))
-                              if not _cot1 else
-                              t(":material/warning: **{p}** has no progress yet: its line invoices the whole "
-                                "price still to invoice ({x}) **in advance**. For a deposit or the quote's lines, "
-                                "choose it above.", p=_nom_p, x=_T0.dinero(pend)))
+                _tx = (t(":material/warning: **{p}** has no progress yet: its line invoices the whole "
+                         "price still to invoice ({x}) **in advance**. For a deposit, type its amount.",
+                         p=_nom_p, x=_T0.dinero(pend))
+                       if not _cot1 else
+                       t(":material/warning: **{p}** has no progress yet: its line invoices the whole "
+                         "price still to invoice ({x}) **in advance**. For a deposit or the quote's lines, "
+                         "choose it above.", p=_nom_p, x=_T0.dinero(pend)))
             else:
-                _notas.append(t(":material/warning: **{p}** is at {a}% and what it has earned is already invoiced: "
-                                "its line ({x}) would be invoiced **in advance**.",
-                                p=_nom_p, a=_pct(_c['avance']), x=_T0.dinero(pend)))
+                _tx = t(":material/warning: **{p}** is at {a}% and what it has earned is already invoiced: "
+                        "its line ({x}) would be invoiced **in advance**.",
+                        p=_nom_p, a=_pct(_c['avance']), x=_T0.dinero(pend))
+            _notas.append(_adelanto(p, _c["certificable"], imp, _tx))
         elif _c["certificable"] + 0.5 < pend:
             imp = _c["certificable"]
-            _notas.append(t(":material/info: **{p}** is at {a}%: the work done is worth {g}, so **{c}** is "
-                            "claimable now (the line takes that). The other {r} would be invoiced in advance.",
-                            p=_nom_p, a=_pct(_c['avance']), g=_T0.dinero(_c["ganado"]),
-                            c=_T0.dinero(_c["certificable"]), r=_T0.dinero(round(pend - _c["certificable"], 2))))
+            _notas.append(_adelanto(p, imp, imp, t(
+                ":material/info: **{p}** is at {a}%: the work done is worth {g}, so **{c}** is "
+                "claimable now (the line takes that). The other {r} would be invoiced in advance.",
+                p=_nom_p, a=_pct(_c['avance']), g=_T0.dinero(_c["ganado"]),
+                c=_T0.dinero(_c["certificable"]), r=_T0.dinero(round(pend - _c["certificable"], 2)))))
         else:
             imp = pend
         _pre.append({"Concepto": f"{d('Works')} — {p.get('Name', '')}",
                      "Importe": imp, "Project": _lbl.get(str(p.get("ID", "")), "")})
     if not _pre:
         _pre = [{"Concepto": "", "Importe": 0.0, "Project": "(none)"}]
-    for _n in _notas:
-        st.markdown(_n)
+    _hueco = st.container()                       # v782 · B14: se llena cuando se sabe lo que dicen las líneas
 
     st.caption(t("Invoice lines — edit, add or remove. The «Project» links the line so it is not invoiced twice."))
     # ⚠️ v664 · el IMPORTE de segunda columna: tras «Item» (ancho) y «Project», a 1024 px quedaba fuera
     # de la vista y había que desplazar la tabla para ver cuánto se factura.
     # v690 · otra CLAVE por modo: un data_editor con clave conserva sus filas aunque cambien los datos (trampa 31)
+    _klin = "fac_lineas" if _modo == "resto" else f"fac_lineas_{_modo}_{_dep:g}"
     _ed = st.data_editor(
         pd.DataFrame(_pre), num_rows="dynamic", width="stretch",
-        key="fac_lineas" if _modo == "resto" else f"fac_lineas_{_modo}_{_dep:g}",
+        key=_klin,
         column_config=tabla.cfg(None, {
             "Concepto": st.column_config.TextColumn(t("Item"), width="medium"),
             # v702 · D3: sin mínimo 0 — «Less deposit» resta (y un descuento también)
@@ -885,6 +928,8 @@ def _nueva_factura(grupo):
         st.warning(t(":material/warning: The client accepted this quote with {a}% tax and this invoice uses {b}%.",
                      a=f"{_imp0:g}", b=f"{_num(_imp):g}"))
     _nota = st.text_input(t("Note (optional)"), key="fac_nota")
+    # v782 · B11: ¿hay algo tecleado que se perdería al salir?
+    st.session_state["_fac_borrador"] = bool(str(_nota or "").strip()) or edicion._con_ediciones(_klin)
 
     # Vista previa de totales
     _lineas, _sin_concepto = [], 0
@@ -898,6 +943,11 @@ def _nueva_factura(grupo):
         pnom = "" if pd.isna(r.get("Project")) else str(r.get("Project"))
         _lineas.append({"concepto": con, "importe": imp,
                         "proyecto_id": _pid_by_lbl.get(pnom, "")})
+    with _hueco:
+        for _n in _notas:
+            _tx = _n if isinstance(_n, str) else _texto_adelanto(_n, _lineas)
+            if _tx:
+                st.markdown(_tx)
     _sub = round(sum(l["importe"] for l in _lineas), 2)
     _impv = round(_sub * _imp / 100.0, 2)
     # ⚠️ `theme.dinero` escapa el `$`: con dos importes en la misma línea Streamlit

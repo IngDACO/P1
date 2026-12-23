@@ -483,6 +483,14 @@ def _track_history(cur):
 def anotar_pantalla():
     """v755 · Al final de cada pasada completa (app.py, tras el contenido): apunta la pantalla para «←» y «→»."""
     _track_history(st.session_state.get("_admin_sec", ""))
+    # v782 · B6 (Codex Y13, V15, AF16, AS17): y en qué pestaña de la obra se estaba. Volver de Finance caía siempre en Status
+    if st.session_state.get("_admin_open_proj") and st.session_state.get("cpxseg_prj_sec"):
+        _pest = st.session_state.setdefault("_nav_pestana", {})
+        _p = _compacta(_pantalla())
+        _pest.pop(_p, None)
+        _pest[_p] = st.session_state["cpxseg_prj_sec"]
+        for _v in list(_pest)[:-30]:
+            _pest.pop(_v)
 
 
 def _cambia_ahora() -> bool:
@@ -545,6 +553,9 @@ def _ir_a_pantalla(e):
     """v755 · Vuelve a una pantalla del historial TAL CUAL: su sección, su sub-pestaña y lo que tenía abierto."""
     sec, sub, ab = _completa(e)
     _poner_abiertos(dict(ab))
+    _pest = (st.session_state.get("_nav_pestana") or {}).get(_compacta(e))
+    if _pest and dict(ab).get("_admin_open_proj"):
+        st.session_state["_prj_sec_pending"] = _pest                # v782 · B6
     st.session_state["_nav_back"] = True       # que _track_history no lo re-apile
     navegar(sec, sub)
 
@@ -1157,6 +1168,8 @@ def buscar(q: str, grupo) -> list:
     if len(qn) < 2 and _doc is None:     # con 1 letra todo coincide: no es útil
         return []
     out = []
+    from core import busqueda
+
     def _rank(*campos) -> int:
         """0 = ID exacto · 1 = empieza por · 2 = contiene · None = no coincide."""
         if len(qn) < 2:
@@ -1170,7 +1183,7 @@ def buscar(q: str, grupo) -> list:
                 return 0
             if cn.startswith(qn):
                 mejor = 1 if mejor is None else min(mejor, 1)
-            elif qn in cn:
+            elif busqueda.contiene(qn, cn):         # v782 · B17: las palabras en cualquier orden, como en las demás listas
                 mejor = 2 if mejor is None else min(mejor, 2)
         return mejor
 
@@ -1259,6 +1272,24 @@ def buscar(q: str, grupo) -> list:
 
     out += _en_la_biblioteca(_rank)
 
+    # v782 · B4 (Codex U10, AA10): las tareas de To-do SIN hacer, por su texto; abren la obra en To-do
+    if _rol() == "administrator":
+        try:
+            from core import admin_digest as _AD, projects as P, tareas as _TA
+            _nomu, _obras = _AD.nombres_usuarios(), {str(p.get("ID", "")): str(p.get("Name", "")) for p in P.list_projects(
+                grupo, incluir_archivados=True, incluir_internos=True)}
+            for _ta in _TA.del_grupo(grupo):
+                r = _rank(_ta.get("ID"), _ta.get("Text"))
+                if r is None:
+                    continue
+                _para = _TA.para_de(_ta)
+                out.append({"tipo": "tarea", "icono": ":material/checklist:", "orden": r, "titulo": str(_ta.get("Text", ""))[:90],
+                            "pie": " · ".join(x for x in [t("To-do"), _obras.get(str(_ta.get("ProjectID", "")), str(_ta.get("ProjectID", ""))),
+                                                          t("for the office") if _para == _TA.OFICINA else _nomu.get(_para, _para)] if x),
+                            "id": str(_ta.get("ProjectID", "")), "uid": str(_ta.get("ID", ""))})
+        except Exception as e:
+            logger.warning("buscar: tareas falló: %s", e)
+
     # ⚠️ v667 · activos, facturas y cotizaciones (ciclo 1: «ACT-0005» no daba nada). Solo la oficina: el
     # propietario no tiene Inventory ni Finance. Lecturas ya cacheadas por sus pantallas.
     if _rol() == "administrator":
@@ -1317,7 +1348,7 @@ def buscar(q: str, grupo) -> list:
         except Exception as e:
             logger.warning("buscar: cotizaciones falló: %s", e)
 
-    _peso = {"proyecto": 0, "persona": 1, "trabajo": 2, "biblioteca": 3, "activo": 4, "factura": 5, "cotizacion": 6}
+    _peso = {"proyecto": 0, "persona": 1, "trabajo": 2, "biblioteca": 3, "activo": 4, "factura": 5, "cotizacion": 6, "tarea": 7}
     out.sort(key=lambda x: (x["orden"], _peso.get(x["tipo"], 9), _norm_busq(x["titulo"])))
     return out
 
@@ -1331,6 +1362,10 @@ def _abrir_resultado(res: dict):
     elif res["tipo"] == "persona":
         st.session_state["gp_fichasel"] = f"{res['nombre']} ({res['id']})"
         navegar("planificacion", "👷 Usuarios")
+    elif res["tipo"] == "tarea":                      # v782 · B4
+        st.session_state["_admin_open_proj"] = res["id"]
+        st.session_state["_prj_sec_pending"] = "✅ Tareas"
+        navegar("proyectos", "📊 Proyectos")
     elif res["tipo"] == "biblioteca":
         # v472 · la biblioteca no tiene sub-pestañas: se abre la ficha directamente.
         st.session_state["_lib_open"] = res["id"]

@@ -16,6 +16,12 @@ from core.maps import literal_md
 from core.num import dmy as _dmy
 from core.num import num as _num
 
+
+def _pc(x) -> str:
+    """Un porcentaje con un decimal, o con dos si los tiene (v782 · B14, AF09 de Codex: 33,33 % y 33,34 % salían «33.3%»)."""
+    x = float(x or 0)
+    return f"{x:.1f}" if abs(x - round(x, 1)) < 0.005 else f"{x:.2f}"
+
 logger = logging.getLogger(__name__)
 
 
@@ -216,9 +222,9 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
                 st.markdown(
                     t("Progress **{p}%** → work done {h} · already claimed {a} · "
                       "**this claim {b}** − deposit {dp} − retention {r} ({rp}%) = **net {n}**",
-                      p=("%.1f" % dv["pct"]), h=_dinero(dv["hecho"]), a=_dinero(dv["antes"]),
+                      p=(_pc(dv["pct"])), h=_dinero(dv["hecho"]), a=_dinero(dv["antes"]),
                       b=_dinero(dv["bruto"]), dp=_dinero(dv["menos_deposito"]), r=_dinero(dv["retencion"]),
-                      rp=("%.1f" % dv["retencion_pct"]), n=_dinero(dv["neto"])))
+                      rp=(_pc(dv["retencion_pct"])), n=_dinero(dv["neto"])))
                 _dpi = dv.get("deposito") or {}
                 st.caption(t("The deposit ({x}, invoice No. {n}) is recovered in step with progress: {r} of it so far, "
                              "all of it at 100%.", x=_dinero(_dpi.get("deposito", 0)),
@@ -228,18 +234,18 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
                 st.markdown(
                     t("Progress **{p}%** → work done {h} · already claimed {a} · "
                       "**this claim {b}** + deposit added back {dp} − retention {r} ({rp}%) = **net {n}**",
-                      p=("%.1f" % dv["pct"]), h=_dinero(dv["hecho"]), a=_dinero(dv["antes"]),
+                      p=(_pc(dv["pct"])), h=_dinero(dv["hecho"]), a=_dinero(dv["antes"]),
                       b=_dinero(dv["bruto"]), dp=_dinero(-dv["menos_deposito"]), r=_dinero(dv["retencion"]),
-                      rp=("%.1f" % dv["retencion_pct"]), n=_dinero(dv["neto"])))
+                      rp=(_pc(dv["retencion_pct"])), n=_dinero(dv["neto"])))
                 st.caption(t("Earlier claims took off {x} of a deposit whose invoice is no longer there: this claim adds "
                              "it back.", x=_dinero(-dv["menos_deposito"])))
             else:
                 st.markdown(
                     t("Progress **{p}%** → work done {h} · already claimed {a} · "
                       "**this claim {b}** − retention {r} ({rp}%) = **net {n}**",
-                      p=("%.1f" % dv["pct"]), h=_dinero(dv["hecho"]), a=_dinero(dv["antes"]),
+                      p=(_pc(dv["pct"])), h=_dinero(dv["hecho"]), a=_dinero(dv["antes"]),
                       b=_dinero(dv["bruto"]), r=_dinero(dv["retencion"]),
-                      rp=("%.1f" % dv["retencion_pct"]), n=_dinero(dv["neto"])))
+                      rp=(_pc(dv["retencion_pct"])), n=_dinero(dv["neto"])))
             st.caption(t(":material/receipt_long: Issuing the claim issues its tax invoice too: it counts as invoiced "
                          "and to collect, and goes to Xero like any other invoice."))
             # ⚠️ v670 · certificar MÁS de lo hecho se dice (H13: el 10 % con la obra al 0 % no avisaba de nada)
@@ -247,7 +253,7 @@ def render(pid, grupo, prj, editable=True, key_prefix="clm"):
                 _adel = round(min(dv["bruto"], dv["valor"] * (_pct - float(d["pct"])) / 100.0), 2)
                 st.warning(t(":material/warning: This claims **{p}%** with the project at **{r}%**: {x} of it is work "
                              "not done yet — it would be claimed in advance.",
-                             p=("%.1f" % _pct), r=("%.1f" % float(d["pct"])), x=_dinero(_adel)))
+                             p=_pc(_pct), r=_pc(d["pct"]), x=_dinero(_adel)))
             # v702 · D3: el depósito ya se resta; solo se avisa de lo facturado por Invoices que NO es depósito ni
             # certificación (una factura normal de trabajo: la certificación no sabe qué cobraba)
             _otras = _num((dv.get("deposito") or {}).get("otras"))

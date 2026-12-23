@@ -85,6 +85,21 @@ def selector_proyecto(key: str, ayuda: str = "", usa=None) -> tuple:
     return prj, datos
 
 
+def _obra_delante(rol, auth, opciones) -> str:
+    """v782 · B8 (V01 de Codex): la opción de la obra que se tenía delante: la abierta en Projects (oficina) o la del tablero de hoy
+    (campo). "" si ninguna está entre las que ofrece la herramienta."""
+    if rol == "field":
+        try:
+            from core import roster
+            ids = [str(a.get("proyecto_id") or "") for a in roster.asignaciones_dia(auth.get("grupo", ""), auth.get("usuario", ""))
+                   if not a.get("es_estado")]
+        except Exception:
+            ids = []
+    else:
+        ids = [str(st.session_state.get("_admin_open_proj") or "")]
+    return next((o for i in ids if i for o in opciones if o.endswith(f"({i})")), "")
+
+
 def _selector_proyecto(key: str, ayuda: str = "", usa=None) -> tuple:
     if not P.is_configured():
         return None, {}
@@ -114,6 +129,8 @@ def _selector_proyecto(key: str, ayuda: str = "", usa=None) -> tuple:
         else:
             idmap = {f"{p.get('Name')} ({p.get('ID')})": p for p in suyas}
             opciones = [SIN_PROYECTO] + list(idmap)
+            if f"pl_prj_{key}" not in st.session_state:
+                st.session_state[f"pl_prj_{key}"] = _obra_delante(rol, auth, opciones) or SIN_PROYECTO
             prj = idmap.get(st.selectbox(t("Project"), opciones, key=f"pl_prj_{key}",
                                          help=ayuda or t("Your open installation projects. The tool "
                                                          "uses the drawing data stored on the "
@@ -135,6 +152,8 @@ def _selector_proyecto(key: str, ayuda: str = "", usa=None) -> tuple:
     # completado. La que ya estuviera elegida se queda, aunque hoy no entre.
     _ya = st.session_state.get(f"pl_prj_{key}")
     opciones = [SIN_PROYECTO] + [k for k, p in idmap.items() if es_de_herramientas(p) or k == _ya]
+    if _ya is None:
+        st.session_state[f"pl_prj_{key}"] = _obra_delante(rol, auth, opciones) or SIN_PROYECTO
     sel = st.selectbox(t("Project"), opciones, key=f"pl_prj_{key}",
                        help=ayuda or t("Installation projects still open. The tool uses the drawing "
                                        "data stored on the project."))

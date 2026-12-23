@@ -394,6 +394,9 @@ def render_plumb_tab():
           ("rw", "RW", cota(r0['rw'], 1), t("front wall → template")),
           ("d1", "d1", cota(r0['d1'], 1), t("template → plumb C1")),
           ("d2", "d2", cota(r0['d2'], 1), t("template → plumb C2"))]
+    if float(r0["rw"]) < 0:                 # v782 · B33 (BH17, BHL05 de Codex): qué quiere decir el signo
+        st.info(t(":material/info: **RW is negative**: the template is longer than the distance from the front wall to the plumb lines, "
+                  "so its end (P) is {x} mm past the front wall, towards the landing.", x=cota(abs(float(r0["rw"])), 1)))
     st.markdown(T.por_fila("cpx_plb_kpis", 5), unsafe_allow_html=True)
     with st.container(key="cpx_plb_kpis"):
         for _col, (_s, _l, _v, _pie) in zip(st.columns(len(_K)), _K):

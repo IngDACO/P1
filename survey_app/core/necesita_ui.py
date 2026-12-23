@@ -531,7 +531,7 @@ def _p_jobs_hechos(c, grupo, k, **_):
         _pedir(a="cerrar_job", id=jid)
     if b.button(t("Open"), key=f"{k}_ver", width="stretch"):
         OU._ir("proyectos", "🧰 Trabajos", _job_open=jid)
-    if _aisl:
+    if _aisl and not J.sin_cargo(c):
         st.caption(t("It has no price yet: set it in the job to invoice it."))
 
 

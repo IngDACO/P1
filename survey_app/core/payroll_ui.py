@@ -23,6 +23,7 @@ from core import flash          # v365: mensajes que sobreviven al st.rerun()
 from core.maps import literal_md
 from core.num import num as _num, dmy as _dmy, parse_date as _pdt
 from core import tabla
+from core import ui_common as ui
 import logging
 logger = logging.getLogger(__name__)
 
@@ -232,6 +233,7 @@ def render_nominas(grupo):
     _filt = st.radio(t("Filter"), list(_FILTROS), format_func=lambda o: t(_FILTROS[o][1]),
                      horizontal=True, key="cpxseg_nom_filt", label_visibility="collapsed",
                      persist_state="session")
+    ui.cifras_del_total((_filt or "Todas") != "Todas")
     _entran = _FILTROS.get(_filt or "Todas", (None, ""))[0]
     # Hoy son 5 filas del mismo periodo; en un año son 60 y la tabla deja de servir.
     # ⚠️ v574 · la opción «todos» es un ID interno (verif_v436: no se compara con un

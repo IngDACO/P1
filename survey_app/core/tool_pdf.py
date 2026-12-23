@@ -82,6 +82,21 @@ def _tabla(filas, ss, W, anchos=None):
     return t
 
 
+def _alto(flujo, W) -> float:
+    """Lo que ocupa una lista de elementos, por arriba. `KeepTogether` no lo dice (pide partirse): se suma lo que lleva dentro."""
+    h = 0.0
+    for f in flujo:
+        if isinstance(f, KeepTogether):
+            h += _alto(f._content, W)
+        elif not isinstance(f, CondPageBreak):
+            h += f.wrap(W, 1e5)[1] + f.getSpaceBefore() + f.getSpaceAfter()
+    return h
+
+
+# Hasta dónde se encoge el dibujo para que todo quepa en una hoja: por debajo, sus cotas ya no se leen bien
+_ENCOGE_MIN = 0.6
+
+
 def tool_pdf(titulo: str, meta: dict = None, svgs: list = None,
              tablas: list = None, notas: list = None,
              ancho_svg: float = 0.92, siglas: list = None) -> bytes | None:
@@ -120,10 +135,12 @@ def tool_pdf(titulo: str, meta: dict = None, svgs: list = None,
         ]))
         story += [t, Spacer(1, 12)]
 
+    _dib = None
     for item in (svgs or []):
         svg, rel = item if isinstance(item, (tuple, list)) else (item, ancho_svg)
         d = _svg_flowable(svg, W * rel)
         if d is not None:
+            _dib = d
             story += [d, Spacer(1, 10)]
 
     for sub, filas in (tablas or []):
@@ -149,6 +166,14 @@ def tool_pdf(titulo: str, meta: dict = None, svgs: list = None,
         _ta = _tabla([{_doc("Abbreviation"): s, _doc("Meaning"): n} for s, n in _abr], ss, W, anchos=(0.24, 0.76))
         story += [Spacer(1, 10), KeepTogether([Paragraph(f"<b>{_doc('Abbreviations')}</b>", ss["TCell"]),
                                                Spacer(1, 4), _ta])]
+
+    # v782 · B24 (AZ20 de Codex): con UN ascensor el dibujo es alto y estrecho, se llevaba al ancho de la hoja y mandaba la tabla a la
+    # segunda; con tres cabía todo en una. Si encogiéndolo un poco cabe, se encoge.
+    if _dib is not None and len(svgs) == 1:
+        k = (doc.height - 14 - (_alto(story, W) - _dib.height)) / _dib.height          # 14 = el margen del marco (6 + 6) y un respiro
+        if _ENCOGE_MIN <= k < 1:
+            _dib.width, _dib.height = _dib.width * k, _dib.height * k
+            _dib.scale(k, k)
 
     try:
         doc.build(story)

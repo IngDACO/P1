@@ -21,6 +21,7 @@ from core import tenant
 from core import theme as T
 from core.num import num as _num
 from core import tabla
+from core.maps import literal_md
 from core import ui_common as ui
 
 
@@ -105,8 +106,9 @@ def render_catalogo(grupo):
     if _tp in _FILT:
         st.session_state["cpxseg_cat_tipo"] = _tp
     _c1, _c2 = st.columns([3, 2])
+    # v782 · B6 (BE13 de Codex) · recordada al volver de una ficha, como en Contacts, Inventory y Library
     _q = _c1.text_input(t("Search"), key="cat_q", placeholder=t("name, category…"),
-                        label_visibility="collapsed")
+                        label_visibility="collapsed", persist_state="session")
     # v582 · recordado al volver (como el de Quotes y el de Invoices)
     _tipo = _c2.radio(t("Type"), list(_FILT), format_func=lambda o: t(_FILT[o]),
                       horizontal=True, key="cpxseg_cat_tipo", label_visibility="collapsed",
@@ -374,10 +376,18 @@ def _detalle(grupo, cid):
         if st.form_submit_button(t(":material/save: Save changes"), width="stretch"):
             campos.update({"Name": nombre, "Category": categoria, "Description": desc,
                            "Type": tipo, "QtyRule": regla})
-            ok, msg = CAT.actualizar(cid, campos)
-            (flash.exito if ok else st.error)(msg)
-            if ok:
-                st.rerun()
+            # v782 · B30 (BEL02 de Codex): con el nombre de OTRO, se avisa antes, como en el alta (se puede repetir: la identidad es el ID)
+            _dups = CAT.homonimos(grupo, nombre, cid) if _nnorm(nombre) != _nnorm(it.get("Name", "")) else []
+            if _dups and st.session_state.get("_cat_ed_dup") != (str(cid), _nnorm(nombre)):
+                st.session_state["_cat_ed_dup"] = (str(cid), _nnorm(nombre))
+                st.warning(t(":material/warning: There is already an item called «{n}»: {x}. Save again to keep the same name on both.",
+                             n=literal_md(str(nombre).strip()), x=", ".join(str(d.get("ID", "")) for d in _dups[:3])))
+            else:
+                st.session_state.pop("_cat_ed_dup", None)
+                ok, msg = CAT.actualizar(cid, campos)
+                (flash.exito if ok else st.error)(msg)
+                if ok:
+                    st.rerun()
 
     st.caption(t("Changing the cost **does not alter** quotes already issued: each line keeps its own copy of the agreed price."))
     _usos(grupo, cid)

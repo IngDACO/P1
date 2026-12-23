@@ -392,6 +392,8 @@ def _boton_pdf(d, clave, etiqueta=None):
                        data=lambda: drive_store.download(_did),
                        file_name=d.get("archivo") or f"{d.get('id')}.pdf", mime="application/pdf",
                        key=clave, on_click="ignore")
+    # v782 · B29 (BC20 de Codex): se baja de Drive al tocar, y con poca señal parecía que el botón no hacía nada (12 s)
+    st.caption(t("It is fetched when you tap: with a weak signal it takes a few seconds to start."))
 
 
 def _sin_pdf(d, clave, modulo, grupo, pdf=None) -> None:
@@ -812,6 +814,29 @@ def render_prestart_tab():
     _historial(pid)
 
 
+def _acta(d, titulo, pid, abierta=False):
+    """Un Pre-Start del historial, plegado (o abierto: el que pide la cifra «Latest»). La clave cambia con `abierta`: Streamlit
+    recuerda si se plegó y `expanded` solo manda al nacer."""
+    with st.expander(titulo, expanded=abierta, key=f"exp_ps_hist_{d['id']}_{abierta}"):
+        if d["asistentes"]:
+            st.markdown(f"**:material/engineering: {t('Attendees')}:** "
+                        + " · ".join(literal_md(a) for a in d["asistentes"]))
+        st.markdown(t("**Checks:**"))
+        for c in d["checks"]:
+            _e = {"YES": ":green[:material/check_circle:]", "NO": ":red[:material/cancel:]", "N/A": ":gray[:material/crop_square:]"}.get(c["estado"], ":gray[:material/help:]")
+            st.markdown(f"{_e} {t(c['label'])}  ·  _{c['estado']}_")
+        # ⚠️ v623 · Lo escrito va escapado: un «*» o un «$» salía en cursiva o como fórmula
+        if d["near_miss"]:
+            st.error(t(":material/cancel: **Near miss / hazard:** ")
+                     + (literal_md(d["near_miss_desc"]) or t("(no description)")))
+        if str(d["act_notes"]).strip():
+            st.caption(t(":material/description: Activities: ") + literal_md(d["act_notes"]))
+        if str(d["gen_notes"]).strip():
+            st.caption(t(":material/description: General notes: ") + literal_md(d["gen_notes"]))
+        _boton_pdf(d, f"ps_hdl_{d['id']}")
+        _sin_pdf(d, f"ps_h_{d['id']}", PS, str((P.get_project(pid) or {}).get("Group", "")))
+
+
 def _historial(pid):
     prev = [PS.leer(r) for r in PS.list_prestarts(pid)]
     st.markdown("---")
@@ -835,6 +860,9 @@ def _historial(pid):
         for _col, (_s, _l, _v) in zip(st.columns(len(_K)), _K):
             if _col.button(f"{_l}\n\n{_v}", key=f"cpxkpi_ps_{_s}", width="stretch"):
                 st.session_state[_fk] = _s
+                # v782 · B29 (BC06 de Codex): «Latest» abre el acta; solo enseñaba la lista plegada
+                st.session_state[f"_ps_abrir_{pid}"] = str(prev[0].get("id", "")) if _s == "ult" else ""
+                st.session_state["_bajar_cpx_ps_ult"] = _s == "ult"
     _f = st.session_state.get(_fk, "todas")
     _lista = ([d for d in prev if d["near_miss"]] if _f == "nm" else
               [d for d in prev if d["n_no"]] if _f == "no" else prev)
@@ -852,24 +880,13 @@ def _historial(pid):
                                             .replace("{n}", str(d["n_no"])))
         _tit = (f"{_flag}  {_dmy(d['fecha'])} · {literal_md(d['facilitador'] or '—')}"
                 + (f"  ·  :orange[:material/warning:] {', '.join(_res)}" if _res else t("  ·  all OK")))
-        with st.expander(_tit, key=f"exp_ps_hist_{d['id']}"):
-            if d["asistentes"]:
-                st.markdown(f"**:material/engineering: {t('Attendees')}:** "
-                            + " · ".join(literal_md(a) for a in d["asistentes"]))
-            st.markdown(t("**Checks:**"))
-            for c in d["checks"]:
-                _e = {"YES": ":green[:material/check_circle:]", "NO": ":red[:material/cancel:]", "N/A": ":gray[:material/crop_square:]"}.get(c["estado"], ":gray[:material/help:]")
-                st.markdown(f"{_e} {t(c['label'])}  ·  _{c['estado']}_")
-            # ⚠️ v623 · Lo escrito va escapado: un «*» o un «$» salía en cursiva o como fórmula
-            if d["near_miss"]:
-                st.error(t(":material/cancel: **Near miss / hazard:** ")
-                         + (literal_md(d["near_miss_desc"]) or t("(no description)")))
-            if str(d["act_notes"]).strip():
-                st.caption(t(":material/description: Activities: ") + literal_md(d["act_notes"]))
-            if str(d["gen_notes"]).strip():
-                st.caption(t(":material/description: General notes: ") + literal_md(d["gen_notes"]))
-            _boton_pdf(d, f"ps_hdl_{d['id']}")
-            _sin_pdf(d, f"ps_h_{d['id']}", PS, str((P.get_project(pid) or {}).get("Group", "")))
+        if st.session_state.get(f"_ps_abrir_{pid}") == str(d["id"]):
+            from core import projects_ui as _PU
+            with st.container(key="cpx_ps_ult"):
+                _PU._bajar_a("cpx_ps_ult", "_bajar_cpx_ps_ult")
+                _acta(d, _tit, pid, True)
+        else:
+            _acta(d, _tit, pid)
     if len(_lista) > len(_vis):
         if st.button(t("Show the {n} older ones", n=len(_lista) - len(_vis)), key=f"ps_hist_mas_{pid}"):
             st.session_state[_tk] = True

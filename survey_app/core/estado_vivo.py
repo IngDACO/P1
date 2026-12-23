@@ -129,9 +129,15 @@ _RESPETAR = "_ev_respetar_"     # + herramienta → la próxima vez que se pinte
 _CAMBIO = "_ev_cambio_"         # + herramienta → pasó de una obra REAL a otra (v542)
 
 
+# v782 · B29 (BC12 de Codex): lo ESCRITO en un Pre-Start a medias. Cambiar de obra (o de sección) y volver borraba la nota y la
+# ubicación. La clave lleva la obra y su generación (`<PRJ>_<n>`), así que no pasa de una a otra. Las respuestas y las firmas no se
+# guardan aquí: se contestan y se firman leyendo (v158).
+BORRADORES = ("ps_loc_", "ps_fac_", "ps_act_", "ps_nmdesc_", "ps_gen_")
+
+
 def es_entrada(clave) -> bool:
     k = str(clave)
-    return k in CLAVES or k.startswith(PREFIJOS)
+    return k in CLAVES or k.startswith(PREFIJOS + BORRADORES)
 
 
 def de_herramienta(herramienta, clave) -> bool:

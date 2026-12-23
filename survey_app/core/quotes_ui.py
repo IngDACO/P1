@@ -133,7 +133,10 @@ def render_cotizaciones(grupo):
     st.markdown(T.por_fila("cpx_cot_kpis", 4), unsafe_allow_html=True)
     with st.container(key="cpx_cot_kpis"):
         for _col, (_s, _l, _v, _pie, _fl) in zip(st.columns(len(_K)), _K):
-            if _col.button(f"{_l}\n\n{_v}\n\n{_pie}", key=f"cpxkpi_cot_{_s}", width="stretch"):
+            # v782 · B5 (U19 de Codex): la cifra va sin céntimos; el importe exacto, al pasar por encima
+            _ex = {"calle": r["en_calle"], "gan": r["ganado"]}.get(_s)
+            if _col.button(f"{_l}\n\n{_v}\n\n{_pie}", key=f"cpxkpi_cot_{_s}", width="stretch",
+                           help=t("Exactly {x}. Shows them in the list.", x=T.dinero(_ex)) if _ex is not None else None):
                 st.session_state["_cot_filt_pending"] = _fl
                 st.session_state["_cot_bajar"] = True
                 st.rerun()
@@ -245,6 +248,10 @@ def _editor_lineas(grupo, key: str, lineas: list) -> list:
         lineas = list(lineas)
         for cid in _sel:
             if cid in _ya:
+                # v782 · B19 (AX13 de Codex): no se añade dos veces, y se dice
+                _hay = next(l for l in lineas if l.get("catalogo_id") == cid)
+                flash.info(t("«{x}» is already on the quote, with quantity {n}: change it in the table.",
+                             x=literal_md(str(_hay.get("concepto", ""))), n=f"{_num(_hay.get('cantidad')):g}"))
                 continue
             lineas.append(Q.linea_de(CAT.get_item(cid), 1, _m))
         # ⚠️ v580 · lo añadido se GUARDA donde quien llama lo lee (`<key>_lineas`): en un
@@ -255,6 +262,20 @@ def _editor_lineas(grupo, key: str, lineas: list) -> list:
         st.session_state[f"{key}_edgen"] = st.session_state.get(f"{key}_edgen", 0) + 1
         st.rerun()
 
+    # v782 · B19 (AO20 de Codex): lo quitado se puede devolver a su sitio
+    if f"{key}_lineas" not in st.session_state:                # guardada o descartada: ya no hay nada que deshacer
+        st.session_state.pop(f"{key}_quitada", None)
+    _quit = st.session_state.get(f"{key}_quitada")
+    if _quit:
+        _q1, _q2 = st.columns([3, 1], vertical_alignment="center")
+        _q1.caption(t("«{x}» was removed from the quote.", x=literal_md(str(_quit["linea"].get("concepto", "")))))
+        if _q2.button(t(":material/undo: Undo"), key=f"{key}_deshacer", width="stretch"):
+            lineas = list(lineas)
+            lineas.insert(min(_quit["en"], len(lineas)), _quit["linea"])
+            st.session_state.pop(f"{key}_quitada", None)
+            st.session_state[f"{key}_lineas"] = lineas
+            st.session_state[f"{key}_edgen"] = st.session_state.get(f"{key}_edgen", 0) + 1
+            st.rerun()
     if not lineas:
         st.caption(t("No lines yet."))
         return lineas
@@ -299,6 +320,9 @@ def _editor_lineas(grupo, key: str, lineas: list) -> list:
     _cambio_cant = False
     for i, l in enumerate(lineas):
         if i >= len(ed) or bool(ed.iloc[i]["Quitar"]):
+            if i < len(ed):
+                st.session_state[f"{key}_quitada"] = {"linea": dict(l), "en": i}
+                _cambio_cant = True
             continue
         # ⚠️ v773 · XER-02: con cantidad 0 (la que el plano no dice, o la celda vaciada) la línea se QUEDA: se descartaba en
         # la misma pasada que la pintaba, y la cotización salía sin las puertas. Solo la quita «Remove».
@@ -422,7 +446,7 @@ def _desde_plano(grupo):
         st.rerun()
 
 
-_CLAVES_NUEVA = ("_cot_nueva", "new_lineas", "new_plano", "cot_new_cli", "cot_new_cli_nom", "cot_new_cli_cto",
+_CLAVES_NUEVA = ("_cot_nueva", "new_lineas", "new_quitada", "new_plano", "cot_new_cli", "cot_new_cli_nom", "cot_new_cli_cto",
                  "cot_new_cli_tel", "cot_new_cli_mail", "_cot_borrador")
 # v764 · la nota y el impuesto NO van en esta lista (v583): tras «Cancel» el alta no se pinta y Streamlit los borra
 # solo; lo que hay que tirar es su RESPALDO, `_cot_borrador` (romper_v764 lo comprobó: quitarlos no cambiaba nada).

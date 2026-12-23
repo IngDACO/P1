@@ -753,4 +753,18 @@ def _nuevo_cliente_form(grupo):
                 st.session_state["_cli_open"] = msg          # v602 · por su ID
                 st.rerun()
             else:
-                st.error(msg)
+                # v782 · B17 (AK16 de Codex): si el que ya existe está archivado, se dice y se ofrece recuperarlo
+                st.session_state["_cli_new_arch"] = (C.archivado_igual(grupo, _nom), str(_nom))
+                if not st.session_state["_cli_new_arch"][0]:
+                    st.error(msg)
+        _ar, _ar_nom = st.session_state.get("_cli_new_arch") or ("", "")
+        if _ar:
+            st.warning(t("«{x}» already exists, archived. Restore it instead of creating another.", x=maps.literal_md(_ar_nom)))
+            if st.button(t(":material/restore: Restore this record"), key="cli_new_restaurar"):
+                ok, msg = C.set_activo(_ar, True)
+                st.session_state.pop("_cli_new_arch", None)
+                if ok:
+                    st.session_state["_cli_new_gen"] = _g + 1
+                    st.session_state["_cli_open"] = _ar
+                (flash.exito if ok else flash.error)(msg)
+                st.rerun()

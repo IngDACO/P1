@@ -50,7 +50,7 @@ import streamlit as st
 
 from core import clock, timeclock
 from core.num import col_letter as _col_letter
-from core.num import num as _num
+from core.num import num as _num, pct as _pct_txt
 
 from core.i18n import t
 from core.fallos import LecturaFallida
@@ -732,7 +732,7 @@ def puede_liberar(pid, prj=None) -> tuple:
         return True, t("The project was cancelled: the retention still held can be claimed back.")
     if _av < 100:
         return False, t("Retention is released once the project is complete; this one is "
-                        "at {pct}%.", pct=round(_av, 1))
+                        "at {pct}%.", pct=_pct_txt(_av))
     return True, t("{amount} of retention is still held.", amount=_dinero(_p))          # v672 · H14
 
 

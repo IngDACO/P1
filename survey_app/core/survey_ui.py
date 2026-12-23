@@ -1497,6 +1497,9 @@ def render_survey_tab(_ROL, _GRUPO):
                                  help=t("Ticked, the Excel file's drawing parameters and configuration "
                                         "replace the ones on screen. Unticked, only the measurement "
                                         "matrix is imported."))
+        # v782 · B23 (AV05 de Codex): marcarlo DESPUÉS de cargar el archivo no hacía nada, sin decirlo
+        if uploaded_excel is not None and _imp_todo and st.session_state.get("last_excel_id") and not st.session_state.get("_xls_todo", True):
+            sc2.info(t("The file is already loaded without its parameters. Press «Import the Excel again» to bring them too."))
         # v761 · A8 (Codex Z12): solo con un archivo en el cargador (salía con el cargador vacío y no hacía nada)
         if (uploaded_excel is not None and st.session_state.get("last_excel_id")
                 and sc2.button(t(":material/refresh: Import the Excel again"), key="btn_reimport_xls")):
@@ -1524,6 +1527,7 @@ def render_survey_tab(_ROL, _GRUPO):
                     "todo": bool(_imp_todo),
                 }
                 st.session_state["last_excel_id"] = _xls_id
+                st.session_state["_xls_todo"] = bool(_imp_todo)
                 st.rerun()
             except Exception as e:
                 st.session_state["last_excel_id"] = _xls_id   # no reintentar en bucle
