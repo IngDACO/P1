@@ -2754,7 +2754,9 @@ def _diagnostico(ps: dict) -> dict:
         # v505: el nº de Orden viaja para poder casar con las ordenes de compra que
         # esperan a esta actividad. Por ORDEN y no por nombre: el nombre se edita.
         _or = a.get("orden")
-        if a["inicio"] < hoy <= fin and pct < 100:
+        # ⚠️ v772 · INI-02: una a 0 % sigue siendo «debía haber empezado» cuando su ventana ya pasó entera. Desaparecía de aquí, y una
+        # obra sin empezar y fuera de fecha decía «Last steps» en verde
+        if a["inicio"] < hoy and pct < 100 and (pct <= 0 or hoy <= fin):
             tocaban.append({"nombre": a["nombre"], "avance": pct, "owner": _ow,
                             "orden": _or, "desde": f_i, "dur": a["duracion"]})
         if 0 < pct < 100:
@@ -2770,7 +2772,8 @@ def _diagnostico(ps: dict) -> dict:
 
     # Sin arrancar y ya tocaba: es LA causa del retraso, no un detalle
     paradas = [x for x in tocaban if x["avance"] <= 0]
-    return {"ritmo_real": ritmo_real, "ritmo_nec": ritmo_nec, "factor": factor,
+    hoy_empieza = [a["nombre"] for i, a in enumerate(acts) if a["inicio"] == hoy and (float(av[i]) if i < len(av) else 0.0) <= 0]
+    return {"hoy_empieza": hoy_empieza, "ritmo_real": ritmo_real, "ritmo_nec": ritmo_nec, "factor": factor,
             "dias_rest": dias_rest, "tocaban": tocaban, "paradas": paradas,
             "en_curso": en_curso, "arrastradas": [x for x in en_curso if x["tarde"]],
             "proximo": proximo, "ev": ev, "pv": proj.get("pv", 0.0)}
@@ -4276,7 +4279,8 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                 disabled=["Avance %"],
                 column_config=tabla.cfg(None, {
                     "Orden": st.column_config.NumberColumn(t("Order"), min_value=1, step=1,
-                                                           help=t("Change the number to reorder")),
+                                                           help=t("Change the number to reorder: it goes to that place and "
+                                                                  "the others move to make room")),
                     "Días":  st.column_config.NumberColumn(t("Days"), min_value=1, step=1),
                     "Peso":  st.column_config.NumberColumn(t("Weight"), min_value=0.0, step=1.0,
                                                            help=t("Relative weight (the % is worked out proportionally)")),
@@ -4416,15 +4420,20 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                             st.rerun()
             if acts:
                 st.markdown(t("**:material/delete: Delete activity**"))
-                _dmap = {f"{int(P._num(a.get('Order')))} · {a.get('Name')}": a.get("Order")
+                _dmap = {f"{int(P._num(a.get('Order')))} · {a.get('Name')}": (a.get("Order"), str(a.get("Name", "")))
                          for a in acts}
                 _orden = ui.elegir(t("Activity to delete"), _dmap, key=f"delact_{pid}",
                                    vacio=t("— none —"))
                 if _orden is not None:
+                    # v772 · PRA-01: una ETAPA del plan se puede borrar, pero lo que el campo marque en ella ya no se podrá guardar
+                    from core import stage_progress as _SPd
+                    if _orden[1].strip() in {e["nombre"] for e in _SPd.plan_de_obra(prj)}:
+                        st.warning(t(":material/warning: It is a stage of this project's plan: without it, what the crew ticks in "
+                                     "that stage cannot be saved."))
                     _ok_del = ui.confirmar_borrado(f"delactok_{pid}",
                                                    t("I confirm I want to delete this activity"))
                     if st.button(t("Delete"), key=f"delactb_{pid}", disabled=not _ok_del):
-                        ok, msg = P.delete_activity(pid, _orden)
+                        ok, msg = P.delete_activity(pid, *_orden)
                         (flash.exito if ok else st.error)(msg)
                         if ok:
                             _aviso_cambio("An activity was removed from the schedule.")
@@ -4657,6 +4666,9 @@ def _dashboard_agrupacion(ag, grupo):
             + "  " + t("That is where reinforcing pays off most."))
     if proj.get("sin_datos"):
         st.caption(t("No schedule to project from: {x}").replace("{x}", ", ".join(proj["sin_datos"])))
+    if proj.get("canceladas"):                    # v772 · PRB-07
+        st.caption(t(":material/block: Cancelled, not counted in the progress or the date: {x}",
+                     x=", ".join(maps.literal_md(x) for x in proj["canceladas"])))
 
     if tot_pres > 0:
         _p = round(100 * tot_c / tot_pres)
@@ -4805,22 +4817,21 @@ def _cartera_agrupaciones(ags, grupo):
     # tienen que salir del MISMO conjunto o la tarjeta se contradice a sí misma.
     proys_all = P.list_projects(grupo=grupo, incluir_archivados=True)
     alarmas = alerts.open_counts_all() if alerts.is_configured() else {}
-    try:
-        proyecc = P.projections_by_group(grupo)
-    except Exception:
-        proyecc = {}
     rows = []
     for a in ags:
         aid = str(a.get("ID", ""))
         miemb = [p for p in proys_all if str(p.get("GroupingID", "")) == aid]
-        av = P.grouping_progress(aid)["avance"]
-        fecha, gap = None, 0.0
-        for p in miemb:
-            _d = proyecc.get(str(p.get("ID", "")))
-            if _d and _d.get("fecha") and (fecha is None or _d["fecha"] > fecha):
-                fecha, gap = _d["fecha"], _d.get("gap") or 0.0
+        # v772 · PRB-07: la MISMA cuenta que el panel del edificio (aquí contaban otras: la tarjeta en rojo y dentro «on time»)
+        _pg = P.grouping_progress(aid)
+        av = _pg["avance"]
+        try:
+            _pj = P.grouping_projection(aid, grupo)
+        except Exception as e:
+            logger.warning("projects_ui: la entrega de %s: %s", aid, e)
+            _pj = {}
+        fecha, gap = _pj.get("fecha"), _pj.get("gap") or 0.0
         n_al = sum(alarmas.get(str(p.get("ID", "")), 0) for p in miemb)
-        rows.append({"a": a, "aid": aid, "n": len(miemb), "av": av,
+        rows.append({"a": a, "aid": aid, "n": _pg["n_proyectos"], "av": av,
                      "gap": gap, "n_al": n_al, "fecha": fecha})
     rows.sort(key=lambda r: -r["gap"])
 

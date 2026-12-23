@@ -589,6 +589,14 @@ def _queda_algo(reg, plan, mapa, texto, acreditadas) -> bool:
                 or any(not f["hecha"] and (f["orden"], f["actividad"]) not in _ya for f in p["actividades"]))
 
 
+def _plantas_del_parte(prj, plan, hechos) -> dict:
+    """v772 · CAM-02: las plantas de cada actividad que se hace planta a planta, como en Daily log (`_plantas_de`). El chat no las
+    miraba: «door panels on levels 5 and 6» acreditaba el 100 % de una obra de 8 paradas."""
+    from core import daily_log_ui as DLU, stage_progress as SP
+    from core.num import num as _n
+    return DLU._plantas_de({"actividades": hechos}, plan, int(_n(prj.get("NS"))), SP.creditos(str(prj.get("ID", ""))))
+
+
 def _ofrecer_credito(lid, prj, texto, dia, ctx) -> str:
     """v646 · Tras guardar un parte desde el chat, el agente del parte lo LEE (la misma lectura que la pantalla, que queda
     guardada) y, si hay hechos sin dudas, deja una tarjeta para acreditarlos. Devuelve lo que se le dice, o "".
@@ -619,8 +627,10 @@ def _ofrecer_credito(lid, prj, texto, dia, ctx) -> str:
         seguras = _seguras(reg, plan, mapa, texto)
         if not seguras:
             return ""
+        _pl = _plantas_del_parte(prj, plan, seguras)
         _tarjeta(ctx, "credito", t("Credit from your log · {o}", o=prj.get("Name", "")),
-                 "\n".join("· " + f["actividad"] for f in seguras)
+                 "\n".join("· " + f["actividad"] + (": " + DLU._etq_plantas(_pl[(f["orden"], f["actividad"])])
+                                                    if (f["orden"], f["actividad"]) in _pl else "") for f in seguras)
                  + ("\n" + t("The rest of the log waits for you in **Daily log**.")
                     if _queda_algo(reg, plan, mapa, texto, seguras) else ""),
                  {"log_id": str(lid), "project_id": pid, "creditos": [[f["orden"], f["actividad"]] for f in seguras]})
@@ -652,8 +662,8 @@ def _confirmar_credito(d, ctx) -> tuple:
     if not elegidas:
         return False, t("Nothing left to credit: it is already done. Check **Daily log**.")
     ticks = [(f["orden"], f["actividad"]) for f in elegidas]
-    ok, msg = SP.acreditar(pid, ctx["grupo"], prj, PP.creditos(ticks, lid), quien=ctx["usuario"], origen=SP.PARTE,
-                           fecha=str(r.get("Date", "") or ""))
+    ok, msg = SP.acreditar(pid, ctx["grupo"], prj, DLU._a_medias(PP.creditos(ticks, lid), _plantas_del_parte(prj, plan, elegidas)),
+                           quien=ctx["usuario"], origen=SP.PARTE, fecha=str(r.get("Date", "") or ""))
     if not ok:
         return False, str(msg)
     if _queda_algo(reg, plan, mapa, texto, elegidas):

@@ -292,9 +292,10 @@ def _p_pedidos(c, grupo, k, **_):
 def _p_paradas(c, grupo, k, eq=None, **_):
     from core import projects_ui as PU
     try:
-        _pa = (PU._diagnostico(c["ps"])["paradas"] or [{}])[0]
+        _todas = PU._diagnostico(c["ps"])["paradas"]
     except Exception:
-        _pa = {}
+        _todas = []
+    _pa = (_todas or [{}])[0]
     _hoy = [p for o in (eq or {}).get("obras", []) if o.get("pid") == c["pid"] for p in o.get("gente", [])]
     _desde = _pa.get("desde")
     _quien = (t("On site today: {x}", x=", ".join(str(p) for p in _hoy[:4])) if _hoy
@@ -302,6 +303,9 @@ def _p_paradas(c, grupo, k, eq=None, **_):
     _caso(str(c["sig"].get("actividad", "")),
           f"{c['nombre']} · " + (t("planned from {d}", d=_desde.strftime("%d/%m")) + " · "
                                  if hasattr(_desde, "strftime") else "") + _quien)
+    if len(_todas) > 1:                             # v772 · INI-15
+        st.caption(t("Also not started: {l}.", l=", ".join(_txt(x["nombre"]) for x in _todas[1:6])
+                     + (f" +{len(_todas) - 6}" if len(_todas) > 6 else "")))
     if not _hoy and _rol() == "administrator":      # Planning es de la oficina (el propietario no lo tiene)
         st.button(t("Plan it"), key=f"{k}_plan", width="stretch", on_click=PU._planificar_obra, args=(c["pid"],),
                   help=t("Planning → Assign, with this project"))

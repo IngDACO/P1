@@ -270,10 +270,22 @@ def borrar(log_id, quien) -> tuple:
                 continue
             if str(r.get("Author", "")) != str(quien):
                 return False, t("Only the person who wrote it can delete it.")
-            _hoy = clock.now(r.get("Group")).strftime("%Y-%m-%d")
-            if str(r.get("Date", "")) != _hoy:
+            if _parse_date(r.get("Date")) != clock.today(r.get("Group")):               # v772 · como la pantalla (v767), no por el texto
                 return False, t("A log from another day can no longer be deleted. "
                                 "Add a new one correcting it instead.")
+            # ⚠️ v772 · CAM-07: un parte que ya acreditó avance no se borra: los rieles se quedaban al 100 % con la nota de un parte que
+            # no existe, y nadie se enteraba
+            if revisado(r):
+                try:
+                    from core import stage_progress as SP
+                    _cr = SP.de_parte(r.get("ProjectID"), log_id, r.get("Proposals"))
+                except Exception as e:
+                    logger.warning("daily_log.borrar(%s): lo acreditado: %s", log_id, e)
+                    return False, t("It could not be checked what this log credited, so it was not deleted. Try again in a minute.")
+                if _cr:
+                    return False, t("This log was already confirmed and credited: {l}. Untick that in Progress first, or add a new "
+                                    "log correcting it.", l=", ".join(str(c.get("Activity", "")) for c in _cr[:5])
+                                    + (f" +{len(_cr) - 5}" if len(_cr) > 5 else ""))
             try:
                 w.delete_rows(i + 2)
             except Exception as e:

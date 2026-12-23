@@ -285,6 +285,31 @@ def _fila(w, oid):
     return None, None
 
 
+def remapear_actividades(pid, mapa) -> int:
+    """v772 · PRA-12: el nº de actividad de los pedidos de esa obra, tras renumerar o borrar en el cronograma ({viejo: nuevo o None}).
+    El comentario de `HEADERS` daba por hecho que `save_activities` lo hacía, y no lo hacía nadie: el retraso por material señalaba
+    a la actividad que había quedado con el número viejo. Lanza si no se puede leer o escribir."""
+    if not [r for r in list_for(pid) if str(r.get("ActivityOrder", "") or "").strip()]:
+        return 0                                    # lo normal: ningún pedido atado (y ni una llamada de más)
+    from core import hojas
+    w = _ws()
+    if w is None:
+        raise RuntimeError("PurchaseOrders")
+    with hojas.cerrojo(w):
+        lote = []
+        for i, r in enumerate(columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))):
+            v = str(r.get("ActivityOrder", "") or "").strip()
+            if str(r.get("ProjectID", "")) != str(pid) or not v:
+                continue
+            k = int(_num(v))
+            if k in mapa and mapa[k] != k:
+                lote.append({"range": f"{_col_letter(_COL['ActivityOrder'])}{i + 2}", "values": [["" if mapa[k] is None else str(mapa[k])]]})
+        if lote:
+            w.batch_update(lote, value_input_option="RAW")
+    _invalidate()
+    return len(lote)
+
+
 def _set(w, row, campos: dict) -> tuple:
     """Varias columnas de una fila en UNA sola llamada (patrón v80)."""
     lote = [{"range": f"{_col_letter(_COL[k])}{row}", "values": [[str(v)]]}

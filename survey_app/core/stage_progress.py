@@ -103,11 +103,20 @@ def acreditado(pid) -> dict:
     return _mapa(pid)
 
 
-def de_parte(pid, log_id) -> list:
-    """Lo que se acreditó desde ESE parte (y sigue acreditado)."""
-    return [r for r in creditos(pid)
-            if str(r.get("Source", "")) == PARTE and str(r.get("Note", "")) == str(log_id)
-            and _num(r.get("Pct")) > 0]
+def de_parte(pid, log_id, propuestas=None) -> list:
+    """Lo que se acreditó desde ESE parte (y sigue acreditado). ⚠️ v772 · CAM-13: con las `propuestas` que guarda el propio parte
+    (lo marcado al confirmarlo), y no solo por la nota del crédito: una actividad por plantas tiene UNA fila, y el parte del día
+    siguiente ponía la suya: el primero pasaba a decir «0 activities credited from this log»."""
+    vivos = [r for r in creditos(pid) if _num(r.get("Pct")) > 0]
+    suyos = [r for r in vivos if str(r.get("Source", "")) == PARTE and str(r.get("Note", "")) == str(log_id)]
+    try:
+        import json
+        _m = ((json.loads(propuestas or "{}").get("destinos") or {}).get(str(pid)) or {}).get("marcadas")
+        marcadas = {(int(o), str(a)) for o, a in _m} if isinstance(_m, list) else set()
+    except Exception:
+        marcadas = set()
+    _ya = {id(r) for r in suyos}
+    return suyos + [r for r in vivos if id(r) not in _ya and (int(_num(r.get("StageOrder"))), str(r.get("Activity", ""))) in marcadas]
 
 _COL = {h: i + 1 for i, h in enumerate(HEADERS)}
 
@@ -284,12 +293,54 @@ def _indice(recs, pid) -> tuple:
     return filas, pct, dias
 
 
+def actividad_de(plan, acts, alias=None) -> dict:
+    """v772 · PRA-01: `{nº de la etapa en el plan: su posición en acts}` · Qué actividad del cronograma es cada etapa.
+
+    ⚠️ Por su NOMBRE. El crédito va por el número de la etapa en el catálogo (3 = Plumbing & Survey) y se escribía en la actividad que
+    tuviera ese Orden: al renumerar la tabla («Change the number to reorder»), «Plumbing & Survey» entera subía «Car Assembly», el doble
+    de peso, y eso es lo que se certifica y se cobra. Una actividad RENOMBRADA se reconoce por su número si nadie más la reclama: su
+    nombre no es el de otra etapa y su peso sigue siendo el de esta (sin mirar el peso, una añadida después heredaba el 14 de la
+    borrada y se llevaba su avance). Si no hay ninguna, la etapa no sale: quien escribe lo dice y no escribe.
+    `alias` = {nombre de hoy: nombre de antes}, para una obra que aún lleva el de un catálogo anterior."""
+    def _n(x):
+        return " ".join(str(x or "").split()).casefold()
+    libres = {}
+    for i, a in enumerate(acts or []):
+        libres.setdefault(_n(a.get("Name")), []).append(i)
+    alias = {_n(k): _n(v) for k, v in (alias or {}).items()}
+    nombres = {_n(e.get("nombre")) for e in plan or []} | set(alias.values())
+    out = {}
+    for o, e in enumerate(plan or [], start=1):
+        k = _n(e.get("nombre"))
+        hay = libres.get(k) or libres.get(alias.get(k, "")) or []
+        if hay:
+            out[o] = hay.pop(0)
+    usadas = set(out.values())
+    for o, e in enumerate(plan or [], start=1):
+        if o in out:
+            continue
+        for i, a in enumerate(acts or []):
+            if (i not in usadas and int(_num(a.get("Order"))) == o and _n(a.get("Name")) not in nombres
+                    and abs(_num(a.get("Weight")) - _num(e.get("peso"))) < 0.051):
+                out[o] = i
+                usadas.add(i)
+                break
+    return out
+
+
+def _sin_actividad(plan, etapas) -> str:
+    return t("The schedule of this project has no activity for: {l}. It was deleted, or renamed with another weight. Nothing was "
+             "saved: the office can add it back (or give it its name) in the project's Data.",
+             l=", ".join("«%s»" % plan[o - 1]["nombre"] for o in etapas))
+
+
 def desfasadas(pid, prj) -> list:
     """v770 · DAT-06: `[(orden, % de sus actividades, % guardado en la obra)]` de las etapas que NO coinciden. Pasa si falló la
     segunda escritura de un guardado: el crédito está, la etapa sale al 100 % en la lista y la obra sigue en 0 %; y «Save
     stage» decía «Nothing changed», porque las casillas ya estaban marcadas."""
     from core import projects as P
-    _guardado = {int(_num(a.get("Order"))): _num(a.get("Progress")) for a in P.list_activities(pid)}
+    _acts = P.list_activities(pid)
+    _guardado = {o: _num(_acts[i].get("Progress")) for o, i in actividad_de(plan_de_obra(prj), _acts).items()}     # v772 · por su nombre
     return [(e["orden"], _num(e["pct"]), _guardado[e["orden"]]) for e in detalle(pid, prj)
             if e["orden"] in _guardado and abs(_num(e["pct"]) - _guardado[e["orden"]]) > 0.11]
 
@@ -421,6 +472,14 @@ def acreditar(pid, grupo, prj, creditos_nuevos, quien="", origen=MANUAL, fecha=N
         # ── y ahora el número que lee todo lo demás ──────────────────────────────
         _det = {e["orden"]: e for e in _sobre(_plan, _despues)}
         _cambios = []
+        # ⚠️ v772 · PRA-01: cada etapa, en SU actividad (por el nombre), y si no la tiene no se escribe nada: decía «Stages updated: #1
+        # 100 %» y la obra seguía igual
+        _recs_a = _leido.get(P.ACTIVITIES_SHEET) or []
+        _suyas = [i for i, r in enumerate(_recs_a) if str(r.get("ProjectID", "")) == str(pid)]
+        _fila_de = {o: _suyas[j] for o, j in actividad_de(_plan, [_recs_a[i] for i in _suyas]).items()}
+        _falta = [o for o in sorted(_tocadas) if o in _det and o not in _fila_de]
+        if _falta:
+            return False, _sin_actividad(_plan, _falta)
         for o in sorted(_tocadas):
             if o not in _det:
                 continue
@@ -429,7 +488,7 @@ def acreditar(pid, grupo, prj, creditos_nuevos, quien="", origen=MANUAL, fecha=N
             # último. Un parte del lunes confirmado el jueves no fecha la etapa el jueves.
             _ds = sorted(f for f in (_fechas.get((o, a["nombre"])) for a in _det[o]["actividades"]
                                      if _despues.get((o, a["nombre"]), 0) > 0) if f)
-            _cambios.append({"orden": o, "avance": _det[o]["pct"],
+            _cambios.append({"orden": o, "fila": _fila_de[o], "avance": _det[o]["pct"],
                              "inicio": _ds[0] if _ds else "",
                              "fin": _ds[-1] if (_ds and _det[o]["pct"] >= 100) else ""})
         _lote_act, _acts = P._lote_avance(_leido.get(P.ACTIVITIES_SHEET), pid, _cambios, _hoy)
@@ -553,24 +612,29 @@ def migrar_catalogo(pid, grupo, prj, quien="") -> tuple:
         # 1) las etapas que cambian de pesos, recalculadas con lo ya acreditado
         _det = {e["orden"]: e for e in _sobre(_plan, _mapa)}
         _cambios = []
+        _recs_a = _leido.get(P.ACTIVITIES_SHEET) or []
+        _suyas = [i for i, r in enumerate(_recs_a) if str(r.get("ProjectID", "")) == str(pid)]
+        _al = {nuevo: viejo for (viejo, nuevo) in (_mig.get("renombres") or {}).values()}
+        _fila_de = {o: _suyas[j] for o, j in actividad_de(_plan, [_recs_a[i] for i in _suyas], _al).items()}        # v772
+        _falta = [_orden[k] for k in _mig.get("etapas") or () if _orden.get(k) in _det and _orden[k] not in _fila_de]
+        if _falta:
+            return False, _sin_actividad(_plan, _falta)
         for k in _mig.get("etapas") or ():
             o = _orden.get(k)
             if o is None or o not in _det:
                 continue                         # la obra no lleva esa etapa (un desmontaje solo)
             _dias = sorted(f for f in (_fechas.get((o, a["nombre"])) for a in _det[o]["actividades"]
                                      if _mapa.get((o, a["nombre"]), 0) > 0) if f)
-            _cambios.append({"orden": o, "avance": _det[o]["pct"], "inicio": _dias[0] if _dias else "",
+            _cambios.append({"orden": o, "fila": _fila_de[o], "avance": _det[o]["pct"], "inicio": _dias[0] if _dias else "",
                              "fin": _dias[-1] if (_dias and _det[o]["pct"] >= 100) else ""})
         _hoy = clock.now(grupo).strftime("%Y-%m-%d")[:10]
         _lote_act, _filas_obra = P._lote_avance(_leido.get(P.ACTIVITIES_SHEET), pid, _cambios, _hoy)
         # 2) el nombre nuevo de la etapa en SU cronograma
         for (pista, num), (viejo, nuevo) in (_mig.get("renombres") or {}).items():
             o = _orden.get((pista, num))
-            for i, r in enumerate(_leido.get(P.ACTIVITIES_SHEET) or []):
-                if (str(r.get("ProjectID", "")) == str(pid) and str(r.get("Order", "")) == str(o)
-                        and str(r.get("Name", "")) == viejo):
-                    _lote_act.append({"range": "%s%d" % (_col_letter(P._ACOL["Name"]), i + 2),
-                                      "values": [[nuevo]]})
+            i = _fila_de.get(o)
+            if i is not None and str(_recs_a[i].get("Name", "")) == viejo:
+                _lote_act.append({"range": "%s%d" % (_col_letter(P._ACOL["Name"]), i + 2), "values": [[nuevo]]})
         # 3) la obra: su avance con las etapas de ahora y el plan con la versión de hoy
         _lote_prj, _antes, _nuevos = P._lote_obra(_leido.get(P.PROJECTS_SHEET), pid, _filas_obra)
         if _lote_prj is None:

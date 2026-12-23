@@ -510,7 +510,9 @@ def siguiente(ps) -> dict:
         return {"texto": "—", "tono": "gris"}
     if d["paradas"]:
         return {"texto": t("{a} should have started", a=d["paradas"][0]["nombre"]), "tono": "rojo",
-                "actividad": d["paradas"][0]["nombre"]}
+                "actividad": d["paradas"][0]["nombre"], "n": len(d["paradas"])}
+    if d.get("hoy_empieza"):                       # v772 · INI-02: antes que la siguiente (y nunca «Last steps» con una por empezar)
+        return {"texto": t("{a} starts today", a=d["hoy_empieza"][0]), "tono": ""}
     if d["proximo"]:
         x = d["proximo"]
         return {"texto": f"{x['nombre']} · {x['fecha'].strftime('%d/%m')}", "tono": ""}
@@ -1139,7 +1141,9 @@ def revisar(grupo, filas, d) -> tuple:
           lambda n: _pl(n, "{n} activity should have started", "{n} activities should have started"),
           t("See"), "rojo",
           [(f"{f['sig'].get('actividad', '')} ({corto(f['nombre'])})", f["pid"], lambda p=f["pid"]: _abrir_obra(p))
-           for f in _pa], casos=_pa)
+           for f in _pa], casos=_pa,
+          # v772 · INI-15: la frase cuenta ACTIVIDADES; con 3 paradas en una obra decía 1
+          cuenta=sum(int(f["sig"].get("n") or 1) for f in _pa) or None)
     _tipo("vencidos", ":red[:material/block:]",
           lambda n: _pl(n, "{n} project past its end date", "{n} projects past their end date"),
           t("New date"), "rojo",

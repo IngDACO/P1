@@ -1208,7 +1208,10 @@ def update_project(pid: str, fields: dict, sobre: dict = None) -> tuple:
         # v342: el ANTES se captura aquí, antes de escribir. Sale de la caché (0 llamadas).
         _antes = dict(get_project(pid) or {})
         if sobre:
-            _fila = pws.row_values(row)                      # v771 · lo de AHORA (1 lectura, solo si hace falta)
+            try:
+                _fila = pws.row_values(row)                  # v771 · lo de AHORA (1 lectura, solo si hace falta)
+            except Exception as e:                           # sin saber qué hay no se escribe
+                return False, f"{t('Error updating')}: {e}"
             fields = dict(fields)
             for _col, _f in sobre.items():
                 _c = _PCOL[_col]
@@ -1397,6 +1400,8 @@ def add_activity(pid, nombre, duracion=1, peso=0) -> tuple:
     if err:
         return False, err
     from core import hojas
+    from core import stage_progress as _SP
+    _etapas = len(_SP.plan_de_obra(get_project(pid) or {}))
     # ⚠️ v768 · D3: el Orden es la LLAVE de la actividad (`save_activities` y el avance la buscan por él). Salía de la
     # caché de 30 s y se escribía aparte: dos altas a la vez daban dos actividades con el mismo Orden. Ahora, leído
     # FRESCO y escrito bajo el cerrojo de la hoja.
@@ -1406,8 +1411,8 @@ def add_activity(pid, nombre, duracion=1, peso=0) -> tuple:
                                     ACTIVITIES_SHEET)
         except Exception as e:
             return False, t("Error reading: {e}", e=e)
-        orden = int(max([_num(a.get("Order")) for a in _fr if str(a.get("ProjectID", "")) == str(pid)],
-                        default=0) + 1)
+        # ⚠️ v772 · PRA-01: tras el mayor Y tras las etapas del plan: borrada la 14, la nueva volvía a ser la 14
+        orden = int(max([_num(a.get("Order")) for a in _fr if str(a.get("ProjectID", "")) == str(pid)] + [_etapas], default=0) + 1)
         aws.append_row([pid, str(orden), str(nombre), str(int(_num(duracion) or 1)),
                         str(_num(peso)), "0", "", "", "", "", ""],
                        value_input_option="RAW")
@@ -1416,59 +1421,54 @@ def add_activity(pid, nombre, duracion=1, peso=0) -> tuple:
     return True, t("Activity added.")
 
 
-def limpiar_predecesoras(pid, orden_borrado) -> None:
-    """Quita de las demás actividades la referencia a la que se acaba de borrar (v499).
-
-    ⚠️ Si no, esa referencia apunta a un número que ya no existe: `plan.calcular` la
-    ignoraría con aviso, pero la actividad quedaría empezando el día 0 — un plan que
-    miente en silencio.
-    """
-    aws, err = _activities_ws()
-    if err or "Predecessors" not in _ACOL:
-        return
-    try:
-        from core import hojas
-        with hojas.cerrojo(aws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-            recs = valores.canonizar(columnas.canonizar(
-                aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
-            batch = []
-            for i, r in enumerate(recs):
-                if str(r.get("ProjectID", "")) != str(pid):
-                    continue
-                crudo = str(r.get("Predecessors", "") or "")
-                if not crudo:
-                    continue
-                mapa = {o: o for o, _l in plan.parse(crudo) if int(o) != int(_num(orden_borrado))}
-                nuevo = plan.remapear(crudo, mapa)
-                if nuevo != crudo:
-                    batch.append({"range": f"{_col_letter(_ACOL['Predecessors'])}{i + 2}",
-                                  "values": [[nuevo]]})
-            if batch:
-                aws.batch_update(batch, value_input_option="RAW")
-                _invalidate()
-    except Exception as e:
-        logger.warning("projects.limpiar_predecesoras: %s", e)
+def _heredar(suyas: list, j: int) -> dict:
+    """v772 · DAT-13: `{posición: predecesoras nuevas}` al quitar la actividad `j` de `suyas` (en su orden). Quien iba detrás de ella
+    pasa a ir detrás de las que iban delante: sin esto empezaba el primer día y la entrega se adelantaba semanas."""
+    d, crudo = int(_num(suyas[j].get("Order"))), str(suyas[j].get("Predecessors", "") or "").strip()
+    if crudo == plan.SIN_PREDECESORA:
+        suyo = []
+    elif crudo:
+        suyo = plan.parse(crudo)
+    else:
+        suyo = [(int(_num(suyas[j - 1].get("Order"))), 0)] if j else []
+    out = {}
+    for i, r in enumerate(suyas):
+        c = str(r.get("Predecessors", "") or "").strip()
+        if i == j:
+            continue
+        if not c:
+            if i == j + 1 and crudo:              # iba detrás de ella sin decirlo, y ella no iba tras la anterior
+                out[i] = crudo
+        elif any(o == d for o, _l in plan.parse(c)):
+            pares = []
+            for o, lag in plan.parse(c):
+                pares += [(o2, lag + l2) for o2, l2 in suyo] if o == d else [(o, lag)]
+            out[i] = plan.formatear(list(dict.fromkeys(pares))) or plan.SIN_PREDECESORA
+    return out
 
 
-def delete_activity(pid, orden) -> tuple:
-    """Elimina una actividad y recalcula el % del proyecto."""
+def delete_activity(pid, orden, nombre=None) -> tuple:
+    """Elimina una actividad y recalcula el % del proyecto. v772 · con el `nombre`, la fila es la de ese Orden Y ese nombre."""
     aws, err = _activities_ws()
     if err:
         return False, err
     from core import hojas
     with hojas.cerrojo(aws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
-        target = None
-        for i, r in enumerate(recs):
-            if str(r.get("ProjectID", "")) == str(pid) and str(r.get("Order", "")) == str(orden):
-                target = i + 2
-                break
-        if target is None:
+        filas = sorted((i for i, r in enumerate(recs) if str(r.get("ProjectID", "")) == str(pid)),
+                       key=lambda i: (_num(recs[i].get("Order")), i))
+        j = next((k for k, i in enumerate(filas) if str(recs[i].get("Order", "")) == str(orden)
+                  and (nombre is None or str(recs[i].get("Name", "")).strip() == str(nombre).strip())), None)
+        if j is None:
             return False, t("Activity not found.")
-        aws.delete_rows(target)
+        _pred = _heredar([recs[i] for i in filas], j)
+        if _pred:
+            aws.batch_update([{"range": f"{_col_letter(_ACOL['Predecessors'])}{filas[k] + 2}", "values": [[v]]} for k, v in _pred.items()],
+                             value_input_option="RAW")
+        aws.delete_rows(filas[j] + 2)
     _invalidate()
     _recompute_project_avance(pid)
-    return True, t("Activity deleted.")
+    return True, t("Activity deleted.") + _pedidos_a_su_sitio(pid, {int(_num(orden)): None})
 
 
 _ISO_DIA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -1496,7 +1496,8 @@ def _lote_avance(recs, pid, cambios, hoy) -> tuple:
               for i, r in enumerate(recs or []) if str(r.get("ProjectID", "")) == str(pid)}
     batch, nuevos = [], {}
     for c in (cambios or []):
-        hit = rowmap.get(str(c.get("orden")))
+        # v772 · PRA-01: con `fila` (la posición en `recs`) se escribe en ESA actividad; el Orden puede repetirse o haber cambiado
+        hit = (c["fila"] + 2, recs[c["fila"]]) if c.get("fila") is not None else rowmap.get(str(c.get("orden")))
         if hit is None:
             continue
         row, r = hit
@@ -1622,46 +1623,45 @@ def save_activities(pid, edits) -> tuple:
     from core import hojas
     with hojas.cerrojo(aws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
-        rowmap = {str(r.get("Order", "")): i + 2
-                  for i, r in enumerate(recs) if str(r.get("ProjectID", "")) == str(pid)}
-        # ⚠️ v499: si cambian los números de orden, «detrás de la 3» pasaría a apuntar a
-        # OTRA actividad sin que nada avise. Se remapea con el mapa viejo→nuevo, y una
-        # referencia a algo que ya no está se cae de la lista (`plan.remapear`).
-        # ⚠️ El mapa se construye con TODAS las actividades de la obra y los `edits` solo
-        # SOBRESCRIBEN: si saliera de los edits, un guardado PARCIAL (el patrón de
-        # `save_field_progress`, v162) dejaría fuera del mapa a las que no se tocaron y
-        # `remapear` las tiraría de la lista — el plan entero reescrito, sin ningún error.
         if _otra_lista(recs, pid, [(e.get("orden0"), e["Name0"]) for e in edits if "Name0" in e]):
             return False, texto_cambio()
-        mapa = {}
-        for r in recs:
-            if str(r.get("ProjectID", "")) == str(pid):
-                try:
-                    mapa[int(_num(r.get("Order")))] = int(_num(r.get("Order")))
-                except Exception:
-                    pass
+        suyas = {i: r for i, r in enumerate(recs) if str(r.get("ProjectID", "")) == str(pid)}
+
+        def _la_de(e):
+            """La fila de ese cambio: por el Orden Y el nombre (dos con el mismo Orden no se confunden), o solo por el Orden."""
+            hay = [i for i, r in suyas.items() if str(r.get("Order", "")) == str(e.get("orden0"))]
+            return next((i for i in hay if str(suyas[i].get("Name", "")).strip() == str(e.get("Name0", "")).strip()),
+                        hay[0] if hay else None)
+        cambia = {}
         for e in edits:
-            if str(e.get("orden0", "")).strip() != "":
-                mapa[int(_num(e.get("orden0")))] = int(_num(e.get("Order", e.get("orden0"))))
+            i = _la_de(e)
+            if i is not None:
+                cambia[i] = e
+        antes = {i: int(_num(r.get("Order"))) for i, r in suyas.items()}
+        orden, recolocadas = _ordenes(antes, {i: int(_num(e["Order"])) for i, e in cambia.items()
+                                              if "Order" in e and int(_num(e["Order"])) != antes[i]})
+        # ⚠️ v499: si cambian los números de orden, «detrás de la 3» pasaría a apuntar a OTRA actividad sin que nada avise. Se
+        # remapea con el mapa viejo→nuevo de TODAS las actividades de la obra: con el de los `edits`, un guardado parcial (v162)
+        # tiraría de la lista a las que no se tocaron. v772 · y se reescriben también las filas que no viajan.
+        mapa = {antes[i]: orden[i] for i in suyas}
         batch = []
-        for e in edits:
-            row = rowmap.get(str(e.get("orden0")))
-            if row is None:
-                continue
+
+        def _pon(i, campo, valor):
+            batch.append({"range": f"{_col_letter(_ACOL[campo])}{i + 2}", "values": [[str(valor)]]})
+        for i, r in suyas.items():
+            e = cambia.get(i, {})
             if "Predecessors" in _ACOL:
-                _p = e.get("Predecessors")
-                if _p is None:                       # no se editó: se conserva y se remapea
-                    _p = next((r.get("Predecessors", "") for r in recs
-                               if str(r.get("ProjectID", "")) == str(pid)
-                               and str(r.get("Order", "")) == str(e.get("orden0"))), "")
-                batch.append({"range": f"{_col_letter(_ACOL['Predecessors'])}{row}",
-                              "values": [[plan.remapear(_p, mapa)]]})
+                _crudo = str(r.get("Predecessors", "") or "")
+                _p = plan.remapear(_crudo if e.get("Predecessors") is None else e["Predecessors"], mapa)
+                if _p != _crudo:
+                    _pon(i, "Predecessors", _p)
+            if str(orden[i]) != str(r.get("Order", "")):
+                _pon(i, "Order", orden[i])
             # v502: «Owner» entra en el bucle simple — solo se escribe si el edit lo trae,
             # así que un guardado PARCIAL no borra el responsable de las filas que no viajan.
-            for field in ("Name", "DurationDays", "Weight", "Order", "Owner"):
-                if field in e and field in _ACOL:
-                    batch.append({"range": f"{_col_letter(_ACOL[field])}{row}",
-                                  "values": [[str(e[field])]]})
+            for campo in ("Name", "DurationDays", "Weight", "Owner"):
+                if campo in e and campo in _ACOL:
+                    _pon(i, campo, e[campo])
         if batch:
             try:
                 aws.batch_update(batch, value_input_option="RAW")
@@ -1669,7 +1669,36 @@ def save_activities(pid, edits) -> tuple:
                 return False, f"{t('Error saving activities')}: {ex}"
     _invalidate()
     _recompute_project_avance(pid)
-    return True, t("Activities updated.")
+    _msg = (t("Activities updated. Two of them had the same number: they were put in that place and the rest renumbered, 1 to {n}.",
+              n=len(suyas)) if recolocadas else t("Activities updated."))
+    return True, _msg + _pedidos_a_su_sitio(pid, {k: v for k, v in mapa.items() if k != v})
+
+
+def _ordenes(antes: dict, pide: dict) -> tuple:
+    """v772 · PRA-02: `({fila: nº final}, ¿se renumeró?)`. El Orden es la LLAVE de la actividad: no puede repetirse. Escribir «2»
+    en la primera es pedir ESE SITIO: si el número ya lo tiene otra, se pone ahí y las demás se corren. Antes se guardaba, quedaban
+    dos con el 2 y ya no se podía arreglar desde la app (y borrar «2 · Prepping» borraba «Set Up»)."""
+    final = {**antes, **pide}
+    if len(set(final.values())) == len(final) and min(final.values(), default=1) >= 1:
+        return final, False
+    fila = [i for i in sorted(antes, key=lambda i: (antes[i], i)) if i not in pide]
+    for i, n in sorted(pide.items(), key=lambda x: (x[1], x[0])):
+        fila.insert(max(0, min(len(fila), n - 1)), i)
+    return {i: k for k, i in enumerate(fila, start=1)}, True
+
+
+def _pedidos_a_su_sitio(pid, mapa) -> str:
+    """v772 · PRA-12: los pedidos que esperan a una actividad, con su número nuevo (None = la actividad ya no está). Fuera del
+    cerrojo de Activities. Devuelve lo que hay que añadir al mensaje si no se pudo."""
+    if not mapa:
+        return ""
+    try:
+        from core import orders
+        orders.remapear_actividades(pid, mapa)
+        return ""
+    except Exception as e:
+        logger.warning("projects: los pedidos de %s no se pudieron remapear: %s", pid, e)
+        return " " + t("The purchase orders waiting for them could not be updated: check which activity each one is for.")
 
 
 # ── Horas trabajadas (desde el fichaje) ──────────────────────────
@@ -1823,10 +1852,13 @@ def grouping_projection(gid: str, grupo: str = None) -> dict:
     promedio. Aquí se toma el máximo de las fechas proyectadas por SPI.
     """
     out = {"fecha": None, "critico": "", "critico_id": "", "spi_min": None,
-           "sin_datos": [], "detalle": []}
+           "sin_datos": [], "detalle": [], "canceladas": [], "gap": 0.0}
     cache = projections_by_group(grupo) if grupo else {}
     for p in list_projects(grupo=grupo, agrupacion_id=gid, incluir_archivados=True):
         pid, nom = str(p.get("ID", "")), str(p.get("Name", ""))
+        if es_cancelada(p):                       # v772 · PRB-07: su plan no se para nunca y marcaba la entrega de los demás
+            out["canceladas"].append(nom)
+            continue
         pr = cache.get(pid)                       # cacheado por grupo (60 s)
         if pr is None:
             ps = project_schedule(pid)
@@ -1837,11 +1869,13 @@ def grouping_projection(gid: str, grupo: str = None) -> dict:
         fecha, spi = pr.get("fecha"), pr.get("spi")
         if fecha is None and "fecha_cadena" in pr:
             fecha = pr.get("fecha_cadena")
+        fecha = fecha_terminada(pid) or fecha      # v772 · DAT-12: una terminada, el día en que se terminó
         out["detalle"].append({"id": pid, "nombre": nom, "fecha": fecha,
                                "spi": spi,
                                "gap": pr.get("gap", pr.get("dias_cadena"))})
         if fecha and (out["fecha"] is None or fecha > out["fecha"]):
             out["fecha"], out["critico"], out["critico_id"] = fecha, nom, pid
+            out["gap"] = pr.get("gap", pr.get("dias_cadena")) or 0.0
         if spi is not None and (out["spi_min"] is None or spi < out["spi_min"]):
             out["spi_min"] = spi
     return out
@@ -1857,6 +1891,8 @@ def grouping_curve(gid: str, grupo: str = None) -> dict:
     from datetime import timedelta
     series = []
     for p in list_projects(grupo=grupo, agrupacion_id=gid, incluir_archivados=True):
+        if es_cancelada(p):                       # v772 · PRB-07
+            continue
         ps = project_schedule(str(p.get("ID", "")))
         if not ps:
             continue
@@ -1907,17 +1943,28 @@ def grouping_curve(gid: str, grupo: str = None) -> dict:
 
 def grouping_progress(gid: str) -> dict:
     """Avance ponderado de una agrupación: Σ(peso_proy × avance_proy)/Σ(peso)."""
-    proys = list_projects(agrupacion_id=gid, incluir_archivados=True)
+    _todos = list_projects(agrupacion_id=gid, incluir_archivados=True)
+    proys = [p for p in _todos if not es_cancelada(p)]             # v772 · PRB-07: con una cancelada, nunca llegaba al 100 %
     tot_peso = sum(_num(p.get("WeightInGrouping")) for p in proys)
     if tot_peso <= 0:
         avance = 0.0
     else:
         avance = round(sum(_num(p.get("WeightInGrouping")) * _num(p.get("Progress"))
                            for p in proys) / tot_peso, 1)
-    return {"avance": avance, "n_proyectos": len(proys), "peso_total": tot_peso}
+    return {"avance": avance, "n_proyectos": len(proys), "peso_total": tot_peso, "canceladas": len(_todos) - len(proys)}
 
 
 # ── Cronograma planificado + curva S real ────────────────────────
+def _fin_excluido(s, cal):
+    """El día del plan SIGUIENTE a esa fecha (el fin de un tramo, excluido)."""
+    from datetime import timedelta
+    try:
+        y, m, dd = str(s).split("-")
+        return cal.dia(date(int(y), int(m), int(dd)) + timedelta(days=1))
+    except Exception:
+        return None
+
+
 def project_schedule(pid: str):
     """Reconstruye el cronograma PLANIFICADO (de las actividades guardadas) y calcula
     la curva S REAL (del avance de cada actividad). Devuelve {sched, real, today_day} o None."""
@@ -1944,7 +1991,10 @@ def project_schedule(pid: str):
     _hoy = clock.today()
     try:
         from core import auditoria
-        _hist = auditoria.historial(entidad="proyecto", entidad_id=str(pid)) if auditoria.is_configured() else []
+        # ⚠️ v772 · DAT-10: TODOS los cambios. Con el tope de 200 de la lista, en una obra larga las pausas del principio se caían y
+        # el retraso saltaba de 35 a 80 días de un día para otro sin que nadie tocara nada.
+        _hist = (auditoria.historial(entidad="proyecto", entidad_id=str(pid), limite=None)
+                 if auditoria.is_configured() else [])
     except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
         raise
     except Exception as e:
@@ -1965,7 +2015,10 @@ def project_schedule(pid: str):
                for a in acts]
 
     real = real_scurve(sched, avances, upto_day=today_day, windows=windows)  # se corta en HOY
-    proj = schedule_projection(sched, avances, today_day, windows)
+    # ⚠️ v772 · DAT-12: en el plan el fin es EXCLUIDO (5 días acaban en el 5) y la ventana real trae el ÚLTIMO día: una obra terminada
+    # el viernes salía entregada el jueves, y una clavada en su fecha, un día adelantada
+    _fin_ex = [(i, None if f is None else _fin_excluido(a.get("ActualEndDate"), cal)) for (i, f), a in zip(windows, acts)]
+    proj = schedule_projection(sched, avances, today_day, _fin_ex)
     # v502: los responsables viajan como lista PARALELA, igual que `avances` y
     # `windows`. El motor de plan (`schedule.py`/`plan.py`) es puro y no tiene por qué
     # saber de personas: quien responde de una actividad no cambia ni una fecha.
@@ -2273,26 +2326,19 @@ def fijar_baseline(pid: str, usuario: str = "") -> tuple:
     sched = (ps or {}).get("sched")
     if not sched or not sched.get("activities"):
         return False, t("This project has no schedule to freeze yet.")
+    bl = {}
+
+    def _con(hay):
+        # ⚠️ v772 · DAT-14: con la celda que `update_project` lee bajo el cerrojo de la hoja. Se buscaba la fila y se leía en dos
+        # llamadas sueltas: si en medio se borraba otra obra, la línea base «original» era la de la fila de al lado.
+        actual = json.loads(str(hay or "").strip() or "{}")          # ilegible → lanza: no se escribe a ciegas
+        bl.update(BL.fijar(actual if isinstance(actual, dict) else {}, sched, usuario, clock.now().strftime("%Y-%m-%d %H:%M")))
+        return json.dumps(bl, ensure_ascii=False)
     try:
-        pws, err = _projects_ws()
-        if err:
-            return False, err
-        fila = _find_row(pws, "ID", pid)
-        if not fila:
-            return False, t("Project not found.")
-        col = _PCOL.get("BaselineJSON")
-        crudo = ""
-        if col:
-            crudo = str(pws.cell(fila, col).value or "").strip()
-        bl_actual = json.loads(crudo) if crudo else {}
-        if not isinstance(bl_actual, dict):
-            bl_actual = {}
-    except Exception as e:                       # ⚠️ no se escribe a ciegas
+        ok, msg = update_project(pid, {}, sobre={"BaselineJSON": _con})
+    except Exception as e:
         logger.warning("projects.fijar_baseline %s: %s", pid, e)
         return False, f"{t('Could not read the current baseline, so nothing was changed')}: {e}"
-
-    bl = BL.fijar(bl_actual, sched, usuario, clock.now().strftime("%Y-%m-%d %H:%M"))
-    ok, msg = update_project(pid, {"BaselineJSON": json.dumps(bl, ensure_ascii=False)})
     if not ok:
         return False, msg
     return True, (t("Baseline set.") if not bl.get("historial")

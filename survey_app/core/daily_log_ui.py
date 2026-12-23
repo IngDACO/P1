@@ -76,11 +76,24 @@ def _linea(r, puede_borrar, key_prefix, extra=None) -> None:
     # confirma tiene que poder encontrar «Installed header» en lo que escribió.
     st.markdown(str(r.get("Text", "")).replace("\n", "  \n"))
     if puede_borrar:
-        if st.button(t(":material/delete: Delete"), key=f"{key_prefix}_del_{r.get('ID')}",
-                     type="tertiary"):
-            ok, msg = DL.borrar(r.get("ID"), _autor)
-            (flash.exito if ok else flash.error)(msg)
-            st.rerun()
+        # ⚠️ v772 · CAM-07: se pregunta. Un toque sin querer en el móvil borraba doscientas palabras sin vuelta atrás
+        _kb = f"_dl_borrar_{key_prefix}"
+        if st.session_state.get(_kb) != str(r.get("ID", "")):
+            if st.button(t(":material/delete: Delete"), key=f"{key_prefix}_del_{r.get('ID')}", type="tertiary"):
+                st.session_state[_kb] = str(r.get("ID", ""))
+                st.rerun()
+        else:
+            with st.container(border=True, key=f"cpx_dl_del_{key_prefix}"):
+                st.warning(t(":material/delete: Delete this daily log? It cannot be undone."))
+                _b1, _b2 = st.columns(2)
+                if _b1.button(t("Yes, delete it"), key=f"{key_prefix}_delsi_{r.get('ID')}", type="primary", width="stretch"):
+                    st.session_state.pop(_kb, None)
+                    ok, msg = DL.borrar(r.get("ID"), _autor)
+                    (flash.exito if ok else flash.error)(msg)
+                    st.rerun()
+                if _b2.button(t("Keep it"), key=f"{key_prefix}_delno_{r.get('ID')}", width="stretch"):
+                    st.session_state.pop(_kb, None)
+                    st.rerun()
     if extra is not None:
         # ⚠️ Lo de la app NUNCA tumba el parte: si algo falla leyéndolo, el campo tiene que
         # poder seguir escribiendo y viendo los suyos. Se dice en una línea y se sigue.
@@ -1109,7 +1122,7 @@ def _estado_revision(r, pid) -> None:
         return
     from core import stage_progress as SP
     try:
-        n = len(SP.de_parte(pid, r.get("ID")))
+        n = len(SP.de_parte(pid, r.get("ID"), r.get("Proposals")))            # v772 · CAM-13
     except Exception:
         n = 0
     _q = str(r.get("ReviewedBy", "") or "")
@@ -1139,9 +1152,12 @@ def render_campo(pid, grupo, usuario, key_prefix="fld", ir_avance=None) -> None:
                       type="tertiary", on_click=ir_avance)
 
     _k = f"{key_prefix}_dl_txt_{pid}"
-    _kf = f"{key_prefix}_dl_dia_{pid}"
     _kv = f"{key_prefix}_dl_vaciar_{pid}"
     _hoy = clock.today(grupo)
+    # ⚠️ v772 · CAM-03: la fecha es de ESTE parte. Se quedaba puesta: guardado el de ayer, el de hoy salía con la fecha de ayer (y ya no se
+    # puede corregir); y con la pantalla abierta de un día para otro, el de hoy se guardaba con la de ayer sin haberla tocado.
+    _kgf = f"_dl_dia_gen_{key_prefix}_{pid}"
+    _kf = f"{key_prefix}_dl_dia_{pid}_{_hoy.isoformat()}_{st.session_state.get(_kgf, 0)}"
 
     # ⚠️ v529 · La caja se VACÍA asignando "" ANTES de pintarla, en la pasada que sigue a un
     # guardado que la hoja confirmó. Hasta v528 se hacía `pop` de su clave: el servidor
@@ -1207,7 +1223,8 @@ def render_campo(pid, grupo, usuario, key_prefix="fld", ir_avance=None) -> None:
             # v529 · Se vacía en la pasada siguiente, ANTES de pintarla (ver arriba):
             # asignar la clave de un widget ya pintado en esta pasada revienta.
             st.session_state[_kv] = True
-            flash.exito(t("Daily log saved."))
+            st.session_state[_kgf] = st.session_state.get(_kgf, 0) + 1            # v772 · la fecha vuelve a hoy
+            flash.exito(t("Daily log saved.") if dia == _hoy else t("Daily log saved for {d}.", d=_dmy(dia.isoformat())))
             # v695 · H17 del ciclo 6: un parte de un día ANTERIOR al inicio de la obra se guarda, pero se dice
             try:
                 from core import projects as _P17
