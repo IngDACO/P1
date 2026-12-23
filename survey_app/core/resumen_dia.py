@@ -298,4 +298,5 @@ def como_texto(res) -> list:
     """Las líneas para mandarlo por correo o Telegram («Send it to me»)."""
     if not res:
         return []
-    return [x for x in [res.get("titular", "")] + ["• " + p["texto"] for p in res.get("puntos") or []] if x]
+    from core.notify import ajeno                    # v778 · IAS-18: lo escribe el modelo, con lo que dijo la gente
+    return [ajeno(x) for x in [res.get("titular", "")] + ["• " + p["texto"] for p in res.get("puntos") or []] if x]

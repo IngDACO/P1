@@ -149,7 +149,7 @@ _tenant.empezar_pasada()
 # LOGIN — barrera de acceso
 # ══════════════════════════════════════════════════════
 from core.auth_ui import render_login, render_user_info, render_sign_out
-from core.auth import heartbeat_en_fondo, heartbeat_olvidar, heartbeat_resultado, get_user
+from core.auth import heartbeat_olvidar, sesion_viva, get_user
 
 # ⚠️ v764 · trampa 63: la entrada para la app (`st.stop()`), y una pasada parada no limpia el estado de los controles.
 # Al volver a ella tras trabajar (salir, o la expulsión de abajo) se SUELTAN, para que al entrar otra vez cada pantalla
@@ -218,18 +218,17 @@ if _xero_vuelta:
 # parado cada 50 s, medido en producción). Se expulsa con lo que dijo el ÚLTIMO heartbeat
 # que terminó, mirado en CADA pasada (cuesta un dict, 0 llamadas): así el aviso llega en
 # la primera pasada después de que el hilo lo descubra, no 50 s más tarde.
-import time as _time
+# v778 · la regla vive en `auth.sesion_viva`: el panel del asistente (un fragmento, aquí no llega) usa la misma.
 _a = st.session_state.auth
-if heartbeat_resultado(_a.get("usuario", ""), _a.get("token", "")) is False:
+if not sesion_viva(entrada=True):
     # v533 · El veredicto se usa UNA vez: si se quedara guardado, una sesión restaurada
     # después con la misma cookie saldría expulsada sin volver a preguntar a la hoja.
     heartbeat_olvidar(_a.get("usuario", ""), _a.get("token", ""))
     st.session_state.pop("auth", None)
-    st.warning(t(":material/lock: Your session was closed: this account was opened on another device (or it expired through inactivity). Sign in again."))
+    st.session_state.pop("_chat_abierto", None)
+    st.warning(t(":material/lock: Your session was closed: this account was opened on another device, the office changed its access, "
+                 "or it expired through inactivity. Sign in again."))
     st.stop()
-if _time.time() - st.session_state.get("_hb_last", 0) > 50:
-    st.session_state["_hb_last"] = _time.time()
-    heartbeat_en_fondo(_a.get("usuario", ""), _a.get("token", ""))
 
 # ── Avisos de vencimiento de credenciales (v187): al entrar, 1×/día/grupo ──
 # Antes solo se disparaba al abrir el panel de usuarios de campo (frágil: si nadie
@@ -254,7 +253,7 @@ if _ROL in ("administrator", "owner"):
                     # avisaba de ninguna. Para el admin resuelve a su mismo libro.
                     from core import tenant as _tnt
                     with _tnt.como_grupo(_g):
-                        _cred.notify_expiring(_g)
+                        _cred.notify_expiring(_g, en_fondo=True)      # v778 · ACC-11: la entrada no espera al correo
     except Exception:
         pass
 

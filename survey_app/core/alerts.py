@@ -314,9 +314,9 @@ def ampliar(alert_id, texto, quien, project_name="") -> tuple:
         w.batch_update([{"range": f"{_col_letter(_COL['Message'])}{i + 2}", "values": [[_nuevo[:4000]]]}],
                        value_input_option="RAW")
         _invalidate()
-        _p = project_name or str(r.get("ProjectID", ""))
+        _p = notify.ajeno(project_name or str(r.get("ProjectID", "")))
         _notify(tras_guardar(_admins_and_owners, str(r.get("Group", ""))), f"{_d('Alert updated on')} {_p}",
-                [f"<b>{_d('Added by')}</b> {quien} ({alert_id}):", texto, f"{_d('Project')}: {_p}."])
+                [f"<b>{_d('Added by')}</b> {notify.ajeno(quien)} ({alert_id}):", notify.ajeno(texto), f"{_d('Project')}: {_p}."])   # v778 · IAS-18
         return True, str(alert_id)
     return False, _d("Alert not found.")
 
@@ -325,8 +325,8 @@ def ampliar(alert_id, texto, quien, project_name="") -> tuple:
 def _admins_and_owners(grupo) -> list:
     users = auth.list_users()
     out = [u["User"] for u in users
-           if str(u.get("Role", "")).lower() == "administrator" and str(u.get("Group", "")) == str(grupo)]
-    out += [u["User"] for u in users if str(u.get("Role", "")).lower() == "owner"]
+           if str(u.get("Role", "")).lower() == "administrator" and str(u.get("Group", "")) == str(grupo) and auth.activo(u)]
+    out += [u["User"] for u in users if str(u.get("Role", "")).lower() == "owner" and auth.activo(u)]
     return list(dict.fromkeys(out))
 
 
@@ -344,10 +344,11 @@ def report_problem(pid, grupo, mensaje, creado_por, project_name="") -> tuple:
     ok, aid = create_alert(pid, grupo, "campo", "problema", mensaje, creado_por)
     if not ok:
         return False, aid
+    _p = notify.ajeno(project_name or pid)                     # v778 · IAS-18: lo que escribió una persona no es una etiqueta de la app
     _notify(tras_guardar(_admins_and_owners, grupo),
-            f"{_d("Alert on project")} {project_name or pid}",
-            [f"<b>{_d("Problem reported by")}</b> {creado_por}:", mensaje,
-             f"{_d("Project")}: {project_name or pid}."])
+            f"{_d("Alert on project")} {_p}",
+            [f"<b>{_d("Problem reported by")}</b> {notify.ajeno(creado_por)}:", notify.ajeno(mensaje),
+             f"{_d("Project")}: {_p}."])
     return True, aid
 
 
@@ -355,7 +356,8 @@ def notify_change(pid, grupo, mensaje, creado_por, assigned_users, project_name=
     """El admin cambió algo → aviso al campo asignado (in-app + Telegram)."""
     ok, aid = create_alert(pid, grupo, "admin", "cambio", mensaje, creado_por)
     if assigned_users:
+        _p = notify.ajeno(project_name or pid)
         _notify(assigned_users,
-                f"{_d("Update on")} {project_name or pid}",
-                [f"{_d("The administrator updated project")} <b>{project_name or pid}</b>:", mensaje])
+                f"{_d("Update on")} {_p}",
+                [f"{_d("The administrator updated project")} <b>{_p}</b>:", notify.ajeno(mensaje)])
     return ok, aid

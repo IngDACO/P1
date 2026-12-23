@@ -610,6 +610,16 @@ def delete_group(nombre: str) -> tuple:
     if err:
         return False, err
     from core import hojas
+    # ⚠️ v778 · ACC-12: con su fila se va su `SheetID`, el único sitio que dice cuál es su libro. Con gente o con obras dentro no se
+    # borra: seguían entrando, veían la app vacía y sus datos quedaban en un fichero que nadie sabía cuál era
+    try:
+        _n = de_la_empresa(nombre)
+    except Exception as e:
+        logger.warning("auth: no se pudo mirar qué tiene %s: %s", nombre, e)
+        return False, t("What this company has could not be checked just now, so it was not deleted. Try again in a few seconds.")
+    if _n["activos"] or _n["obras"]:
+        return False, t("«{g}» can't be deleted: it has {u} active account(s) and {p} project(s) or job(s). Deactivate its accounts and "
+                        "delete its projects first.", g=nombre, u=_n["activos"], p=_n["obras"])
     with hojas.cerrojo(gws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         for i, r in enumerate(valores.canonizar(columnas.canonizar(gws.get_all_records(numericise_ignore=["all"])), LOGIN_SHEET)):
             if str(r.get("Group", "")).strip().lower() == (nombre or "").strip().lower():
@@ -620,6 +630,18 @@ def delete_group(nombre: str) -> tuple:
                 except Exception as e:
                     return False, f"Error: {e}"
     return False, t("Company not found.")
+
+
+def de_la_empresa(nombre) -> dict:
+    """{usuarios, activos, obras} de una empresa: lo que hay que mirar antes de borrarla. Un fallo de lectura SUBE (no es un 0)."""
+    from core import projects as P, tenant
+    lws, err = _get_login_ws()
+    if err:
+        raise LecturaFallida("Login")
+    us = [u for u in _records(lws) if str(u.get("Group", "")).strip().casefold() == str(nombre or "").strip().casefold()]
+    with tenant.como_grupo(nombre):
+        obras = [p for p in P.list_projects(nombre, incluir_archivados=True, incluir_internos=True, incluir_trabajos=True)]
+    return {"usuarios": len(us), "activos": sum(1 for u in us if activo(u)), "obras": len(obras)}
 
 
 def _records(lws):
@@ -674,6 +696,9 @@ def has_any_user() -> bool:
     return _hay
 
 
+_HASH_DE_NADIE = hash_password("copex-nadie-tiene-esta")        # el de una cuenta que no existe (`verify_login`)
+
+
 def verify_login(usuario: str, pw: str) -> dict:
     """Usuario y contraseña → {ok, usuario, rol, nombre, grupo} o {ok: False, error}.
 
@@ -703,6 +728,10 @@ def verify_login(usuario: str, pw: str) -> dict:
                         "nombre":  str(r.get("Name", "")) or usuario,
                         "grupo":   str(r.get("Group", "")).strip()}
             break
+    else:
+        # ⚠️ v778 · ACC-15: el MISMO trabajo aunque la cuenta no exista. Con una que existe tardaba 112 ms y con una que no, 0,1: el
+        # mensaje era el mismo (v653), pero el reloj decía cuáles hay
+        verify_password(pw, _HASH_DE_NADIE)
     _anotar_fallo_login(usuario)
     return {"ok": False, "error": t(ERROR_LOGIN)}
 
@@ -789,6 +818,8 @@ def _heartbeat_con(lws, err, usuario: str, token: str) -> bool:
             return False
         if not _token_igual(rec.get("SessionToken", ""), token):
             return False
+        if not activo(rec):             # v778 · ACC-03: desactivada (también si se hizo a mano en la hoja): fuera
+            return False
         try:
             lws.update_cell(row, _COL["SessionTime"], str(int(time.time())))
         except Exception as e:
@@ -869,6 +900,26 @@ def heartbeat_olvidar(usuario: str, token: str) -> None:
         _HB.pop((str(usuario), str(token)), None)
 
 
+HB_CADA_S = 50
+
+
+def sesion_viva(entrada=False) -> bool:
+    """¿La sesión de esta pestaña sigue valiendo? Lo último que dijo el heartbeat y, si han pasado más de 50 s, lanza otro en segundo
+    plano. False → hay que expulsar (`app.py`, que es la `entrada`: solo ella lanza el primero).
+
+    ⚠️ v778 · IAS-03: vivía escrita en `app.py`, que NO corre cuando lo que se repinta es un fragmento: con el panel del asistente
+    abierto, quien había sido expulsado de su cuenta seguía preguntando por el dinero y confirmando tarjetas a su nombre."""
+    a = st.session_state.get("auth") or {}
+    u, tk = a.get("usuario", ""), a.get("token", "")
+    if heartbeat_resultado(u, tk) is False:
+        return False
+    _ult = st.session_state.get("_hb_last")
+    if (entrada or _ult) and time.time() - (_ult or 0) > HB_CADA_S:
+        st.session_state["_hb_last"] = time.time()
+        heartbeat_en_fondo(u, tk)
+    return True
+
+
 def validate_session(usuario: str, token: str) -> dict:
     """Para el login persistente (cookie): si el token coincide con la sesión viva
     del usuario, devuelve sus datos de login; si no, {}."""
@@ -935,26 +986,85 @@ def set_contact(usuario: str, email: str = None, telegram: str = None) -> tuple:
     return True, t("Contact updated.")
 
 
-def end_session(usuario: str, token: str = None):
-    """Libera la cuenta al cerrar sesión (solo si el token coincide, o forzado si token=None)."""
+def end_session(usuario: str, token: str = None) -> bool:
+    """Libera la cuenta al cerrar sesión (solo si el token coincide, o forzado si token=None).
+
+    ⚠️ v778 · ACC-10: → si quedó CERRADA de verdad. Lo único que la cierra es vaciar el token en `Login`; si no se podía (un 429, la
+    hoja ocupada) se tragaba el fallo, salía la pantalla de entrada y quien recargara volvía a entrar con esa cuenta."""
     lws, err = _get_login_ws()
     if err:
-        return
+        return False
     from core import hojas
     with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         row, rec = _find_row(lws, usuario)
         if row is None:
-            return
+            return True
         if token is None or _token_igual(rec.get("SessionToken", ""), token):
             try:
-                lws.update_cell(row, _COL["SessionToken"], "")
-                lws.update_cell(row, _COL["SessionTime"], "")
+                lws.batch_update(_sin_sesion(row), value_input_option="RAW")
             except Exception as e:
                 # ⚠️ Si esto falla, el token sigue vivo en la hoja y la sesión única
                 # (v75) BLOQUEA el siguiente login durante 180 s: el usuario cierra
                 # sesión, vuelve a entrar y le dice "ya hay una sesión activa".
                 logger.warning("auth: no se pudo liberar la sesión de %s: %s "
                                "→ su próximo login puede salir bloqueado", usuario, e)
+                return False
+    return True
+
+
+def cerrar_en_fondo(usuario: str, token: str, esperas=(3, 10, 30, 60)) -> None:
+    """Sigue intentando cerrar esa sesión en un hilo (la hoja no contestaba al salir). El hilo no toca Streamlit (v528)."""
+    from core import hojas
+    lws, err = _get_login_ws()
+
+    def _hilo():
+        for s in esperas:
+            time.sleep(s)
+            try:
+                with hojas.cerrojo(lws):
+                    row, rec = _find_row(lws, usuario)
+                    if row is not None and _token_igual(rec.get("SessionToken", ""), token):
+                        lws.batch_update(_sin_sesion(row), value_input_option="RAW")
+                return
+            except Exception as e:
+                logger.warning("auth: cerrar la sesión de %s, otra vez: %s", usuario, type(e).__name__)
+    if not err and lws is not None and token:
+        threading.Thread(target=_hilo, name="cerrar-sesion", daemon=True).start()
+
+
+def _celda_login(row, col, valor) -> dict:
+    from gspread.utils import rowcol_to_a1
+    return {"range": rowcol_to_a1(row, col if isinstance(col, int) else _COL[col]), "values": [[valor]]}
+
+
+def _sin_sesion(row) -> list:
+    return [_celda_login(row, "SessionToken", ""), _celda_login(row, "SessionTime", "")]
+
+
+def _celdas_de_acceso(row, usuario, col, valor, expulsa=True) -> list:
+    """Lo que se escribe al cambiar un dato de acceso: el dato y, en la MISMA escritura, la sesión que esa cuenta tenga abierta, cerrada.
+
+    ⚠️ v778 · ACC-03: desactivar a alguien, cambiarle la contraseña, el rol o la empresa no cortaba lo que ya tenía abierto: el rol y
+    la empresa salen de su sesión. Un administrador desactivado seguía viendo y tocando las nóminas, y un móvil robado seguía
+    entrando solo con su cookie después de cambiar la clave. Vaciado el token, el heartbeat lo saca en menos de un minuto y la
+    cookie deja de valer. La propia sesión de quien lo hace, no."""
+    _yo = str((st.session_state.get("auth") or {}).get("usuario", "")).strip().casefold()
+    cs = [_celda_login(row, col, valor)]
+    if expulsa and str(usuario or "").strip().casefold() != _yo:
+        cs += _sin_sesion(row)
+    return cs
+
+
+def _ultimo_propietario(lws, rec) -> bool:
+    """¿Es la única cuenta de propietario activa? (v778 · ACC-13: sin ninguna, nadie puede dar de alta empresas ni administradores,
+    y el alta inicial no sale porque `Login` no está vacía). Con la hoja que se acaba de leer bajo el cerrojo."""
+    if str(rec.get("Role", "")).strip().lower() != "owner" or not activo(rec):
+        return False
+    return sum(1 for r in _records(lws) if str(r.get("Role", "")).strip().lower() == "owner" and activo(r)) <= 1
+
+
+def _es_el_ultimo() -> str:
+    return t("This is the only active owner account: create or activate another owner first.")
 
 
 # ── Gestión de usuarios ──────────────────────────────────────
@@ -1241,6 +1351,10 @@ def add_user(usuario: str, pw: str, rol: str, nombre: str = "",
     usuario = (usuario or "").strip()
     if not usuario or not pw:
         return False, t("Username and password are required.")
+    # ⚠️ v778 · ACC-14: «;» separa a la gente de una obra y «|» parte la cookie: «ana;luis» se creaba bien y no veía ninguna obra. Las
+    # cuentas que ya existen no se tocan
+    if not re.fullmatch(r"[\w.@+-]+", usuario):
+        return False, t("The username can only have letters, numbers and . _ - @ (no spaces).")
     if rol not in ROLES:
         return False, t("Invalid role.")
     if rol in ("administrator", "field") and not (grupo or "").strip():
@@ -1268,11 +1382,12 @@ def set_group(usuario: str, grupo: str) -> tuple:
         return False, err
     from core import hojas
     with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-        row, _ = _find_row(lws, usuario)
+        row, rec = _find_row(lws, usuario)
         if row is None:
             return False, t("User not found.")
         try:
-            lws.update_cell(row, _COL["Group"], (grupo or "").strip())
+            lws.batch_update(_celdas_de_acceso(row, usuario, "Group", (grupo or "").strip(),
+                                               str(rec.get("Group", "")).strip() != (grupo or "").strip()), value_input_option="RAW")
         except Exception as e:
             return False, f"Error: {e}"
     _invalidate_login()
@@ -1293,7 +1408,7 @@ def set_password(usuario: str, pw: str) -> tuple:
         if row is None:
             return False, t("User not found.")
         try:
-            lws.update_cell(row, 2, hash_password(pw))
+            lws.batch_update(_celdas_de_acceso(row, usuario, 2, hash_password(pw)), value_input_option="RAW")
         except Exception as e:
             return False, f"Error: {e}"
     _invalidate_login()
@@ -1308,32 +1423,37 @@ def set_role(usuario: str, rol: str) -> tuple:
         return False, err
     from core import hojas
     with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-        row, _ = _find_row(lws, usuario)
+        row, rec = _find_row(lws, usuario)
         if row is None:
             return False, t("User not found.")
+        if rol != "owner" and _ultimo_propietario(lws, rec):
+            return False, _es_el_ultimo()
         try:
-            lws.update_cell(row, 3, rol)
+            lws.batch_update(_celdas_de_acceso(row, usuario, 3, rol, str(rec.get("Role", "")).strip().lower() != rol),
+                             value_input_option="RAW")
         except Exception as e:
             return False, f"Error: {e}"
     _invalidate_login()
     return True, f"{t('Role for')} '{usuario}' → {rol}."
 
 
-def set_active(usuario: str, activo: bool) -> tuple:
+def set_active(usuario: str, activar: bool) -> tuple:
     lws, err = _get_login_ws()
     if err:
         return False, err
     from core import hojas
     with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-        row, _ = _find_row(lws, usuario)
+        row, rec = _find_row(lws, usuario)
         if row is None:
             return False, t("User not found.")
+        if not activar and _ultimo_propietario(lws, rec):
+            return False, _es_el_ultimo()
         try:
-            lws.update_cell(row, 5, "SI" if activo else "NO")
+            lws.batch_update(_celdas_de_acceso(row, usuario, 5, "SI" if activar else "NO", expulsa=not activar), value_input_option="RAW")
         except Exception as e:
             return False, f"Error: {e}"
     _invalidate_login()
-    return True, f"'{usuario}' {'activado' if activo else 'desactivado'}."
+    return True, t("{u} can sign in again.", u=usuario) if activar else t("{u} can no longer sign in, and what they had open is closed.", u=usuario)
 
 
 def delete_user(usuario: str) -> tuple:
@@ -1342,9 +1462,11 @@ def delete_user(usuario: str) -> tuple:
         return False, err
     from core import hojas
     with hojas.cerrojo(lws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-        row, _ = _find_row(lws, usuario)
+        row, rec = _find_row(lws, usuario)
         if row is None:
             return False, t("User not found.")
+        if _ultimo_propietario(lws, rec):
+            return False, _es_el_ultimo()
         try:
             lws.delete_rows(row)
         except Exception as e:

@@ -99,6 +99,15 @@ def contacto_campo_ok(u) -> bool:
     return (not exige_telegram_campo()) or bool(str(u.get("TelegramChatID", "")).strip())
 
 
+def sin_token(e) -> str:
+    """Un fallo de Telegram, para enseñarlo o registrarlo: QUÉ clase de fallo, nunca su texto.
+
+    ⚠️ v778 · ACC-08: la dirección lleva el token del bot y las excepciones de `requests` la llevan escrita: al pulsar «Link this user's
+    Telegram» sin conexión, la pantalla se lo enseñaba al administrador de cualquier empresa. Con él se leen los mensajes del bot y
+    se escribe a cualquiera haciéndose pasar por COPEX."""
+    return type(e).__name__
+
+
 def _tg(method: str) -> str:
     return f"https://api.telegram.org/bot{_sec('TELEGRAM_BOT_TOKEN')}/{method}"
 
@@ -131,8 +140,8 @@ def telegram_diagnostico(code: str) -> dict:
         r = requests.get(_tg("getUpdates"), params={"timeout": 0}, timeout=15)
         j = r.json()
     except Exception as e:
-        logger.warning("telegram getUpdates: %s", e)
-        return {"chat_id": None, "motivo": "error", "detalle": str(e), "n_updates": 0}
+        logger.warning("telegram getUpdates: %s", sin_token(e))
+        return {"chat_id": None, "motivo": "error", "detalle": sin_token(e), "n_updates": 0}
 
     # ⚠️ `requests` NO lanza con un status de error, así que un 409 —el que devuelve
     # Telegram cuando hay un WEBHOOK activo— llegaba aquí como una respuesta normal
@@ -203,12 +212,28 @@ def html_seguro(texto: str) -> str:
     return s.replace("&lt;/a&gt;", "</a>")
 
 
+def ajeno(texto) -> str:
+    """Lo que escribió una PERSONA (o el modelo), para meterlo en un aviso: sin que pueda pasar por una etiqueta de la app.
+
+    ⚠️ v778 · IAS-18: `html_seguro` devuelve las etiquetas «de la app» sin saber quién las puso: `<a href="…">Open COPEX</a>` escrito en
+    un aviso del campo llegaba a la oficina, desde el correo de COPEX, como un enlace suyo; y un `<b>` sin cerrar hacía que Telegram
+    no lo entregara."""
+    return str(texto if texto is not None else "").replace("<", "‹").replace(">", "›")
+
+
 def notify_user(usuario: str, subject: str, lines: list, link: str = None) -> dict:
     """Envía a `usuario` por los canales que tenga configurados. Devuelve {email, telegram}."""
     from core import fallos
-    rec = fallos.tras_guardar(auth.get_user, usuario)          # v769 · avisar nunca tumba lo que ya se guardó
+    return enviar_a(fallos.tras_guardar(auth.get_user, usuario), usuario, subject, lines, link)    # v769 · avisar nunca tumba lo ya guardado
+
+
+def enviar_a(rec, usuario: str, subject: str, lines: list, link: str = None) -> dict:
+    """`notify_user` con la ficha ya leída (para un hilo: `credentials.notify_expiring`).
+
+    ⚠️ v778 · ACC-07: a una cuenta DESACTIVADA no se le manda nada. Quien había dejado la oficina seguía recibiendo cada near miss y
+    cada problema de obra, con su texto, y los vencimientos de sus excompañeros. Aquí, que es por donde pasan todos los avisos."""
     res = {"email": False, "telegram": False}
-    if not rec:
+    if not rec or not auth.activo(rec):
         return res
     text = "\n".join(lines)
     if link:
@@ -225,7 +250,7 @@ def notify_user(usuario: str, subject: str, lines: list, link: str = None) -> di
         try:
             res["telegram"] = send_telegram(tg, text)
         except Exception as e:
-            logger.warning("notify telegram a %s: %s", usuario, e)
+            logger.warning("notify telegram a %s: %s", usuario, sin_token(e))
     return res
 
 
@@ -236,15 +261,15 @@ def app_url() -> str:
 def notify_assignment(usuario: str, prj: dict) -> dict:
     """Avisa a un usuario de campo que le asignaron un proyecto (con sus datos)."""
     from core import maps
-    nombre = prj.get("Name") or prj.get("nombre") or ""
+    nombre = ajeno(prj.get("Name") or prj.get("nombre") or "")
     subject = f"📋 {_d("New project assigned")}: {nombre}"
-    _ubic = str(prj.get("Location", "") or "")
-    _ubic_url = maps.maps_url(_ubic)
+    _ubic_url = maps.maps_url(str(prj.get("Location", "") or ""))
+    _ubic = ajeno(prj.get("Location", "") or "")
     _ubic_line = (f'{_d("Location")}: <a href="{_ubic_url}">{_ubic}</a>' if _ubic_url
                   else f"{_d("Location")}: {_ubic or '—'}")
     lines = [
         f"{_d("You have been assigned to project")} <b>{nombre}</b>.",
-        f"{_d("Client")}: {prj.get('Client', '—')}",
+        f"{_d("Client")}: {ajeno(prj.get('Client', '—'))}",
         _ubic_line,
         f"{_d("Start")}: {prj.get('StartDate', '—')}  ·  "
         f"{_d("Est. finish")}: {prj.get('EndDateEst', '—')}",
@@ -262,6 +287,7 @@ def notify_induction(usuario: str, project_name: str, links: list) -> dict:
     links = [str(l).strip() for l in (links or []) if str(l).strip()]
     if not links:
         return {"email": False, "telegram": False}
+    project_name = ajeno(project_name)
     subject = f"📝 {_d("Project inductions")}: {project_name}"
     lines = [f"{_d("Complete the inductions for project")} <b>{project_name}</b>:"]
     lines += [f'• <a href="{l}">{l}</a>' for l in links]

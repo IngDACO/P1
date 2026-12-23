@@ -474,11 +474,12 @@ def avisar_cuadrilla(grupo, jid, info, nuevos, fuera, cuando, cambiados=(), moti
     if not d1 or (d2 or d1) < clock.today(grupo).isoformat():
         return 0
     from core import maps, notify
-    nom = " · ".join(x for x in (str(info.get("type") or ""), str(info.get("name") or "")) if x) or jid
-    donde = str(info.get("where") or "").strip()
+    from core.notify import ajeno                                           # v778 · IAS-18
+    nom = ajeno(" · ".join(x for x in (str(info.get("type") or ""), str(info.get("name") or "")) if x) or jid)
+    donde = ajeno(str(info.get("where") or "").strip())
     _lin = [f"{_d('When')}: {_cuando(d1, d2, a, b)}"]
     if donde:
-        _u = maps.maps_url(donde)
+        _u = maps.maps_url(str(info.get("where")).strip())
         _lin.append(f'{_d("Where")}: ' + (f'<a href="{_u}">{donde}</a>' if _u else donde))
     n = 0
     for quien, asunto, cab in ((nuevos, _d("New job"), _d("You have a new job:")),
@@ -488,7 +489,7 @@ def avisar_cuadrilla(grupo, jid, info, nuevos, fuera, cuando, cambiados=(), moti
         for u in dict.fromkeys(str(x) for x in quien or ()):
             try:
                 r = notify.notify_user(u, f"🧰 {asunto}: {nom}",
-                                       [f"{cab} <b>{nom}</b> ({jid})."] + ([f"{_d('Reason')}: {motivo}"] if motivo else []) + _lin,
+                                       [f"{cab} <b>{nom}</b> ({jid})."] + ([f"{_d('Reason')}: {ajeno(motivo)}"] if motivo else []) + _lin,
                                        notify.app_url())
                 n += 1 if r.get("email") or r.get("telegram") else 0
             except Exception as e:

@@ -7,6 +7,7 @@ cada usuario ve las suyas en solo lectura. Las que están por vencer/vencidas en
 al radar del admin (admin_digest) y se avisan por email/Telegram (deduplicado).
 """
 import logging
+import threading
 
 import streamlit as st
 
@@ -412,9 +413,17 @@ def upload_file(usuario, tipo, filename, data, mime="application/octet-stream") 
 
 
 # ── Avisos de vencimiento (deduplicado por UltimoAviso) ───────────
-def notify_expiring(grupo, days=DIAS_AVISO) -> int:
+_AVISANDO = set()            # empresas con el envío en marcha en este proceso
+_AVISANDO_MU = threading.Lock()
+
+
+def notify_expiring(grupo, days=DIAS_AVISO, en_fondo=False) -> int:
     """Avisa (email/Telegram) al admin/propietario + al usuario dueño de cada credencial
-    por vencer/vencida, sin repetir dentro de ~25 días. Devuelve nº de avisos enviados."""
+    por vencer/vencida, sin repetir dentro de ~25 días. Devuelve nº de credenciales avisadas (con `en_fondo`, 0: las manda un hilo).
+
+    ⚠️ v778 · ACC-11: UN mensaje por persona con todas las suyas, y en un hilo al entrar. Eran un correo por credencial y destinatario
+    (6 credenciales × 3 personas = 18 conexiones seguidas) ANTES de pintar nada; con el correo caído, hasta 20 s cada uno, en TODAS
+    las entradas; y si la pasada se cortaba, lo enviado no quedaba sellado y se mandaba otra vez."""
     w = _ws()
     if w is None:
         return 0
@@ -427,19 +436,19 @@ def notify_expiring(grupo, days=DIAS_AVISO) -> int:
     except Exception:
         return 0
 
-    # destinatarios admin/propietario del grupo
-    admins = []
+    # destinatarios admin/propietario del grupo (activos)
+    admins, fichas = [], {}
     try:
         for u in auth.list_users():
+            fichas[str(u.get("User", ""))] = u
             rol = str(u.get("Role", "")).lower()
-            if rol == "owner" or (rol == "administrator" and str(u.get("Group", "")) == str(grupo)):
+            if auth.activo(u) and (rol == "owner" or (rol == "administrator" and str(u.get("Group", "")) == str(grupo))):
                 admins.append(u["User"])
     except Exception:
         pass
 
     hoy = clock.today()
-    enviados = 0
-    marcar = []                    # filas a sellar con la fecha de aviso
+    por_persona = {}               # {usuario: [(id, asunto, línea)]}
     for i, r in enumerate(recs):
         if str(r.get("Group", "")) != str(grupo):
             continue
@@ -454,21 +463,60 @@ def notify_expiring(grupo, days=DIAS_AVISO) -> int:
         usr  = r.get("User", "")
         estado = "EXPIRED" if dd < 0 else f"expires in {dd} d"
         subject = f"🎫 Credential {estado}: {tipo} ({usr})"
-        lines = [f"The <b>{tipo}</b> credential for <b>{usr}</b> {('has EXPIRED' if dd < 0 else f'expires in {dd} days')}"
-                 f" ({r.get('ExpiryDate','')}).", "Update it in the app → Planning → Workers → their record → Credentials."]
-        dests = list(dict.fromkeys(admins + [usr]))
-        sent_any = False
-        for d in dests:
-            try:
-                rr = notify.notify_user(d, subject, lines)
-                if rr.get("email") or rr.get("telegram"):
-                    sent_any = True
-            except Exception:
-                pass
-        if sent_any:
-            enviados += 1
-            marcar.append(str(r.get("ID", "")))      # v768 · D3: por su ID, no por la fila (se sella al final)
+        linea = (f"The <b>{tipo}</b> credential for <b>{usr}</b> {('has EXPIRED' if dd < 0 else f'expires in {dd} days')}"
+                 f" ({r.get('ExpiryDate','')}).")
+        for d in dict.fromkeys(admins + [usr]):
+            por_persona.setdefault(str(d), []).append((str(r.get("ID", "")), subject, linea))
+    if not por_persona:
+        return 0
+    sello = hoy.strftime(FMT_FECHA)
 
+    def _envia(quien, asunto, lineas):
+        # en el hilo, con la ficha ya leída (ahí no hay sesión de Streamlit); si no, por el camino de siempre
+        return (notify.enviar_a(fichas.get(quien), quien, asunto, lineas) if en_fondo else notify.notify_user(quien, asunto, lineas))
+
+    if not en_fondo:
+        return _mandar_vencimientos(w, por_persona, _envia, sello, grupo)
+    with _AVISANDO_MU:
+        if str(grupo) in _AVISANDO:
+            return 0                                  # otra entrada ya las está mandando
+        _AVISANDO.add(str(grupo))
+
+    def _hilo():
+        try:
+            _mandar_vencimientos(w, por_persona, _envia, sello, grupo)
+        except Exception as e:
+            logger.warning("credentials: los vencimientos de %s: %s", grupo, e)
+        finally:
+            with _AVISANDO_MU:
+                _AVISANDO.discard(str(grupo))
+    threading.Thread(target=_hilo, name="vencimientos", daemon=True).start()
+    return 0
+
+
+def _mandar_vencimientos(w, por_persona, envia, sello, grupo) -> int:
+    """Un mensaje por persona y, en cuanto a alguien le llega, el sello de las suyas (así un corte no las manda otra vez)."""
+    selladas = set()
+    for quien, suyas in por_persona.items():
+        asunto = suyas[0][1] if len(suyas) == 1 else f"🎫 {len(suyas)} credentials expired or about to expire"
+        lineas = [("• " if len(suyas) > 1 else "") + x[2] for x in suyas] + [
+            "Update them in the app → Planning → Workers → their record → Credentials." if len(suyas) > 1 else
+            "Update it in the app → Planning → Workers → their record → Credentials."]
+        try:
+            rr = envia(quien, asunto, lineas)
+        except Exception as e:
+            logger.warning("credentials: el aviso de vencimientos a %s: %s", quien, e)
+            continue
+        if not (rr.get("email") or rr.get("telegram")):
+            continue
+        nuevas = {x[0] for x in suyas} - selladas
+        if nuevas:
+            _sellar(w, nuevas, sello, grupo)
+            selladas |= nuevas
+    return len(selladas)
+
+
+def _sellar(w, ids, sello, grupo) -> None:
     # ⚠️ v323: esto era UN `update_cell` por credencial DENTRO del bucle, y
     # `notify_expiring` corre en CADA login de administrador (v187). Con varias
     # credenciales venciendo a la vez eran N llamadas seguidas a Sheets justo al
@@ -477,20 +525,16 @@ def notify_expiring(grupo, days=DIAS_AVISO) -> int:
     # ⚠️ v768 · D3 (Codex A17): entre la lectura de arriba y aquí van los avisos (correo y Telegram, segundos), y en ese
     # rato otra pestaña puede BORRAR una credencial: sellar las filas leídas arriba sellaría la de debajo. Se sellan por
     # su ID, con una lectura fresca justo antes y bajo el cerrojo de la hoja (`hojas.cerrojo`).
-    if marcar:
-        col = _col_letter(_col("LastNotice"))
-        sello = hoy.strftime(FMT_FECHA)
-        try:
-            from core import hojas
-            with hojas.cerrojo(w):
-                _ids = set(marcar)
-                _filas = [i + 2 for i, _r in enumerate(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])))
-                          if str(_r.get("ID", "")) in _ids]
-                if _filas:
-                    w.batch_update([{"range": f"{col}{f}", "values": [[sello]]}
-                                    for f in _filas])
-        except Exception as e:
-            logger.warning("credentials: no se pudo sellar UltimoAviso: %s", e)
-    if enviados:
-        _invalidate()
-    return enviados
+    col = _col_letter(_col("LastNotice"))
+    try:
+        from core import hojas
+        with hojas.cerrojo(w):
+            _filas = [i + 2 for i, _r in enumerate(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])))
+                      if str(_r.get("ID", "")) in ids]
+            if _filas:
+                w.batch_update([{"range": f"{col}{f}", "values": [[sello]]}
+                                for f in _filas])
+        hojas.invalidar(SHEET, grupo)          # con la empresa: en el hilo no hay sesión que diga cuál es su libro
+        _records_cached.clear()
+    except Exception as e:
+        logger.warning("credentials: no se pudo sellar UltimoAviso: %s", e)

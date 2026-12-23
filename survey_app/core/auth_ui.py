@@ -590,6 +590,9 @@ def render_login() -> bool:
         # ⚠️ v365: los mensajes que sobrevivieron a un rerun también se pintan AQUÍ. El login ocurre ANTES de la shell,
         # así que sin esto el «propietario creado, ahora inicia sesión» del bootstrap se perdería.
         flash.mostrar()
+        if st.session_state.pop("_borrar_cookie", None):      # v778 · ACC-10: aquí, que esta pasada termina
+            from core import session_cookie
+            session_cookie.clear()
         if not auth.is_configured():
             st.error(t(":material/lock: Sign-in is not connected to Google Sheets. Configure the Secrets (gcp_service_account + TIMECLOCK_SHEET_ID) in Streamlit Cloud."))
             return False
@@ -792,15 +795,19 @@ def render_sign_out():
     """«Sign out», al pie del menú lateral (v707)."""
     a = st.session_state.get("auth", {})
     if st.button(t(":material/logout: Sign out"), width="stretch", key="logout_btn"):
+        # ⚠️ v778 · ACC-10: si la hoja no contesta, aquí se sale igual (con la cookie borrada DE VERDAD, abajo), se sigue intentando
+        # cerrar en segundo plano y se dice. Salía la pantalla de entrada sin una palabra, con el token y la cookie vivos: quien
+        # recargara la tableta compartida entraba con esa cuenta
         try:
-            auth.end_session(a.get("usuario", ""), a.get("token"))   # libera la cuenta
+            _cerrada = auth.end_session(a.get("usuario", ""), a.get("token"))   # libera la cuenta
         except Exception:
-            pass
-        try:
-            from core import session_cookie
-            session_cookie.clear()
-        except Exception:
-            pass
+            logger.warning("auth_ui: no se pudo cerrar la sesión", exc_info=True)
+            _cerrada = False
+        if not _cerrada:
+            auth.cerrar_en_fondo(a.get("usuario", ""), a.get("token"))
+            flash.aviso(t("You are signed out on this device. The sheet did not answer, so for a few minutes the account may still "
+                          "say that it is in use."))
+        st.session_state["_borrar_cookie"] = True        # la borra la pantalla de entrada, en una pasada que termina
         if "auth" in st.session_state:
             del st.session_state["auth"]
         st.session_state["_no_cookie_restore"] = True   # no auto-restaurar tras salir (v188)

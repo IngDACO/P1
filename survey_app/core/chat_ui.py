@@ -237,6 +237,9 @@ def _rerun_panel() -> None:
 @_ui.avisa_si_ocupada                   # v768 · D3: un Confirm con la hoja ocupada → el aviso, no una traza
 def conversacion(rol, grupo) -> None:
     """La conversación con el asistente (hasta v706, en el desplegable del menú lateral de `app.py`, igual)."""
+    from core import auth as _auth
+    if not _auth.sesion_viva():            # ⚠️ v778 · IAS-03: antes de atender nada. La pasada entera expulsa y lo explica
+        st.rerun()
     from core.chat_agent import get_chat_response
     ctx_label = ":material/link: With the current calculation as context." if st.session_state.get("calc_results") else "No active calculation."
     _foco = ("Focused on installing on site and using the app in the field."

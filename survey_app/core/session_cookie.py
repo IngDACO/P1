@@ -100,10 +100,10 @@ def save(usuario: str, token: str):
 
 
 def clear():
-    m = _manager()
-    if m is None:
-        return
+    """Borra la cookie, como `save` la escribe: en una pasada que TERMINA. ⚠️ v778 · ACC-10: el `delete` de la librería se emitía
+    justo antes de un `st.rerun()` y no llegaba al navegador (lo que `save` avisa desde v222)."""
     try:
-        m.delete(_COOKIE, key="copex_cookie_del")
+        incrustar.script("<script>try{window.parent.document.cookie="
+                         + json.dumps(f"{_COOKIE}=; max-age=0; path=/; SameSite=Lax; Secure") + ";}catch(e){}</script>")
     except Exception:
         pass
