@@ -687,8 +687,11 @@ def completar_conexion(grupo: str, usuario: str, code: str, state: str) -> tuple
         avisos.append(t("Another company in COPEX is connected to this same Xero organisation: both number their invoices "
                         "from 0001, so their numbers will clash there. Use one organisation for each company."))
 
+    # ⚠️ v783 · si Xero ya había dicho que la de antes no existe («reconnect»: una demo reiniciada, o COPEX quitado
+    # allí), no queda nada que quitar: el aviso mandaba a buscar una que no está, y con el mismo nombre que la nueva
     viejo = str(previa.get("ConnectionID", "") or "")
-    if viejo and viejo != elegida.get("id") and previa.get("TenantID") != elegida.get("tenantId"):
+    if (viejo and viejo != elegida.get("id") and previa.get("TenantID") != elegida.get("tenantId")
+            and str(previa.get("Status", "") or "") != RECONECTAR):
         avisos.append(t("The previous organisation «{o}» may still list COPEX as a connected "
                         "app in Xero; remove it there if it is no longer used.",
                         o=previa.get("TenantName", "")))
@@ -1099,9 +1102,10 @@ def cuenta_banco(grupo: str) -> dict:
     v = contable.mapa(grupo).get("xero_cuenta_banco") or {}
     if not isinstance(v, dict) or not str(v.get("id", "") or "").strip():
         return {}
-    # v773 · XER-03: la cuenta es de UNA organización; tras conectar otra, apuntaba a una que allí no existe
+    # v773 · XER-03: la cuenta es de UNA organización; tras conectar otra, apuntaba a una que allí no existe.
+    # ⚠️ v783 · y una guardada sin decir de cuál (antes de v773) no se da por buena: valía para cualquiera
     _suya, _hoy = str(v.get("tenant", "") or ""), str(estado(grupo).get("tenant_id", "") or "")
-    return {} if _suya and _hoy and _suya != _hoy else dict(v)
+    return {} if _hoy and _suya != _hoy else dict(v)
 
 
 def cuentas_banco(grupo: str) -> tuple:

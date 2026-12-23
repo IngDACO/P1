@@ -259,7 +259,7 @@ ROTURAS = [
      [('                if ct is not None:\n',
        '                if False:\n')]),
     ('XER-03 · la cuenta del banco de la otra', X,
-     [('return {} if _suya and _hoy and _suya != _hoy else dict(v)',
+     [('return {} if _hoy and _suya != _hoy else dict(v)',
        'return dict(v)')]),
     ('⚠️ XER-03 · la anulada en Xero, sin salida', XU,
      [('    _sueltas_section(grupo)\n\n',

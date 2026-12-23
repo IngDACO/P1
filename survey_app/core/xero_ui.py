@@ -180,6 +180,10 @@ def render_conexion(grupo, desde=None, hasta=None):
                        X.url_autorizacion(grupo, _usuario()), type="primary")
         st.caption(t("Xero opens in a new tab. Approve the organisation there and COPEX "
                      "comes back in that tab already connected; this tab can be closed."))
+        # v783 · con la demo reiniciada (o la prueba caducada), Xero no ofrece ninguna: hay que abrirla allí ANTES
+        st.caption(t(":material/info: If Xero says «You have no organisation setup» and «Allow access» is grey, open the "
+                     "organisation in Xero first (a demo company: «Try the Demo Company» in My Xero), then press this "
+                     "button again."))
         return
 
     # ⚠️ El nombre de la organización lo escribe el cliente en Xero: dos «$» en él

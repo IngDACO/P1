@@ -90,6 +90,10 @@ def _huella():
 
 
 SIN_DATOS = 2
+# Lo que dice cada guardián ENTERO y en verde: con eso compara la tanda una sección suelta (`memoria_roturas._vale`)
+SALIDAS = pathlib.Path(os.environ["COPEX_VERDES"]).parent / "salidas" if os.environ.get("COPEX_VERDES") else None
+if SALIDAS:
+    SALIDAS.mkdir(exist_ok=True)
 DETALLE = {}              # guardián rojo → su primer FALLO y la línea siguiente (v658)
 
 
@@ -101,6 +105,10 @@ def _correr(p, carpeta_red):
     try:
         r = subprocess.run([PY, str(p)], capture_output=True, cwd=CWD, env={**ENTORNO, "COPEX_RED": red},
                            text=True, encoding="utf-8", errors="replace", timeout=240)
+        if SALIDAS and r.returncode == 0:
+            (SALIDAS / (p.name + ".txt")).write_text(r.stdout or "", encoding="utf-8")
+            if r.stderr:                    # el 429 que prueba a propósito: `memoria_roturas.recordable`
+                (SALIDAS / (p.name + ".err.txt")).write_text(r.stderr, encoding="utf-8")
         cod, cola = r.returncode, ([l for l in (r.stdout or "").splitlines() if l.strip()][-1:] or [""])[0]
         # ⚠️ Un guardián que MUERE no imprime nada por stdout: sin esto, un rojo sin ninguna pista
         # (check_ceros, 01/11/2026). Lo último que dijo por stderr.

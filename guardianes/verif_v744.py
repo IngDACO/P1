@@ -395,6 +395,10 @@ chk("«o’brien» (el apóstrofo que pone el teclado del iPhone) encuentra «He
 chk("las comillas, los guiones largos y el espacio que no parte (U+00A0), igual",
     BQ.contiene("“lift 4”", 'The "Lift 4" job') and BQ.contiene("bondi - lift", "Bondi \u2013 Lift 1")
     and BQ.contiene("bondi - lift", "Bondi \u2014 Lift 1") and BQ.contiene("lift 1", "Lift\u00a01"))
+# ⚠️ v783 · desde v782 `contiene` va palabra a palabra y `split()` ya parte por el U+00A0: la línea de arriba no lo veía (lo
+# cazó la pasada de noche del 23/12). Donde sigue haciendo falta es en lo EXACTO: `home_ui.buscar` pone primero `cn == qn`.
+chk("...y para lo exacto y lo que «empieza por» (el buscador de arriba), también: «Lift\\u00a01» es «lift 1»",
+    BQ.normalizar("Lift\u00a01") == BQ.normalizar("Lift\u202f1") == "lift 1")
 chk("...y lo de v743 sigue: sin tildes ni mayúsculas",
     BQ.contiene("MÉRÍDIAN", "Meridian Property Group") and BQ.normalizar("Straße") == "strasse"
     and BQ.normalizar("Peñalolén") == "penalolen")

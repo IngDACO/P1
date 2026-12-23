@@ -85,6 +85,11 @@ cd C:\Users\diego\P1\guardianes ; $env:PYTHONIOENCODING="utf-8" ; py -3.12 tanda
   Lo cazado vive en `C:\CopeX\tandas\memoria_roturas.db`. ⚠️ Un VERDE no se recuerda nunca, ni un rojo de la red.
   Comprobado con las 6 escapadas viejas registradas (v756–v768): eligiendo por «su función» se perdía una (v762, la
   protección estaba en `num`, a quien llama); con las vecinas, ninguna.
+- **Una rotura va contra SU SECCIÓN del guardián (`trozos.py`, 24/12/2026)**: la que la cazó la última vez. Antes de
+  fiarse se corre esa sección SIN la rotura (verde y con las mismas líneas que en el guardián entero); si no la caza,
+  corre el guardián entero. La suite, `--noche`, `--completa` y la primera vez de cada rotura van enteras.
+  El 429 que un guardián prueba a propósito no cuenta como fallo de la red (se compara con lo que dice en verde).
+  ⚠️ Un guardián NUEVO imprime el título de cada sección (`print("\n2. …")`) y acaba en `sys.exit(…)`: sin eso no se parte.
 - `tanda.py --noche` (tarea «COPEX noche», 23:30, `noche.ps1`) corre TODAS de verdad por turnos sobre HEAD: lo que
   encuentre sale en la PRIMERA línea de la tanda siguiente. Se lee.
 - ⚠️ `backup_survey.ps1` pregunta `tanda.py --comprobar`: si el código no es el de una tanda en verde, no despliega
@@ -1603,13 +1608,14 @@ espalda) del catálogo; si el código no está o no se detecta → aviso + entra
 (NO el ancho); AnchoDiente se guarda como dato secundario.
 
 
-## Últimas versiones desplegadas (v782 = actual)
+## Últimas versiones desplegadas (v783 = actual)
 
 Historial COMPLETO — las secciones detalladas y el índice de las 440 versiones — en
 **`HISTORIAL.md`**. Abrilo solo para el detalle de una versión puntual; no lo cargues entero.
 
 | Ver | Cambio principal |
 |---|---|
+| v783 | Lo visto al reconectar Xero, y las tandas por secciones |
 | v782 | Las mejoras de los informes de Codex |
 | v781 | El Home, la navegación y el inventario; y fuera el código que nadie llama |
 | v780 | WhatsApp, los asistentes y las copias: lo que falla, se cuenta y se dice |
@@ -1624,6 +1630,5 @@ Historial COMPLETO — las secciones detalladas y el índice de las 440 versione
 | v771 | Cada control es de lo suyo, no de su puesto en la lista |
 | v770 | Un guardado que empieza, acaba; y un segundo toque no lo repite |
 | v769 | El libro de cada empresa, y «no se pudo leer» deja de ser «no hay» |
-| v768 | Sin leer la hoja no hay ID (A16) y dos personas a la vez no se pisan (A17 + D3) |
 
 _(y 679 versiones anteriores en `HISTORIAL.md`)_

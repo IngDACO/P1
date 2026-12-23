@@ -13,6 +13,8 @@ el despliegue) no deja subirlo.
 guardián, la función donde rompe, las que la llaman o las que ella llama—, y dentro de ella, solo las roturas a las
 que les haya cambiado. Lo demás ya se cazó con todo igual. La suite va ENTERA siempre (v385).
 La pasada de NOCHE las corre todas de verdad, por turnos: cubre lo que esa cuenta no ve.
+⚠️ Desde el 24/12/2026 la rotura que hay que correr va primero contra la SECCIÓN del guardián que la cazó la última vez
+(`trozos.py`), y contra el guardián entero si esa no la caza. La noche y `--completa`, siempre enteras.
 
 ⚠️ Las baterías viejas van con CORTE (`COPEX_CORTE`: el guardián termina en su primer FALLO). Las
 NUEVAS, sin él: son las que prueban que el guardián sale con código de error (`arnes/sitecustomize.py`).
@@ -98,7 +100,9 @@ class Taller:
     """La carpeta de la tanda: el patrón, las copias y lo que las baterías necesitan saber."""
 
     def __init__(self, cuantas, commit=None):
+        barrer_restos()
         self.raiz = Path(tempfile.mkdtemp(prefix="copex_tanda_"))
+        (self.raiz / "pid").write_text(str(os.getpid()))
         atexit.register(shutil.rmtree, self.raiz, ignore_errors=True)
         self.patron = C.patron(self.raiz / "patron", commit=commit)
         C.compilar(self.patron)
@@ -114,6 +118,14 @@ class Taller:
 
     def _lista(self, c):
         (self.raiz / (c.name + ".json")).write_text(json.dumps(self.listas[c]), encoding="utf-8")
+
+    def temporal(self, c):
+        """La carpeta temporal de lo que corra en esa copia, vacía. ⚠️ El corte sale con `os._exit`: un guardián cortado
+        no borra lo suyo, y en %TEMP% quedaban para siempre (432 carpetas el 23/12, con su enlace a los secretos)."""
+        t = self.raiz / ("tmp_" + c.name)
+        shutil.rmtree(t, ignore_errors=True)
+        t.mkdir(exist_ok=True)
+        return t
 
     def limpiar(self, c):
         """Lo que dejó tocado en su copia (ya restaurado): ([cambiados], [solo finales de línea])."""
@@ -143,13 +155,41 @@ class Taller:
         return out
 
 
+def _vivo(pid):
+    """¿Sigue ese proceso? (Si no se puede saber, se da por vivo: no se borra.)"""
+    try:
+        import ctypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        p = k.OpenProcess(0x1000, False, int(pid))           # PROCESS_QUERY_LIMITED_INFORMATION
+        if not p:
+            return ctypes.get_last_error() != 87             # 87 = no existe; 5 = existe y es de otro
+        cod = ctypes.c_ulong()
+        k.GetExitCodeProcess(p, ctypes.byref(cod))
+        k.CloseHandle(p)
+        return cod.value == 259                              # STILL_ACTIVE
+    except Exception:                                        # noqa: BLE001
+        return True
+
+
+def barrer_restos():
+    """Las carpetas de una tanda que se paró a medias (nadie más las borra, y llevan el enlace a los secretos): solo las
+    que apuntaron su proceso, y ese ya no está."""
+    for d in Path(tempfile.gettempdir()).glob("copex_tanda_*"):
+        try:
+            pid = (d / "pid").read_text()
+        except OSError:
+            continue
+        if not _vivo(pid):
+            shutil.rmtree(d, ignore_errors=True)
+
+
 def _usos(fich):
-    """(corridas de verdad, recordadas) de una batería."""
+    """(corridas de verdad, recordadas, de las corridas cuántas solo contra su sección) de una batería."""
     try:
         ls = [l.split("\t")[0] for l in Path(fich).read_text(encoding="utf-8").splitlines()]
     except OSError:
-        return 0, 0
-    return ls.count("corre"), ls.count("ya")
+        return 0, 0, 0
+    return ls.count("corre"), ls.count("ya"), ls.count("sola")
 
 
 def _paradas(fich):
@@ -175,16 +215,18 @@ def baterias(taller, lista, nuevas, salida, leer_memoria, al_acabar=None, hasta=
                 f.unlink(missing_ok=True)
             env = entorno(b in nuevas, c)
             env.update(COPEX_TANDA=str(taller.raiz), COPEX_COPIA=str(c), COPEX_MEMORIA=M.BASE_DATOS,
-                       COPEX_MEMORIA_LEER="1" if leer_memoria else "0", COPEX_USOS=str(usos), COPEX_RED=str(red))
+                       COPEX_MEMORIA_LEER="1" if leer_memoria else "0", COPEX_USOS=str(usos), COPEX_RED=str(red),
+                       TEMP=str(taller.temporal(c)), TMP=str(taller.raiz / ("tmp_" + c.name)))
             cod, txt, seg = correr(b, salida, env, c)
             tocado, saltos = taller.limpiar(c)
-            n, y = _usos(usos)
+            taller.temporal(c)
+            n, y, sola = _usos(usos)
             p, red_real = _paradas(red), red.is_file() and "proyecto-real" in red.read_text(encoding="utf-8")
             red.unlink(missing_ok=True)
             mal = salio_mal(cod, txt) or bool(tocado) or red_real
             with _pantalla:
-                print("  %-5s %-16s %6s  %s  (%d corridas, %d ya probadas)"
-                      % ("MAL" if mal else "ok", b, _reloj(seg), _ultima(txt), n, y))
+                print("  %-5s %-16s %6s  %s  (%d corridas, %d ya probadas%s)"
+                      % ("MAL" if mal else "ok", b, _reloj(seg), _ultima(txt), n, y, "; %d por su sección" % sola if sola else ""))
                 if saltos:
                     print("        ↳ dejó con otros finales de línea: %s" % ", ".join(Path(x).name for x in saltos))
                 if tocado:
@@ -297,7 +339,7 @@ def main(argv):
 
     if not sin_suite:
         env = entorno(True, c1)
-        env["COPEX_VERDES"] = str(taller.raiz / "verdes.json")
+        env.update(COPEX_VERDES=str(taller.raiz / "verdes.json"), TEMP=str(taller.temporal(c1)), TMP=str(taller.raiz / ("tmp_" + c1.name)))
         cod, txt, seg = correr("run_suite", salida, env, c1)
         taller.limpiar(c1)
         print("\n1. Suite (%s)" % _reloj(seg))

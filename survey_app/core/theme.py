@@ -192,7 +192,10 @@ h4 {{ font-size:16px !important; font-weight: 650; color: {AZUL_OSC}; }}
   transition: border-color .14s ease, background .14s ease,
               transform .09s ease-out, box-shadow .14s ease;
 }}
-[data-testid="stButton"] button:hover {{
+/* ⚠️ v783 · menos el PRINCIPAL: su fondo ya es azul, y con el ratón encima (en el móvil, tras tocarlo) la letra salía
+   {AZUL} sobre #1d4567, 1,9:1 (medido en producción). El suyo lo pone Streamlit: letra blanca. `:where` no pesa: las
+   reglas de debajo (indicadores, tarjetas) siguen ganando a esta. */
+[data-testid="stButton"] button:not(:where([data-testid="stBaseButton-primary"])):hover {{
   border-color: {AZUL}; color: {AZUL};
   box-shadow: 0 2px 8px -2px rgba(46,109,164,.28);
 }}

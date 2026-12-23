@@ -147,7 +147,7 @@ pon(proy, **{"survey_app/core/__init__.py": "", "survey_app/core/a.py": APP_A, "
              "survey_app/requirements.txt": "x==1\n", "survey_app/VERSION": "v1", "NOTAS.md": "hola",
              "survey_app/.streamlit/secrets.toml": 'CLAVE = "de mentira"\n', "guardianes/_resto.py": "x = 1\n",
              "guardianes/verif_x.py": VERIF % {"raiz": proy}, "guardianes/romper_uno.py": bateria(proy, R_F, R_G)})
-for _f in ("bateria_segura.py", "copias.py", "memoria_roturas.py", "anclas_lectura.py", "check_anclas_roturas.py"):
+for _f in ("bateria_segura.py", "copias.py", "memoria_roturas.py", "trozos.py", "anclas_lectura.py", "check_anclas_roturas.py"):
     shutil.copy2(AQUI / _f, proy / "guardianes" / _f)
 shutil.copytree(AQUI / "arnes", proy / "guardianes" / "arnes", ignore=shutil.ignore_patterns("__pycache__"))
 _repo_real, _db_real = C.REPO, M.BASE_DATOS
@@ -246,6 +246,13 @@ chk("un rojo mudo, tampoco: no se sabe de qué", not M.recordable(1, "nada", "")
 for _x in ("APIError: [429]", "ConnectionError: x", "PermissionError: [Errno 13]", "No secrets found", "[WinError 32]", "[Errno 22]"):
     chk("⚠️ un rojo de la red o de Windows, no: %s" % _x, not M.recordable(1, "  FALLO x\n   %s\n" % _x)
         and not M.recordable(1, _F, "Traceback\n" + _x))
+_SIM = "2026-12-24 07:36:45.120 obras: APIError: [429] (simulado)\n"
+_V = M.ajenas(_SIM)
+chk("⚠️ el 429 que el guardián prueba a propósito (también lo dice en verde), sí", _V and M.recordable(1, _F, _SIM.replace(".120", ".880"), _V)
+    and not M.recordable(1, _F, _SIM))
+chk("⚠️ …y uno de más, u otro distinto, no", not M.recordable(1, _F, _SIM * 2, _V)
+    and not M.recordable(1, _F, _SIM + "clock: APIError: [429] Quota exceeded\n", _V))
+chk("la hora del registro (…:45.429) no es un 429", M.recordable(1, _F, "2026-12-24 07:36:45.429 missing ScriptRunContext\n"))
 chk("…pero nombrar el 429 en una línea buena no estorba", M.recordable(1, "  ok   un 429 no se guarda\n" + _F))
 _db = str(_tmp / "suelta.db")
 _k = M.clave("g", ["c"], True)

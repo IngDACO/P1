@@ -40,7 +40,7 @@ todas las pantallas). Una pantalla nueva usa las piezas de aquí; si falta una, 
 
 | Token | Valor | Para qué |
 |---|---|---|
-| `AZUL` | `#2e6da4` | Marca y acción: botón principal, enlaces, acento por defecto, hover. Es el `primaryColor` del tema. |
+| `AZUL` | `#2e6da4` | Marca y acción: botón principal, enlaces, acento por defecto, hover (la letra del botón principal sigue BLANCA, v783). Es el `primaryColor` del tema. |
 | `AZUL_OSC` | `#1e4e79` | Activo y titulares: valor de `st.metric`, títulos de sección, insignia de cuadrilla en el mapa. |
 | `MARINO` | `#1a3a5c` | El oscuro de la marca: degradado, cabeceras de PDF, títulos de los planos. Antes de v714 estaba escrito a mano 65 veces. |
 | `SOBRE_MARCA` | `#e2ecf9` | Texto secundario sobre el degradado. |
