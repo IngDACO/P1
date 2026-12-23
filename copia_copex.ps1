@@ -5,7 +5,8 @@
 # C:\CopeX\copias\copia_AAAA-MM-DD_HHMM.log.
 # Decidido el 06/12: a Drive va C:\CopeX SIN Library ni Lifts (4.4 GB, no caben en Drive: solo en local hasta nuevo
 # aviso); lo que solo vive en Drive se copia a C:\CopeX_copia_drive. El disco D: ya NO se usa (06/12): todo vive en C:.
-# ⚠️ NUNCA a la nube: la llave de WhatsApp (whatsapp\local\session), secrets.toml, node_modules.
+# ⚠️ NUNCA a la nube: TODO whatsapp\local (la llave de la sesión y, desde el 23/12/2026, los mensajes SIN tachar: la base
+# live.sqlite, sus fotos y sus resúmenes; decisión D1 del usuario), secrets.toml, node_modules. El original, en este PC.
 
 $rclone = "C:\Users\diego\AppData\Local\Microsoft\WinGet\Packages\Rclone.Rclone_Microsoft.Winget.Source_8wekyb3d8bbwe\rclone-v1.74.1-windows-amd64\rclone.exe"
 $nube   = "gdrive:COPEX Copia"
@@ -43,7 +44,7 @@ Paso "C:\CopeX -> Drive" { & $rclone copy "C:\CopeX" "$nube/CopeX" `
 # La captura de WhatsApp vive en C:\CopeX\whatsapp desde el 07/12 (v728); la de D: quedó parada, sin borrar
 $wa = "C:\CopeX\whatsapp"
 Paso "WhatsApp ($wa) -> Drive" { & $rclone copy $wa "$nube/CopeX/whatsapp" `
-    --filter "- /local/session/**" --filter "- /node_modules/**" }
+    --filter "- /local/**" --filter "- /node_modules/**" }
 Paso "P1 -> Drive" { & $rclone copy "C:\Users\diego\P1" "$nube/P1" `
     --filter "- /.git/**" --filter "- __pycache__/**" --filter "- secrets.toml" }
 $bundle = Join-Path $env:TEMP "P1_historia.bundle"
