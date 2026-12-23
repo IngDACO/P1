@@ -123,7 +123,7 @@ ROTURAS = [
      JU, [('Close and invoice {x}", x=T.dinero_justo(F.precio_trabajo(job))',
            'Close and invoice {x}", x=T.dinero(F.precio_trabajo(job), 0)')]),
     ("Jobs: el precio de la ficha vuelve a redondear",
-     JU, [('T.dinero_justo(precio) if precio else "—"', 'T.dinero(precio, 0) if precio else "—"')]),
+     JU, [('T.dinero_justo(precio) if precio or J.sin_cargo(job) else "—"', 'T.dinero(precio, 0) if precio or J.sin_cargo(job) else "—"')]),
     ("Jobs: la tarifa por persona vuelve a redondear",
      JU, [('T.dinero_justo(x.get("tarifa"), html=True)', 'T.dinero_html(x.get("tarifa"), 0)')]),
     ("el Home: «Close and invoice {x}» vuelve a redondear",

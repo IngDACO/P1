@@ -97,7 +97,7 @@ ROTURAS = [
      [('            if drive_store.is_available():         # ⚠️ v779',
        '            if drive_id and drive_store.is_available():         # ⚠️ v779')]),
     ('CAM-04 · el historial no dice que falta el PDF', PSU,
-     [('            _sin_pdf(d, f"ps_h_{d[\'id\']}", PS, str((P.get_project(pid) or {}).get("Group", "")))\n',
+     [('        _sin_pdf(d, f"ps_h_{d[\'id\']}", PS, str((P.get_project(pid) or {}).get("Group", "")))\n',
        '')]),
     ('CAM-04 · el campo lo rehace', PSU,
      [('    _ofi = _a.get("rol", "") in ("administrator", "owner")\n',

@@ -35,7 +35,7 @@ ROTURAS = [
      [('creado_por=_creado_por(),\n                              plano=st.session_state.get("new_plano"))',
        "creado_por=_creado_por())")]),
     ("el plano de una cotización anterior se queda en la sesión", QU,
-     [('"new_lineas", "new_plano", "cot_new_cli"', '"new_lineas", "cot_new_cli"')]),
+     [('"new_quitada", "new_plano", "cot_new_cli"', '"new_quitada", "cot_new_cli"')]),
     ("Turn it into a project vuelve a nacer con NS = 2", QU,
      [("value=min(50, _ns_pl) if _ns_pl >= 2 else 2,", "value=2,")]),
     ("la ubicación vuelve a nacer vacía", QU,
@@ -71,7 +71,7 @@ ROTURAS = [
     ("sin avance, ya no avisa de que es por adelantado", IU,
      [('if _c["avance"] <= 0:', "if False:")]),
     ("las notas de la precarga no se pintan", IU,
-     [("    for _n in _notas:\n        st.markdown(_n)\n", "")]),
+     [('        for _n in _notas:\n', '        for _n in []:\n')]),
     ("el importe vuelve a ir detrás de Project", IU,
      # v727 · re-anclada: la línea de un trabajo aislado tiene la misma forma; ésta es la de una obra
      [('                     "Importe": imp, "Project": _lbl.get(str(p.get("ID", "")), "")})',

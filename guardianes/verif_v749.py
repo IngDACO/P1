@@ -322,7 +322,7 @@ chk("elegido «Admin report»: la tabla, solo sus dos documentos",
     sorted(tabla(at)["Archivo"]) == ["informe v1.pdf", "nuevo admin.pdf"], list(tabla(at)["Archivo"]))
 chk("…y esa pasada no asigna nada (las etiquetas no cambiaron)", at.selectbox(key="arch_t_P1").proto.set_value is False)
 at.selectbox(key="uptipo_P1").set_value("informe_admin")
-at.file_uploader(key="updoc_P1").set_value(("otro admin.pdf", b"PDF9", "application/pdf"))
+at.file_uploader(key="updoc_P1").set_value(("otro admin.pdf", b"%PDFPDF9", "application/pdf"))
 at.run()
 _b(at, "upbtn_P1").click().run()
 _ft = at.selectbox(key="arch_t_P1")

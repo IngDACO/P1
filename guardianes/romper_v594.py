@@ -33,8 +33,8 @@ ROTURAS = [
 # v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
      [('        plan_ui.procedencia(_plano, {"hgp": "bc_hgp"} if _cw else {"hkp": "bc_hkp"}, _prj, "bc", "bc_pdf_name")', '        pass')]),
     ("«To check» deja de llevar a la tabla", BU,
-     [('           ("rev", t("To check"), str(_n_warn), "cpx_bc_tabla")]\n',
-       '           ("rev", t("To check"), str(_n_warn), "cpx_bc_nada")]\n')]),
+     [('t("To check"), str(_n_warn), "cpx_bc_tabla")]\n',
+       't("To check"), str(_n_warn), "cpx_bc_nada")]\n')]),
     ("vuelve «B1:» al resumen guardado", BU,
 # v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
      [('                       d("Buffer {i}: {c}", i=b["n"], c=BC.resumen_buffer(b, res))\n',

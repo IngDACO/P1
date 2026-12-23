@@ -320,7 +320,7 @@ chk("Jobs: «Close and invoice {x}» e «Invoice {x}» con céntimos si los hay"
     'Close and invoice {x}", x=T.dinero_justo(F.precio_trabajo(job))' in _jb
     and 'Invoice {x}", x=T.dinero_justo(_pend)' in _jb)
 chk("…y las cifras de la ficha (precio, coste, ganancia, facturado, «to invoice») igual, por coherencia",
-    all(x in _jb for x in ('T.dinero_justo(precio) if precio else "—"', "T.dinero_justo(gan) if precio",
+    all(x in _jb for x in ('T.dinero_justo(precio) if precio or J.sin_cargo(job) else "—"', "T.dinero_justo(gan) if precio",
                            "T.dinero_justo(fact)", "T.dinero_justo(max(0.0, precio - fact))")))
 chk("…la tarifa por persona también (65.50/h salía «$66/h»)", 'T.dinero_justo(x.get("tarifa"), html=True)' in _jb)
 _jr = [ln.strip() for ln in _jb.splitlines() if ("dinero(" in ln or "dinero_html(" in ln) and ", 0)" in ln]

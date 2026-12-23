@@ -27,6 +27,9 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   Desde v762 cada cota sale con los decimales que tiene (435.5 no se redondea a 436 ni en pantalla ni en el
   PDF), un valor que no es un número no llega a un PDF ni se guarda, y las plomadas dicen hacia qué lado mover
   el conjunto por el signo del cálculo y «DOES NOT FIT — DO NOT SET OUT» cuando el hueco no da.
+  Desde v775 el Survey no calcula si falta una medida (dice cuál), y desde v776 cada cota de las herramientas dice de
+  qué plano salió, avisa si el plano de la obra cambió, y en Rails, caso 2, el número es la LONGITUD que debe quedar
+  en el último riel, no lo que se corta (decisión del usuario).
   Desde v763 también los RESULTADOS van a la centésima (un corte de 19.75 ya no sale «19.8»): las tablas
   dicen lo mismo que el PDF y lo guardado, y el Survey y los textos que escribe la app para el cliente igual.
 - **El plano se lee UNA vez** al crear la obra y alimenta a las cinco. Desde v751 lo lee en la mitad de
@@ -107,10 +110,11 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 
 **Otros**
 - **Inventario** de activos con etiqueta QR, movimientos, depreciación y alertas.
-- **Contactos/CRM** de clientes, enlazado a obras, cotizaciones y facturas.
+- **Contactos/CRM** de clientes, enlazado a obras, cotizaciones y facturas. Un cliente archivado se recupera desde el
+  alta en vez de crear otro (v782).
 - **Biblioteca técnica** de fotos, manuales y fichas, con buscador y taxonomía marca/modelo/sección.
-- **Navegación como un navegador** (v755): «←» vuelve a la obra o la ficha que estaba abierta y «→» deshace
-  el «←»; arriba, la ruta («Planning › Workers › Ana Torres») se pulsa para subir un nivel.
+- **Navegación como un navegador** (v755): «←» vuelve a la obra o la ficha que estaba abierta —desde v782, a su
+  pestaña y con su filtro— y «→» deshace el «←»; el buscador de arriba encuentra también las tareas (v782); arriba, la ruta («Planning › Workers › Ana Torres») se pulsa para subir un nivel.
 - **Asistente IA** por rol, con banco de manuales indexado.
 - **Multi-empresa**: cada cliente es un grupo AISLADO, y desde v359 puede tener **su propio libro
   de Google**. La demo ya vive en uno aparte.
@@ -171,8 +175,8 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 > ejemplo, que la capa con IA «aún no existe». Es la trampa que el propio guardián avisa (mide la
 > forma, no el fondo), y esta vez la cometió el chat técnico.
 
-Desplegado en Streamlit Cloud, funcional y en uso con datos reales. **v729**: 140 módulos, ~79.000
-líneas y una **suite de ~340 guardianes en verde** que se corre entera antes de cada despliegue,
+Desplegado en Streamlit Cloud, funcional y en uso con datos reales. **v782**: 161 módulos, ~95.000
+líneas y una **suite de ~390 guardianes en verde** que se corre entera antes de cada despliegue,
 más una batería que rompe a propósito cada versión para probar que su guardián la caza. Backend en
 Google Sheets + Drive. Desde v768 (22/12/2026), varias personas a la vez no se pisan: todo cambio o borrado
 de UNA fila comprueba antes que en esa fila sigue lo que se quiere tocar (si no, la vuelve a buscar), las
@@ -180,6 +184,15 @@ altas que miran «¿ya existe?» lo miran y escriben sin que nadie se cuele en m
 da sin leer la hoja (si no se puede leer, la pantalla dice que se reintente y no escribe nada). Si otra
 escritura tiene ocupada la misma hoja más de 30 s, tampoco se escribe a ciegas: la pantalla pide
 reintentarlo en un minuto.
+
+✅ **Auditoría completa del código (22-23/12/2026, v769-v781).** 235 hallazgos, 8 de ellos críticos, revisados y
+corregidos en trece entregas, cada una con su guardián. Lo que cambia para quien paga: lo de una empresa no puede acabar
+en el libro de otra; un guardado que empieza acaba, y un segundo toque no lo repite; una hoja que no se pudo leer ya no
+parece vacía; una hora se cuesta a la tarifa de SU día (subirla no reescribe las obras pasadas) y el parte de horas cuadra
+con la nómina; la certificación pide el importe con GST y la retención no se cobra dos veces; el tablero respeta
+vacaciones y bajas aprobadas; desactivar una cuenta cierra lo que tenga abierto; un Pre-Start sin su PDF se ve y se archiva
+después; y un lote de WhatsApp que falla cuenta para el tope de gasto. Queda como está, por decisión del usuario, cómo
+trata el Survey un BSR menor que BS: prepara una metodología nueva para ubicar el elevador en el hueco.
 
 ✅ **La capa con IA existe (v607-v652, octubre-noviembre de 2026)**: el agente del parte, los dos
 asistentes, el resumen del día y el Survey explicado en palabras (ver «Funciones clave»). Todos con
@@ -194,7 +207,7 @@ desmarcado y solo cuenta lo que el autor confirma (regla del usuario: *la app pr
 El trabajo se fecha el día del parte, no el de confirmarlo, y se guarda lo propuesto y lo
 rechazado para poder medir cuánto acierta antes de darle más autonomía. Medido contra **1.070
 partes reales** de 11 obras: con 30 notas reservadas y etiquetadas antes de tocar nada, pasó de
-acertar 8 a **22 de 40**, con un solo error seguro. Fue la base de la capa con IA, que llegó en v607.
+acertar 8 a **22 de 40**, con un solo error seguro (23 desde v780). Fue la base de la capa con IA, que llegó en v607.
 
 ✅ **Probado en producción (28-30/09):** guardar el avance de una etapa bajó de **~9,5 s a 2,9 s** y
 confirmar un parte tarda 2,2 s (v528). Tres fallos que ningún test veía se encontraron usando la app
@@ -492,4 +505,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 23/12/2026 (v532-v774).*
+*Última puesta al día del estado de hecho: 23/12/2026 (v532-v782).*

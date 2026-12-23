@@ -349,8 +349,9 @@ chk("⚠️ «Overdue» filtra SU tabla (solo la 0003) y lo recuerda por cliente
     at.session_state["cpxseg_clf_filt_CLI-1"] == "Vencidas"
     and list(at.dataframe[0].value["Nº"]) == ["0003"], list(at.dataframe[0].value["Nº"]))
 _rd = [r for r in at.radio if r.key == "cpxseg_clf_filt_CLI-1"]
-chk("…con el mismo selector que Invoices (All · Outstanding · Overdue · Collected · Voided)",
-    _rd and list(_rd[0].options) == ["All", "Outstanding", "Overdue", "Collected", "Voided"],
+# v782 · B28 (BB12 de Codex): «Invoiced», lo que suma la tarjeta (todas menos las anuladas)
+chk("…con el mismo selector que Invoices (All · Invoiced · Outstanding · Overdue · Collected · Voided)",
+    _rd and list(_rd[0].options) == ["All", "Invoiced", "Outstanding", "Overdue", "Collected", "Voided"],
     _rd[0].options if _rd else None)
 [b for b in at.button if b.key == "cpxkpi_clf_cob"][0].click()
 at.run()

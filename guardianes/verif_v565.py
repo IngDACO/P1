@@ -146,7 +146,8 @@ at.toggle(key="loc_ver_arch").set_value(True)
 at.run()
 _cab = [m.value for m in at.markdown if "Locations —" in m.value]
 chk("⚠️ con «Show archived», la cabecera las cuenta («· 1 archived»)",
-    _cab == ["**Locations — 1** · 1 open · 1 archived"], _cab)
+    # v782 · B16 (AI26 de Codex): el total cuenta las que se ven
+    _cab == ["**Locations — 2** · 1 open · 1 archived"], _cab)
 at = AppTest.from_string(G_LISTA, default_timeout=90)
 at.session_state["_IDS"] = ["L3"]
 at.run()
@@ -154,7 +155,7 @@ at.toggle(key="loc_ver_arch").set_value(True)
 at.run()
 _cab = [m.value for m in at.markdown if "Locations —" in m.value]
 chk("⚠️ solo archivadas a la vista: «0 · 0 open · 1 archived» (antes «0 · 0 open» enseñando una)",
-    _cab == ["**Locations — 0** · 0 open · 1 archived"], _cab)
+    _cab == ["**Locations — 1** · 0 open · 1 archived"], _cab)
 at = AppTest.from_string(G_LISTA, default_timeout=90)
 at.session_state["_H"] = {"L1": 0.45}
 at.run()

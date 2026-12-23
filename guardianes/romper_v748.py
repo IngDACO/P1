@@ -127,7 +127,7 @@ ROTURAS = [
        'archivo\n                        st.session_state[f"_arch_gen_{pid}"] = '
        'st.session_state.get(f"_arch_gen_{pid}", 0) + 1\n', '')]),
     ("«Save to the project» sin el azul", PU,
-     [('key=f"upbtn_{pid}",\n                     type="primary"):', 'key=f"upbtn_{pid}"):')]),
+     [('key=f"upbtn_{pid}",\n                     type="primary", disabled=', 'key=f"upbtn_{pid}",\n                     disabled=')]),
     ("sin la pista de «Add revision» al subir", PU,
      [('            st.caption(t("A new version of a file in the list? Tap it and use «Add revision»."))',
        '            pass')]),

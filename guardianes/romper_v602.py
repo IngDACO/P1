@@ -127,7 +127,7 @@ ROTURAS = [
     ("⚠️ el alta vuelve a enviarse con Enter", CU,
      [('with st.form(f"cli_nuevo_{_g}", enter_to_submit=False):', 'with st.form(f"cli_nuevo_{_g}"):')]),
     ("⚠️ el alta vuelve a quedarse con lo tecleado (sin generación nueva)", CU,
-     [('                st.session_state["_cli_new_gen"] = _g + 1\n', '')]),
+     [('            if ok:\n                st.session_state["_cli_new_gen"] = _g + 1\n', '            if ok:\n')]),
     ("los campos del alta vuelven a una clave fija", CU,
      [('key=f"cli_new_nom_{_g}"', 'key="cli_new_nom"')]),
     ("el alta nueva abre la ficha por el NOMBRE", CU,

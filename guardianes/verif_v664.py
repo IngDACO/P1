@@ -213,11 +213,11 @@ chk("la línea propone lo certificable con avance y avisa del adelanto",
 chk("…cada caso por su rama: sin avance, el pendiente con aviso; con avance a medias, lo certificable",
     # ⚠️ v669 · la rama del adelanto mira lo CERTIFICABLE (no el avance): en una obra por horas lo trabajado ya
     # está ganado con el avance a 0 (H23 del ciclo 2); el «no progress yet» sigue dentro, con avance 0
-    'if _c["certificable"] <= 0.005:\n            imp = pend\n            if _c["avance"] <= 0:\n                _notas.append(t(":material/warning:' in _nf
+    'if _c["certificable"] <= 0.005:\n            imp = pend\n            if _c["avance"] <= 0:\n                _tx = (t(":material/warning:' in _nf
     and 'elif _c["certificable"] + 0.5 < pend:\n            imp = _c["certificable"]\n            _notas.append(' in _nf
     and '_c = I.por_certificar(str(p.get("ID", "")), grupo, p)' in _nf)
-chk("…y las notas se PINTAN antes de la tabla", _nf.find("    for _n in _notas:\n        st.markdown(_n)\n") >= 0
-    and _nf.find("    for _n in _notas:\n        st.markdown(_n)\n") < _nf.find('key="fac_lineas"'))
+# v782 · B14: el hueco se abre ANTES de la tabla y se llena después (el aviso de adelanto sigue al importe que se teclea)
+chk("…y las notas se PINTAN antes de la tabla", 0 <= _nf.find("    _hueco = st.container()") < _nf.find("key=_klin,") < _nf.find("    with _hueco:\n        for _n in _notas:\n"))
 # v727 · «"Importe": imp, "Project":» está ahora DOS veces (la línea de un trabajo aislado y la de una obra) y un `in`
 # pasaba con una de las dos al revés (trampa 1; lo vio romper_v664). Se mira CADA fila que se añade a `_pre` (AST):
 # la tabla toma el orden de columnas de la PRIMERA fila, y cualquiera puede ser la primera.

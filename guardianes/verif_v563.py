@@ -164,7 +164,7 @@ if _df is not None:
     _v = _df.value
     chk("⚠️ entrega con AÑO («29/10/2026»)", list(_v["Entrega prev."]) == ["29/10/2026", "09/11/2026"],
         list(_v["Entrega prev."]))
-    chk("el ascensor va PRIMERO y el avance después (prioridad)", list(_v.columns)[:3] == ["Elevador", "Avance %", "Pace"],
+    chk("el ascensor va PRIMERO y el avance después (prioridad)", list(_v.columns)[:4] == ["Elevador", "Avance %", "Avance txt", "Pace"],
         list(_v.columns))
     _cfg = _df.proto.columns.replace(" ", "")
     chk("⚠️ el ascensor queda FIJADO", re.search(r'"Elevador":\{[^}]*"pinned":true', _cfg) is not None, _cfg[:300])

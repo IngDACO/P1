@@ -69,7 +69,7 @@ ROTURAS = [
      [('[data-testid="stHeader"], [data-testid="stHeader"] div {{ pointer-events: none !important; }}',
        '[data-testid="stHeader"] {{ pointer-events: none !important; }}')]),
     ("abajo vuelve a 3rem (la insignia tapa lo último)", TH,
-     [("padding-top: 2.2rem; padding-bottom: 6rem;", "padding-top: 2.2rem; padding-bottom: 3rem;")]),
+     [('padding-top: 2.2rem; padding-bottom: 9.5rem;', 'padding-top: 2.2rem; padding-bottom: 3rem;')]),
     ("la caja de la conversación vuelve a 440 px fijos", TH,
      [("  flex: 0 0 max(220px, calc(100vh - 340px)) !important; ", "  ")]),   # v708 · re-anclada (la caja baja 50 px)
     ("el buscador vuelve al texto largo", HO,

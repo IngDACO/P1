@@ -173,7 +173,8 @@ chk("la barra sube 40 px SOLO con el menú lateral abierto (con «>>» en la cab
 chk("⚠️ la cabecera (y sus DIV, la barra de herramientas) no tapan los clics; sus botones sí los reciben",
     '[data-testid="stHeader"], [data-testid="stHeader"] div { pointer-events: none !important; }' in C
     and '[data-testid="stHeader"] button, [data-testid="stHeader"] a { pointer-events: auto !important; }' in C)
-chk("abajo 6rem (la insignia de Streamlit Cloud no tapa lo último)", "padding-bottom: 6rem" in C
+# v782 · B9: 9.5rem, para que tampoco lo tape la burbuja del asistente
+chk("abajo 9.5rem (ni la insignia de Streamlit Cloud ni la burbuja tapan lo último)", "padding-bottom: 9.5rem" in C
     and "padding-bottom: 3rem" not in C)
 chk("la burbuja: fija, abajo a la derecha, por encima de la insignia", ".st-key-cpx_chat_burbuja { position: fixed !important; right: 20px; bottom: 76px;" in C)
 chk("⚠️ la caja de la conversación: se fija la BASE de su envoltorio (`flex: 0 0 440px` mandaba)",

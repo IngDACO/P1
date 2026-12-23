@@ -403,13 +403,13 @@ chk("«Save as Rev D» sin archivo: «Choose a file first.», sin subir", any(e.
     and not [x for x in _log(at) if x[0] == "subir"], [e.value for e in at.error])
 _up = next((u for u in at.get("file_uploader") if "arch_revup_P1_D1_" in u.proto.id), None)
 chk("hay una caja para el archivo nuevo, por DOCUMENTO", _up is not None)
-at.file_uploader(key="arch_revup_P1_D1_0").set_value(("informe v3.pdf", b"PDF3", "application/pdf"))
+at.file_uploader(key="arch_revup_P1_D1_0").set_value(("informe v3.pdf", b"%PDF3", "application/pdf"))
 at.run()
 _b(at, "arch_revok_P1_D1").click().run()
 _s = [x for x in _log(at) if x[0] == "subir"]
 _f = [r for r in _log(at) if r[0] == "fila"]
 chk("D2a · «Save as Rev D»: sube el archivo UNA vez y escribe su fila: DocID D1, Rev D, el tipo elegido",
-    _s == [("subir", "informe v3.pdf", b"PDF3")] and _f and _f[-1][1][1:4] == ["informe v3.pdf", "informe_admin",
+    _s == [("subir", "informe v3.pdf", b"%PDF3")] and _f and _f[-1][1][1:4] == ["informe v3.pdf", "informe_admin",
                                                                                  "NUEVO-%d" % (_log(at).index(_s[0]) + 1)]
     and _f[-1][1][7:] == ["D1", "D"], _log(at))
 chk("…«informe v3.pdf» is now Rev D, the current one. The earlier ones are under «Earlier revisions».",
@@ -525,7 +525,7 @@ chk("oficina: «1 · Choose the file», «2 · Type» y el botón «3 · Save to
     (_b(at, "upbtn_P1").label, _b(at, "upbtn_P1").proto.type))
 chk("…y la pista: «A new version of a file in the list? Tap it and use «Add revision».»",
     "A new version of a file in the list? Tap it and use «Add revision»." in _caps(at))
-at.file_uploader(key="updoc_P1").set_value(("nuevo.pdf", b"N", "application/pdf"))
+at.file_uploader(key="updoc_P1").set_value(("nuevo.pdf", b"%PDF-N", "application/pdf"))
 at.run()
 _b(at, "upbtn_P1").click().run()
 chk("subir un documento nuevo: su fila con las 9 columnas, DocID y Rev VACÍAS (un documento él solo, la A)",

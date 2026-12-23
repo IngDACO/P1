@@ -228,6 +228,15 @@ C:\Users\diego\P1\survey_app\
 │   ├── flash.py            # mensajes que SOBREVIVEN a un st.rerun() (v365-v367). Módulo HOJA.
 │   │                       #   flash.exito/aviso/error/info() encolan; la shell y el login
 │   │                       #   los pintan con mostrar(). ⚠️ 87 mensajes se tiraban antes.
+│   ├── busqueda.py         # `contiene(q, *textos)` (v743, v782): la búsqueda de TODAS las listas; palabras en cualquier orden, sin acentos
+│   ├── finance.py          # P&L y rentabilidad · quotes.py/_ui/quote_pdf (cotizaciones) · quote_from_plan.py (desde el plano) · catalogo.py/_ui
+│   ├── claims.py/_ui       # certificaciones, variaciones y retención (v507) + claim_pdf.py; la certificación ES la factura (v702)
+│   ├── handover.py/_ui     # expediente de entrega (v506); handover_pack.py = su ZIP con índice (v712)
+│   ├── stage_progress.py/_ui # avance por ACTIVIDAD (v514) · vocabulario.py y plantas.py = lo que nombra un parte · baseline.py = línea base
+│   ├── necesita_ui.py      # «Needs you today», que se resuelve en el Home (v733) · limites.py = el límite de cada celda del Survey (v775)
+│   ├── library.py/_ui      # biblioteca técnica (v472) · correcciones.py (fichaje, v461) · credencial_lectura.py (la IA lee la credencial, v757)
+│   ├── contable_ui.py      # exportar a Xero/MYOB · xero_ui.py · xero_nomina.py (Payroll AU) · metrics.py (llamadas a Google)
+│   ├── segmentado.py       # pestañas en filas repartidas (v760) · texto_svg.py/svg_geom.py (que el texto quepa) · donde_se_mide.py/_ui (v753)
 │   ├── tenant.py           # aislamiento por empresa cliente: puede_ver/exigir (v351). Módulo HOJA.
 │   ├── credentials.py      # credenciales/tickets por usuario (hoja Credenciales): vencimiento, Drive, avisos (v104)
 │   ├── session_cookie.py   # login persistente por cookie (extra-streamlit-components); manager unico por sesion (v188)
@@ -1594,13 +1603,21 @@ espalda) del catálogo; si el código no está o no se detecta → aviso + entra
 (NO el ancho); AnchoDiente se guarda como dato secundario.
 
 
-## Últimas versiones desplegadas (v774 = actual)
+## Últimas versiones desplegadas (v782 = actual)
 
 Historial COMPLETO — las secciones detalladas y el índice de las 440 versiones — en
 **`HISTORIAL.md`**. Abrilo solo para el detalle de una versión puntual; no lo cargues entero.
 
 | Ver | Cambio principal |
 |---|---|
+| v782 | Las mejoras de los informes de Codex |
+| v781 | El Home, la navegación y el inventario; y fuera el código que nadie llama |
+| v780 | WhatsApp, los asistentes y las copias: lo que falla, se cuenta y se dice |
+| v779 | Seguridad en obra, entrega y borrado: ningún documento se pierde callado |
+| v778 | Cuentas y sesiones: quien ya no debe entrar, no sigue dentro |
+| v777 | Tablero, trabajos y ruta: nada se borra ni se pisa sin decirlo |
+| v776 | Rails, Buffers, Belting y Plumb line: de qué obra y de qué plano es cada cota |
+| v775 | El Survey no calcula con lo que falta, y el lector no pega números |
 | v774 | Las horas, la colilla y el coste: una vez y a la tarifa de su día |
 | v773 | Lo que se factura es lo que se debe, y Xero lo sabe |
 | v772 | El avance va a la actividad que es |
@@ -1608,13 +1625,5 @@ Historial COMPLETO — las secciones detalladas y el índice de las 440 versione
 | v770 | Un guardado que empieza, acaba; y un segundo toque no lo repite |
 | v769 | El libro de cada empresa, y «no se pudo leer» deja de ser «no hay» |
 | v768 | Sin leer la hoja no hay ID (A16) y dos personas a la vez no se pisan (A17 + D3) |
-| v767 | Trabajos, clientes, To-do, partes y cotizaciones (A13); agrupaciones, localizaciones, inventario, Library y el expediente (A14); toda fecha de la hoja por `num.parse_date` (A15); el peso mínimo 0.1 (D1); y el redondeo de las colillas de antes de v766 |
-| v766 | Nóminas, horas y previsión (A12) y D5, la regla del 10 % en todas partes: horas EXACTAS en la obra, Horas y la nómina; un pago tardío en un día de ausencia ya pagada no paga ese día dos veces; el super y la retención al % de la colilla (guardado; solo PAYG y Superannuation); el editor de conceptos conserva lo suyo; la… |
-| v765 | Cobros, facturas y exportes (A9): un cobro de 0, a una anulada o a una cobrada entera no se apunta y el saldo de antes sale de la lectura fresca; el alta no elige OTRO cliente; «Collected» = su tarjeta; un parte de horas incompleto no se descarga ni va a Xero; el exporte dice qué deja fuera y lo que no cuadra… |
-| v764 | Cotizaciones (A6): el PDF solo de lo guardado, sin importe no se guarda ni se envía, el impuesto y la nota de un borrador no cambian solos, la ganancia por unidad y «Refresh» solo importes y horas; órdenes (A7): lo RECIBIDO y su propio gasto; D2: se pregunta ANTES de un pedido igual; y la trampa 63 (una pasada PARADA… |
-| v763 | Los RESULTADOS a la centésima, no solo las cotas: las tablas de las herramientas dicen lo mismo que su PDF y lo guardado, el Survey y sus dos informes sin `.1f`, los textos que escribe la app para el cliente y la ficha «DOES NOT FIT» a 14 |
-| v762 | Las cotas con los decimales que tienen en las cinco herramientas (A4), un número que no es finito no pasa (A5) y lo de cada herramienta (A11): el sentido de Plumb y su ficha «DOES NOT FIT», el hidráulico de Buffers y su «(drawing)»/«(by hand)», el lector de «435.5 −5/0», Belting y Rails caso 1 |
-| v761 | Lo preparado avisa si cambió (A1), un plano o un Excel se reconoce por su CONTENIDO (A2), lo que puso el plano anterior se suelta al llegar otro (A3), el Survey no guarda ni saca PDF con el cálculo desactualizado (A8) y un RAIL de otro plano se vacía (D6) |
-| v760 | Los controles segmentados (`cpxseg_*`) en filas REPARTIDAS cuando no caben, y en el teléfono de 44 px y 8 a cada lado: las pestañas de la obra en una línea |
 
 _(y 679 versiones anteriores en `HISTORIAL.md`)_
