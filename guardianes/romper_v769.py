@@ -190,8 +190,10 @@ ROTURAS = [
     ('WHA-01 · la pasada avanza sin haber leído COPEX', WP,
      [('        if oficina[grupo] is None:\n            continue\n        filas, sigue',
        '        oficina[grupo] = oficina[grupo] or {"chats": {}, "personas": {}}\n        filas, sigue')]),
+    # v780: una empresa sin leer se salta entera; para que la foto se vaya hay que quitar las dos barreras
     ('⚠️ WHA-01 · la foto que esperaba va a la obra vieja', WP,
-     [('        if of is None:\n            return ""                    # sin saber qué dijo la oficina, no se elige obra\n',
+     [('        if oficina[grupo] is None:\n            continue\n        filas, sigue', '        filas, sigue'),
+      ('        if of is None:\n            return ""                    # sin saber qué dijo la oficina, no se elige obra\n',
        '        of = of or {}\n')]),
     ('WHA-01 · la señal no lo dice', WP,
      [('"COPEX could not be read, retrying" if grupo in sin_leer else ""',

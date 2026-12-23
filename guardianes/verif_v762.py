@@ -285,6 +285,9 @@ chk("con números, calcula como siempre", _ss(at, "rc_res") is not None and not 
 from core import rail_cut_ui as RU                                              # noqa: E402
 chk("`_lect`: «inf», «1e309» → None (no es una lectura); «12.5» → 12.5; vacío → None",
     RU._lect("inf") is None and RU._lect("1e309") is None and RU._lect("12.5") == 12.5 and RU._lect("") is None)
+# v776 · el texto lo para ya la forma del número (`_NUMERO`); un infinito que llega como NÚMERO (un cálculo guardado y reabierto), no
+chk("⚠️ `_lect`: un infinito que ya es un número tampoco es una lectura", RU._lect(_INF) is None and RU._lect(-_INF) is None and RU._lect(12.5) == 12.5,
+    (RU._lect(_INF), RU._lect(-_INF)))
 chk("`_no_es_numero`: lo escrito que no es número sí; lo vacío no",
     RU._no_es_numero("inf") and RU._no_es_numero("abc") and not RU._no_es_numero("") and not RU._no_es_numero(None)
     and not RU._no_es_numero(_NAN) and not RU._no_es_numero("0"))

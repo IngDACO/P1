@@ -105,8 +105,8 @@ _DLU.partes_para_la_oficina = lambda g: []
 CO.pendientes = lambda g: [{"ID": "COR-1", "User": "campo000", "Name": "x", "Project": "Bondi", "Field": "Clock In", "OldValue": "07:00", "NewValue": "06:30", "Reason": "forgot", "PayslipCovers": "NOM-3"}]
 AU.excesos_por_decidir = lambda g: [{"id": "AUS-2", "usuario": "u9", "nombre": "Nueve", "dias": [1, 2, 3]}]
 AL._alarmas_visibles = lambda: [{"ID": "AL-1", "Group": "cliente1", "Status": "abierta", "ProjectID": "PRJ-1", "Type": "problema", "Message": "Door jammed", "CreatedBy": "helper", "Date": "2026-11-02"},
-                                {"ID": "AL-2", "Group": "cliente1", "Status": "resuelta", "ProjectID": "PRJ-1", "Message": "Vieja", "CreatedBy": "x", "Date": "2026-10-01"},
-                                {"ID": "AL-3", "Group": "otro", "Status": "abierta", "ProjectID": "PRJ-9", "Message": "De otra empresa", "CreatedBy": "x", "Date": "2026-11-01"}]
+                                {"ID": "AL-2", "Group": "cliente1", "Status": "resuelta", "ProjectID": "PRJ-1", "Type": "problema", "Message": "Vieja", "CreatedBy": "x", "Date": "2026-10-01"},
+                                {"ID": "AL-3", "Group": "otro", "Status": "abierta", "ProjectID": "PRJ-9", "Type": "problema", "Message": "De otra empresa", "CreatedBy": "x", "Date": "2026-11-01"}]
 FC.dias_sin_registro = lambda g, **k: [{"fecha": dt.date(2026, 11, 2), "pid": "PRJ-1", "nombre": "Bondi", "usuarios": ["helper"], "falta": ["prestart"]}]
 E.project_cost = lambda pid, g, comprometido=None: {"compras": 100.0, "mano_obra": 900.0, "total": 1000.0, "presupuesto": 800.0, "pct": 125, "over": True, "comprometido": 50.0, "total_comp": 1050.0, "pct_comp": 131, "over_comp": False}
 F.project_revenue = lambda pid, g, prj=None: {"ingreso": 1500.0, "ganancia": 500.0}

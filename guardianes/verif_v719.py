@@ -171,7 +171,7 @@ def carpeta_de_prueba(chats):
         ("message", "Obra", "M1", "", T0, "Vic", "614", "conversation", "Install Day 74", "{}", None),
         ("message", "Socio", "M2", "", T0 + MIN, "Yo", "", "conversation", "Como es la clave", "{}", None),
         ("message", "Socio", "M3", "", T0 + 2 * MIN, "Socio", "", "conversation", "Intente 789456", "{}", None),
-        ("message", "Socio", "M4", "", T0 + 30 * MIN, "Socio", "", "conversation", "Lift 2 at 0930", "{}", None),
+        ("message", "Socio", "M4", "", T0 + 30 * MIN, "Socio", "", "conversation", "Prueba 654321", "{}", None),
         ("media", "Obra", "M5:media", "M5", T0 + 3 * MIN, "Vic", "614", "imageMessage", "",
          json.dumps({"mimetype": "image/jpeg"}), "local/media/Obra/foto.jpg"),
         ("media", "Socio", "M6:media", "M6", T0 + 4 * MIN, "Socio", "", "documentMessage", "",
@@ -249,7 +249,8 @@ chk("los 9 eventos leídos, 8 filas", c1["eventos"] == 9 and c1["filas"] == 8, c
 chk("cada fila con su obra (la del chat)", por_id["M1"]["ProjectID"] == "PRJ-0049" and por_id["M2"]["ProjectID"] == "")
 chk("⚠️ D4 por contexto: el número que llega 1 min después de «¿cómo es la clave?» se tapa",
     por_id["M3"]["Text"] == "Intente " + H, por_id["M3"]["Text"])
-chk("…y el que llega 28 min después, no", por_id["M4"]["Text"] == "Lift 2 at 0930", por_id["M4"]["Text"])
+# v780 · WHA-12: en contexto ya solo se tapa lo que PARECE un código, así que el texto de la prueba tiene que parecerlo
+chk("…y el que llega 28 min después, no", por_id["M4"]["Text"] == "Prueba 654321", por_id["M4"]["Text"])
 chk("edición y reacción van como eventos sobre su mensaje", (por_id["P1"]["Event"], por_id["P1"]["Target"],
     por_id["R1"]["Event"], por_id["R1"]["Target"]) == ("edit", "M1", "reaction", "M1"))
 chk("⚠️ D2: la foto de un chat CON obra se sube a esa obra y la fila lleva su archivo",

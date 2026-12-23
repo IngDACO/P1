@@ -501,6 +501,12 @@ _b = _r.get("best") or {}
 chk("⚠️ el barrido con un radio NEGATIVO (holgura, BSR 1.808 sin muro) evalúa y halla (−1, 3) sin nada fuera (AVL04)",
     (_b.get("rl"), _b.get("fb"), _b.get("total_off")) == (-1.0, 3.0, 0),
     (_b.get("rl"), _b.get("fb"), _b.get("total_off")))
+# v775 · los pasos ya salen de `_pasos` (que toma el valor absoluto): el signo del radio decide ahora hasta dónde se puede mover
+# cuando no hay un límite físico aparte. Con el radio en negativo solo se evaluaba el 0
+_r0 = (optimize(_svm, {k: v for k, v in _lim.items() if k not in ("LIMIT_R", "LIMIT_L")},
+                {"WALL_LIMITING": False, "CTRL_IN_FRAME": True, "CTRL_SIDE": "L", "TSW": 0, "FS": 0, "FRAME": 40}).get("best") or {})
+chk("⚠️ y sin límites laterales aparte, el radio negativo sigue siendo una distancia (AVL04)",
+    (_r0.get("rl"), _r0.get("fb"), _r0.get("total_off")) == (-1.0, 3.0, 0), (_r0.get("rl"), _r0.get("fb"), _r0.get("total_off")))
 _lim2 = dict(_lim, MAX_OFF_RL=4.0, MAX_OFF_FB=2.0)
 _r2 = optimize(_svm, _lim2, {"WALL_LIMITING": False, "TSW": 0, "FS": 0, "FRAME": 40})
 chk("con un radio positivo nada cambia (el mismo rango de siempre: −4…4 × −2…2)",

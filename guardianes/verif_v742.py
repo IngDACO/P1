@@ -135,6 +135,12 @@ chk("la red conoce las funciones de este arreglo (no es un paso en vacío)", not
     _falta or sum(map(len, FALSAS.values())))
 chk("⚠️ CERO llamadas sueltas que tiran un (False, …) en toda la app (las que destapó la validación del 13/12)",
     not TIRADAS, {k: v[:4] for k, v in TIRADAS.items()})
+# v777 · el tablero da el acceso por `_dar_acceso` (un sí/no: la red de arriba solo ve los (False, …)). Tirarlo es lo mismo: en el
+# tablero y sin la obra en su cuenta, sin que nadie lo diga
+_ru = ast.parse(io.open(os.path.join(RAIZ, "core", "roster_ui.py"), encoding="utf-8").read())
+_es = lambda x: isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id == "_dar_acceso"          # noqa: E731
+_todas, _sueltas = [x.lineno for x in ast.walk(_ru) if _es(x)], [x.lineno for x in ast.walk(_ru) if isinstance(x, ast.Expr) and _es(x.value)]
+chk("⚠️ el tablero mira si el acceso a la obra entró (ninguna llamada a `_dar_acceso` se tira)", len(_todas) >= 2 and not _sueltas, (_todas, _sueltas))
 
 # ══════════════════════════════════════════════════════════════════════════════
 import streamlit as st                                            # noqa: E402
