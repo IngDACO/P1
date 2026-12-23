@@ -135,13 +135,10 @@ finally:
     PU._bajar_a = _o
 """
 at = pant(_AUS, auth=_mia)
-chk("(la pantalla de ausencias sale, y sin nada enviado no hay enlace)", boton(at, "aus_enviar") is not None and boton(at, "aus_ver_enviada") is None and not at.exception, textos(at)[:400])
+chk("(la pantalla de ausencias sale y no baja sola)", boton(at, "aus_enviar") is not None and "_FUE" not in at.session_state.to_dict() and not at.exception, textos(at)[:400])
 boton(at, "aus_enviar").click().run()
-_be = boton(at, "aus_ver_enviada")
-chk("⚠️ B1 · al enviar una solicitud, «See request AUS-0012» (el aviso la nombraba y no llevaba a ella)", _be is not None and "See request AUS-0012" in _be.label, textos(at)[:400])
-if _be is not None:
-    _be.click().run()
-chk("…y lleva a la lista, donde sale la primera", at.session_state.to_dict().get("_FUE") == "cpx_aus_lista" and not at.exception, textos(at)[:300])
+chk("⚠️ B1 · al enviar una solicitud la página baja a ella (el aviso la nombraba y quedaba fuera de la vista)",
+    at.session_state.to_dict().get("_FUE") == "cpx_aus_lista" and not at.exception, textos(at)[:300])
 
 _NAV = '''
 import streamlit as st
@@ -388,8 +385,12 @@ CT.criterio_compras = _occ
 limpia_caches()
 chk("⚠️ …sin el impuesto, como la cifra, cuando los recibos lo llevan dentro (110 → 100)", _d2["compras_por_categoria"].get("Materials") == 100.0
     and _d2["compras_por_categoria"].get("Transport") == 60.0 and abs(sum(_d2["compras_por_categoria"].values()) - _d2["compras"]) < 0.02, (_d2["compras_por_categoria"], _d2["compras"]))
-_fpn = _fp[_fp.index('elif _cur == "comp":'):][:2600]
-chk("…y «What you pay» las enseña debajo del reparto", "compras_por_categoria" in _fpn and re.search(r"if len\(_cats\) > 1:[^\n]*\n\s+st\.markdown\(t\(\"\*\*Purchases by category", _fpn))
+at = pant("import streamlit as st\nfrom core import projects_ui as PU\nPU.render_pnl('empA')", _pnl_tool="comp")
+_ts = textos(at)
+chk("⚠️ …y «Breakdown» las enseña aunque en el periodo solo haya compras (sin nóminas no hay reparto que pintar)", "Purchases by category" in _ts and "Transport" in _ts
+    and "there is nothing to split" in _ts and not at.exception, (_ts[-900:], [e.value for e in at.exception]))
+chk("…y un trozo pequeño no es «0%» (ni el grande «100%»)", "&lt;1%" in PU._barras_html([("Fuel", 56.0), ("Materials", 73546.0)], 73602.0) and "99%" in PU._barras_html([("Fuel", 56.0), ("Materials", 73546.0)], 73602.0)
+    and "&lt;1%" in PU._torta_html([("Fuel", 56.0), ("Materials", 73546.0)], 73602.0) and "100%" in PU._barras_html([("All", 5.0)], 5.0))
 chk("⚠️ B20 · «Invoiced by client» dice que va con GST («Income» no)", "GST included; «Income» above is without it" in _fp)
 _bl = _fp[_fp.index('st.warning(t("Delete this receipt of {m}? It cannot be undone."'):][:500]
 chk("⚠️ B13 · borrar un recibo dice CUÁL (fecha, categoría, proveedor y descripción), no solo su importe", '+ "  \\n" + _lbl)' in _bl, _bl[:300])

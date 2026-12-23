@@ -71,18 +71,9 @@ def render_mis_ausencias():
         st.warning(t(":material/warning: Absences need Google Sheets configured."))
         return
     _accion_mia(grupo, usuario, nombre)      # v627 · ACCIÓN DIFERIDA (v555)
-    _ver_la_enviada()
     _saldos(grupo, usuario)
     _pedir(grupo, usuario, nombre)
     _mis_solicitudes(grupo, usuario)
-
-
-def _ver_la_enviada() -> None:
-    """v782 · B1 (S04 de Codex) · «Request sent (AUS-0012)» sale arriba y la solicitud está debajo del formulario: se llega tocando."""
-    _rec = _recien()
-    if _rec and st.button(t(":material/arrow_downward: See request {i}", i=_rec), key="aus_ver_enviada", type="tertiary"):
-        st.session_state["_bajar_cpx_aus_lista"] = True
-        st.rerun()
 
 
 def _saldos(grupo, usuario):
@@ -266,6 +257,9 @@ def _pedir(grupo, usuario, nombre):
                 st.session_state["_aus_gen"] = _g + 1
                 st.session_state["_aus_recien"] = str(res)          # v744 · B2: la primera, con «Just sent»
                 st.session_state.pop("_aus_mia_filtro", None)       # …y que se vea (un filtro de otro tipo la tapaba)
+                # v782 · B1 (S04 de Codex) · y la página baja a ella: el aviso flota en la esquina y nombraba un ID que no se
+                # veía (en el móvil la lista queda debajo del botón)
+                st.session_state["_bajar_cpx_aus_lista"] = True
                 flash.exito(t("{x} recorded ({i}).", x=AU.nombre_tipo(tipo), i=res)
                             if not cfg["aprobacion"] else
                             t("Request sent ({i}). We will let you know when it is resolved.", i=res))

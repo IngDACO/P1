@@ -5673,7 +5673,7 @@ def _barras_html(pares, total, color=None) -> str:
             f'<div style="flex:0 0 auto;white-space:nowrap;text-align:right;font-size:12px;'
             f'color:{theme.TXT};font-weight:600;">${float(val):,.0f}</div>'
             f'<div style="flex:0 0 auto;min-width:30px;white-space:nowrap;text-align:right;font-size:11px;'
-            f'color:{theme.GRIS_SUAVE};">{pct:.0f}%</div></div>')
+            f'color:{theme.GRIS_SUAVE};">{_esc(_pct(pct))}%</div></div>')       # v782 · $56 de $73,603 decía «0%»
     return "".join(out)
 
 
@@ -5701,13 +5701,13 @@ def _torta_html(pares, total) -> str:
             f'text-overflow:ellipsis;white-space:nowrap;">{et}</span>'
             f'<span style="font-size:12px;font-weight:600;color:{theme.TXT};">${val:,.0f}</span>'
             f'<span style="width:40px;flex:none;text-align:right;font-size:11px;'
-            f'color:{theme.GRIS_SUAVE};">{_prc:.0f}%</span></div>')
+            f'color:{theme.GRIS_SUAVE};">{_esc_html(_pct(_prc))}%</span></div>')
     _grad = "conic-gradient(" + ", ".join(_stops) + ")"
     # v225: centrado — se agrupan torta + leyenda y la leyenda se ACOTA (antes flex:1
     # la estiraba a todo el ancho y el monto/% se iban al borde → "todo separado").
     return (
         '<div style="display:flex;align-items:center;justify-content:center;gap:32px;'
-        'flex-wrap:wrap;margin-top:4px;">'
+        'flex-wrap:wrap;margin:4px 0 16px;">'
         f'<div style="width:150px;height:150px;border-radius:50%;background:{_grad};'
         'flex:none;"></div>'
         f'<div style="width:300px;max-width:100%;">{"".join(_leg)}</div></div>')
@@ -7001,17 +7001,17 @@ def render_pnl(grupo: str):
                 if len(_comp) > 1:
                     st.markdown(t("**Cost breakdown**"))
                     st.markdown(_torta_html(_comp, d["costo_total"]), unsafe_allow_html=True)
-                    _cats = d.get("compras_por_categoria") or {}
-                    if len(_cats) > 1:                    # v782 · B13 (AD12 de Codex): Expenses las separa y Summary no
-                        st.markdown(t("**Purchases by category**"))
-                        st.markdown(_barras_html([(_etq(k), v) for k, v in sorted(_cats.items(), key=lambda x: -x[1])],
-                                                 d["compras"] or 1, "#BA7517"), unsafe_allow_html=True)
                 elif _comp:
                     st.caption(t("All the cost in the period is **{x}** ({v}): there is nothing "
                                  "to split.").replace("{x}", _comp[0][0])
                                .replace("{v}", T.dinero(_comp[0][1], 0)))
                 else:
                     st.caption(t("No costs in this period."))
+                _cats = d.get("compras_por_categoria") or {}
+                if len(_cats) > 1:       # v782 · B13 (AD12 de Codex): Expenses las separa y Summary no. También sin nóminas en el periodo
+                    st.markdown(t("**Purchases by category**"))
+                    st.markdown(_barras_html([(_etq(k), v) for k, v in sorted(_cats.items(), key=lambda x: -x[1])],
+                                             d["compras"] or 1, "#BA7517"), unsafe_allow_html=True)
             else:
                 _pnl_por_proyecto(grupo, T)
 

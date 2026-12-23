@@ -219,8 +219,7 @@ def cazas(rel, src):
 # ⚠️ Lo que la red caza sin ser un AVANCE, cada uno con su razón. Se exige que la red los siga viendo: un exento que
 # deja de salir es que la red (o el código) cambió y hay que mirarlo.
 EXENTOS = {
-    ("core/projects_ui.py", "_barras_html", "pct"):
-        "el reparto del COSTE por categoría o cliente (dinero), no un avance",
+    # v782 · `_barras_html` (el reparto del coste) ya no es un exento: usa la misma regla («<1%»), $56 de $73,603 decía «0%»
     ("core/projects_ui.py", "_cartera_clickeable", "int(round(P._num(_c.get('pct'))))"):
         "«N% of budget» de la tarjeta: lo gastado contra el presupuesto (dinero); pasarse lo dice «over»",
     ("core/projects_ui.py", "_cartera_lista", "int(round(P._num(_c.get('pct'))))"):
