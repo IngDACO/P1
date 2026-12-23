@@ -24,12 +24,21 @@ def validate_inputs(p: dict) -> list:
         except (TypeError, ValueError):
             return "—"
     issues = []
-    required_positive = ["BKS", "TKSW", "TS", "TK", "SF1", "SF2", "RAIL"]
+    # ⚠️ v775 · SUR-01: también BS, BT, TSW, FS y SG. Con BT a 0 (no se leyó del plano) el límite de la apertura sube 450 mm y el
+    # informe decía «no landing door opening needs to be cut» con tres cortes por hacer; con BS a 0, «0 values out of limit»
+    required_positive = ["BKS", "TKSW", "TS", "TK", "SF1", "SF2", "RAIL", "BS", "BT", "TSW", "FS", "SG"]
     for k in required_positive:
         v = p.get(k)
         if v is None or float(v) <= 0:
             v = _mm(v)
             issues.append(t("{k} must be greater than 0 (now {v}).", k=k, v=v))
+    # el sitio del lado Omega sale de SG − TG/2: sin él no hay recorrido hacia ese lado (LIMIT_OB)
+    try:
+        _sg, _tg = float(p.get("SG") or 0), float(p.get("TG") or 0)
+        if _sg > 0 and _sg - _tg / 2 <= 0:
+            issues.append(t("SG ({sg}) and TG ({tg}) do not fit together: SG − TG/2 must be greater than 0.", sg=_mm(_sg), tg=_mm(_tg)))
+    except (TypeError, ValueError):
+        pass
     # BSR debería estar definido (puede igualar BS)
     if p.get("BSR") is None or float(p.get("BSR", 0)) <= 0:
         issues.append(t("BSR (the shaft width measured on site) must be greater than 0."))
@@ -49,6 +58,47 @@ def validate_inputs(p: dict) -> list:
         if _n and not 1 <= _s <= _n:
             issues.append(t("The limiting stop ({s}) does not exist: the survey has {n} stops.", s=_s, n=_n))
     return issues
+
+
+def avisos_parametros(p: dict) -> list:
+    """Lo que conviene MIRAR antes de calcular y no lo impide (v775): FRAME a 0, que puede ser verdad, y un ancho de hueco que no
+    cuadra con sus partes (`suma_ancho`: la señal de una cota mal leída, SUR-02)."""
+    from core.i18n import t
+    out = []
+    try:
+        if float(p.get("FRAME") or 0) <= 0:
+            out.append(t("FRAME is 0: if this door has a frame, enter it (it lowers the limit of OR and OL)."))
+    except (TypeError, ValueError):
+        pass
+    _s = suma_ancho(p, p.get("RAIL"))
+    if _s:
+        out.append(_s)
+    return out
+
+
+def suma_ancho(p: dict, rail=None) -> str:
+    """El aviso de que BS ≠ SF1 + BKS + 2 × RAIL + SF2, o "" si cuadra o falta alguna. Sin el riel, si lo que queda para los dos no
+    es un riel posible.
+
+    ⚠️ v775 · SUR-02: en los 43 planos completos de la oficina cuadra SIEMPRE, al milímetro. Un SF2 = 60 leído 601 se veía aquí, y
+    solo lo decía la plomada, después de calcular y con el correo enviado."""
+    from core.i18n import t
+    try:
+        bs, bks, s1, s2 = (float(p.get(k) or 0) for k in ("BS", "BKS", "SF1", "SF2"))
+        r = float(rail or 0)
+    except (TypeError, ValueError):
+        return ""
+    if min(bs, bks, s1, s2) <= 0:
+        return ""
+    queda = bs - bks - s1 - s2
+    if (abs(queda - 2 * r) <= 2.0) if r > 0 else 60 <= queda <= 300:
+        return ""
+    _n = lambda x: f"{x:g}"                                                  # noqa: E731
+    if r > 0:
+        return t("The shaft width does not add up: BS {bs} is not SF1 {a} + BKS {b} + 2 × RAIL {r} + SF2 {c} = {s}. Check them on "
+                 "the drawing.", bs=_n(bs), a=_n(s1), b=_n(bks), r=_n(r), c=_n(s2), s=_n(s1 + bks + 2 * r + s2))
+    return t("The shaft width does not add up: BS {bs} leaves {q} mm for the two rails beside SF1 {a} + BKS {b} + SF2 {c}. Check "
+             "them on the drawing.", bs=_n(bs), q=_n(round(queda, 2)), a=_n(s1), b=_n(bks), c=_n(s2))
 
 
 def niveles_sin_medir(filas, cols) -> list:
@@ -92,6 +142,15 @@ def celdas_a_cero(filas, cols) -> list:
         _c0 = []
         for c in cols:
             if c not in SIN_CERO:
+                # ⚠️ v775 · SUR-03: OR y OL sí pueden ser 0, pero no estar VACÍAS (NaN): «NaN > límite» es falso y ese corte
+                # desaparecía sin aviso (29 mm en una prueba)
+                _x = fila.get(c) if isinstance(fila, dict) else fila[c]
+                try:
+                    _vacia = _x is None or float(_x) != float(_x)
+                except (TypeError, ValueError):
+                    _vacia = True
+                if _vacia:
+                    _c0.append(c)
                 continue
             try:
                 _v = float(fila.get(c) if isinstance(fila, dict) else fila[c])
@@ -102,6 +161,43 @@ def celdas_a_cero(filas, cols) -> list:
         if _c0:
             out.append((i, _c0))
     return out
+
+
+RAREZA_MM = 150.0
+
+
+def medidas_raras(filas, cols) -> list:
+    """`[(nivel, columna, valor, mediana)]` de las medidas que se apartan más de `RAREZA_MM` de la mediana de su columna (v775 ·
+    SUR-16): una errata («81.5» por «815») daba 3.690 «soluciones óptimas» y un informe de miles de tablas, sin un aviso."""
+    from statistics import median
+    out = []
+    for c in cols:
+        vs = []
+        for i, f in enumerate(filas or [], start=1):
+            try:
+                v = float(f.get(c) if isinstance(f, dict) else f[c])
+            except (TypeError, ValueError, KeyError, IndexError):
+                continue
+            if v == v:
+                vs.append((i, v))
+        if len(vs) < 3:
+            continue
+        m = median(v for _i, v in vs)
+        out += [(i, c, v, m) for i, v in vs if abs(v - m) > RAREZA_MM]
+    return sorted(out)
+
+
+def aviso_raras(df, cols) -> list:
+    """Lo de `medidas_raras`, dicho (no impide calcular)."""
+    from core.i18n import t
+    try:
+        r = medidas_raras(df.to_dict("records") if hasattr(df, "to_dict") else list(df or []), cols)
+    except Exception:
+        return []
+    if not r:
+        return []
+    return [t("Check these measurements, they are far from the rest of their column: {l}.",
+              l=" · ".join("%s %d = %g (%s %g)" % (c, i, v, t("the others, about"), m) for i, c, v, m in r[:6]))]
 
 
 def _tramos(nums) -> str:
@@ -136,10 +232,10 @@ def aviso_matriz(df, cols) -> list:
     _med = celdas_a_cero(_filas, cols)
     if len(_med) == 1:
         _n, _cs = _med[0]
-        out.append(t("Level {n}: {cols} at 0 — enter it before calculating (WR, WL, FR and FL can't be 0).",
+        out.append(t("Level {n}: {cols} empty or at 0 — enter it before calculating (only OR and OL can be 0).",
                      n=_n, cols=", ".join(_cs)))
     elif _med:
-        out.append(t("Measurements at 0 ({lista}): enter them before calculating (WR, WL, FR and FL can't be 0).",
+        out.append(t("Measurements empty or at 0 ({lista}): enter them before calculating (only OR and OL can be 0).",
                      lista=" · ".join("%d: %s" % (n, ", ".join(cs)) for n, cs in _med)))
     return out
 
@@ -248,7 +344,7 @@ def apply_offsets(survey: list, offsets: dict) -> list:
     } for row in survey]
 
 
-def analyze_matrix(survey: list, limits: dict, wall_limiting: bool = True) -> dict:
+def analyze_matrix(survey: list, limits: dict, wall_limiting: bool = True, params: dict = None) -> dict:
     """
     Analiza la matriz ajustada contra los límites.
     Retorna off-counts, mínimos, máximos y diferencias por columna.
@@ -261,7 +357,11 @@ def analyze_matrix(survey: list, limits: dict, wall_limiting: bool = True) -> di
       - DIF_WR y DIF_WL siempre
       - DIF_OR y DIF_OL solo cuando wall_limiting=True (porque solo en Caso 1
         cuentan como violación; en Caso 2 son informativos)
+      - ⚠️ v775 · SUR-08: y, con el controlador en el marco (`params`), lo que hace falta desplazar para que la última parada entre
+        en su límite reducido (−70). El optimizador lo cuenta como fuera en los dos casos, y el radio no lo sabía: con lo demás
+        en su sitio ni se probaba, y el informe mandaba cortar 8 mm cuando bastaba desplazar 8.
     """
+    from core import limites as LM
     cols    = ["WR", "FR", "OR", "WL", "FL", "OL"]
     lim_map = {
         "WR": limits["LIMIT_WR"],
@@ -283,12 +383,12 @@ def analyze_matrix(survey: list, limits: dict, wall_limiting: bool = True) -> di
         if col in ("OR", "OL"):
             # OR/OL: fuera de límite = v > lim (supera límite → requiere corte)
             # DIF = MAX − LIMIT: positivo = el máximo supera el límite
-            result[f"{col}_OFF_COUNT"] = sum(1 for v in values if v > lim)
+            result[f"{col}_OFF_COUNT"] = len(LM.resumen_columna(values, col, lim, params)["pisos"])
             result[f"DIF_{col}"]       = max_val - lim
         else:
             # WR, FR, WL, FL: fuera de límite = v < lim (bajo el mínimo requerido)
             # DIF = LIMIT − MIN: positivo = el peor valor está bajo el límite
-            result[f"{col}_OFF_COUNT"] = sum(1 for v in values if v < lim)
+            result[f"{col}_OFF_COUNT"] = sum(1 for v in values if LM.fuera(v, lim, col))
             result[f"DIF_{col}"]       = lim - min_val
 
     # ── MAX_OFF_RL: rango del barrido lateral ────────────────────
@@ -297,6 +397,14 @@ def analyze_matrix(survey: list, limits: dict, wall_limiting: bool = True) -> di
     base_rl = [result["DIF_WR"], result["DIF_WL"]]
     if wall_limiting:
         base_rl += [max(0.0, result["DIF_OR"]), max(0.0, result["DIF_OL"])]
+    # lo del controlador, con su signo (RL > 0 baja OR; RL < 0 baja OL), para probar también ese valor justo
+    result["DIF_CTRL_RL"] = 0.0
+    for _c, _s in (("OR", 1.0), ("OL", -1.0)):
+        if survey and LM.con_controlador(_c, len(survey) - 1, len(survey), params):
+            _pasa = survey[-1][_c] - LM.efectivo(lim_map[_c], _c, len(survey) - 1, len(survey), params)
+            if _pasa > LM.EPS:
+                result["DIF_CTRL_RL"] = _s * _pasa
+                base_rl.append(_pasa)
     result["MAX_OFF_RL"] = max(base_rl)
     result["MAX_OFF_FB"] = max(result["DIF_FR"], result["DIF_FL"])
 

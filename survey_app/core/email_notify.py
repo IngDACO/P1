@@ -95,8 +95,9 @@ def send_usage_notification(
         # v685 · con su signo y su sentido, como la app (RL+ = izquierda, FB+ = hacia atrás)
         from core.interpretation import _sentido_lateral, _sentido_frontal
         _sl, _sf = _sentido_lateral(best["rl"]), _sentido_frontal(fb_ap)
-        rl_str = f"{best['rl']:+.1f} mm" + (f" (to the {_sl.upper()})" if _sl != "none" else "")
-        fb_str = (f"{fb_ap:+.1f} mm" + (f" (towards the {_sf.upper()})" if _sf != "none" else "")
+        from core.num import cota                    # v775 · SUR-18: −3.25 salía «-3.2» aquí y «-3.25» en el PDF adjunto
+        rl_str = f"{cota(best['rl'], 1, signo=True)} mm" + (f" (to the {_sl.upper()})" if _sl != "none" else "")
+        fb_str = (f"{cota(fb_ap, 1, signo=True)} mm" + (f" (towards the {_sf.upper()})" if _sf != "none" else "")
                   + (" ⚠️ (with extra push for the wall)" if extra else ""))
         # v685 · «OFF per column» era el dict de Python tal cual («{'WR': 12, 'FR': 0, …}»)
         _off_col = " · ".join(f"{c} {n}" for c, n in (best.get("off_by_col") or {}).items() if n) or "none"

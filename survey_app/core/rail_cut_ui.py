@@ -157,7 +157,7 @@ def render_rail_cut_tab():
     _pr = str((_prj or {}).get("Name", "") or "")     # v180: al diagrama y al PDF
     _lifts = plan_ui.ascensores(_prj, _plano, "rc_n", reabierto=bool(_reab))      # v753 · #36/#40: LIFT NUMBER (S)
     if _plano:
-        plan_ui.aplicar(_plano, {"lfkk": "rc_lfkk", "lfgk": "rc_lfgk"})
+        plan_ui.aplicar(_plano, {"lfkk": "rc_lfkk", "lfgk": "rc_lfgk"}, a_mano=("rc_pdf_name", _prj))
         # ⚠️ v593 · FIJO (como v591/v592): salía solo en la pasada que rellenaba y se iba al
         # tocar cualquier otro campo (visto en producción).
         if _plano.get("lfkk") or _plano.get("lfgk"):
@@ -183,6 +183,7 @@ def render_rail_cut_tab():
             _habia = bool(st.session_state.get("rc_pdf_name")) or bool((_plano or {}).get("lfkk")
                                                                          or (_plano or {}).get("lfgk"))
             st.session_state["rc_pdf_name"] = _hf
+            plan_ui.marcar_a_mano("rc_pdf_name", _prj)            # v775 · SUR-04
             if lf.get("LFKK") is not None:
                 st.session_state["rc_lfkk"] = float(lf["LFKK"])
             if lf.get("LFGK") is not None:

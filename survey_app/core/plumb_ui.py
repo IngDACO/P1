@@ -175,7 +175,7 @@ def render_plumb_tab():
             "params.BKS": "plb_bks", "params.TKSW": "plb_tksw",
             "params.SF1": "plb_sf1", "params.SF2": "plb_sf2",
             "params.BS": "plb_bs", "params.SG": "plb_sg", "params.TG": "plb_tg",
-            "rail_altura": "plb_rail"})   # RAIL = altura del diente, del catálogo
+            "rail_altura": "plb_rail"}, a_mano=("plb_pdf_name", _prj))   # RAIL = altura del diente, del catálogo
         # ⚠️ v592 · FIJO, como en el Survey (v591): «8 value(s) taken from the project drawing»
         # salía solo en la pasada que rellenaba y se iba al tocar cualquier otro campo.
         if _plano.get("params"):
@@ -211,12 +211,14 @@ def render_plumb_tab():
         _lifts = plan_ui.ascensores_pdf(pdf, "plb_n", _lifts, reabierto=bool(_reab))   # v754 · también a mano
         _hf = plan_store.huella(pdf)          # v761 · A2: por el CONTENIDO (una revisión con el mismo nombre)
         if pdf is not None and _hf != st.session_state.get("plb_pdf_name"):
-            from extractors.schindler import extract_from_pdf
+            from extractors.schindler import extract_detalle
             with st.spinner(t("Reading the drawing...")):
-                ex = extract_from_pdf(pdf)
+                _det = extract_detalle(pdf)
+            ex = _det["valores"]
             # v761 · A3/D6: ¿había otro plano? (el subido antes, o el de la obra) → lo que este no trae, a 0
             _habia = bool(st.session_state.get("plb_pdf_name")) or bool((_plano or {}).get("params"))
             st.session_state["plb_pdf_name"] = _hf
+            plan_ui.marcar_a_mano("plb_pdf_name", _prj)            # v775 · SUR-04
             mapping = {"BKS": "plb_bks", "TKSW": "plb_tksw", "SF1": "plb_sf1", "SF2": "plb_sf2",
                        "BS": "plb_bs", "SG": "plb_sg", "TG": "plb_tg"}
             found = []
@@ -226,6 +228,8 @@ def render_plumb_tab():
             plan_store.soltar(list(mapping.values()), [mapping[x] for x in found], _habia)
             # v751 · D1: también subido a mano, el lado del contrapeso → «Omega side»
             st.session_state["_plb_cw_pdf"] = plan_ui.lado_de_pdf(pdf)
+            st.session_state["_plb_pdf_det"] = {"params": {k: v for k, v in ex.items() if v is not None}, "cabina": None,
+                                                **{k: _det[k] for k in ("dudosas", "distintas", "cabinas")}}       # v775
             if st.session_state["_plb_cw_pdf"]["cw_lado"] in ("R", "L"):
                 st.session_state["plb_omega"] = st.session_state["_plb_cw_pdf"]["cw_lado"]
                 found.append(t("Omega side"))
@@ -259,6 +263,12 @@ def render_plumb_tab():
             st.rerun()
         elif pdf is not None:
             st.caption(t(":material/description: Drawing loaded: **{x}**", x=pdf.name))
+
+    # v775 · SUR-02/SUR-13: lo que hay que mirar del PDF subido, y cuál de los dos ascensores es
+    _det_plb = st.session_state.get("_plb_pdf_det") if plan_ui.plano_a_mano("plb_pdf_name", _prj) else None
+    if _det_plb:
+        plan_ui.avisar_dudas(_det_plb, {"BKS", "TKSW", "SF1", "SF2", "BS", "SG", "TG"})
+    plan_ui.cual_ascensor(_det_plb or _plano, "plb_cabina", {"BKS": "plb_bks", "SF1": "plb_sf1", "SF2": "plb_sf2"})
 
     # ── Entradas COMPARTIDAS del shaft (la plantilla es una sola) ──
     # v592 · el mismo icono que llevan los campos (decía «✏️ = by hand» con otro lápiz)

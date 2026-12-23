@@ -1696,6 +1696,9 @@ def _calculos(entrada, ctx) -> dict:
             pl = rc.get("plumb") or {}
             out["survey"] = {
                 "saved_on": dmy(str(_sv.get("Date", ""))[:10]) if _sv else "",
+                # v775 · SUR-10: la que eligió el ingeniero; si ya no sale, se dice
+                **({"note": "The solution the engineer had chosen is no longer among the best ones with these data: this is the "
+                            "recommended one. Say so."} if rc.get("sol_perdida") else {}),
                 "case": f.get("case"),
                 "lateral_shift": s.get("lateral_shift"), "front_back_shift": s.get("front_back_shift"),
                 "values_out_of_limit": s.get("values_out_of_limit"),

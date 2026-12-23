@@ -26,7 +26,7 @@ PARAMS = list(dict.fromkeys(PARAMS))
 # ── Rangos válidos (mm) ──────────────────────────────────────────
 VALID_RANGES = {
     "BS":   (500,  5000),
-    "BT":   (200,  2000),
+    "BT":   (200,  3000),       # v775 · un montacargas: 2100, 2200 y 2400 en tres planos, que salían 210, 220 y 240
     "BK":   (500,  3000),
     "BKS":  (500,  3000),
     "TK":   (500,  3000),
@@ -126,12 +126,17 @@ def _agrupar_posicional(elements: list) -> str:
         line.sort(key=lambda e: e[0])   # de izquierda a derecha
         out = ""
         prev_x_end: float | None = None
+        prev_len = 0
         for x, txt in line:
             if prev_x_end is not None:
                 gap = x - prev_x_end
-                if gap > _GAP_TH:
+                # ⚠️ v775 · SUR-02: dos NÚMEROS seguidos no se pegan, estén a la distancia que estén («SF1=51» y una cota «1175»
+                # a 40 pt salía SF1 = 511). Medido en 21 planos reales (12.842 parejas): cada número viene escrito de una vez,
+                # nunca en trozos. Solo si van de UNA en una cifra (un PDF letra a letra) decide la distancia, como antes.
+                if gap > _GAP_TH or (out[-1:].isdigit() and txt[:1].isdigit() and max(len(txt), prev_len) > 1):
                     out += " "
             out += txt
+            prev_len = len(txt)
             prev_x_end = x + len(txt) * _CHAR_W
         if out.strip():
             result_lines.append(out)
@@ -172,16 +177,99 @@ def _page_texts_una_pasada(page) -> tuple:
     return _agrupar_posicional(elements), plano
 
 
+# v775 · SUR-14: estas siglas son también las de una norma o una nota («REBAR TO BS 4449», «STAGE TS 1200»): solo con su «=»
+# (o el valor pegado delante). En los 43 planos completos de la oficina, siempre van con él.
+_CON_IGUAL = ("BS", "BT", "BK", "TK", "TS", "SG", "TG")
+_PP = '|'.join(re.escape(p) for p in PARAMS)
+# «BS=2225», «110TKSW=965»; no la de otra sigla («HSG=1308») ni el total de un hueco doble («TOTAL BS=4600»)
+_CON_VALOR = re.compile(r'(?<![A-Za-z])(' + _PP + r')\s*=\s*(\d+(?:\.\d+)?)')
+
+
+def _recorta(param, crudo):
+    """El valor de un número con otro pegado detrás («BS=19981272» → 1998): sus 4, 3 o 2 primeras cifras, lo primero que quepa."""
+    for n in (4, 3, 2):
+        if len(crudo) > n and crudo[:n].isdigit() and _in_range(param, float(crudo[:n])):
+            return float(crudo[:n])
+    return None
+
+
+def _con_igual(textos) -> dict:
+    """{sigla: [números escritos detrás de su «=», en orden]} de TODO el plano (v775)."""
+    out = {}
+    for tx in textos:
+        tx = re.sub(r'\bTOTAL\s+BS\s*=', 'TOTAL =', tx.replace('\r\n', '\n').replace('\r', '\n'))
+        for k, v in _CON_VALOR.findall(tx):
+            out.setdefault(k, []).append(v)
+    return out
+
+
+def _cabinas(textos) -> list:
+    """`[{SF1, SF2[, BKS]}]`, una por ascensor de izquierda a derecha, si el corte del plano tiene DOS O MÁS y no son iguales (v775
+    · SUR-13); si no, []. «SF1=266 62 BKS=1490 62 SF2=345 SF1=345 62 BKS=1490 62 SF2=266»: el hueco doble con las cabinas en
+    espejo (5 de los 43 planos completos de la oficina). Se daban las del primero, con «All 17 dimensions read»."""
+    for tx in textos:
+        for ln in tx.split('\n'):
+            v = [(k, float(x)) for k, x in _CON_VALOR.findall(ln) if k in ("SF1", "SF2", "BKS") and _in_range(k, float(x))]
+            s1, s2, b = ([x for k, x in v if k == q] for q in ("SF1", "SF2", "BKS"))
+            if len(s1) >= 2 and len(s1) == len(s2):
+                c = [{"SF1": x, "SF2": y, **({"BKS": b[i]} if len(b) == len(s1) else {})} for i, (x, y) in enumerate(zip(s1, s2))]
+                return c if any(x != c[0] for x in c) else []
+    return []
+
+
+def leer_detalle(paginas) -> dict:
+    """Lo leído de `[(posicional, plano)]`, y cómo de seguro es (v775): `{valores, dudosas, distintas, cabinas}`.
+
+    ⚠️ SUR-02: a una cota se le pegaba el número de al lado o el de la línea siguiente (SF2 = 60 → 601: en 1 de los 43 planos
+    completos de la oficina, dicho «leído» con su ✓). La misma cota sale varias veces en el plano, por el texto posicional y por
+    el plano: si un número EMPIEZA por otro que también está («601» y «60»), el corto es el bueno, porque pegar solo añade cifras.
+    - `dudosas` {sigla: número tal como está escrito}: salió de recortar uno que no cabe, sin otra lectura que lo confirme.
+    - `distintas` {sigla: [valores]}: el plano la escribe con valores distintos (otro ascensor, otra entrada)."""
+    textos = [t for par in paginas for t in par if t]
+    valores, dudosas, distintas = {p: None for p in PARAMS}, {}, {}
+    for k, crudos in _con_igual(textos).items():
+        unicos = list(dict.fromkeys(crudos))
+        limpios = [x for x in unicos if not any(x != y and x.startswith(y) and "." not in x[len(y):][:1] and _in_range(k, float(y))
+                                                for y in unicos)]
+        bien = [x for x in limpios if _in_range(k, float(x))]
+        if bien:
+            valores[k] = float(bien[0])
+            if len(bien) > 1:
+                distintas[k] = [float(x) for x in bien]
+        elif limpios:
+            v = _recorta(k, limpios[0])
+            if v is not None:
+                valores[k] = v
+                dudosas[k] = limpios[0]
+    # lo que no va con «=»: página a página, como siempre
+    for pos, plano in paginas:
+        for tx in (pos, plano):
+            if tx and any(v is None for v in valores.values()):
+                _extract_from_text(tx, valores)
+    return {"valores": valores, "dudosas": dudosas, "distintas": distintas, "cabinas": _cabinas(textos)}
+
+
+def leer_textos(paginas) -> dict:
+    return leer_detalle(paginas)["valores"]
+
+
+def extract_detalle(pdf_file) -> dict:
+    """`leer_detalle` de un PDF (vacío si no se puede leer)."""
+    try:
+        return leer_detalle(page_texts(pdf_file))
+    except Exception as e:
+        logger.warning("Schindler extractor: %s", e)
+        return {"valores": {p: None for p in PARAMS}, "dudosas": {}, "distintas": {}, "cabinas": []}
+
+
 def _extract_from_text(text: str, found: dict) -> None:
     """Extrae parámetros del texto y actualiza `found` in-place."""
 
     # ── Paso 1: Normalizar saltos de línea ─────────────────────────
-    # CRLF (Windows) y CR sueltos → LF
+    # CRLF (Windows) y CR sueltos → LF. ⚠️ v775 · SUR-02: aquí se unían «dígito, salto, dígito» («por seguridad»), y eso pegaba a
+    # una cota el número de la línea siguiente (SF1=51 y debajo «8 x M12» → 518)
     text = text.replace('\r\n', '\n').replace('\r', '\n')
-    # Unir dígito-salto-dígito: TKS=30\n62 → TKS=3062  (fallback, no debería ocurrir
-    # con extracción posicional, pero se mantiene para seguridad)
-    normalized = re.sub(r'(\d)\n(\d)', r'\1\2', text)
-    normalized = re.sub(r'  +', ' ', normalized)
+    normalized = re.sub(r'  +', ' ', text)
 
     # ── Paso 2: Separar parámetros pegados ─────────────────────────
     param_pattern = '|'.join(re.escape(p) for p in PARAMS)
@@ -222,7 +310,7 @@ def _extract_from_text(text: str, found: dict) -> None:
             stripped = line.strip()
 
             # A) Valor DESPUÉS del label (con o sin '=')
-            m = re.search(rf'\b{re.escape(param)}\s*=?\s*(\d+)', stripped)
+            m = re.search(rf'\b{re.escape(param)}\s*{"=" if param in _CON_IGUAL else "=?"}\s*(\d+)', stripped)
             if m:
                 v = float(m.group(1))
                 if _in_range(param, v):
@@ -231,7 +319,7 @@ def _extract_from_text(text: str, found: dict) -> None:
 
             # D) Valor ANTES del label (sin '='): "170BKF2"
             # El \b final asegura que el label no está pegado a otra letra
-            m = re.search(rf'(?<!\w)(\d+)\s*{re.escape(param)}\b', stripped)
+            m = re.search(rf'(?<!\w)(\d+){"" if param in _CON_IGUAL else chr(92) + "s*"}{re.escape(param)}\b', stripped)
             if m:
                 v = float(m.group(1))
                 if _in_range(param, v):
@@ -337,21 +425,7 @@ def extract_from_pdf(pdf_file) -> dict:
       no sobreescribe valores ya hallados, SF1/TKS encontrados en la pasada 1
       no se ven afectados por las concatenaciones del texto plano.
     """
-    found: dict = {p: None for p in PARAMS}
-    try:
-        for text_pos, text_plain in page_texts(pdf_file):
-            # Pasada 1: extracción posicional
-            _extract_from_text(text_pos, found)
-
-            # Pasada 2: texto plano para parámetros aún no encontrados
-            if any(v is None for v in found.values()):
-                _extract_from_text(text_plain, found)
-
-            if all(v is not None for v in found.values()):
-                break
-    except Exception as e:
-        logger.warning("Schindler extractor: %s", e)
-    return found
+    return extract_detalle(pdf_file)["valores"]
 
 
 # Número de paradas: "NUMBER OF STOPS 6" (el número va justo después del rótulo)

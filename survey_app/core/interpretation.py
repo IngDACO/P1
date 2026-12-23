@@ -30,6 +30,7 @@ import json
 import logging
 import re
 
+from core import limites as LM
 from core.i18n import d
 from core.num import num as _num
 from core.num import cota                  # v763 · A4: las cotas con los decimales que tienen (hasta 2)
@@ -154,7 +155,7 @@ def _txt_frontal(fb) -> str:
 
 
 def _fuera(v, lim, col) -> bool:
-    return v > lim + 1e-6 if col in _MAXIMO else v < lim - 1e-6
+    return LM.fuera(v, lim, col)              # v775 · la definición de todos (`core/limites.py`)
 
 
 def _filas(m):
@@ -165,8 +166,9 @@ def _filas(m):
     return list(m)
 
 
-def _pisos_fuera(filas, lim, col) -> list:
-    return [i + 1 for i, r in enumerate(filas) if _fuera(_num(r.get(col)), lim, col)]
+def _pisos_fuera(filas, lim, col, params=None) -> list:
+    n = len(filas)
+    return [i + 1 for i, r in enumerate(filas) if _fuera(_num(r.get(col)), LM.efectivo(lim, col, i, n, params), col)]
 
 
 def _cortes(cortes) -> list:
@@ -227,7 +229,7 @@ def hechos(calc_results: dict, all_params: dict) -> dict:
                       "max_rear_push": round(_num(lim.get("FB_MAX_BACK")), 2)},
         "before_shifting": {c: {"lowest": round(_num(ana.get("MIN_%s" % c)), 2),
                                 "highest": round(_num(ana.get("MAX_%s" % c, ana.get("MIN_%s" % c))), 2),
-                                "floors_out_of_limit": _pisos_fuera(antes, limite[c], c) if antes else None,
+                                "floors_out_of_limit": _pisos_fuera(antes, limite[c], c, p) if antes else None,
                                 "how_many_out": int(_num(ana.get("%s_OFF_COUNT" % c)))} for c in _COLS},
     }
     if best:
@@ -535,6 +537,16 @@ def empuje_extra(best) -> float:
     return round(abs(_num(b.get("fb_applied", b.get("fb"))) - _num(b.get("fb"))), 2)        # v763 · A4
 
 
+def muro_librado(params, best) -> tuple:
+    """`(parada, columna)` del muro que la solución ya libró (empujando, o porque ahí la cabina está atrás), o None. Su celda no está
+    «fuera de límite» aunque pase de él: los dibujos la pintaban en rojo con «0 out of limit» arriba (v775 · SUR-12)."""
+    m = muro_de(params)
+    b = best or {}
+    if not m or not b.get("wall_evaded", b.get("fb_extra_applied")):
+        return None
+    return m["stop"], ("OR" if m["side"] == "R" else "OL")
+
+
 def texto_muro(muro, best) -> str:
     """v681 · La nota del muro limitante bajo la matriz del cliente (H3 del ciclo 4): nunca es un corte."""
     lado = "right" if muro["side"] == "R" else "left"
@@ -567,14 +579,12 @@ def cortes_por_piso(lim: dict, best: dict, params=None) -> list:
     lim_ol = float(lim.get("LIMIT_OL", 0) or 0)
     muro = muro_de(params)
     p = params or {}
-    ctrl = str(p.get("CTRL_SIDE", "")) if p.get("CTRL_IN_FRAME") else ""
     filas = (best or {}).get("matrix", []) or []
     out = []
     for i, row in enumerate(filas):
-        _ult = i == len(filas) - 1
         # v763 · a la CENTÉSIMA (A4): el límite lleva BKS/2 + RAIL/2 − BT/2, y un corte de 17.25 salía «17.2»
-        c_or = round(float(row.get("OR", 0) or 0) - (lim_or - (70 if _ult and ctrl == "R" else 0)), 2)
-        c_ol = round(float(row.get("OL", 0) or 0) - (lim_ol - (70 if _ult and ctrl == "L" else 0)), 2)
+        c_or = round(float(row.get("OR", 0) or 0) - LM.efectivo(lim_or, "OR", i, len(filas), p), 2)
+        c_ol = round(float(row.get("OL", 0) or 0) - LM.efectivo(lim_ol, "OL", i, len(filas), p), 2)
         if muro and i + 1 == muro["stop"]:
             if muro["side"] == "R":
                 c_or = 0.0

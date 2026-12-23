@@ -73,7 +73,7 @@ PARED FRONTAL │← FS →│← TKSW →│←── TL (bloque cabina) ──
 - TSW: umbral (ancho del umbral de la puerta de cabina)
 - FR/FL: distancia real pared frontal → centro del riel, medida nivel a nivel → violación si v < LIMIT
 - BC_CALC: espacio libre detrás de la cabina
-- FB_MAX_BACK = FS − TSW: máximo desplazamiento físico posible hacia atrás
+- FB_MAX_BACK: máximo desplazamiento posible hacia atrás = el espacio libre detrás de la cabina (BC_CALC); 0 si FS − TSW ya no cabe en él
 
 ---
 
@@ -81,8 +81,8 @@ PARED FRONTAL │← FS →│← TKSW →│←── TL (bloque cabina) ──
 
 | Columna | Mide | Dirección de violación |
 |---------|------|----------------------|
-| WR | Espacio bloque → pared derecha | v < LIMIT → muy poco espacio |
-| WL | Espacio bloque → pared izquierda | v < LIMIT → muy poco espacio |
+| WR | Pared derecha → línea del riel derecho (la de la plomada) | v < LIMIT → muy poco espacio |
+| WL | Pared izquierda → línea del riel izquierdo (la de la plomada) | v < LIMIT → muy poco espacio |
 | FR | Pared frontal → centro riel derecho, por nivel | v < LIMIT → riel muy al frente |
 | FL | Pared frontal → centro riel izquierdo, por nivel | v < LIMIT → riel muy al frente |
 | OR | Espacio derecho en apertura de puerta de rellano | v > LIMIT → requiere corte ✂️ |
@@ -95,14 +95,14 @@ Los valores varían nivel a nivel por irregularidades del hueco (paredes inclina
 ## POSICIONAMIENTO DE RIELES — DESPLAZAMIENTOS RL y FB
 
 **RL (Rail Lateral):** desplazamiento lateral del bloque cabina.
-- Mueve el bloque hacia la derecha o izquierda dentro del hueco
-- Cuando RL aumenta hacia un lado, WR/WL del lado opuesto se reducen
+- El SIGNO manda: RL positivo = a la IZQUIERDA; RL negativo = a la DERECHA. Dilo siempre con palabras, nunca solo el número
+- Al ir a la izquierda WR crece y WL baja; a la derecha, al revés
 - También afecta OR/OL: al mover el bloque hacia un lado, la apertura de la puerta de rellano se desplaza
 
 **FB (Front/Back):** desplazamiento frontal del bloque cabina.
 - Mueve el bloque hacia adelante (negativo) o hacia atrás (positivo)
 - Afecta directamente FR y FL en todos los niveles
-- Límite máximo hacia atrás: FB_MAX_BACK = FS − TSW (espacio físico disponible entre umbral y pared frontal)
+- Límite máximo hacia atrás: FB_MAX_BACK (el espacio libre detrás de la cabina)
 
 **Objetivo del posicionamiento:**
 1. Encontrar la combinación RL + FB que minimice el número de valores fuera de límite
@@ -717,8 +717,13 @@ def _build_context_block(calc_results: dict | None, all_params: dict | None) -> 
         best = opt.get("best")
         if best:
             lines.append("\n### Mejor solución encontrada")
-            lines.append(f"- RL = {best['rl']} mm")
-            lines.append(f"- FB = {best['fb']} mm  (aplicado: {best.get('fb_applied', best['fb'])} mm)")
+            # ⚠️ v775 · SUR-11: con el sentido ESCRITO (los mismos textos que el informe): recibía «RL = 26 mm» a secas y a «¿hacia
+            # dónde pongo las plomadas?» solo podía adivinar; un modelo que lo deducía solo lo daba al revés (v652)
+            from core.interpretation import _cortes, _txt_frontal, _txt_lateral, cortes_por_piso, texto_cortes
+            lines.append(f"- Lateral shift (RL): {_txt_lateral(best['rl'])}")
+            lines.append(f"- Front-back shift (FB): {_txt_frontal(best.get('fb_applied', best['fb']))}")
+            _pp = r.get("all_params") or {}
+            lines.append("- " + texto_cortes({"solution": {"x": 1}, "cuts": _cortes(cortes_por_piso(lim or {}, best, _pp))}).replace("\n", "\n  "))
             lines.append(f"- Total OFF = {best['total_off']}")
             lines.append(f"- FB extra aplicado: {best.get('fb_extra_applied', False)}")
             obc = best.get("off_by_col", {})

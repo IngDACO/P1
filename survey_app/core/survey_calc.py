@@ -53,10 +53,24 @@ def cfg_de_params(cfg: dict) -> dict:
     return out
 
 
+def solucion_guardada(soluciones, rl, fb):
+    """De las soluciones óptimas, la que tiene ese RL y ese FB aplicado (la que eligió el ingeniero), o None (v775 · SUR-10)."""
+    try:
+        rl, fb = float(rl), float(fb)
+    except (TypeError, ValueError):
+        return None
+    return next((s for s in soluciones or [] if abs(float(s["rl"]) - rl) < 0.01
+                 and abs(float(s.get("fb_applied", s.get("fb", 0))) - fb) < 0.01), None)
+
+
 def recalcular(params: dict, matriz) -> dict | None:
     """params = ParamsJSON del proyecto; matriz = MatrizJSON (lista de dicts).
 
-    Devuelve {all_params, limits, lim_map, best, plumb} o None si no se puede.
+    Devuelve {all_params, limits, lim_map, best, plumb, sol_perdida} o None si no se puede.
+
+    ⚠️ v775 · SUR-10: `best` es la solución que se GUARDÓ (`SOL_RL`/`SOL_FB`), no la que recomienda el optimizador: con un empate,
+    el ingeniero había elegido irse a la izquierda sin cortar y de aquí salía «9.0 mm to the RIGHT», con el corte. `sol_perdida`:
+    había una guardada y ya no está entre las óptimas.
     """
     if not params or not matriz:
         return None
@@ -76,14 +90,18 @@ def recalcular(params: dict, matriz) -> dict | None:
 
         survey_adj = apply_offsets(df.to_dict("records"), limits)
         analysis = analyze_matrix(survey_adj, limits,
-                                  wall_limiting=bool(ap.get("WALL_LIMITING")))
+                                  wall_limiting=bool(ap.get("WALL_LIMITING")), params=ap)
         ap.update(analysis)
         limits.update(analysis)
         lim_map = {c: limits[f"LIMIT_{c}"] for c in SURVEY_COLS}
 
-        best = (optimize(survey_adj, limits, ap) or {}).get("best")
+        opt = optimize(survey_adj, limits, ap) or {}
+        best = opt.get("best")
         if not best:
             return None
+        _hay = ap.get("SOL_RL") not in (None, "")
+        _suya = solucion_guardada(opt.get("all_solutions"), ap.get("SOL_RL"), ap.get("SOL_FB")) if _hay else None
+        best = _suya or best
 
         plumb = None
         try:
@@ -98,6 +116,6 @@ def recalcular(params: dict, matriz) -> dict | None:
             plumb = None
 
         return {"all_params": ap, "limits": limits, "lim_map": lim_map,
-                "best": best, "plumb": plumb}
+                "best": best, "plumb": plumb, "sol_perdida": _hay and _suya is None}
     except Exception:
         return None

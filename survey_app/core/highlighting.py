@@ -18,6 +18,8 @@ Códigos de highlight:
 """
 from typing import Optional
 
+from core import limites as _LM
+
 SURVEY_COLS = ["WR", "FR", "OR", "WL", "FL", "OL"]
 OR_OL_COLS  = ("OR", "OL")
 EPS         = 1e-3   # tolerancia para comparar floats
@@ -50,18 +52,18 @@ def cell_state(
     if not isinstance(value, (int, float)):
         return None
 
-    eff_lim = lim - 70 if ctrl_applies else lim
+    eff_lim = lim - _LM.CONTROLADOR_MM if ctrl_applies else lim
 
     if col in OR_OL_COLS:
         # OR/OL: fuera de límite = v > LIMIT
-        if value > eff_lim:
+        if _LM.fuera(value, eff_lim, col):
             if max_val is not None and abs(value - max_val) < EPS:
                 return "extreme"
             return "cut" if in_cut_cols else "out"
         return None
     else:
         # WR/WL/FR/FL: fuera de límite = v < LIMIT
-        if value < eff_lim:
+        if _LM.fuera(value, eff_lim, col):
             if min_val is not None and abs(value - min_val) < EPS:
                 return "extreme"
             return "out"

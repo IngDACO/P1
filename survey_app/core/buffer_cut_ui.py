@@ -97,7 +97,7 @@ def render_buffer_cut_tab():
     _prj, _plano = plan_ui.selector_proyecto("bc", usa=["hgp" if _cw else "hkp"])     # v752 · solo lo suyo
     _pr = str((_prj or {}).get("Name", "") or "")     # v181: al diagrama y al PDF
     if _plano:
-        plan_ui.aplicar(_plano, {"hkp": "bc_hkp", "hgp": "bc_hgp"})
+        plan_ui.aplicar(_plano, {"hkp": "bc_hkp", "hgp": "bc_hgp"}, a_mano=("bc_pdf_name", _prj))
         # ⚠️ v594 · FIJO (como v591-v593): salía solo en la pasada que rellenaba (visto en
         # producción: se iba al cambiar el nº de buffers).
         if _plano.get("hgp" if _cw else "hkp"):
@@ -122,6 +122,7 @@ def render_buffer_cut_tab():
             # v761 · A3: sin el valor en este plano, el del plano anterior no se queda
             _habia = bool(st.session_state.get("bc_pdf_name")) or bool((_plano or {}).get("hgp" if _cw else "hkp"))
             st.session_state["bc_pdf_name"] = (_hf, _S)
+            plan_ui.marcar_a_mano("bc_pdf_name", _prj)            # v775 · SUR-04
             plan_store.soltar([_kd], [_kd] if ex.get(_S) is not None else [], _habia)
             if ex.get(_S) is not None:
                 st.session_state[_kd] = float(ex[_S])

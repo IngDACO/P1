@@ -29,6 +29,7 @@ from core.schedule import schedule_svg, schedule_table
 from core.plumb    import (plumb_svg, plumb_table, plumb_checks,
                            plumb_iso_svg, plumb_card_svg)
 from core import clock
+from core import limites as LM
 from core.i18n import d
 
 logger = logging.getLogger(__name__)
@@ -383,12 +384,17 @@ def generate_user_report(project_params, calculated, optimizer_result,
         # (por un dict y no comparando con «left»: verif_v436 prohíbe comparar con un texto que pasa por d()/t())
         from core.interpretation import _sentido_lateral, _sentido_frontal
         _SENT = {"left": d("left"), "right": d("right"), "rear": d("rear"), "front": d("front")}
+        # ⚠️ v775 · SUR-18: con un desplazamiento a 0 decía «shift the car block 0.0 mm to the right and 0.0 mm to the rear»
+        _sl, _sf = _sentido_lateral(rl), _sentido_frontal(fb)
+        _lat, _frt, _dl, _df = cota(abs(rl), 1), cota(abs(fb), 1), _SENT.get(_sl, ""), _SENT.get(_sf, "")
         story += [_callout(
+            d("<b>Main action:</b> no shift: the car block stays in the design position.") if _sl == "none" and _sf == "none" else
+            d("<b>Main action:</b> no lateral shift; shift the car block <b>{frt} mm</b> to the {dir_frt}, relative to the "
+              "design position.", frt=_frt, dir_frt=_df) if _sl == "none" else
+            d("<b>Main action:</b> shift the car block <b>{lat} mm</b> to the {dir_lat}, relative to the design position; no "
+              "front-back shift.", lat=_lat, dir_lat=_dl) if _sf == "none" else
             d("<b>Main action:</b> shift the car block <b>{lat} mm</b> to the {dir_lat} "
-              "and <b>{frt} mm</b> to the {dir_frt}, relative to the design position.",
-              lat=cota(abs(rl), 1), frt=cota(abs(fb), 1),
-              dir_lat=_SENT.get(_sentido_lateral(rl), d("right")),
-              dir_frt=_SENT.get(_sentido_frontal(fb), d("rear"))), styles), _sp(8)]
+              "and <b>{frt} mm</b> to the {dir_frt}, relative to the design position.", lat=_lat, dir_lat=_dl, frt=_frt, dir_frt=_df), styles), _sp(8)]
     else:
         story += [Paragraph(d("No valid solution was found."), styles["UBody"]), _sp(8)]
 
@@ -416,7 +422,7 @@ def generate_user_report(project_params, calculated, optimizer_result,
         # v681 · H3 del ciclo 4 (decidido por el usuario): el muro limitante NO se corta nunca. Su celda (la parada del
         # muro, del lado del muro) no es «una apertura que hay que cortar»: o está dentro de su límite o se esquivó
         # empujando la cabina hacia atrás, y se dice debajo.
-        from core.interpretation import muro_de, texto_muro
+        from core.interpretation import muro_de, muro_librado, texto_muro
         _muro = muro_de(p)
         _col_muro = ("OR" if _muro["side"] == "R" else "OL") if _muro else None
         for i, mrow in enumerate(best["matrix"]):
@@ -426,7 +432,9 @@ def generate_user_report(project_params, calculated, optimizer_result,
                 cells.append(Paragraph(cota(v, 1), styles["UCell"]))       # v763 · A4 (un WR 31.25 salía «31.2»)
                 lim = lim_map.get(c)
                 if lim is not None:
-                    bad = (v > lim) if c in ("OR", "OL") else (v < lim)
+                    # v775 · SUR-15: con el límite del último piso si lleva el controlador (−70): «review the cell marked in the
+                    # matrix» y no había ninguna marcada
+                    bad = LM.fuera(v, LM.efectivo(lim, c, i, len(best["matrix"]), p), c)
                     if _muro and i + 1 == _muro["stop"] and c == _col_muro:
                         bad = False                     # el muro: ni rojo ni corte (nota de abajo)
                         cmds.append(("BACKGROUND", (ci, i + 1), (ci, i + 1), colors.HexColor("#dce8f5")))
@@ -467,7 +475,7 @@ def generate_user_report(project_params, calculated, optimizer_result,
                                   is_last=(i == n - 1),
                                   rl=best.get("rl", 0),
                                   fb=best.get("fb_applied", best.get("fb", 0)),
-                                  n_floors=n, proyecto=meta["proyecto"])
+                                  n_floors=n, proyecto=meta["proyecto"], librado=muro_librado(p, best))
             draw = _svg_flowable(svg, W * 0.66)
             if draw is not None:
                 story += [draw, _sp(6)]

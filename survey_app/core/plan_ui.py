@@ -405,6 +405,8 @@ def _cabecera(prj: dict, datos: dict, fichado: bool, usa=None):
                         t(":orange[:material/warning:] The drawing did not give: {x} — enter it by hand."))
                        .replace("{x}", ", ".join(_faltan[:8])
                                 + ("…" if len(_faltan) > 8 else "")))
+        _us = None if usa is None else {str(c).split(".")[-1] for c in usa}
+        avisar_dudas(datos, _us)                         # v775
     else:
         # ⚠️ v589 · mandaba a «My company → open the project → Files», un menú que ya no
         # existe. El plano se carga en la obra → Files; el administrador, con un botón.
@@ -418,7 +420,44 @@ def _cabecera(prj: dict, datos: dict, fichado: bool, usa=None):
         _boton_archivos(prj)
 
 
-def aplicar(datos: dict, mapa: dict, neutros: dict = None) -> int:
+def plano_a_mano(clave: str, prj) -> bool:
+    """¿Esta herramienta está usando un PDF subido a mano para ESTA obra? (`clave` guarda su huella; `marcar_a_mano`, la obra.)
+
+    ⚠️ v775 · SUR-04: con la obra elegida, se subía la rev. B, lo que B no traía se ponía a 0 a propósito (v761)… y en la pasada
+    siguiente `aplicar` lo rellenaba con el plano VIEJO de la obra, con la pantalla diciendo «Fill in by hand: BT»."""
+    return bool(st.session_state.get(clave)) and st.session_state.get(clave + "_obra") == str((prj or {}).get("ID", ""))
+
+
+def marcar_a_mano(clave: str, prj) -> None:
+    st.session_state[clave + "_obra"] = str((prj or {}).get("ID", ""))
+
+
+def avisar_dudas(datos: dict, usa=None) -> None:
+    """Lo que hay que mirar de lo leído (`plan_data.dudas`), en la herramienta que lo usa (v775)."""
+    _d = plan_data.dudas(datos, usa)
+    if _d:
+        st.warning(t(":material/warning: Check this from the drawing before using it:") + "".join("\n\n- " + x for x in _d))
+
+
+def cual_ascensor(datos: dict, clave: str, destino: dict) -> None:
+    """Un plano con dos ascensores que NO son iguales: cuál es el de este cálculo (v775 · SUR-13). Pone sus cotas en los campos
+    (`destino` = {sigla: clave del control}); va ANTES de crearlos. Si la oficina ya lo dijo en la obra, no se pregunta."""
+    cs = (datos or {}).get("cabinas") or []
+    if not cs or (datos or {}).get("cabina") is not None:
+        return
+    # la clave lleva los ascensores: con otro plano, la elección no se hereda (v771)
+    from core import edicion
+    k = edicion.clave(clave, str(cs))
+    i = st.radio(t(":material/swap_horiz: Which lift of the drawing is this one?"), list(range(len(cs))), index=None,
+                 format_func=lambda j: plan_data.nombre_cabina(cs[j], j, len(cs)), key=k)
+    if i is not None and st.session_state.get(k + "_puesto") != i:
+        st.session_state[k + "_puesto"] = i
+        for s, v in cs[i].items():
+            if s in destino:
+                st.session_state[destino[s]] = float(v)
+
+
+def aplicar(datos: dict, mapa: dict, neutros: dict = None, a_mano=None) -> int:
     """Vuelca valores del plano en session_state. `mapa` = {clave_plano: clave_widget}.
 
     Solo escribe si el widget está vacío/en cero, para no pisar algo que el
@@ -434,6 +473,8 @@ def aplicar(datos: dict, mapa: dict, neutros: dict = None) -> int:
     había borrado el campo al salir de la herramienta, que v534 dejó de hacer.
     """
     forzar = bool(st.session_state.pop(_FORZAR, False))
+    if a_mano and not forzar and plano_a_mano(*a_mano):        # v775 · SUR-04: manda el PDF subido para esta obra
+        return 0
     n = 0
     for origen, destino in (mapa or {}).items():
         val = (datos or {}).get(origen)

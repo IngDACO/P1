@@ -23,6 +23,8 @@ from core.schedule import schedule_svg, schedule_table
 from core.plumb    import (plumb_svg, plumb_table, plumb_checks,
                            plumb_iso_svg, plumb_card_svg)
 from core import clock
+from core import limites as LM
+from core.interpretation import muro_librado
 from core.num import cota                  # v762 · A4: las cotas con sus decimales
 
 # ── Color para bloques de interpretación IA ──────────────
@@ -178,6 +180,10 @@ def _ia_block(text, styles, title=_d("🤖 Technical interpretation")):
     return t
 
 
+# v775 · SUR-16: una errata daba miles de soluciones empatadas y un informe de miles de tablas (~0,03 s cada una)
+TOPE_SOLUCIONES, TOPE_PASOS = 15, 200
+
+
 def _survey_table(df, lim_map, min_vals, styles, cut_cols=None,
                   ctrl_in_frame=False, ctrl_side=None, max_vals=None):
     """
@@ -308,9 +314,9 @@ def _dg_lateral_limits(lwl, lol, lwr, lor, bks, rail, offset_cabin, offset_side)
 
 def _dg_rl(lr, ll, max_rl):
     return [
-        "  (no proporcional)   RL < 0 = hacia der.   |   RL > 0 = hacia izq.",
+        "  (not to scale)   RL < 0 = to the right   |   RL > 0 = to the left",
         "",
-        "         SKIP                VALIDO                 SKIP",
+        "         SKIP                 VALID                 SKIP",
         "  <-----------[------------------------------------]----------->  RL (mm)",
         "          -LIMIT_R                            +LIMIT_L",
         f"          = {cota(-lr, 1)} mm                        = +{cota(ll, 1)} mm",
@@ -320,10 +326,10 @@ def _dg_rl(lr, ll, max_rl):
 
 
 def _dg_fb(max_fb, fb_max_back, bc_calc, dif_tsw_fs):
-    lines = ["  (no proporcional)   FB < 0 = hacia adelante   |   FB > 0 = hacia atras", ""]
+    lines = ["  (not to scale)   FB < 0 = towards the front   |   FB > 0 = towards the rear", ""]
     if fb_max_back <= 0:
         lines += [
-            "           VALIDO              |              SKIP",
+            "           VALID               |              SKIP",
             "  <----------------------------|]-------------------------------->  FB (mm)",
             f"  -MAX_OFF_FB={cota(-max_fb, 1)}              0                      +MAX_OFF_FB=+{cota(max_fb, 1)}",
             "                         FB_MAX_BACK = 0.0  (no rearward displacement)",
@@ -336,7 +342,7 @@ def _dg_fb(max_fb, fb_max_back, bc_calc, dif_tsw_fs):
         ]
     else:
         lines += [
-            "             VALIDO                              |   SKIP",
+            "             VALID                               |   SKIP",
             "  <-------------------------------------[--------]------------>  FB (mm)",
             f"  -MAX_OFF_FB={cota(-max_fb, 1)}             FB_MAX_BACK=+{cota(fb_max_back, 1)}   +MAX_OFF_FB=+{cota(max_fb, 1)}",
         ]
@@ -653,7 +659,7 @@ def generate_report(project_params, calculated, survey_original,
             f"LIMIT OL = Base {'- OFFSET_CABIN' if _off_s=='L' else '+ OFFSET_CABIN'}  (offset side {_off_s})",
             f"{_base_ol:.2f} {'-' if _off_s=='L' else '+'} {fstr('OFFSET_CABIN')}",
             f"LIMIT OL = {lol:.2f} mm", styles), sp(6),
-        _diagram_block("Seccion transversal — Limites laterales",
+        _diagram_block("Cross section — Lateral limits",
             _dg_lateral_limits(lwl, lol, lwr, lor, fv("BKS"), fv("RAIL"),
                                fv("OFFSET_CABIN"), _off_s), styles), sp(6),
         Paragraph(_d("3.2  Front limits"), styles["SubHead"]),
@@ -708,7 +714,8 @@ def generate_report(project_params, calculated, survey_original,
     # ── 5. MATRIZ ORIGINAL ───────────────────────────────────
     story += [_section_header(_d("5. SURVEY MATRIX — FIELD MEASUREMENTS"), styles), sp(4),
               Paragraph(_d("Values measured on site before applying offsets:"), styles["Note"]), sp(4),
-              _survey_table(survey_original, {c: 9999 for c in survey_cols}, {}, styles), sp(8)]
+              # v775 · SUR-18: sin límites (eran 9999, y WR, WL, FR y FL salían TODAS en rojo «fuera de límite»)
+              _survey_table(survey_original, {}, {}, styles), sp(8)]
 
     # ── 6. MATRIZ AJUSTADA ───────────────────────────────────
     story += [_section_header(_d("6. ADJUSTED SURVEY MATRIX AND ANALYSIS"), styles), sp(4)]
@@ -744,11 +751,11 @@ def generate_report(project_params, calculated, survey_original,
 
     max_rl = analysis["MAX_OFF_RL"]; max_fb = analysis["MAX_OFF_FB"]
     if wall_limiting:
-        max_rl_formula = "MAX OFF RL = max(DIF WR, DIF WL, max(0,DIF OR), max(0,DIF OL))  [Caso 1: OR/OL cuentan]"
+        max_rl_formula = "MAX OFF RL = max(DIF WR, DIF WL, max(0,DIF OR), max(0,DIF OL))  [Case 1: OR/OL count]"
         max_rl_subst   = (f"max({analysis['DIF_WR']:.2f}, {analysis['DIF_WL']:.2f}, "
                           f"{max(0.0,analysis['DIF_OR']):.2f}, {max(0.0,analysis['DIF_OL']):.2f})")
     else:
-        max_rl_formula = "MAX OFF RL = max(DIF WR, DIF WL)  [Caso 2: OR/OL no cuentan como OFF]"
+        max_rl_formula = "MAX OFF RL = max(DIF WR, DIF WL)  [Case 2: OR/OL do not count as OFF]"
         max_rl_subst   = f"max({analysis['DIF_WR']:.2f}, {analysis['DIF_WL']:.2f})"
     story += [sp(3),
         _calc_block("MAX OFF RL", max_rl_formula, max_rl_subst,
@@ -786,12 +793,13 @@ def generate_report(project_params, calculated, survey_original,
         Paragraph(_d("7.1  Optimiser parameters"), styles["SubHead"]),
         _calc_block(_d("RL search range"),
             "RL ∈ [-MAX OFF RL, +MAX OFF RL]  step 0.5 mm",
-            f"[{-max_rl:.2f}, {max_rl:.2f}]",
-            f"{_d('Total RL steps evaluated')}: {int(max_rl*2/0.5)+1}", styles), sp(3),
+            f"[{-abs(max_rl):.2f}, {abs(max_rl):.2f}]",
+            # v775 · SUR-18: los que se probaron de verdad (con holgura, el radio es negativo y decía «[1.00, -1.00] … -3»)
+            f"{_d('Total RL steps evaluated')}: {len({s.get('rl') for s in step_log})}", styles), sp(3),
         _calc_block(_d("FB search range"),
             "FB ∈ [-MAX OFF FB, +MAX OFF FB]  step 0.5 mm",
-            f"[{-max_fb:.2f}, {max_fb:.2f}]",
-            f"{_d('Total FB steps evaluated')}: {int(max_fb*2/0.5)+1}", styles), sp(4),
+            f"[{-abs(max_fb):.2f}, {abs(max_fb):.2f}]",
+            f"{_d('Total FB steps evaluated')}: {len({s.get('fb') for s in step_log if s.get('fb') is not None})}", styles), sp(4),
         Paragraph(_d("Constraints applied at each step:"), styles["SubHead2"]),
         # v681 · en el idioma base (salían «Si», «Pared limitante», «Parada», «lado», «No aplica», «ultimo nivel») y con la
         # regla del muro que decidió el usuario (H3 del ciclo 4)
@@ -807,9 +815,9 @@ def generate_report(project_params, calculated, survey_original,
             styles["Normal2"]),
         sp(4),
         _diagram_block(_d("RL range diagram"),
-            _dg_rl(lr, ll, max_rl), styles), sp(4),
+            _dg_rl(lr, ll, abs(max_rl)), styles), sp(4),
         _diagram_block(_d("FB range diagram"),
-            _dg_fb(max_fb, fv("FB_MAX_BACK"), fv("BC_CALC"), fv("DIF_TSW_FS")), styles), sp(6),
+            _dg_fb(abs(max_fb), fv("FB_MAX_BACK"), fv("BC_CALC"), fv("DIF_TSW_FS")), styles), sp(6),
     ]
 
     # ── 7.2  Log de todos los pasos ─────────────────────────────
@@ -823,6 +831,12 @@ def generate_report(project_params, calculated, survey_original,
     min_off_steps = [s for s in valid_steps if s.get("total_off") == best_total] \
                     if best_total is not None else valid_steps
 
+    # v775 · SUR-16: si son demasiados, los de menor desplazamiento (el elegido está entre ellos), en su orden
+    _ver_pasos = min_off_steps
+    if len(min_off_steps) > TOPE_PASOS:
+        _corta = sorted(min_off_steps, key=lambda s: abs(s["rl"]) + abs(s.get("fb_applied", s["fb"])))[:TOPE_PASOS]
+        _ids = {id(s) for s in _corta}
+        _ver_pasos = [s for s in min_off_steps if id(s) in _ids]
     story += [
         Paragraph(
             f"Iterations with the fewest OFF values ({best_total if best_total is not None else 'N/A'}):",
@@ -830,7 +844,7 @@ def generate_report(project_params, calculated, survey_original,
         ),
         Paragraph(
             _d("Showing {a} of {b} valid iterations (only those reaching the minimum of "
-               "{n} out of limit).", a=len(min_off_steps), b=len(valid_steps), n=best_total),
+               "{n} out of limit).", a=len(_ver_pasos), b=len(valid_steps), n=best_total),
             styles["Note"]
         ),
         sp(2)
@@ -841,11 +855,11 @@ def generate_report(project_params, calculated, survey_original,
     hdr = [Paragraph(f"<b>{h}</b>", styles["Normal2"]) for h in
            ["RL", "FB", "FB applied", "OFF", "WR", "FR", "OR", "WL", "FL", "OL", "Status"]]
     valid_rows = [hdr]
-    for s in min_off_steps:
+    for s in _ver_pasos:
         obc        = s.get("off_by_col", {})
         fb_aplic   = s.get("fb_applied", s["fb"])
         is_opt     = (s["rl"], s["fb"]) in opt_pairs
-        estado     = Paragraph("OPTIMO" if is_opt else "", styles["Normal2"])
+        estado     = Paragraph("OPTIMAL" if is_opt else "", styles["Normal2"])
         fb_extra   = abs(fb_aplic - s["fb"]) > 0.01
         fb_aplic_p = Paragraph(
             f'<font color="#e67e22"><b>{cota(fb_aplic, 1)}*</b></font>' if fb_extra
@@ -879,7 +893,7 @@ def generate_report(project_params, calculated, survey_original,
         ("LEFTPADDING",(0,0),(-1,-1), 3),
         ("FONTSIZE",   (0,1),(-1,-1), 7),
     ]
-    for ri, s in enumerate(min_off_steps, start=1):
+    for ri, s in enumerate(_ver_pasos, start=1):
         if (s["rl"], s["fb"]) in opt_pairs:
             cmds_v.append(("BACKGROUND", (0,ri),(-1,ri), C_BEST))
             cmds_v.append(("FONTNAME",   (0,ri),(-1,ri), "Helvetica-Bold"))
@@ -911,7 +925,10 @@ def generate_report(project_params, calculated, survey_original,
                 styles, ok=(best["total_off"] == 0)),
             sp(6),
         ]
-        for idx_sol, sol in enumerate(sorted_sols):
+        if n_sol > TOPE_SOLUCIONES:
+            story += [Paragraph(_d("{n} solutions tie: the {k} with the smallest shift are detailed here.", n=n_sol, k=TOPE_SOLUCIONES),
+                                styles["Note"]), sp(3)]
+        for idx_sol, sol in enumerate(sorted_sols[:TOPE_SOLUCIONES]):
             is_best   = (sol["rl"], sol["fb"]) == best_pair_r
             prefix    = _d("SELECTED") + " - " if is_best else ""
             fb_ap     = sol.get("fb_applied", sol["fb"])
@@ -945,18 +962,12 @@ def generate_report(project_params, calculated, survey_original,
                 story += [Paragraph(esc_pdf(_txm(_mdf(p), sol)), styles["Note"]), sp(3)]
             sol_sum = []
             for col in survey_cols:
-                cv  = [r[col] for r in sol["matrix"]]
                 lim = lim_map[col]
-                if col in OR_OL_COLS:
-                    ext   = max(cv); dif = ext - lim
-                    off   = sum(1 for v in cv if v > lim)
-                    lbl   = _d("Maximum (mm)")
-                    viols = [str(i+1) for i,v in enumerate(cv) if v > lim]
-                else:
-                    ext   = min(cv); dif = lim - ext
-                    off   = sum(1 for v in cv if v < lim)
-                    lbl   = _d("Minimum (mm)")
-                    viols = [str(i+1) for i,v in enumerate(cv) if v < lim]
+                # v775 · SUR-15: con el −70 del controlador en el último piso, como cuenta el optimizador
+                _rc = LM.resumen_columna([r[col] for r in sol["matrix"]], col, lim, p, muro_librado(p, sol))
+                ext, dif, viols = _rc["extremo"], _rc["dif"], [str(x) for x in _rc["pisos"]]
+                off = len(viols)
+                lbl = _d("Maximum (mm)") if col in OR_OL_COLS else _d("Minimum (mm)")
                 sol_sum.append({
                     # v685 · la cabecera de esta tabla salía en español en el informe de gestión
                     _d("Column"):       col,
@@ -995,7 +1006,7 @@ def generate_report(project_params, calculated, survey_original,
                                   c_in_frame, c_side, is_last=(i == n_fl - 1),
                                   rl=best.get("rl", 0),
                                   fb=best.get("fb_applied", best.get("fb", 0)),
-                                  n_floors=n_fl, proyecto=str(p.get("PROYECTO", "")))
+                                  n_floors=n_fl, proyecto=str(p.get("PROYECTO", "")), librado=muro_librado(p, best))
             draw = _svg_flowable(svg, W * 0.66)
             if draw is not None:
                 story += [draw, sp(6)]

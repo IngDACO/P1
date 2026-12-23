@@ -96,7 +96,7 @@ def render_belting_tab():
     if _plano:
         plan_ui.aplicar(_plano, {"hq": "belt_hq", "hgp": "belt_hgp",
                                  # v738 · lo del caso II (un plano leído antes de v738 no lo trae: a mano o subirlo)
-                                 "hsg": "belt_hsg", "hss2": "belt_hss2", "hp": "belt_hp", "hgp_tol": "belt_hgptol"})
+                                 "hsg": "belt_hsg", "hss2": "belt_hss2", "hp": "belt_hp", "hgp_tol": "belt_hgptol"}, a_mano=("belt_pdf_name", _prj))
         # ⚠️ v595 · FIJO (como v591-v594): salía solo en la pasada que rellenaba y se iba al
         # tocar otro campo (visto en producción).
         if _plano.get("hq") or _plano.get("hgp"):
@@ -133,6 +133,7 @@ def render_belting_tab():
             _habia = bool(st.session_state.get("belt_pdf_name")) or bool(
                 any((_plano or {}).get(_x) for _x in ("hq", "hgp", "hsg", "hss2", "hp")))
             st.session_state["belt_pdf_name"] = _hf
+            plan_ui.marcar_a_mano("belt_pdf_name", _prj)            # v775 · SUR-04
             _mapa_b = {"HQ": "belt_hq", "HGP": "belt_hgp", "HSG": "belt_hsg", "HSS2": "belt_hss2", "HP": "belt_hp",
                        "HGP_TOL": "belt_hgptol"}
             plan_store.soltar(list(_mapa_b.values()), [v for k, v in _mapa_b.items() if ex.get(k) is not None],

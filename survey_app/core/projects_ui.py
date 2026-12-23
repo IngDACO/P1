@@ -698,6 +698,25 @@ def _plano_herramientas_html(datos) -> str:
             + "".join(filas) + "</table>")
 
 
+def _cual_ascensor_obra(datos: dict, clave: str):
+    """v775 · SUR-13: un plano con dos ascensores distintos (las cabinas en espejo): cuál es el de ESTA obra. Devuelve los datos con
+    sus cotas al pulsar «Use this lift», o None. Lo dice la oficina una vez y las herramientas no preguntan."""
+    cs = (datos or {}).get("cabinas") or []
+    if not cs:
+        return None
+    _ya = datos.get("cabina")
+    with st.container(border=True, key=f"cpx_cabina_{clave}"):
+        st.markdown(t(":material/swap_horiz: **This drawing has {n} different lifts side by side**", n=len(cs)))
+        c1, c2 = st.columns([2, 1], vertical_alignment="bottom")
+        i = c1.radio(t("Which one is this project?"), list(range(len(cs))), index=_ya if isinstance(_ya, int) else None,
+                     format_func=lambda j: plan_data.nombre_cabina(cs[j], j, len(cs)),
+                     key=edicion.clave(f"cabina_{clave}", str(cs)))
+        if c2.button(t("Use this lift"), key=f"cabina_ok_{clave}", type="primary", width="stretch",
+                     disabled=i is None or i == _ya):
+            return plan_data.elegir_cabina(datos, i)
+    return None
+
+
 def _altura_riel_a_mano(datos: dict, clave: str):
     """v754 · #9/D6 del tracker: el riel del plano no está en el catálogo de rieles, y el catálogo solo lo edita el
     propietario. La oficina escribe la altura del diente de ESE riel para ESTA obra: al pulsar «Use for this project»
@@ -740,6 +759,15 @@ def _plano_section(pid: str, prj: dict):
 
     st.caption(t("A single drawing feeds **your 5 technical tools** — all of them equally:"))
     st.markdown(_plano_herramientas_html(datos), unsafe_allow_html=True)
+    from core import plan_ui
+    plan_ui.avisar_dudas(datos)                          # v775 · SUR-02/SUR-13
+    _nuevo = _cual_ascensor_obra(datos, pid)
+    if _nuevo is not None:
+        ok, msg = plan_data.guardar(pid, _nuevo)
+        if ok:
+            flash.exito(t(":material/check_circle: Saved: the tools use the dimensions of that lift."))
+            st.rerun()
+        st.error(msg)
     if not (datos.get("faltan") or []):
         st.caption(t(":material/check_circle: The drawing gave everything the tools need."))
     # v754 · D6: el riel que el catálogo no tiene, su altura para ESTA obra
@@ -1120,6 +1148,9 @@ def _cargar_en_survey(pid, prj, grupo, params, matriz):
     # el Survey antes de crear sus controles (`_cfg_pendiente_sv`), con la misma equivalencia que el Excel.
     from core.survey_calc import cfg_de_params
     st.session_state["_cfg_pendiente_sv"] = cfg_de_params(params)
+    # v775 · SUR-10: y la solución que se eligió (con un empate, al recalcular salía la recomendada, que puede ir al otro lado)
+    st.session_state["_sv_sol_guardada"] = ((params.get("SOL_RL"), params.get("SOL_FB"))
+                                            if params.get("SOL_RL") not in (None, "") else None)
     # v681 · H12: y la obra elegida en el Survey, para que lo regenerado lleve su identidad (antes quedaba «— no project —»)
     st.session_state["pl_prj_sv"] = f"{prj.get('Name')} ({pid})"
     # v751 · D1: lo cargado trae SU lado Omega: el del plano no lo pisa (se aplica una vez por obra)
@@ -1521,6 +1552,10 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
             {"exito": st.success, "aviso": st.warning, "error": st.error}[_niv](_txt)
             if _niv != "error":
                 st.markdown(_plano_herramientas_html(_plano), unsafe_allow_html=True)
+                _nuevo = _cual_ascensor_obra(_plano, f"np_{key}")          # v775 · SUR-13
+                if _nuevo is not None:
+                    st.session_state[_kd] = _nuevo
+                    st.rerun()
                 # v754 · D6: el riel que el catálogo no tiene, su altura para la obra que se va a crear
                 _nuevo = _altura_riel_a_mano(_plano, f"np_{key}")
                 if _nuevo is not None:

@@ -41,7 +41,7 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
     `progreso(frac, texto)` es opcional (para la barra de la UI). Devuelve un
     dict con los valores + metadatos; nunca lanza.
     """
-    from extractors.schindler import (extract_from_pdf, extract_number_of_stops,
+    from extractors.schindler import (extract_detalle, extract_number_of_stops,
                                       extract_car_guide_rail, extract_belting,
                                       extract_hkp, extract_product_line, PARAMS,
                                       extract_counterweight_side, extract_lift_numbers)
@@ -52,10 +52,11 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
            "hgp_tol": None, "hsg": None, "hss2": None, "hp": None,          # v738 · Belting caso II
            "cw_lado": None, "cw_lados": [],                                   # v751 · D1: el lado del contrapeso
            "lifts": [],                                                       # v753 · #36/#40: LIFT NUMBER (S)
+           "dudosas": {}, "distintas": {}, "cabinas": [], "cabina": None,     # v775 · lo que hay que mirar de lo leído
            "archivo": getattr(pdf_file, "name", ""), "leido": "", "faltan": []}
 
     pasos = [
-        ("params",  t("Shaft parameters"),   lambda f: extract_from_pdf(f)),
+        ("params",  t("Shaft parameters"),   lambda f: extract_detalle(f)),
         ("ns",      t("Number of stops"),      lambda f: extract_number_of_stops(f)),
         ("rail",    t("Rail code"),         lambda f: extract_car_guide_rail(f)),
         ("modelo",  t("Model (product line)"), lambda f: extract_product_line(f)),
@@ -79,7 +80,9 @@ def extraer_todo(pdf_file, progreso=None) -> dict:
             logger.warning("plan_data %s: %s", clave, e)
             continue
         if clave == "params":
-            out["params"] = {k: v for k, v in (r or {}).items() if v is not None}
+            out["params"] = {k: v for k, v in ((r or {}).get("valores") or {}).items() if v is not None}
+            for _k in ("dudosas", "distintas", "cabinas"):
+                out[_k] = (r or {}).get(_k) or out[_k]
         elif clave == "belting":
             out["hq"] = (r or {}).get("HQ")
             out["hgp"] = (r or {}).get("HGP")
@@ -219,11 +222,56 @@ def calidad(datos: dict) -> str:
     return "parcial" if d.get("faltan") else "completo"
 
 
+def nombre_cabina(c: dict, i: int, n: int) -> str:
+    """«1st from the left: SF1 266 · SF2 345»."""
+    _q = t("left one") if i == 0 else t("right one") if i == n - 1 else t("number {k} from the left", k=i + 1)
+    return "%s: %s" % (_q, " · ".join("%s %g" % (k, c[k]) for k in ("SF1", "BKS", "SF2") if k in c))
+
+
+def elegir_cabina(datos: dict, i: int) -> dict:
+    """Los datos del plano con las cotas del ascensor `i` del hueco doble, el de ESTA obra (v775 · SUR-13)."""
+    d = dict(datos or {})
+    cs = d.get("cabinas") or []
+    if not 0 <= int(i) < len(cs):
+        return d
+    d["params"] = {**(d.get("params") or {}), **cs[int(i)]}
+    d["cabina"] = int(i)
+    return d
+
+
+def dudas(datos: dict, usa=None) -> list:
+    """Lo leído del plano que hay que MIRAR antes de usarlo, dicho (v775). `usa`: las siglas de la herramienta (None = todas).
+
+    ⚠️ SUR-02/SUR-13: una cota con otro número pegado, o las del ascensor de al lado, iban con su ✓ y «All 17 dimensions read»."""
+    from core.calculations import suma_ancho
+    d = datos or {}
+    p = d.get("params") or {}
+    si = lambda k: usa is None or k in usa                                                         # noqa: E731
+    out = []
+    cs = d.get("cabinas") or []
+    if cs and d.get("cabina") is None and any(si(k) for k in ("SF1", "SF2", "BKS")):
+        out.append(t("This drawing has {n} lifts side by side that are not the same: {l}. The values below are the left one's: say "
+                     "which one this is.", n=len(cs), l=" / ".join(nombre_cabina(c, i, len(cs)) for i, c in enumerate(cs))))
+    for k, crudo in (d.get("dudosas") or {}).items():
+        if si(k) and k in p:
+            out.append(t("**{k}** is written «{x}» on the drawing and was read as {v}: check it.", k=k, x=str(crudo), v="%g" % p[k]))
+    for k, vs in (d.get("distintas") or {}).items():
+        if si(k) and not (cs and k in cs[0]):
+            out.append(t("**{k}** has more than one value on the drawing ({l}): {v} was taken, check it is this lift's.", k=k,
+                         l=" / ".join("%g" % v for v in vs), v="%g" % p.get(k, vs[0])))
+    if all(si(k) for k in ("BS", "SF1", "SF2", "BKS")):
+        _s = suma_ancho(p, d.get("rail_altura"))
+        if _s:
+            out.append(_s)
+    return out
+
+
 def aviso_lectura(datos: dict) -> tuple:
     """`(nivel, texto)` de lo que se leyó: nivel «exito», «aviso» o «error» (lo pinta cada pantalla a su manera)."""
     d = datos or {}
     c = calidad(d)
     n, tot = int(d.get("n_params") or len(d.get("params") or {})), int(d.get("n_total") or 17)
+    _dud = "".join("\n\n- " + x for x in dudas(d))
     if c == "nada":
         return "error", t(":material/error: Nothing could be read from this drawing (0 of {t} dimensions). It may be a "
                           "scan or not a lift drawing: fill in the data by hand.", t=tot)
@@ -243,13 +291,18 @@ def aviso_lectura(datos: dict) -> tuple:
             if _otros:
                 _txt += " " + t("Not on the drawing either: {x} (the tools that use them will ask).",
                                 x=", ".join(_otros))
-            return "aviso", _txt + _ns
+            return "aviso", _txt + _ns + _dud
         _txt = t(":material/warning: Drawing **partly read** ({n} of {t} dimensions): what is missing is "
                  "marked below, fill it in by hand.", n=n, t=tot)
         if _riel:
             _txt += " " + t("Rail **{r}** is not in the rail catalogue: type its tooth height (RAIL) for this project "
                             "below.", r=literal_md(_riel))
-        return "aviso", _txt + _ns
+        # v775 · SUR-14: con menos de la mitad, lo más probable es que no sea el plano de un ascensor
+        if n < 8:
+            _txt += " " + t("With so few, it may not be a lift drawing: check what was read.")
+        return "aviso", _txt + _ns + _dud
+    if _dud:
+        return "aviso", t(":material/warning: Drawing read: check this before using it.") + _dud
     return "exito", t(":material/check_circle: Drawing read — it feeds your **5 technical tools**:")
 
 

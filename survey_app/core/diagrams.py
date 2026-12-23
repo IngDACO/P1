@@ -23,6 +23,7 @@ ReportLab (svglib.svg2rlg).
 """
 
 from core.i18n import d as _d
+from core import limites as LM
 from core import texto_svg
 from core.num import cota                  # v762 · A4
 from core import svg_geom as G
@@ -134,7 +135,7 @@ def _dim_v(y1, y2, x, texto, color="#5f6b7a", tcolor=None, ext_desde=None, hacia
 
 def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
                    lim_map: dict, ctrl_in_frame=False, ctrl_side=None,
-                   is_last=False, rl=0.0, fb=0.0, n_floors=None, proyecto="") -> str:
+                   is_last=False, rl=0.0, fb=0.0, n_floors=None, proyecto="", librado=None) -> str:
     """Planta de UN piso con lenguaje de PLANO TÉCNICO, a escala real.
 
     - Geometría en proporción verdadera (una sola escala mm→px para ancho y profundidad).
@@ -142,6 +143,7 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
     - Ejes de simetría: eje de cabina vs eje de apertura → cota de OFFSET_CABIN.
     - Posición de DISEÑO en línea fantasma + cotas RL/FB cuando hay desplazamiento.
     - "DETALLE A": si alguna holgura es muy pequeña (<25 mm) se amplía esa esquina.
+    - `librado` = (parada, columna) del muro que la solución ya libró (`interpretation.muro_librado`): en azul, no en rojo (v775).
     """
     bks   = _n(params.get("BKS"), 1200.0)
     rail  = _n(params.get("RAIL"), 12.0)
@@ -162,8 +164,8 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
     lim_fl = _n(lim_map.get("FL")); lim_fr = _n(lim_map.get("FR"))
     lim_ol = _n(lim_map.get("OL")); lim_or = _n(lim_map.get("OR"))
     if ctrl_in_frame and is_last:
-        if ctrl_side == "R": lim_or -= 70
-        if ctrl_side == "L": lim_ol -= 70
+        if ctrl_side == "R": lim_or -= LM.CONTROLADOR_MM
+        if ctrl_side == "L": lim_ol -= LM.CONTROLADOR_MM
 
     # ── Geometría real (mm) ────────────────────────────────
     # Eje de profundidad tomado de la identidad EXACTA de calculations.py (l.98):
@@ -219,7 +221,9 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
     _rl, _fb = _n(rl), _n(fb)
     hay_desp = abs(_rl) > 0.05 or abs(_fb) > 0.05
     if hay_desp and (abs(_rl) * esc > 2 or abs(_fb) * esc > 2):
-        gx0, gy0 = cx0 - _rl * esc, cy0 + _fb * esc
+        # ⚠️ v775 · SUR-06: RL > 0 mueve la cabina a la IZQUIERDA (WL − rl), así que la de diseño queda a su DERECHA. Iba con −:
+        # la silueta salía en el lado contrario, junto a «26 mm to the left»
+        gx0, gy0 = cx0 + _rl * esc, cy0 + _fb * esc
         p.append(f'<rect x="{gx0:.1f}" y="{gy0:.1f}" width="{cw:.1f}" height="{ch:.1f}" '
                  f'fill="none" stroke="#9aa7b8" stroke-width="1" stroke-dasharray="6,4"/>')
         # v752 · #47: con un FB pequeño su rótulo caía sobre el borde de la cabina; se coloca al final, en la primera
@@ -294,19 +298,21 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
                                                                 'fill="#2e6da4"')])
 
     # ── Cotas (rojo si incumple) ───────────────────
-    def _c(v, lim, es_max=False):
-        return "#c0392b" if ((v > lim) if es_max else (v < lim)) else "#1f2937"
+    def _c(v, lim, col):
+        if librado and librado == (floor_idx + 1, col):
+            return "#2e6da4"                      # v775 · SUR-12: el muro ya librado, como en la matriz del cliente
+        return "#c0392b" if LM.fuera(v, lim, col) else "#1f2937"
 
     yd = y0 - mur - 16
-    p.append(_dim_h(x0, x_rl, yd, f"WL {_mm(wl)}", tcolor=_c(wl, lim_wl),
+    p.append(_dim_h(x0, x_rl, yd, f"WL {_mm(wl)}", tcolor=_c(wl, lim_wl, "WL"),
                     ext_desde=y0 - mur, hacia="izq"))
-    p.append(_dim_h(x_rr, x1, yd, f"WR {_mm(wr)}", tcolor=_c(wr, lim_wr),
+    p.append(_dim_h(x_rr, x1, yd, f"WR {_mm(wr)}", tcolor=_c(wr, lim_wr, "WR"),
                     ext_desde=y0 - mur, hacia="der"))
 
     xd = x0 - mur - 26
     # FL/FR: pared frontal → EJE DE RIELES (que es justo lo que se mide en obra)
-    p.append(_dim_v(y_rl, y1, xd, f"FL {_mm(fl)}", tcolor=_c(fl, lim_fl), ext_desde=x0 - mur))
-    p.append(_dim_v(y_rr, y1, x1 + mur + 16, f"FR {_mm(fr)}", tcolor=_c(fr, lim_fr),
+    p.append(_dim_v(y_rl, y1, xd, f"FL {_mm(fl)}", tcolor=_c(fl, lim_fl, "FL"), ext_desde=x0 - mur))
+    p.append(_dim_v(y_rr, y1, x1 + mur + 16, f"FR {_mm(fr)}", tcolor=_c(fr, lim_fr, "FR"),
                     ext_desde=x1 + mur))
     p.append(_dim_v(cy0, cy1, x1 + mur + 42, f"TK {_mm(tk)}", ext_desde=x1 + mur))
     bc_dib = prof_int - (eje_riel + tk / 2)            # holgura trasera dibujada
@@ -314,9 +320,9 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
         p.append(_dim_v(y0, cy0, xd - 20, f"BC {_mm(bc_dib)}", ext_desde=x0 - mur))
 
     yo = y1 + mur + 34
-    p.append(_dim_h(x_rl, dx0, yo, f"OL {_mm(ol)}", tcolor=_c(ol, lim_ol, True),
+    p.append(_dim_h(x_rl, dx0, yo, f"OL {_mm(ol)}", tcolor=_c(ol, lim_ol, "OL"),
                     ext_desde=y1 + mur, hacia="izq"))
-    p.append(_dim_h(dx1, x_rr, yo, f"OR {_mm(orr)}", tcolor=_c(orr, lim_or, True),
+    p.append(_dim_h(dx1, x_rr, yo, f"OR {_mm(orr)}", tcolor=_c(orr, lim_or, "OR"),
                     ext_desde=y1 + mur, hacia="der"))
 
     # Rótulos de orientación
@@ -397,7 +403,7 @@ def floor_plan_svg(params: dict, limits: dict, row: dict, floor_idx: int,
     return "".join(p)
 
 
-def floors_with_issues(solution: dict | None, lim_map: dict, ctrl_in_frame=False, ctrl_side=None) -> list:
+def floors_with_issues(solution: dict | None, lim_map: dict, ctrl_in_frame=False, ctrl_side=None, params=None) -> list:
     """Índices de los pisos con algún valor fuera de límite (para no dibujarlos todos).
 
     ⚠️ v761 · A8 (Codex AVL03): con el controlador en el marco, el ÚLTIMO piso tiene el límite de su lado 70 mm más
@@ -405,17 +411,18 @@ def floors_with_issues(solution: dict | None, lim_map: dict, ctrl_in_frame=False
     planta 3 desaparecía del HTML y del PDF con un valor fuera."""
     if not solution or not solution.get("matrix"):
         return []
-    out = []
-    _ult = len(solution["matrix"]) - 1
+    from core.interpretation import muro_librado
+    _lib = muro_librado(params, solution)              # v775 · SUR-12: el muro librado no es un piso con problemas
+    out, n = [], len(solution["matrix"])
+    _cfg = {"CTRL_IN_FRAME": ctrl_in_frame, "CTRL_SIDE": ctrl_side}
     for i, row in enumerate(solution["matrix"]):
         for col, lim in (lim_map or {}).items():
             v = row.get(col)
             if v is None:
                 continue
-            if ctrl_in_frame and i == _ult and ((col == "OR" and ctrl_side == "R") or (col == "OL" and ctrl_side == "L")):
-                lim = lim - 70
-            fuera = (v > lim) if col in ("OR", "OL") else (v < lim)
-            if fuera:
+            if _lib == (i + 1, col):
+                continue
+            if LM.fuera(v, LM.efectivo(lim, col, i, n, _cfg), col):
                 out.append(i)
                 break
     return out
@@ -429,6 +436,7 @@ def render_floor_plans_html(params: dict, limits: dict, solution: dict | None,
     conserva, así las etiquetas siguen siendo correctas aunque se filtre."""
     if not solution or not solution.get("matrix"):
         return f"<p style='color:#888;font-family:system-ui'>{_d('No solution to plot.')}</p>"
+    from core.interpretation import muro_librado
     mat = solution["matrix"]
     n   = len(mat)
     blocks = []
@@ -438,7 +446,7 @@ def render_floor_plans_html(params: dict, limits: dict, solution: dict | None,
         svg = floor_plan_svg(params, limits, row, i, lim_map,
                              ctrl_in_frame, ctrl_side, is_last=(i == n - 1),
                              rl=solution.get("rl", 0), fb=solution.get("fb_applied", solution.get("fb", 0)),
-                             n_floors=n, proyecto=str(params.get("PROYECTO", "")))
+                             n_floors=n, proyecto=str(params.get("PROYECTO", "")), librado=muro_librado(params, solution))
         blocks.append(f'<div style="margin-bottom:18px">{svg}</div>')
     return (
         '<!DOCTYPE html><html><head><meta charset="utf-8">'
@@ -461,6 +469,7 @@ def floor_plans_pdf(params: dict, limits: dict, solution: dict | None, lim_map: 
         from reportlab.lib.styles import getSampleStyleSheet
         from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, KeepTogether
         from core.report import _svg_flowable
+        from core.interpretation import muro_librado
     except Exception:
         return None
 
@@ -478,7 +487,7 @@ def floor_plans_pdf(params: dict, limits: dict, solution: dict | None, lim_map: 
         svg = floor_plan_svg(params, limits, row, i, lim_map,
                              ctrl_in_frame, ctrl_side, is_last=(i == n - 1),
                              rl=solution.get("rl", 0), fb=solution.get("fb_applied", solution.get("fb", 0)),
-                             n_floors=n, proyecto=str(params.get("PROYECTO", "")))
+                             n_floors=n, proyecto=str(params.get("PROYECTO", "")), librado=muro_librado(params, solution))
         dib = _svg_flowable(svg, W)
         if dib is None:
             continue
@@ -554,7 +563,7 @@ def shaft_iso_svg(params: dict, limits: dict, solution: dict, ns: int,
     oy   = 96 + H * kz
 
     malos = set(floors_with_issues(solution, lim_map, params.get("CTRL_IN_FRAME", False),
-                                   params.get("CTRL_SIDE")) or [])
+                                   params.get("CTRL_SIDE"), params) or [])
     p = [f'<svg viewBox="0 0 {VW} {VH}" xmlns="http://www.w3.org/2000/svg" '
          f'style="width:100%;max-width:{VW}px;font-family:Arial,Helvetica,sans-serif;'
          f'display:block;margin:0 auto">',

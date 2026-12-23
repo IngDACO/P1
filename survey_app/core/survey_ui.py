@@ -19,10 +19,12 @@ import streamlit as st
 
 from core import flash
 import pandas as pd
-from extractors.schindler import extract_from_pdf, PARAMS as PDF_PARAMS
+from extractors.schindler import extract_detalle, PARAMS as PDF_PARAMS
 from core import glosario                  # v753 · el (?) de cada sigla, de UN sitio (tracker #34/#37/#39/#44)
 from core import donde_se_mide_ui          # v753 · #29: «Where is it measured?»
-from core.calculations import calculate_limits, apply_offsets, analyze_matrix, validate_inputs
+from core.calculations import (calculate_limits, apply_offsets, analyze_matrix, validate_inputs, avisos_parametros,
+                               aviso_raras)
+from core import limites as LM
 from core.calculations import aviso_matriz, niveles_sin_medir, celdas_a_cero   # v685 · la matriz sin medir no se calcula
 from core.optimizer    import optimize
 from core.bs_logic     import find_bs_step
@@ -156,6 +158,9 @@ def _por_paradas(df):
     return v
 
 
+_TOPE_DETALLE = 12           # v775 · las soluciones empatadas que se detallan en pantalla
+
+
 def _limpiar_survey():
     """Empezar de cero: parámetros, configuración, matriz, resultados e identidad.
 
@@ -192,7 +197,7 @@ def _limpiar_survey():
     # v530: la solución activa y los pisos ya no tienen clave fija (una por cálculo).
     for _k in ("last_excel_id", "_calc_sig", "ns_msg", "rail_ref_msg", "sched_rows", "_sv_pdf_huella",
                "sched_start", "_rebuilt_from", "_rebuilt_campo", "_diag_pdf", "_sv_ns_obra", "_sv_omega_obra",
-               "_sv_cw_pdf"):
+               "_sv_cw_pdf", "_sv_pdf_det", "_sv_sol_guardada"):          # v775
         st.session_state.pop(_k, None)
     # ⚠️ v751 · #33 del tracker: el «Drawings PDF» conserva su archivo entre pasadas, y al vaciar `last_pdf_name` se
     # volvía a LEER en esta misma pasada y lo rellenaba todo otra vez. Con una clave nueva nace vacío.
@@ -314,7 +319,8 @@ def render_survey_tab(_ROL, _GRUPO):
         st.session_state["survey_df"]    = pd.DataFrame({c: [0.0] * _nsd for c in SURVEY_COLS})
         estado_vivo.tabla_nueva("sv")       # v542 · si no, las celdas tecleadas reaparecen
         st.session_state["calc_results"] = None
-        for _k in ("_calc_sig", "sched_rows", "sched_start", "_diag_pdf", "_rebuilt_from", "_rebuilt_campo"):
+        for _k in ("_calc_sig", "sched_rows", "sched_start", "_diag_pdf", "_rebuilt_from", "_rebuilt_campo",
+                   "_sv_sol_guardada"):          # v775 · la solución elegida era del ascensor anterior
             st.session_state.pop(_k, None)
         # v542 · Lo duplicado es para el SIGUIENTE ascensor: lo adopta la siguiente obra
         # (no empieza de cero al elegirla) y su plano manda. El selector del admin vuelve a
@@ -587,22 +593,14 @@ def render_survey_tab(_ROL, _GRUPO):
         summary = []
         for col in SURVEY_COLS:
             lim_c = lim_map[col]
-            viols = []
-            for i, row in enumerate(survey_adj):
-                v  = row[col]
-                el = lim_c
-                if ctrl_applies_to_cell(i, len(survey_adj), col, ctrl_in_frame_, ctrl_side_):
-                    el -= 70
-                if col in OR_OL_COLS:
-                    if v > el: viols.append(str(i + 1))
-                else:
-                    if v < el: viols.append(str(i + 1))
+            _rc = LM.resumen_columna([x[col] for x in survey_adj], col, lim_c, all_params)         # v775 · SUR-15
+            viols = [str(x) for x in _rc["pisos"]]
             ext = round(analysis.get(f"MAX_{col}", analysis[f"MIN_{col}"]), 2) \
                   if col in OR_OL_COLS else round(analysis[f"MIN_{col}"], 2)
             summary.append({
                 "Columna":             col,
                 "Limit (mm)":         round(lim_c, 2),
-                "Out of limit":        analysis[f"{col}_OFF_COUNT"],
+                "Out of limit":        len(viols),
                 "Niveles incumplidos": ", ".join(viols) if viols else "—",
                 "Min / Max (mm)":      ext,
                 "Diferencia (mm)":     round(analysis[f"DIF_{col}"], 2),
@@ -673,6 +671,7 @@ def render_survey_tab(_ROL, _GRUPO):
                 if _sel != _idx_act:
                     _nueva = sorted_solutions[_sel]
                     r["optimizer_result"]["best"] = _nueva
+                    st.session_state["_sv_sol_guardada"] = None        # v775 · ya no manda la guardada en la obra
                     try:   # el plomado depende del desplazamiento → recalcular
                         r["plumb"] = compute_plumb(
                             {"BKS": all_params["BKS"],  "RAIL": all_params["RAIL"],
@@ -697,7 +696,13 @@ def render_survey_tab(_ROL, _GRUPO):
                             **{c: _obc.get(c, 0) for c in SURVEY_COLS},
                         })
                     st.dataframe(pd.DataFrame(_comp), hide_index=True, width="stretch", column_config=tabla.cfg())
-            for idx_sol, sol in enumerate(sorted_solutions):
+            # v775 · SUR-16: con una errata son miles, y cada una son dos tablas. La activa va siempre
+            _detalle = [k for k in range(len(sorted_solutions)) if k < _TOPE_DETALLE or k == _idx_act]
+            if len(sorted_solutions) > len(_detalle):
+                st.caption(t("{n} solutions tie: the {k} with the smallest shift are detailed here; the list above has them all.",
+                             n=len(sorted_solutions), k=_TOPE_DETALLE))
+            for idx_sol in _detalle:
+                sol = sorted_solutions[idx_sol]
                 # ⚠️ v530 · La estrella y el desplegado van con la ACTIVA, como siempre; hasta
                 # v529 la activa iba primera, ahora el orden es fijo y puede estar en cualquiera.
                 is_best   = idx_sol == _idx_act
@@ -735,20 +740,15 @@ def render_survey_tab(_ROL, _GRUPO):
                         from core.interpretation import muro_de as _mdf, texto_muro as _txm
                         if _mdf(all_params):
                             st.caption(t(":material/block: {x}", x=_txm(_mdf(all_params), sol)))
+                    from core.interpretation import muro_librado as _mlib
                     sol_sum = []
                     for col in SURVEY_COLS:
-                        col_vals = [x[col] for x in sol["matrix"]]
                         lim_c = lim_map[col]
-                        if col in OR_OL_COLS:
-                            ext_c = max(col_vals); dif_c = ext_c - lim_c
-                            off_c = sum(1 for v in col_vals if v > lim_c)
-                            lbl   = "Máximo (mm)"
-                            viols_s = [str(i+1) for i, v in enumerate(col_vals) if v > lim_c]
-                        else:
-                            ext_c = min(col_vals); dif_c = lim_c - ext_c
-                            off_c = sum(1 for v in col_vals if v < lim_c)
-                            lbl   = "Mínimo (mm)"
-                            viols_s = [str(i+1) for i, v in enumerate(col_vals) if v < lim_c]
+                        # v775 · SUR-15: con el −70 del controlador en el último piso, como cuenta el optimizador
+                        _rc = LM.resumen_columna([x[col] for x in sol["matrix"]], col, lim_c, all_params, _mlib(all_params, sol))
+                        ext_c, dif_c, viols_s = _rc["extremo"], _rc["dif"], [str(x) for x in _rc["pisos"]]
+                        off_c = len(viols_s)
+                        lbl   = "Máximo (mm)" if col in OR_OL_COLS else "Mínimo (mm)"
                         sol_sum.append({
                             "Columna":       col,
                             "Limit (mm)":   round(lim_c, 2),
@@ -816,7 +816,7 @@ def render_survey_tab(_ROL, _GRUPO):
         st.caption(t("Top view of how the car fits in the shaft on each floor (matrix of the selected solution). Green = within limit, orange = at the limit, red = out."))
         if best and best.get("matrix"):
             n_floors = len(best["matrix"])
-            _prob = floors_with_issues(best, lim_map, ctrl_in_frame_, ctrl_side_)    # v761 · el límite efectivo
+            _prob = floors_with_issues(best, lim_map, ctrl_in_frame_, ctrl_side_, all_params)    # v761 · el límite efectivo
 
             with st.expander(t("Isometric view of the shaft"), icon=":material/view_in_ar:", expanded=False):
                 incrustar.dibujo(shaft_iso_svg(all_params, limits, best, n_floors, lim_map,
@@ -991,7 +991,7 @@ def render_survey_tab(_ROL, _GRUPO):
         # Matriz ajustada + análisis
         survey_adj    = apply_offsets(survey_original_input.to_dict("records"), limits)
         survey_adj_df = pd.DataFrame(survey_adj)
-        analysis      = analyze_matrix(survey_adj, limits, wall_limiting=_c["wall_limiting"])
+        analysis      = analyze_matrix(survey_adj, limits, wall_limiting=_c["wall_limiting"], params=all_params)
         all_params.update(analysis)
         limits.update(analysis)
         lim_map = {c: limits[f"LIMIT_{c}"] for c in SURVEY_COLS}
@@ -1006,6 +1006,18 @@ def render_survey_tab(_ROL, _GRUPO):
         # ⚠️ v530 · La que propone el optimizador, aparte de la ACTIVA (`best`, que cambia si
         # el ingeniero elige otra): de ella sale el orden fijo del desplegable.
         opt_result["recomendada"] = best_sol
+        # ⚠️ v775 · SUR-10: la que se guardó en la obra, si sigue entre las óptimas. (Un cálculo nuevo de esta sesión vuelve a la
+        # recomendada, como siempre: v530.)
+        _sg = st.session_state.get("_sv_sol_guardada")
+        if best_sol and _sg:
+            from core.survey_calc import solucion_guardada
+            _suya = solucion_guardada(opt_result.get("all_solutions"), *_sg)
+            if _suya is not None:
+                opt_result["best"] = best_sol = _suya
+            else:
+                st.session_state["_sv_sol_guardada"] = None
+                flash.aviso(t(":material/info: The solution saved on the project (RL {a} · FB {b}) is no longer one of the best with these "
+                              "data: the recommended one is active.", a=cota(_sg[0], 1, signo=True), b=cota(_sg[1], 1, signo=True)))
 
         # ── BSR vs BS ─────────────────────────────────────────
         bs_result = find_bs_step(
@@ -1211,6 +1223,8 @@ def render_survey_tab(_ROL, _GRUPO):
             _pid_sv = str((_prj_sv or {}).get("ID", ""))
             _neutro_sv = ({"ns": 2} if st.session_state.get("_sv_ns_obra") != _pid_sv
                           else None)
+            if plan_ui.plano_a_mano("_sv_pdf_huella", _prj_sv):       # v775 · SUR-04: manda el PDF subido; de la obra, solo NS
+                _mapa_sv = {"ns": "ns"}
             plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv)
             st.session_state["_sv_ns_obra"] = _pid_sv
         # v751 · D1 del tracker: el lado del contrapeso del plano es el lado OMEGA. UNA vez por obra (como las paradas:
@@ -1221,7 +1235,7 @@ def render_survey_tab(_ROL, _GRUPO):
             st.session_state["cfg_omega_side"] = _cw_sv
             st.session_state["_sv_omega_obra"] = str(_prj_sv.get("ID", ""))
             st.session_state.pop("_sv_cw_pdf", None)     # el de un PDF subido antes a mano ya no es el que manda
-        if _plano_sv:
+        if _plano_sv and not plan_ui.plano_a_mano("_sv_pdf_huella", _prj_sv):
             # ⚠️ v591 · FIJO mientras esté el plano de la obra. Antes salía solo en la pasada que
             # RELLENABA los campos («17 values taken…»), y esa misma pasada cambia NS de 2 a 8 y
             # relanza para redimensionar la matriz: no lo vio nadie (ni en v589 ni en v590, en
@@ -1250,11 +1264,15 @@ def render_survey_tab(_ROL, _GRUPO):
         _hf_sv = plan_store.huella(pdf_file)
         if pdf_file is not None and _hf_sv != st.session_state.get("_sv_pdf_huella"):
             with st.spinner(t(":material/hourglass_empty: Extracting data from the PDF...")):
-                extracted = extract_from_pdf(pdf_file)
+                _det_sv = extract_detalle(pdf_file)
+            extracted = _det_sv["valores"]
             # v761 · A3/D6: ¿había otro plano? (uno subido antes, o el de la obra) → lo que este no trae, a 0
             _habia_sv = bool(st.session_state.get("_sv_pdf_huella")) or bool((_plano_sv or {}).get("params"))
             st.session_state.pdf_extracted = extracted
             st.session_state["_sv_pdf_huella"] = _hf_sv
+            plan_ui.marcar_a_mano("_sv_pdf_huella", _prj_sv)            # v775 · SUR-04
+            st.session_state["_sv_pdf_det"] = {"params": {k: v for k, v in extracted.items() if v is not None}, "cabina": None,
+                                               **{k: _det_sv[k] for k in ("dudosas", "distintas", "cabinas")}}
             st.session_state.last_pdf_name = pdf_file.name     # el NOMBRE, para el correo (ya no es la identidad)
             st.session_state.pdf_bytes     = pdf_file.getvalue()   # guardar para adjuntar en correo
             # Plano de la sesion: lo heredan Plomadas, Cortes y Belting,
@@ -1331,6 +1349,12 @@ def render_survey_tab(_ROL, _GRUPO):
             (st.success if _m.startswith(":green[") else
              st.warning if _m.startswith(":orange[") else st.info)(_m)
 
+        # v775 · SUR-02/SUR-13: lo que hay que mirar del PDF subido (el de la obra lo dice su cabecera), y cuál de los dos es
+        _det_act = st.session_state.get("_sv_pdf_det") if plan_ui.plano_a_mano("_sv_pdf_huella", _prj_sv) else None
+        if _det_act:
+            plan_ui.avisar_dudas(_det_act)
+        plan_ui.cual_ascensor(_det_act or _plano_sv, "sv_cabina", {"BKS": "inp_BKS", "SF1": "inp_SF1", "SF2": "inp_SF2"})
+
         # ══════════════════════════════════════════════════════
         # PASO 2 — PARÁMETROS
         # ══════════════════════════════════════════════════════
@@ -1347,7 +1371,8 @@ def render_survey_tab(_ROL, _GRUPO):
 
         if _ext:
             _found = [p for p, v in _ext.items() if v is not None]
-            _miss  = [p for p, v in _ext.items() if v is None]
+            # v775 · SUR-01: y siguen vacías (una ya tecleada seguía en «Fill in by hand» y en el chip naranja)
+            _miss  = [p for p, v in _ext.items() if v is None and not float(st.session_state.get(f"inp_{p}") or 0)]
             _r1, _r2 = st.columns([1, 2])
             _r1.metric(t("Read from the drawing"), f"{len(_found)}/{len(_ext)}")
             if _miss:
@@ -1553,7 +1578,7 @@ def render_survey_tab(_ROL, _GRUPO):
         # con Bondi L1 (17/17 del plano de la obra) el chip decía «No drawing (parameters by
         # hand)» y «Manual parameters» (solo miraba `pdf_extracted`). Y todo por `t()`.
         _ex   = st.session_state.get("pdf_extracted") or {}
-        _falt = [p for p, v in _ex.items() if v is None] if _ex else []
+        _falt = [p for p, v in _ex.items() if v is None and not float(st.session_state.get(f"inp_{p}") or 0)] if _ex else []
         if not _ex and _plano_sv:
             _falt = list(_plano_sv.get("faltan") or [])
         _hay_plano = bool(_ex) or bool(_plano_sv)
@@ -1593,8 +1618,10 @@ def render_survey_tab(_ROL, _GRUPO):
             for _col in SURVEY_COLS:
                 _ap0[f"{_col[0]}{_col[1]}T"] = float(_last0[_col])
             _iss0 = validate_inputs(_ap0) + aviso_matriz(st.session_state.survey_df, SURVEY_COLS)   # v685
+            # v775 · lo que conviene mirar y no impide calcular: el ancho que no cuadra, FRAME a 0, una medida rara
+            _mira0 = avisos_parametros(_ap0) + aviso_raras(st.session_state.survey_df, SURVEY_COLS)
         except Exception:
-            _iss0 = []
+            _iss0, _mira0 = [], []
         if _iss0:
             # v589 · con su plural (decía «8 warning(s)»). v685 · «before calculating»: también avisa de la matriz sin medir
             with st.expander(t(":material/warning: 1 warning before calculating") if len(_iss0) == 1 else
@@ -1602,6 +1629,9 @@ def render_survey_tab(_ROL, _GRUPO):
                              expanded=False):
                 for _x in _iss0:
                     st.warning(_x)
+
+        for _x in _mira0:
+            st.warning(":material/search: " + _x)
 
         if st.button(t(":material/play_arrow: Calculate and see the results"), type="primary",
                      width="stretch", key="btn_calc_datos"):
@@ -1909,6 +1939,9 @@ def render_survey_tab(_ROL, _GRUPO):
                                    "UBICACION": str(_prj.get("Location", "")), "MODELO": str(_prj.get("Model", "")),
                                    "INGENIERO": projects_data.head_installers_label(
                                        _prj, str(_prj.get("Group", _GRUPO)))})
+                        # ⚠️ v775 · SUR-10: y la solución ACTIVA, para que al recalcular la obra salga la misma
+                        _b10 = (r.get("optimizer_result") or {}).get("best") or {}
+                        ap.update({"SOL_RL": _b10.get("rl"), "SOL_FB": _b10.get("fb_applied", _b10.get("fb"))} if _b10 else {})
                         # v652 · C: lo que se guarda es de la solución ACTIVA (el campo no ve el informe del cliente,
                         # donde se reescribe; si eligió otra, aquí).
                         if _ia_vieja(r):
