@@ -50,7 +50,10 @@ ROTURAS = [
     ("⚠️ se prepara cada vez", RD, [("""    if not rehacer and k in a["datos"]:\n        return a["datos"][k], ""\n    if not rehacer:\n        _h = _de_la_hoja""", """    if not rehacer:\n        _h = _de_la_hoja"""),
                                    ('        if not rehacer and k in a["datos"]:\n            return a["datos"][k], ""\n        _f = a', '        _f = a')]),
     ("lo de otros días se acumula", RD, [("""            for _v in [x for x in a["datos"] if x[1] != k[1]]:      # lo de otros días, fuera: no crece sin fin\n                a["datos"].pop(_v, None)\n""", "")]),
-    ("⚠️ un fallo se reintenta en cada recarga", RD, [("""    if not rehacer and _f and time.time() - _f[0] < ESPERA_FALLO:\n        return None, _f[1]\n""", "")]),
+    # v780 mira el fallo también bajo el cerrojo: quitar solo la primera ya no lo reintenta, solo hace esperar (la rotura de después)
+    ("⚠️ un fallo se reintenta en cada recarga", RD, [("""    if not rehacer and _f and time.time() - _f[0] < ESPERA_FALLO:\n        return None, _f[1]\n""", ""),
+                                                      ("""        if not rehacer and _f and time.time() - _f[0] < ESPERA_FALLO:\n            return None, _f[1]\n""", "")]),
+    ("un fallo recordado espera a que otro acabe su «Refresh»", RD, [("""    if not rehacer and _f and time.time() - _f[0] < ESPERA_FALLO:\n        return None, _f[1]\n""", "")]),
     ("⚠️ un fallo no se recuerda", RD, [("""            a["fallos"][k] = (time.time(), mot)\n""", """            pass\n""")]),
     ("sin espera tras un fallo", RD, [("""ESPERA_FALLO = 600 """, """ESPERA_FALLO = 0 """)]),
     ("lo que se manda, sin titular", RD, [('    return [ajeno(x) for x in [res.get("titular", "")] + ["• " + p["texto"] ', '    return [ajeno(x) for x in ["• " + p["texto"] ')]),

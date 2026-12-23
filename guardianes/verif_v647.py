@@ -191,6 +191,16 @@ RD.del_dia("falla", "x", "en")
 chk("...pasado un rato, sí", len(_llam) == _n + 2)
 RD.del_dia("falla", "x", "en", rehacer=True)
 chk("y «Refresh» siempre lo intenta", len(_llam) == _n + 3)
+import threading                                                  # noqa: E402
+_ock = RD._cerrojo_de(RD._almacen(), ("falla", "2026-11-04", "en"))
+_ya = []
+with _ock:                                       # otro está en su «Refresh» (la API tarda ~10 s)
+    _hf = threading.Thread(target=lambda: _ya.append(RD.del_dia("falla", "x", "en")), daemon=True)
+    _hf.start()
+    _hf.join(5)
+    _a_tiempo = list(_ya)
+_hf.join(5)
+chk("…y un fallo recordado se dice al momento, sin esperar a que otro acabe su «Refresh»", _a_tiempo == [(None, "api")], (_a_tiempo, _ya))
 RD.generar = _gen0
 HOY[0] = dt.date(2026, 11, 3)
 chk("las líneas para mandarlo", RD.como_texto({"titular": "T", "puntos": [{"texto": "a"}, {"texto": "b"}]}) == ["T", "• a", "• b"] and RD.como_texto(None) == [])
