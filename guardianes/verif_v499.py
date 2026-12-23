@@ -240,8 +240,12 @@ try:
     P._activities_ws = lambda: (ws2, "")
     # ⚠️ v772 · DAT-13 (auditoría 22/12/2026): quien la tenía de predecesora HEREDA las suyas (la soltaba, y empezaba el primer
     # día); `limpiar_predecesoras` se quitó: lo hace `delete_activity` con `_heredar`, en la misma escritura
+    _oped, P._pedidos_a_su_sitio = P._pedidos_a_su_sitio, lambda *a, **k: ""
+    ws2.delete_rows = lambda n: ws2.filas.pop(n - 1)
+    P.delete_activity("PRJ-1", "2")
+    P._pedidos_a_su_sitio = _oped
     ck("al borrar una actividad, quien la tenía de predecesora hereda las suyas, con sus desfases",
-       P._heredar(ws2.get_all_records(), 1), {2: "1+2"})
+       {r["Order"]: r["Predecessors"] for r in ws2.get_all_records()}, {"1": "", "3": "1+2"})
 
     ws3 = _WS([_fila(1, "A"), _fila(2, "B", "1")])
     P._activities_ws = lambda: (ws3, "")

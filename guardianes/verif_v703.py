@@ -230,7 +230,8 @@ with st.form(f"f_{g}", enter_to_submit=False):
     _pay = fuente("core/payroll_ui.py")
     chk("H9: la vista previa suma las ausencias pagadas, de la MISMA función que `generar`",
         # v774 · al día (GAS-17): la cuenta ENTERA (horas, tarifa y ausencias) sale de `payroll.calculo`
-        "horas = payroll.calculo(grupo, desde, hasta)" in _pay and '"LeavePay": v["aus_monto"]' in _pay)
+        "horas = payroll.calculo(grupo, desde, hasta)" in _pay
+        and '_aus = {k: v for k, v in horas.items() if v["aus_h"] > 0}' in _pay and '"LeavePay": v["aus_monto"]' in _pay)
     _gen = fuente("core/payroll.py")
     chk("…(la que usa `generar`)", "previo = calculo(grupo, desde, hasta)" in _gen and "AU.horas_pagadas_dia(grupo, d0, d1)" in _gen)
     _do = seg(fuente("core/projects_ui.py"), "dia_olvidado_section")

@@ -352,6 +352,9 @@ PU.render_group_hours("G")
     _jp = TC.jornada_y_proyecto("G", None, None, exactas=True)
     chk("`jornada_y_proyecto(exactas=True)` no redondea", abs(_jp["u1"]["proyecto"] - _x) < 1e-9, _jp)
     chk("…y sin él, como siempre (2 decimales)", TC.jornada_y_proyecto("G")["u1"]["proyecto"] == 7.52)
+    # v774 · al día (GAS-05): el dinero sale de aquí (`importes`), hora a hora y sin redondear las horas
+    _im = TC.jornada_y_proyecto("G", None, None, exactas=True, tarifas=auth.tarifas("G"))["u1"]["importes"]["proyecto"]
+    chk("…y su dinero es el de las horas EXACTAS (7.5167 h × 48)", abs(_im - _x * 48.0) < 1e-6, (_im, _x * 48.0))
 
     # ══ A12 · nóminas ═══════════════════════════════════════════════════════════════════════════════════
     print("A12 · ATL03: el pago tardío recorta la ausencia del mismo día")

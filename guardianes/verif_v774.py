@@ -52,6 +52,7 @@ from core import (auth, ausencias as AU, ausencias_ui as AUU, auth_ui, chat_tool
                   prestart_ui, projects as P, quotes as Q, tarifas as TF, timeclock as TC)
 _AVISOS = []
 notify.notify_user = lambda u, s, ls=None, *a, **k: _AVISOS.append((u, s, " ".join(ls or []))) or []
+monta()                                                                       # antes de nada: `clock` lee la zona de «Groups»
 HOY = clock.today("empA")
 L1 = HOY - timedelta(days=HOY.weekday() + 14)                                 # el lunes de hace dos semanas
 _AUTH = {"usuario": "ofia", "rol": "administrator", "grupo": "empA", "nombre": "Ofi A", "token": "t"}
@@ -153,6 +154,9 @@ _nom = PR.list_nominas("empA")[0]
 chk("⚠️ una nómina a caballo del cambio paga cada día a la suya", r["creadas"] == 1 and float(_nom["Base"]) == 880 and [x["tarifa"] for x in PR.tramos_de(_nom)] == [50, 60], (r, _nom))
 _t = pdf(payslip_pdf.generate_payslip_pdf(_nom, "empA"))
 chk("…y su PDF lo cuenta, un renglón por tarifa", "8.00 h × $50.00" in _t and "8.00 h × $60.00" in _t and "$400.00" in _t and "$480.00" in _t, _t[:900])
+ausencia("ana", AU.VACACIONES, D(2), D(2))
+_cal = PR.calculo("empA", D(0), D(6))["ana"]
+chk("la ausencia pagada, a la tarifa de SU día ($400, no los $480 de la de hoy)", _cal["aus_monto"] == 400 and _cal["base"] == 400, _cal)
 auth.set_rate("ana", 70, desde=HOY + timedelta(days=5))
 limpia_caches()
 chk("⚠️ una que empieza la semana que viene aún no cuenta", auth.rate_map("empA")["ana"] == 60 and E.labor_cost("PRJ-0001", "empA") == 880, auth.rate_map("empA"))
@@ -165,13 +169,6 @@ _fb = next(f for f in L[MAESTRO].h["Login"].filas if f[0] == "bob")
 _fb[auth.LOGIN_HEADERS.index("HourlyRate")] = ""
 ficha("bob", D(1), pid="PRJ-0001")
 _sin = E.labor_breakdown("PRJ-0001", "empA")["sin_tarifa"]
-auth.set_rate("bob", 40)
-limpia_caches()
-_lb = E.labor_breakdown("PRJ-0001", "empA")
-chk("quien no tenía ninguna: la primera vale para todas sus horas", len(_sin) == 1 and not _lb["sin_tarifa"] and next(x for x in _lb["items"] if x["usuario"] == "bob")["costo"] == 320, (_sin, _lb))
-chk("la pieza: antes del primer tramo, 0; un historial ilegible es la tarifa de hoy para todo", TF.en([(D(3), 9.0)], D(1)) == 0 and TF.leer("{roto", "30") == [(None, 30.0)]
-    and TF.leer("", "30") == [(None, 30.0)] and json.loads(TF.poner("", "30", 30, D(3))) == [{"from": "", "rate": 30.0}],
-    (TF.en([(D(3), 9.0)], D(1)), TF.leer("{roto", "30"), TF.poner("", "30", 30, D(3))))
 _GT = """
 import streamlit as st
 from core import auth_ui as U, auth, flash
@@ -179,6 +176,17 @@ flash.mostrar()
 _u = next(u for u in auth.list_users("empA") if u["User"] == st.session_state["quien"])
 U._tarifa_persona(_u, _u["User"], "empA", "tt")
 """
+at = pant(_GT, quien="bob")
+_pre = [x.key for x in at.date_input]
+at.number_input(key="tt_tar").set_value(40.0).run()
+at.button(key="tt_savetar").click().run()
+limpia_caches()
+chk("…y la ficha no le pregunta desde cuándo", _pre == [] and TF.leer(next(u for u in auth.list_users("empA") if u["User"] == "bob")["RateHistory"]) == [(None, 40.0)], (_pre, textos(at)))
+_lb = E.labor_breakdown("PRJ-0001", "empA")
+chk("quien no tenía ninguna: la primera vale para todas sus horas", len(_sin) == 1 and not _lb["sin_tarifa"] and next(x for x in _lb["items"] if x["usuario"] == "bob")["costo"] == 320, (_sin, _lb))
+chk("la pieza: antes del primer tramo, 0; un historial ilegible es la tarifa de hoy para todo", TF.en([(D(3), 9.0)], D(1)) == 0 and TF.leer("{roto", "30") == [(None, 30.0)]
+    and TF.leer("", "30") == [(None, 30.0)] and json.loads(TF.poner("", "30", 30, D(3))) == [{"from": "", "rate": 30.0}],
+    (TF.en([(D(3), 9.0)], D(1)), TF.leer("{roto", "30"), TF.poner("", "30", 30, D(3))))
 at = pant(_GT, quien="bob")
 _v0 = at.date_input(key="tt_tardesde").value
 at.number_input(key="tt_tar").set_value(45.0)
@@ -523,6 +531,32 @@ _fin = CT._dinero({}, {"usuario": "ofia", "grupo": "empA", "nombre": "Ofi A", "r
 _bt = _fin.get("balances_today_all_invoices") or {}
 chk("⚠️ IAS-07 · «¿cuánto nos deben?»: el asistente recibe el saldo a HOY, no el de este mes", _bt.get("overdue") == 880 and _bt.get("to_collect") == 880 and "overdue" not in _fin.get("profit_and_loss", {}),
     (list(_fin)[:5], _bt))
+
+mundo()
+for _k in range(3):
+    ficha("ana", D(-7 * _k))
+    PR.generar("empA", D(-7 * _k), D(-7 * _k + 6))
+_veces = [0]
+_ocr = TC._cached_records
+
+
+def _cr():
+    _veces[0] += 1
+    return _ocr()
+
+
+TC._cached_records = _cr
+_hs = PR.horas_sin_pagar("empA")
+TC._cached_records = _ocr
+chk("⚠️ GAS-19 · abrir Payroll con 3 periodos lee el fichaje UNA vez, no dos por periodo (con un año, 21 s por toque)", len(PR.list_nominas("empA")) == 3 and _hs == [] and _veces[0] == 1, (_veces, _hs))
+
+# HOR-07 · de noche: entró a las 20:00 y son las 03:00; las 06:00 aún no han llegado (y son solo 10 h)
+mundo()
+ficha("ana", D(1), a="20:00", b=None)
+_now0, TC._now = TC._now, lambda: f"{D(2)} 03:00:00"
+_c3 = TC.cerrar_olvidada("empA", "ana", "Ana", datetime.combine(D(2), datetime.min.time()).replace(hour=6))
+TC._now = _now0
+chk("HOR-07 · ni se cierra a una hora que aún no ha llegado", not _c3[0] and "hasn't come yet" in str(_c3[1]), _c3)
 
 print()
 if fallos:

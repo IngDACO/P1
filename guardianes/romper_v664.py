@@ -58,7 +58,7 @@ ROTURAS = [
      [("ganado = round(ingreso * avance / 100.0, 2)", "ganado = round(ingreso, 2)")]),
     ("⚠️ lo certificable vuelve a ser todo el contrato", I,
      [('certificable = round(min(pendiente - retenido, max(0.0, ganado - ya - retenido)), 2)',
-       'certificable = round(min(pendiente - retenido, max(0.0, ingreso - ya - retenido)), 2)')]),
+       'certificable = round(min(pendiente - retenido, max(0.0, _num(rev.get("ingreso")) - ya - retenido)), 2)')]),
     ("el pendiente vuelve a tener una segunda definición", I,
      [("pendiente = round(_num(pendiente_de_facturar(pid, grupo, p)), 2)",
        'pendiente = round(max(0.0, _num(F.project_revenue(pid, grupo, p)["ingreso"]) '

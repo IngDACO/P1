@@ -185,11 +185,10 @@ _calc = fn(t_p, "calculo")
 chk("`generar` lee las ausencias del grupo", _llama_nombre(g, "calculo") and _calc is not None and "horas_pagadas_dia" in ast.dump(_calc))
 
 # la ausencia va como devengo con origen, nunca dentro de Base
-_base = next((n for n in ast.walk(_calc) if isinstance(n, ast.Assign)
-              and any(getattr(x, "id", "") == "base" for x in n.targets)), None)
-chk("`base` sigue siendo SOLO horas fichadas × tarifa",
-    _base is not None and "aus" not in ast.dump(_base) and "monto_aus" not in ast.dump(_base),
-    ast.dump(_base) if _base else "no se encontró")
+_base = [n for n in ast.walk(_calc) if isinstance(n, ast.Assign) and any(getattr(x, "id", "") == "base" for x in n.targets)]
+chk("`base` sigue siendo SOLO horas fichadas × tarifa (y se asigna UNA vez)",
+    len(_base) == 1 and "aus" not in ast.dump(_base[0]) and "monto_aus" not in ast.dump(_base[0]),
+    [ast.unparse(x) for x in _base])
 _dicts = [n for n in ast.walk(g) if isinstance(n, ast.Dict)]
 _orig = [n for n in _dicts
          if any(isinstance(k, ast.Constant) and k.value == "origen" for k in n.keys)]

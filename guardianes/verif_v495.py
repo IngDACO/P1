@@ -196,7 +196,8 @@ try:
                         _fila("FAC-0007", "0007", 100, 0, ""),            # sin enviar
                         _fila("FAC-0008", "0008", 100, 0, "X8", "anulada")],
                        [{"InvoiceID": "X6", "Status": "PAID", "AmountPaid": 100,
-                         "AmountCredited": 0}])
+                         "AmountCredited": 0},
+                        {"InvoiceID": "X8", "Status": "PAID", "AmountPaid": 100, "AmountCredited": 0}])
     r = X.traer_cobros(G)
     # ⚠️ v773 · al día (XER-05 de la auditoría): la ANULADA aquí también se mira, aparte y solo para decir que en Xero sigue
     # viva; la que nunca se envió, no. Y su cobro no se toca (abajo).

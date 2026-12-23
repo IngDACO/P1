@@ -134,7 +134,7 @@ chk("…y no las de un periodo que acaba ANTES de que empezaran", _abie_antes ==
 _gen = funcion("core/payroll.py", "generar")
 chk("payroll.generar paga solo lo cerrado y devuelve «abiertas»",
     # v774 · al día: la cuenta está en `payroll.calculo`, que usan `generar` y la vista previa
-    "solo_cerradas=True" in funcion("core/payroll.py", "calculo") and "previo = calculo(grupo, desde, hasta)" in _gen
+    "horas_por_usuario_dia(grupo, d0, d1, solo_cerradas=True, exactas=True)" in funcion("core/payroll.py", "calculo") and "previo = calculo(grupo, desde, hasta)" in _gen
     and '"abiertas": abiertas' in _gen)
 _ui = funcion("core/payroll_ui.py", "_generar")
 chk("Generate payroll: el «To» por defecto es AYER", "_h0 = hoy - timedelta(days=1)" in _ui and "value=_h0" in _ui)
