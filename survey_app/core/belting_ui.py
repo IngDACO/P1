@@ -179,6 +179,7 @@ def render_belting_tab():
     plan_ui.pie_ascensores(st, _lifts, int(ne))
 
     st.markdown(t("**:material/edit: HGPR — ACTUAL striker↔buffer distance on the counterweight, per lift (mm)**"))
+    _pide = _medido_en_su_ascensor(_lifts, int(ne))
     hgpr_list = []
     cols = st.columns(min(int(ne), 4))
     for i in range(int(ne)):
@@ -198,6 +199,8 @@ def render_belting_tab():
         if 0 < medida(hq) < 1000:
             _faltan.append(t("HQ in mm, not in metres ({x} mm is a travel of {m} m)", x=BL.mm_txt(hq),
                              m=f"{float(hq) / 1000:.3f}"))
+        if _pide:
+            _faltan.append(t("confirm that each value is on its lift (above)"))
         _sin = [i for i, x in enumerate(hgpr_list) if medida(x) <= 0]
         if _sin and _lifts:                    # v753 · con los nombres del plano
             _faltan.append(t("the HGPR measured on {x}", x=", ".join(plan_ui.nombre_ascensor(_lifts, i) for i in _sin)))
@@ -218,7 +221,7 @@ def render_belting_tab():
     _nom = list(est.get("nombres") or [])            # v753 · los ascensores del plano, los del cálculo
     # ⚠️ v595 · Lo de abajo es del ÚLTIMO cálculo: si un dato cambió, se dice — y no se descarga
     # ni se guarda (visto en producción: HGPR 130 en pantalla y el dibujo con el de 120).
-    _vig = est.get("firma") == _ahora
+    _vig = est.get("firma") == _ahora and _nom == list(_lifts)      # v771 · y los mismos ascensores
     if not _vig:
         st.warning(t(":material/warning: You changed data since the last calculation. What is "
                      "below belongs to the previous one — press **Calculate belting** to update it."))
@@ -336,6 +339,17 @@ def _ancho_lift(nombres) -> int:
     return int(min(110, max(40, max(texto_svg.ancho(n, 14) for n in nombres) + 18)))
 
 
+def _medido_en_su_ascensor(lifts, n) -> bool:
+    """v771 · HER-01: el HGPR, la posición del sill y el DCSFFLP van por el NOMBRE del ascensor (los tres juntos: son del
+    mismo). Se quedaban en su casilla cuando el plano nuevo los nombraba en otro orden, y salía el DSTS de uno en el otro.
+    ¿Falta que la persona confirme?"""
+    ahora = [plan_ui.nombre_ascensor(lifts, i) for i in range(n)]
+    plan_ui.por_nombre("belt_", ("hgpr_", "pos_", "dcs_"), st.session_state.get("_belt_nombres"), ahora, (0.0, None, 0.0),
+                       "_belt_confirmar")
+    st.session_state["_belt_nombres"] = ahora
+    return plan_ui.sin_confirmar("_belt_confirmar", "belt_nom_ok")
+
+
 def _render_caso2(_prj, _pr, _lifts=()):
     """El caso II entero, debajo del selector de obra y del PDF (los comparte con el caso I)."""
     for k in ("belt_hsg", "belt_hss2", "belt_hp", "belt_hgptol", "belt_e"):
@@ -346,6 +360,7 @@ def _render_caso2(_prj, _pr, _lifts=()):
                   "per lift**"))
     n_el = int(st.number_input(t("Number of lifts"), min_value=1, max_value=12, step=1, key="belt_ns"))
     plan_ui.pie_ascensores(st, _lifts, n_el)
+    _pide = _medido_en_su_ascensor(_lifts, n_el)
     lifts = []
     _cols_l = st.columns(min(n_el, 2))
     for i in range(n_el):
@@ -407,6 +422,8 @@ def _render_caso2(_prj, _pr, _lifts=()):
         if 0 < medida(hq2) < 1000:
             _falta2.append(t("HQ in mm, not in metres ({x} mm is a travel of {m} m)", x=BL.mm_txt(hq2),
                              m=f"{float(hq2) / 1000:.3f}"))
+        if _pide:
+            _falta2.append(t("confirm that each value is on its lift (above)"))
         # v753 · con los nombres del plano, si los da: «… on Lift 1B.2»
         _ql = (lambda ix: ", ".join(plan_ui.nombre_ascensor(_lifts, i) for i in ix)) if _lifts else None
         _sinpos = [i for i, (p, _v) in enumerate(lifts) if p not in BL.POSICIONES]
@@ -442,7 +459,7 @@ def _render_caso2(_prj, _pr, _lifts=()):
         return
     r = est2["r"]
     _nom2 = list(est2.get("nombres") or [])          # v753 · los ascensores del plano, los del cálculo
-    _vig2 = est2.get("firma") == _ahora2
+    _vig2 = est2.get("firma") == _ahora2 and _nom2 == list(_lifts)      # v771 · y los mismos ascensores
     if not _vig2:
         st.warning(t(":material/warning: You changed data since the last calculation. What is below belongs to the "
                      "previous one: press **Calculate belting** to update it."))

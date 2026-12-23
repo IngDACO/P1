@@ -122,13 +122,35 @@ def geocode(direccion: str):
     return (c[0]["lat"], c[0]["lon"]) if c else None
 
 
+def _al_dia(key, lat, lng, direccion) -> None:
+    """v771 · PRA-06: el punto y la dirección buscados son de ESTA visita y de lo que hay guardado.
+
+    Vivían en la sesión para siempre: una dirección buscada solo por mirar se guardaba días después, al cambiar el presupuesto; con
+    dos resultados, al volver a la ficha el desplegable renacía en el primero y el pin saltaba solo a él; y quien ya tenía la
+    ficha abierta volvía a escribir el pin que otra persona había corregido. Al entrar (su caja no estaba pintada: Streamlit
+    borra el estado de lo que no pinta) o si lo guardado cambió, se vuelve a lo guardado.
+    ⚠️ El último clic del mapa solo se olvida al entrar: `st_folium` lo devuelve en cada pasada (trampa 34), y olvidarlo con el
+    mapa puesto lo aplicaría otra vez."""
+    ss, base, kq = st.session_state, (lat, lng, str(direccion or "")), f"{key}_q"
+    entra = kq not in ss
+    if not entra and ss.get(f"{key}_base") == base:
+        return
+    _viejo = ss.get(f"{key}_base") or base
+    _suyo = (ss.get(f"{key}_lat"), ss.get(f"{key}_lng"))
+    pisado = not entra and _suyo != tuple(_viejo[:2]) and _suyo != (lat, lng)
+    for k in ("cands", "qbusq", "applied", "candsel", "addr", "usar_g") + (("lastclick",) if entra else ()):
+        ss.pop(f"{key}_{k}", None)
+    ss[f"{key}_lat"], ss[f"{key}_lng"], ss[kq], ss[f"{key}_base"] = lat, lng, base[2], base
+    if pisado:
+        st.info(t(":material/sync_problem: Someone else changed this location while you had it open: it shows the saved one. "
+                  "Search or tap the map again if you want another."))
+
+
 def location_picker(key, lat=None, lng=None, direccion=""):
     """Buscar dirección + clic en el mapa. Devuelve (lat, lng) elegidos o (None, None).
     El punto vive en session_state (`{key}_lat/_lng`); inicializa con lat/lng del proyecto."""
     klat, klng, kclick = f"{key}_lat", f"{key}_lng", f"{key}_lastclick"
-    if klat not in st.session_state:
-        st.session_state[klat] = lat
-        st.session_state[klng] = lng
+    _al_dia(key, lat, lng, direccion)
     slat, slng = st.session_state.get(klat), st.session_state.get(klng)
 
     st.caption(t(":material/place: Type the address and press **Search**: the app locates it on its own. If there are several matches, choose the right one. (Optional: click the map to fine-tune.)"))
@@ -139,7 +161,7 @@ def location_picker(key, lat=None, lng=None, direccion=""):
     c1, c2 = st.columns([4, 1])
     # ⚠️ v558 · el icono por `icon=`: un `placeholder` NO interpreta `:material/…:` y
     # salía literal («:material/search: Search address…», visto en producción).
-    q = c1.text_input(t("Search address"), value=direccion, key=f"{key}_q",
+    q = c1.text_input(t("Search address"), key=f"{key}_q",             # su valor lo pone `_al_dia`
                       label_visibility="collapsed", icon=":material/search:",
                       placeholder=t("Search address…"))
     if c2.button(t("Search"), key=f"{key}_btn", width="stretch"):

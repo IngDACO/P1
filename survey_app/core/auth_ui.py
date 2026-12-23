@@ -16,7 +16,7 @@ from core import ui_common as ui
 from core import clock
 from core.maps import literal_md as _lit
 from core import flash          # v365: mensajes que sobreviven al st.rerun()
-from core import tabla
+from core import edicion, tabla
 import logging
 
 logger = logging.getLogger(__name__)   # v677 · `logger.warning`, la forma que los barridos de idioma saben que no es texto
@@ -822,7 +822,8 @@ def _etq_fisc(col: str) -> str:
 def _owner_grupos():
     grupos = auth.list_groups()
     if grupos:
-        st.dataframe(pd.DataFrame(grupos), hide_index=True, width="stretch", column_config=tabla.cfg())
+        st.dataframe(pd.DataFrame([{c: g.get(c, "") for c in auth.GRUPO_A_LA_VISTA} for g in grupos]), hide_index=True,
+                     width="stretch", column_config=tabla.cfg())
     else:
         st.info(t("No companies yet. Create the first one below."))
     # ⚠️ v560 · como el alta de usuarios (v557): `clear_on_submit=True` borraba lo escrito
@@ -853,7 +854,11 @@ def _owner_grupos():
                 _sid_now = auth.group_sheet_id(_gl)
                 st.markdown(t(":material/info: Create a blank spreadsheet, **share it as editor** with the app's service account, and paste its link or its ID here."))
                 _nuevo = st.text_input(t("Workbook link or ID"), value=_sid_now,
-                                       key="gsheet_val",
+                                       # ⚠️ v771 · la EMPRESA, en la clave de cada control que nace de lo suyo: con la clave fija,
+                                       # Streamlit conserva lo de la anterior al elegir otra. Aquí, «Save link» le ponía a la
+                                       # segunda el libro de la primera (vería sus datos); en la identidad fiscal, su ABN y SU
+                                       # cuenta del banco, impresos en las facturas de la otra.
+                                       key=edicion.clave("gsheet_val", _gl),
                                        placeholder="https://docs.google.com/spreadsheets/d/…")
                 _c1, _c2 = st.columns(2)
                 if _c1.button(t(":material/link: Save link"), key="gsheet_save",
@@ -897,7 +902,7 @@ def _owner_grupos():
                 if _cur not in _opts:
                     _opts = [_cur] + _opts
                 znew = st.selectbox(t("Time zone (IANA)"), _opts, index=_opts.index(_cur),
-                                    key="tz_z_sel")
+                                    key=edicion.clave("tz_z_sel", gzsel))
                 try:
                     from zoneinfo import ZoneInfo
                     from datetime import datetime as _dtn
@@ -934,7 +939,7 @@ def _owner_grupos():
                 # cotización, donde lo que se teclea es la ganancia en dinero (v355).
                 mnew = st.number_input(
                     t("Starting margin for a new quote line (%)"),
-                    min_value=0.0, max_value=500.0, step=1.0, value=_curm, key="mg_val",
+                    min_value=0.0, max_value=500.0, step=1.0, value=_curm, key=edicion.clave("mg_val", gmsel),
                     help=t("Only the starting point when you add a catalogue item to a quote. "
                            "What a project earns is set on the project itself, per hour or as a fixed "
                            "amount."))
@@ -958,7 +963,7 @@ def _owner_grupos():
                         return 0.0
                 _curt = next((_f_tx(g.get("DefaultTax")) for g in grupos if g["Group"] == gtsel), 0.0)
                 tnew = st.number_input(t("Default tax (%)"), min_value=0.0, max_value=100.0,
-                                       step=1.0, value=_curt, key="tx_val")
+                                       step=1.0, value=_curt, key=edicion.clave("tx_val", gtsel))
                 if st.button(t(":material/save: Save tax"), key="tx_save"):
                     ok, msg = auth.set_group_tax_default(gtsel, tnew)
                     (flash.exito if ok else st.error)(msg)
@@ -983,17 +988,21 @@ def _owner_grupos():
                 _g = next((g for g in grupos if g["Group"] == gnsel), {})
                 nc1, nc2 = st.columns(2)
                 _sup = nc1.number_input(t("Superannuation % (employer contribution)"), min_value=0.0, max_value=100.0,
-                                        step=0.5, value=_f_n(_g.get("DefaultSuper"), 11.5), key="nom_supdef")
+                                        step=0.5, value=_f_n(_g.get("DefaultSuper"), 11.5), key=edicion.clave("nom_supdef", gnsel))
                 _ret = nc2.number_input(t("Tax withholding % (deduction)"), min_value=0.0, max_value=100.0,
-                                        step=1.0, value=_f_n(_g.get("DefaultWithholding"), 0.0), key="nom_retdef")
+                                        step=1.0, value=_f_n(_g.get("DefaultWithholding"), 0.0), key=edicion.clave("nom_retdef", gnsel))
                 if st.button(t(":material/save: Save payroll settings"), key="nomcfg_save"):
-                    ok1, _m1 = auth.set_group_setting(gnsel, "DefaultSuper", _sup)
-                    ok2, _m2 = auth.set_group_setting(gnsel, "DefaultWithholding", _ret)
-                    if ok1 and ok2:
-                        flash.exito(t("Payroll settings updated."))
-                        st.rerun()
+                    # v771 · ACC-06: solo lo que cambia, como la identidad fiscal
+                    _camb = [(c, v) for c, v, a in (("DefaultSuper", _sup, _f_n(_g.get("DefaultSuper"), 11.5)),
+                                                    ("DefaultWithholding", _ret, _f_n(_g.get("DefaultWithholding"), 0.0)))
+                             if abs(float(v) - a) > 1e-9]
+                    _r = [auth.set_group_setting(gnsel, c, v) for c, v in _camb]
+                    _mal = next((m for ok, m in _r if not ok), "")
+                    if _mal:
+                        st.error(_mal)
                     else:
-                        st.error(_m1 if not ok1 else _m2)
+                        flash.exito(t("Payroll settings updated.") if _camb else t("Nothing changed."))
+                        st.rerun()
 
     # ── Identidad fiscal del cliente (v483) ──
     # ⚠️ Va DESPUÉS de lo que ya estaba, no en medio: no se le reordena la pantalla a
@@ -1017,13 +1026,13 @@ def _owner_grupos():
                 fc1, fc2 = st.columns(2)
                 _legal = fc1.text_input(t("Legal name (as it appears on the invoice)"),
                                         value=str(_gf.get("LegalName", "") or ""),
-                                        key="fisc_legal",
+                                        key=edicion.clave("fisc_legal", gfsel),
                                         help=t("If empty, the company name is used."))
-                _abn = fc2.text_input(t("ABN"), value=_abn_now, key="fisc_abn")
+                _abn = fc2.text_input(t("ABN"), value=_abn_now, key=edicion.clave("fisc_abn", gfsel))
                 _plazo = st.number_input(t("Payment terms (days)"), min_value=0, max_value=180,
                                          step=1,
                                          value=int(_num(_gf.get("PaymentTermsDays")) or 14),
-                                         key="fisc_plazo",
+                                         key=edicion.clave("fisc_plazo", gfsel),
                                          help=t("The due date of a new invoice is the date "
                                                 "of issue plus these days."))
                 # ⚠️ v672 · contacto del emisor y datos de pago (H24 del ciclo 2: la factura no decía DÓNDE pagar, y el
@@ -1031,19 +1040,19 @@ def _owner_grupos():
                 from core import contable as _CB
                 st.markdown(t("**Contact shown on invoices, claims and quotes**"))
                 _ca1, _ca2, _ca3 = st.columns([2, 1.3, 1])
-                _dir = _ca1.text_input(t("Address"), value=str(_gf.get("Address", "") or ""), key="fisc_dir")
-                _mail = _ca2.text_input(t("Email"), value=str(_gf.get("ContactEmail", "") or ""), key="fisc_mail")
-                _tel = _ca3.text_input(t("Phone"), value=str(_gf.get("ContactPhone", "") or ""), key="fisc_tel")
+                _dir = _ca1.text_input(t("Address"), value=str(_gf.get("Address", "") or ""), key=edicion.clave("fisc_dir", gfsel))
+                _mail = _ca2.text_input(t("Email"), value=str(_gf.get("ContactEmail", "") or ""), key=edicion.clave("fisc_mail", gfsel))
+                _tel = _ca3.text_input(t("Phone"), value=str(_gf.get("ContactPhone", "") or ""), key=edicion.clave("fisc_tel", gfsel))
                 st.markdown(t("**Bank details (printed on invoices as «How to pay»)**"))
                 if not _CB.tiene_datos_pago({"bsb": _gf.get("BankBSB"), "cuenta": _gf.get("BankAccountNumber")}):
                     st.warning(t(":material/warning: No bank details yet: the invoices don't say how to pay."))
                 _cb1, _cb2, _cb3 = st.columns([2, 1, 1.3])
                 _titb = _cb1.text_input(t("Account name"), value=str(_gf.get("BankAccountName", "") or ""),
-                                        key="fisc_titular", help=t("If empty, the legal name is used."))
-                _bsb = _cb2.text_input(t("BSB"), value=str(_gf.get("BankBSB", "") or ""), key="fisc_bsb",
+                                        key=edicion.clave("fisc_titular", gfsel), help=t("If empty, the legal name is used."))
+                _bsb = _cb2.text_input(t("BSB"), value=str(_gf.get("BankBSB", "") or ""), key=edicion.clave("fisc_bsb", gfsel),
                                        placeholder="062-000")
                 _cta = _cb3.text_input(t("Account number"), value=str(_gf.get("BankAccountNumber", "") or ""),
-                                       key="fisc_cuenta")
+                                       key=edicion.clave("fisc_cuenta", gfsel))
                 if st.button(t(":material/save: Save tax identity"), key="fisc_save"):
                     _bsb_n = _CB.bsb_normal(_bsb) if _bsb.strip() else ""
                     _problema = ""
@@ -1536,12 +1545,12 @@ def _owner_rieles():
         from core.maps import literal_md
         with st.container(border=True, key="cpx_rieles_a_mano"):
             st.markdown(t(":material/notification_important: **Typed by hand on a project** · not in the catalogue yet"))
-            for _i, _r in enumerate(_a_mano):
+            for _r in _a_mano:
                 _ob = ", ".join(f"{i} ({g})" if g else i for i, g in _r["obras"])
                 c1, c2 = st.columns([3, 1], vertical_alignment="center")
                 c1.markdown(t("**{r}** · RAIL {a} mm · on {p}", r=literal_md(_r["rail"]),
                               a=f"{float(_r['altura'] or 0):g}", p=literal_md(_ob)))
-                if c2.button(t("Add to the catalogue"), key=f"riel_amano_{_i}", width="stretch"):
+                if c2.button(t("Add to the catalogue"), key=edicion.clave("riel_amano", _r["rail"], _r["altura"]), width="stretch"):
                     st.session_state["_riel_pedido"] = (_r["rail"], _r["altura"])
                     st.rerun()
     if data:
@@ -1588,9 +1597,9 @@ def _owner_rieles():
             _cur = rails.get_rail(sel) or {}
             ec1, ec2 = st.columns(2)
             el = ec1.number_input(t("Tooth height from back (RAIL)"), min_value=0.0, step=0.5,
-                                  value=float(_cur.get("altura") or 0.0), key="riel_el")
+                                  value=float(_cur.get("altura") or 0.0), key=edicion.clave("riel_el", sel))
             ea = ec2.number_input(t("Tooth width"), min_value=0.0, step=0.5,
-                                  value=float(_cur.get("ancho") or 0.0), key="riel_ea")
+                                  value=float(_cur.get("ancho") or 0.0), key=edicion.clave("riel_ea", sel))
             b1, b2 = st.columns(2)
             if b1.button(t(":material/save: Save"), key="riel_save"):
                 ok, msg = rails.update_riel(sel, ea, el)
@@ -2216,7 +2225,9 @@ def _grupo_usuarios(grupo):
     # ⚠️ v598 · `single-cell`, como Files en v592: con `single-row` un toque en la celda solo
     # la enmarcaba (la ficha se abría únicamente marcando la casilla).
     _gen_gu = int(st.session_state.get("_gen_gu_tbl", 0) or 0)     # v755 · `home_ui.soltar_tabla` la sube al soltarla
-    _clave_gu = f"gu_tbl_{_filtro or 'todos'}" + (f"_{_gen_gu}" if _gen_gu else "")
+    # v771 · y QUIÉN sale: con el mismo filtro, dar de alta o de baja a alguien también mueve las filas
+    _clave_gu = edicion.de_filas(f"gu_tbl_{_filtro or 'todos'}" + (f"_{_gen_gu}" if _gen_gu else ""),
+                                 [u["User"] for u in vista])
     # ⚠️ v756 · el toque se atiende en un CALLBACK, que corre ANTES de la pasada: (#10 del tracker) desmarcar la fila
     # CIERRA la ficha —volver a Users no pasa por aquí (no cambia la selección) y la deja como estaba—, y la miga
     # «Planning › Workers › nombre», que se pinta arriba, ya lleva el nombre (iba una pasada por detrás, visto al

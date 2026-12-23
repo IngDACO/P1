@@ -9,8 +9,11 @@ from datetime import date, datetime, timedelta, time as _time  # `date`: lo que 
 
 from core.i18n import t
 
+import time
+
 import streamlit as st
 
+from core import edicion
 from core import flash
 
 from core import roster as R
@@ -1513,7 +1516,7 @@ def render_board_readonly(grupo, resaltar_usuario=""):
                 unsafe_allow_html=True)
 
 
-def _guardar_celda(grupo, lunes, usuario, datos, dias_destino, items, nota):
+def _guardar_celda(grupo, lunes, usuario, datos, dias_destino, items, nota, visto=None):
     """Escribe la MISMA asignación en UNO O VARIOS días de la semana (v301).
 
     `dias_destino` = lista de claves de `R.DIAS`. Antes era `dia` + un booleano
@@ -1531,7 +1534,17 @@ def _guardar_celda(grupo, lunes, usuario, datos, dias_destino, items, nota):
             "nota": nota}
     for d in (dias_destino or []):
         sem[d] = dict(cell)
-    return R.guardar_persona(grupo, lunes, usuario, sem, solo=list(dias_destino or []))      # v769 · HOR-04
+    return R.guardar_persona(grupo, lunes, usuario, sem, solo=list(dias_destino or []),      # v769 · HOR-04
+                             visto={visto: _cruda(datos, usuario, visto)} if visto else None)       # v771 · PLA-02
+
+
+def _cruda(datos, usuario, d) -> dict:
+    """La celda como está guardada, entera (`R.celda` solo da la primera asignación)."""
+    return (datos.get(usuario) or {}).get(d) or {}
+
+
+def _huella_celda(datos, usuario, d) -> str:
+    return edicion.huella(R._norm_cell(_cruda(datos, usuario, d)))
 
 
 def _cumplimiento_celda(usuario, pid):
@@ -1556,10 +1569,18 @@ def _cumplimiento_celda(usuario, pid):
         pass
 
 
-def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _gp, etq, val_by_etq, etq_by_val,
-                  pref=""):
+def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, etq, val_by_etq, etq_by_val, pref=""):
     """El editor de UNA celda (persona × día): el mismo en el tablero del escritorio y en la lista del móvil
-    (v725). `pref` separa las claves de los dos (los dos se pintan; el CSS enseña el que toca)."""
+    (v725). `pref` separa las claves de los dos (los dos se pintan; el CSS enseña el que toca).
+
+    ⚠️ v771 · PLA-01/02: las claves son de la PERSONA, el DÍA y lo que hay guardado en él. Llevaban el puesto de la celda en la
+    rejilla: con «+ Sat» el puesto 5 dejaba de ser el lunes de la segunda persona y pasaba a ser el sábado de la primera, con
+    los días de antes puestos («Mon»), y guardar el sábado de Ana le pisaba el lunes. Y lo tecleado se quedaba con lo que había al
+    abrir el Panel: tras «Copy previous week», añadir una nota dejaba a la persona sin obra."""
+    _h = _huella_celda(datos, usuario, d)
+    _q = edicion.clave(_wk, usuario, d)
+    _k = f"{_q}_{_h}"
+    st.session_state["_ros_abierta"] = (_gp, _wk, usuario, d, _h)        # lo que enseña: `_tablero_editable` dice si cambia
     items_cur = R.celda_items(datos, usuario, d)              # v277: con franja
     asigs = [it["asig"] for it in items_cur]
     fr_cur = {it["asig"]: (it["ini"], it["fin"]) for it in items_cur}
@@ -1582,7 +1603,7 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _g
     # que la función solo se descubra por accidente, y con una sola
     # también dice su horario, su duración y la nota.
     if items_cur and st.button(t(":material/timeline: View the day"),
-                               key=f"pvd{pref}_{_wk}_{idx}",
+                               key=f"pvd{pref}_{_k}",
                                width="stretch"):
         st.session_state["_dia_abierto"] = {"u": usuario, "d": d,
                                             "wk": lunes.isoformat()}
@@ -1592,7 +1613,7 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _g
     # v551 · `select_all=False`: el «Select all» de 1.64 aquí asignaba a la
     # persona TODAS las obras, trabajos y estados del día a la vez
     _sel = st.multiselect(t("Assignments for the day (you can pick several)"),
-                          etq, default=_def, key=f"pva{pref}_{_wk}_{idx}",
+                          etq, default=_def, key=f"pva{pref}_{_k}",
                           select_all=False)
     _selvals = [val_by_etq[e] for e in _sel]
     # Por cada asignación: si es PROYECTO/TRABAJO → franja horaria (default 7:00–15:30)
@@ -1615,13 +1636,13 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _g
         _c1, _c2 = st.columns(2)
         _ti = _c1.time_input(f"{R.etiqueta_de(_v, tidx)} · start",
                              value=_to_time(_ci, R.TURNO_DEFAULT[0]),
-                             key=f"pvi{pref}_{_wk}_{idx}_{_v}", step=900)
+                             key=f"pvi{pref}_{_k}_{_v}", step=900)
         _tf = _c2.time_input(f"{R.etiqueta_de(_v, tidx)} · end",
                              value=_to_time(_cf, R.TURNO_DEFAULT[1]),
-                             key=f"pvf{pref}_{_wk}_{idx}_{_v}", step=900)
+                             key=f"pvf{pref}_{_k}_{_v}", step=900)
         _items.append({"asig": _v, "ini": _ti.strftime("%H:%M"),
                        "fin": _tf.strftime("%H:%M")})
-    _nota = st.text_input(t("Note (for the whole day)"), value=nota, key=f"pvn{pref}_{_wk}_{idx}",
+    _nota = st.text_input(t("Note (for the whole day)"), value=nota, key=f"pvn{pref}_{_k}",
                           placeholder=t("vehicle, equipment…"))
     # v301: planificar VARIOS días de una. Antes era un check "toda la
     # semana" (o uno, o los cinco), así que asignar a alguien 2-3 días
@@ -1634,9 +1655,9 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _g
     # La etiqueta sigue a los días VISIBLES: con el sábado en pantalla
     # decir «Lun–Vie» y luego escribir seis días sería mentir.
     _all = st.checkbox(f"The whole week ({R.DIAS_LABEL[dias[0]]}–"
-                       f"{R.DIAS_LABEL[dias[-1]]})", key=f"pvwa{pref}_{_wk}_{idx}")
+                       f"{R.DIAS_LABEL[dias[-1]]})", key=f"pvwa{pref}_{_k}")
     _dd = st.multiselect(
-        t("Apply to these days"), dias, default=[d], key=f"pvw{pref}_{_wk}_{idx}",
+        t("Apply to these days"), dias, default=[d], key=f"pvw{pref}_{_k}",
         disabled=_all,
         format_func=lambda x: f"{R.DIAS_LABEL[x]} "
                               f"{R.fecha_de_dia(lunes, x).strftime('%d/%m')}")
@@ -1644,10 +1665,9 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _g
     if len(_destino) > 1:
         st.caption(f":material/content_copy: It will be saved the same on "
                    f"**{len(_destino)} days**.")
-    if st.button(t(":material/save: Save"), key=f"pvs{pref}_{_wk}_{idx}", type="primary",
+    if st.button(t(":material/save: Save"), key=f"pvs{pref}_{_q}", type="primary",
                  width="stretch", disabled=not _destino):
-        ok, msg = _guardar_celda(grupo, lunes, usuario, datos, _destino,
-                                 _items, _nota)
+        ok, msg = _guardar_celda(grupo, lunes, usuario, datos, _destino, _items, _nota, visto=d)
         if ok:
             # cada PROYECTO agendado mete al usuario como asignado del proyecto
             # → acceso desde su cuenta (no quita a nadie de otros).
@@ -1673,13 +1693,16 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _g
                                       "see it in My projects). Assign them in the project's Data.", p=_pv))
             st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra
             st.rerun()
+        elif msg == R.texto_otro_cambio():
+            flash.error(f"{nom} · {R.DIAS_LABEL[d]} {f.strftime('%d/%m')}: {msg}")
+            st.rerun()
         else:
             st.error(msg)
     # Abrir cada proyecto elegido (un botón por proyecto).
     for _v in _selvals:
         _pv = R.proyecto_de(_v, tidx)
         if _pv and st.button(f"→ {R.etiqueta_de(_v, tidx)}",
-                             key=f"pvo{pref}_{_wk}_{idx}_{_v}", width="stretch"):
+                             key=f"pvo{pref}_{_k}_{_v}", width="stretch"):
             if P.es_trabajo(_pv):                 # v726 · un trabajo se abre en Projects → Jobs
                 st.session_state["_job_open"] = _pv
                 st.session_state["_admin_nav_pending"] = ("proyectos", "🧰 Trabajos")
@@ -1687,18 +1710,18 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _g
                 st.session_state["_prjsel_pending"] = _pv
                 st.session_state["_admin_nav_pending"] = ("proyectos", "📊 Proyectos")
             st.rerun()
-    _nuevo_trabajo_aqui(grupo, usuario, f, pref, _wk, idx, _gp)
+    _nuevo_trabajo_aqui(grupo, usuario, f, pref, _k, _gp)
 
 
-def _nuevo_trabajo_aqui(grupo, usuario, dia, pref, _wk, idx, _gp):
+def _nuevo_trabajo_aqui(grupo, usuario, dia, pref, _k, _gp):
     """v726 · T2 del usuario: «si no existe, se crea AHÍ MISMO en una línea» (tipo + qué) y queda «Scheduled» para
     esta persona y este día, con su franja; la oficina completa lo demás en Projects → Jobs."""
     from core import jobs as J
-    with st.expander(t(":material/add: New job here"), key=f"exp_pvj{pref}_{_wk}_{idx}"):
+    with st.expander(t(":material/add: New job here"), key=f"exp_pvj{pref}_{_k}"):
         tipos = J.list_tipos(grupo)
         if not tipos:
             st.caption(t("No job types yet (Delivery, Cages, Scaffolding…)."))
-            if st.button(t(":material/playlist_add: Add the usual ones"), key=f"pvjs{pref}_{_wk}_{idx}",
+            if st.button(t(":material/playlist_add: Add the usual ones"), key=f"pvjs{pref}_{_k}",
                          width="stretch"):
                 J.sembrar(grupo, (st.session_state.get("auth") or {}).get("usuario", ""))
                 st.rerun()
@@ -1706,14 +1729,14 @@ def _nuevo_trabajo_aqui(grupo, usuario, dia, pref, _wk, idx, _gp):
         _tid = {str(tp.get("ID")): str(tp.get("Name")) for tp in tipos}
         c1, c2 = st.columns([1, 2])
         tid = c1.selectbox(t("Type"), list(_tid), format_func=lambda k: _tid.get(k, k),
-                           key=f"pvjt{pref}_{_wk}_{idx}")
-        que = c2.text_input(t("What"), key=f"pvjq{pref}_{_wk}_{idx}", placeholder=t("Old motor to the warehouse"))
+                           key=f"pvjt{pref}_{_k}")
+        que = c2.text_input(t("What"), key=f"pvjq{pref}_{_k}", placeholder=t("Old motor to the warehouse"))
         h1, h2 = st.columns(2)
         a = h1.time_input(t("From"), value=_to_time(R.TURNO_DEFAULT[0], R.TURNO_DEFAULT[0]),
-                          key=f"pvjh1{pref}_{_wk}_{idx}", step=900)
+                          key=f"pvjh1{pref}_{_k}", step=900)
         b = h2.time_input(t("To"), value=_to_time(R.TURNO_DEFAULT[1], R.TURNO_DEFAULT[1]),
-                          key=f"pvjh2{pref}_{_wk}_{idx}", step=900)
-        if st.button(t(":material/add_task: Create and put it on this day"), key=f"pvjc{pref}_{_wk}_{idx}",
+                          key=f"pvjh2{pref}_{_k}", step=900)
+        if st.button(t(":material/add_task: Create and put it on this day"), key=f"pvjc{pref}_{_k}",
                      width="stretch", type="primary"):
             if dia < clock.today(grupo):
                 st.error(t("That day is already past: plan the job from today on."))
@@ -1729,6 +1752,11 @@ def _nuevo_trabajo_aqui(grupo, usuario, dia, pref, _wk, idx, _gp):
             st.rerun()
 
 
+def _clave_celda(wk, gp, usuario, dia) -> str:
+    """v771 · La celda de esa persona y ese día (su popover y su color): por quién y cuándo, no por su puesto."""
+    return f"roscel_{wk}_{gp}_{edicion.clave(usuario, dia)}"
+
+
 def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
     """Board del admin EDITABLE EN SITIO (v217): cada celda es un `st.popover`
     coloreado con el color de su trabajo (clase `st-key-<key>` sobre el trigger —
@@ -1740,7 +1768,7 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
     """
     # ⚠️ `dias` puede traer sábado/domingo (v390). Los DOS bucles de abajo (el que
     # genera el CSS de color y el que pinta las celdas) tienen que recorrer LA MISMA
-    # lista: el índice `idx` es la key del widget y la clase CSS a la vez, así que si
+    # lista: la clave de la celda (`_clave_celda`) es la key del widget y la clase CSS a la vez, así que si
     # divergieran, cada celda se pintaría del color de otra.
     dias = dias or R.DIAS
     _wk = lunes.strftime("%Y%m%d")   # las keys llevan la SEMANA: al navegar semanas, una
@@ -1749,6 +1777,16 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
     # nace de nuevo, CERRADO (su estado de apertura vive en el navegador, como la campana
     # de v545). Va en la clave del popover Y en la de su CSS de color: tienen que casar.
     _gp = st.session_state.get("_ros_pop_gen", 0)
+    # v771 · PLA-02: el día que estaba abierto cambió por otro lado. Se dice AQUÍ: con otro texto en la celda, su editor se cierra
+    _ab = st.session_state.pop("_ros_abierta", None)
+    if _ab and _ab[:2] == (_gp, _wk) and _ab[4] != _huella_celda(datos, _ab[2], _ab[3]):
+        _na = next((u.get("Name") or u["User"] for u in staff if u["User"] == _ab[2]), _ab[2])
+        st.session_state["_ros_aviso"] = (time.monotonic(), _wk, f"**{_esc(_na)}** · {R.DIAS_LABEL[_ab[3]]} "
+                                          f"{R.fecha_de_dia(lunes, _ab[3]).strftime('%d/%m')}: " + R.texto_otro_cambio())
+    # unos segundos: al soltar la caja y pulsar «Save» llegan dos pasadas seguidas, y la segunda se lo llevaba
+    _av = st.session_state.get("_ros_aviso")
+    if _av and _av[1] == _wk and time.monotonic() - _av[0] < 10:
+        st.warning(_av[2])
     op = _opciones(grupo, tidx)
     op_real = [(e, v) for e, v in op if v != ""]        # sin el neutro (para el multiselect)
     etq = [e for e, _ in op_real]
@@ -1868,10 +1906,9 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
         _prim = [(R.celda_asigs(datos, u["User"], x) or [""])[0] for x in dias]
         _nn = [len(R.celda_asigs(datos, u["User"], x)) for x in dias]
         for di, d in enumerate(dias):
-            idx = pi * len(dias) + di
             _asigs = R.celda_asigs(datos, u["User"], d)
             asig = _asigs[0] if _asigs else ""
-            key = f"roscel_{_wk}_{_gp}_{idx}"      # ⚠️ = la key del popover (v551)
+            key = _clave_celda(_wk, _gp, u["User"], d)      # ⚠️ = la key del popover (v551)
             # Anillos: rojo DENTRO (choque) y ámbar FUERA (cert). `box-shadow` admite
             # varias capas, así que una celda con los dos problemas los enseña LOS DOS.
             # v292 daba prioridad al rojo y eso escondía el cert (verificado en vivo).
@@ -2001,7 +2038,7 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
         # Un contenedor POR FILA para poder pintarle la franja alterna por su key.
         _row = _grid.container(key=f"rosrow_{_wk}_{pi}")
         cols = _row.columns(anchos)
-        if cols[0].button(nom, key=f"pnm_{_wk}_{pi}", width="stretch",
+        if cols[0].button(nom, key=f"pnm_{_wk}_{edicion.clave(usuario)}", width="stretch",
                           help=t("Quick view of this person")):
             st.session_state["_panel_ficha"] = usuario
             st.session_state.pop("_panel_ficha_en", None)   # v552 · del tablero: arriba
@@ -2018,7 +2055,6 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
                           + (f" +{len(_obras_p) - 3}" if len(_obras_p) > 3 else "")) if _nd
                         else t(":green[free all week]"))
         for di, d in enumerate(dias):
-            idx = pi * len(dias) + di
             col = cols[di + 1]
             items_cur = R.celda_items(datos, usuario, d)              # v277: con franja
             asigs = [it["asig"] for it in items_cur]
@@ -2042,9 +2078,13 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
             # «A + B» (en dos líneas si no caben); con 3+, el primero y un contador (v295)
             et = f"{_trig[0]} +{len(_trig) - 1}" if len(_trig) > 2 else " + ".join(_trig)
             _todo = " · ".join(R.etiqueta_de(a, tidx) for a in asigs)
-            with col.popover(et or "＋", key=f"roscel_{_wk}_{_gp}_{idx}", width="stretch", help=_todo or None):
-                _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, idx, _wk, _gp,
-                              etq, val_by_etq, etq_by_val)
+            # ⚠️ v771 · PLA-18: el editor se monta al ABRIR la celda (`on_change="rerun"` + `.open`). Se montaban todos, dos
+            # veces (escritorio y móvil): con 15 personas, 930 controles y 2 s en cada clic del Panel.
+            _pop = col.popover(et or "＋", key=_clave_celda(_wk, _gp, usuario, d), width="stretch", help=_todo or None,
+                               on_change="rerun")
+            if _pop.open:
+                with _pop:
+                    _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, etq, val_by_etq, etq_by_val)
             if nota:
                 # ⚠️ v412: la nota era un `st.caption` y en producción medía **61 px**
                 # frente a los 53 de la propia celda — ocupaba MÁS que el trabajo que
@@ -2087,13 +2127,12 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
         _dm = st.radio(t("Day"), dias, index=_idx_hoy(lunes, dias), horizontal=True, key="cpxseg_rosdia_movil",
                        label_visibility="collapsed",
                        format_func=lambda x: f"{R.DIAS_LABEL[x]} {R.fecha_de_dia(lunes, x).strftime('%d')}")
-        _dmi = dias.index(_dm)
         _cssm = []
         for pi, u in enumerate(staff):
             usuario = u["User"]
             nom = _et.get(usuario) or u.get("Name") or usuario
             _a = R.celda_asigs(datos, usuario, _dm)
-            _k = f"rosmov_{_wk}_{_gp}_{pi}"
+            _k = f"rosmov_{_wk}_{_gp}_{edicion.clave(usuario, _dm)}"
             _sh = (f"box-shadow:0 0 0 2px {theme.ROJO} inset!important;"
                    if "choque" in (marcas.get((usuario, _dm)) or set()) else "")
             if _a:
@@ -2102,9 +2141,11 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
                              f"border-color:{_bg}!important;{_sh}}}")
             _lbl = f"**{literal_md(nom)}** · " + (" + ".join(_corta(a, tidx) for a in _a) if _a
                                                    else t(":green[free]"))
-            with st.popover(_lbl, key=_k, width="stretch"):
-                _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, _dm, pi * len(dias) + _dmi, _wk, _gp,
-                              etq, val_by_etq, etq_by_val, pref="m")
+            _pop = st.popover(_lbl, key=_k, width="stretch", on_change="rerun")
+            if _pop.open:
+                with _pop:
+                    _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, _dm, _wk, _gp, etq, val_by_etq, etq_by_val,
+                                  pref="m")
         if _cssm:
             st.markdown("<style>" + "".join(_cssm) + "</style>", unsafe_allow_html=True)
 

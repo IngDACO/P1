@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 # `timeclock`/`clock`/`num`, nunca esta UI.
 from core import prestart
 from core import falsecar
-from core import tabla
+from core import edicion, tabla
 from core import theme
 from core.maps import literal_md
 
@@ -695,9 +695,11 @@ def _aviso_olvido(nombre, grupo, usuario, sess) -> bool:
     sugerido = (min(max(ci_min + _td(hours=8), ci_max + _td(minutes=1)), clock.now())
                 if ci_min else clock.now())
     c1, c2 = st.columns(2)
-    d_fin = c1.date_input(t("Day you finished"), value=sugerido.date(), key="olv_d", format="DD/MM/YYYY")
+    # v771 · con los fichajes olvidados en la clave: tras cerrar uno, el siguiente nacía con el día y la hora del anterior
+    _kolv = edicion.huella(sorted(str(s["clock_in"]) for s in stale.values()))
+    d_fin = c1.date_input(t("Day you finished"), value=sugerido.date(), key=f"olv_d_{_kolv}", format="DD/MM/YYYY")
     t_fin = c2.time_input(t("Time"), value=sugerido.time().replace(second=0, microsecond=0),
-                          key="olv_t")
+                          key=f"olv_t_{_kolv}")
     fin = datetime.combine(d_fin, t_fin)
     # ⚠️ v621 · Después de la ÚLTIMA entrada: la jornada y la obra se cierran a la misma hora, y
     # antes de la de la obra (que empieza después) esta quedaría con horas negativas.
@@ -853,7 +855,8 @@ def _corregir_horas(nombre, grupo, usuario, sess):
             return
         _c1, _c2 = st.columns([2, 1])
         _nt = _c1.time_input(t("Correct time"), value=_base.time().replace(
-            second=0, microsecond=0), key="cor_new_t")
+            second=0, microsecond=0),       # v771 · la hora es de ESE fichaje y de ese campo: al elegir otro, seguía la anterior
+            key="cor_new_t_" + edicion.huella(_r.get("entrada"), _r.get("proyecto"), _cual, _act))
         _nuevo = datetime.combine(clock.today(grupo), _nt)
         _motivo = st.text_input(t("Why (optional)"), key="cor_motivo",
                                 placeholder=t("I forgot to clock in on arrival…"))

@@ -513,7 +513,8 @@ def _guardar_tabla(grupo, hoja, cabeceras, clave, filas, quien) -> None:
                 k = str(fila.get(clave, "")).strip()
                 if not k:
                     continue
-                nueva = dict(fila, UpdatedBy=quien, Updated=_ahora_iso())
+                # v771 · sobre la fila de AHORA: la pantalla manda solo lo que se tocó
+                nueva = {**dict(zip(cab, idx.get(k) or [])), **fila, "UpdatedBy": quien, "Updated": _ahora_iso()}
                 idx[k] = [str(nueva.get(h, "")) for h in cab]
             nuevas = [cab] + list(idx.values())
             # ⚠️ v769 · WHA-01: las filas que SOBRAN debajo se vacían. La tabla se compacta (una fila por clave) y, si el

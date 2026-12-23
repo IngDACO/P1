@@ -1150,8 +1150,7 @@ def add_field_user(pid: str, usuario: str) -> tuple:
     actuales = [x.strip() for x in str(prj.get("FieldAssigned", "")).split(";") if x.strip()]
     if usuario in actuales:
         return True, False
-    actuales.append(usuario)
-    ok, _ = update_project(pid, {"FieldAssigned": ";".join(actuales)})
+    ok, _ = update_project(pid, {}, sobre={"FieldAssigned": altas_bajas([usuario], [])})       # v771 · sobre la cuadrilla de ahora
     return ok, ok
 
 
@@ -1184,8 +1183,20 @@ def get_project_full(pid: str) -> dict:
     return r
 
 
-def update_project(pid: str, fields: dict) -> tuple:
-    """Actualiza columnas sueltas del proyecto (fields = {Header: valor})."""
+def altas_bajas(mas, menos):
+    """v771 · Para `update_project(…, sobre=)`: esas altas y bajas en una columna de varios separados por «;» (la cuadrilla, los
+    certificados), sobre lo que haya en la hoja al escribir."""
+    def _en(hay):
+        h = [x.strip() for x in str(hay or "").split(";") if x.strip()]
+        return ";".join([x for x in h if x not in menos] + [x for x in mas if x not in h])
+    return _en
+
+
+def update_project(pid: str, fields: dict, sobre: dict = None) -> tuple:
+    """Actualiza columnas sueltas del proyecto (fields = {Header: valor}).
+
+    ⚠️ v771 · PRA-05: `sobre` = {columna: f(lo que hay AHORA en la celda) → lo nuevo}, leído y escrito bajo el mismo cerrojo.
+    Escribir la lista entera que tenía la pantalla sacaba de la obra a quien otra persona acababa de asignar (`altas_bajas`)."""
     pws, err = _projects_ws()
     if err:
         return False, err
@@ -1196,6 +1207,13 @@ def update_project(pid: str, fields: dict) -> tuple:
             return False, t("Project not found.")
         # v342: el ANTES se captura aquí, antes de escribir. Sale de la caché (0 llamadas).
         _antes = dict(get_project(pid) or {})
+        if sobre:
+            _fila = pws.row_values(row)                      # v771 · lo de AHORA (1 lectura, solo si hace falta)
+            fields = dict(fields)
+            for _col, _f in sobre.items():
+                _c = _PCOL[_col]
+                _antes[_col] = _fila[_c - 1] if len(_fila) >= _c else ""
+                fields[_col] = _f(_antes[_col])
         # ⚠️ v344: lo que de verdad se va a escribir. Una clave que no está en `_PCOL`
         # se DESCARTA (un typo, o un nombre de columna que ya no existe), y hasta ahora
         # eso pasaba en silencio devolviendo «Proyecto actualizado.». Se separa para (a)
@@ -1559,6 +1577,8 @@ def save_field_progress(pid, cambios) -> tuple:
     from core import hojas
     with hojas.cerrojo(aws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
+        if _otra_lista(recs, pid, [(c.get("orden"), c["nombre"]) for c in cambios if "nombre" in c]):
+            return False, texto_cambio()                     # v771
         batch, _acts = _lote_avance(recs, pid, cambios, hoy)
         if not batch:
             return True, t("No changes to save.")
@@ -1578,10 +1598,24 @@ def save_field_progress(pid, cambios) -> tuple:
     return True, t("Progress saved.")
 
 
+def texto_cambio() -> str:
+    """v771 · Lo que se dice cuando la lista de actividades ya no es la que la persona estaba editando."""
+    return t("Someone reordered or renamed the activities while you were editing them. Nothing was saved: the table now shows "
+             "what is saved. Make your change again.")
+
+
+def _otra_lista(recs, pid, filas) -> bool:
+    """¿Alguna de las `filas` ([(orden, nombre)] que VIO la persona) ya no es esa actividad? El orden es su llave, y otra
+    persona pudo cambiarlo."""
+    hay = {(str(r.get("Order", "")), str(r.get("Name", "")).strip()) for r in recs if str(r.get("ProjectID", "")) == str(pid)}
+    return any((str(o), str(n).strip()) not in hay for o, n in filas)
+
+
 def save_activities(pid, edits) -> tuple:
     """Guarda ediciones de la tabla (nombre/días/peso/orden) en UNA sola escritura (batch).
     `edits`: lista de dicts con 'orden0' (orden original, para localizar la fila) +
-    los campos nuevos (Nombre/DuracionDias/Peso/Orden). Preserva el Avance (lo pone el campo)."""
+    los campos nuevos (Nombre/DuracionDias/Peso/Orden). Preserva el Avance (lo pone el campo).
+    v771 · con `Name0` (el nombre que tenía esa fila en la tabla), si ya no es esa actividad no se escribe nada."""
     aws, err = _activities_ws()
     if err:
         return False, err
@@ -1597,6 +1631,8 @@ def save_activities(pid, edits) -> tuple:
         # SOBRESCRIBEN: si saliera de los edits, un guardado PARCIAL (el patrón de
         # `save_field_progress`, v162) dejaría fuera del mapa a las que no se tocaron y
         # `remapear` las tiraría de la lista — el plan entero reescrito, sin ningún error.
+        if _otra_lista(recs, pid, [(e.get("orden0"), e["Name0"]) for e in edits if "Name0" in e]):
+            return False, texto_cambio()
         mapa = {}
         for r in recs:
             if str(r.get("ProjectID", "")) == str(pid):
@@ -2160,14 +2196,25 @@ def ganancia_hora(pid: str, prj: dict = None) -> dict:
         return {}
 
 
+def cambiar_ganancia_hora(pid: str, cambios: dict) -> tuple:
+    """v771 · PRB-02: solo las personas que se TOCARON ({usuario: ganancia/h}; 0 o vacío la quita), sobre lo guardado AHORA. La
+    tabla entera pisaba lo de otra persona, y al cambiar de orden (va por coste) el $10/h de Ana se guardaba en Ben."""
+    def _con(hay):
+        return _ganancia_json({**ganancia_hora(pid, {"HourlyProfitJSON": hay}), **{str(k): v for k, v in cambios.items()}})
+    return update_project(pid, {}, sobre={"HourlyProfitJSON": _con})
+
+
+def _ganancia_json(mapa) -> str:
+    return json.dumps({str(k): round(_num(v), 2) for k, v in (mapa or {}).items() if _num(v) > 0}, ensure_ascii=False)
+
+
 def set_ganancia_hora(pid: str, mapa: dict) -> tuple:
     """Fija cuánto se quiere ganar por hora con cada persona en ESTE proyecto.
 
     ⚠️ Un mapa vacío devuelve el proyecto al modelo viejo (`MargenMO`), que es una
     vuelta atrás legítima: si te equivocaste al migrarlo, puedes deshacerlo.
     """
-    limpio = {str(k): round(_num(v), 2) for k, v in (mapa or {}).items() if _num(v) > 0}
-    return update_project(pid, {"HourlyProfitJSON": json.dumps(limpio, ensure_ascii=False)})
+    return update_project(pid, {"HourlyProfitJSON": _ganancia_json(mapa)})
 
 
 def ganancia_fija(pid: str, prj: dict = None) -> float:

@@ -7,6 +7,7 @@ import pandas as pd
 from core.i18n import t, etiqueta as _etq, estado as _estado_txt
 import streamlit as st
 
+from core import edicion
 from core import flash
 from core.fallos import tras_guardar
 
@@ -194,7 +195,7 @@ def render_cotizaciones(grupo):
             "Fecha":   _dmy(c.get("Date")),
             "Markup":  round(_num(c.get("MarginPct")), 1),
         } for c in _lista]), width="stretch", hide_index=True, on_select="rerun",
-            selection_mode="single-cell", key=f"cot_tbl_{_gen}",
+            selection_mode="single-cell", key=edicion.de_filas(f"cot_tbl_{_gen}", [c.get("ID", "") for c in _lista]),
             column_config=tabla.cfg(None, {
                 "Nº":      st.column_config.TextColumn(t("No."), pinned=True),
                 "Cliente": st.column_config.TextColumn(t("Client")),

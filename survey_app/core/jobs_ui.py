@@ -20,7 +20,7 @@ from datetime import time, timedelta
 
 import streamlit as st
 
-from core import clock, flash, tenant
+from core import clock, edicion, flash, tenant
 from core import jobs as J
 from core import projects as P
 from core import theme as T
@@ -858,7 +858,8 @@ def _detalle(jid, grupo) -> None:
         T.section(t("Instructions"), t("{n} to check", n=len(_chk)) if _chk else "")
         _marc = set((d.get("hecho") or {}).get("checklist") or [])
         for i, x in enumerate(_chk):
-            st.checkbox(x, value=x in _marc, key=f"jobd_ck_{jid}_{i}", disabled=True)
+            # v771 · por lo que dice (y su puesto, por si se repite): la oficina puede cambiar la lista
+            st.checkbox(x, value=x in _marc, key=f"jobd_ck_{jid}_{i}_{edicion.huella(x)}", disabled=True)
         if _ins:
             st.markdown(_esc(_ins).replace("\n", "  \n"))
         if not _chk and not _ins:
@@ -1219,7 +1220,7 @@ def _tarjeta_campo(j, usuario, grupo, obras, hoy) -> None:
             with st.expander(t("Instructions ({n})", n=len(_chk)) if _chk else t("Instructions"),
                              key=f"exp_jobc_ins_{jid}"):
                 for i, x in enumerate(_chk):
-                    if st.checkbox(x, key=f"jobc_ck_{jid}_{i}", disabled=est in (J.HECHO,)):
+                    if st.checkbox(x, key=f"jobc_ck_{jid}_{i}_{edicion.huella(x)}", disabled=est in (J.HECHO,)):
                         marcados.append(x)
                 if _ins:
                     st.markdown(_esc(_ins).replace("\n", "  \n"))

@@ -9,8 +9,10 @@ el aviso de `flash` sale en ESTA pasada (trampa 41).
 """
 import logging
 
+import pandas as pd
 import streamlit as st
 
+from core import edicion
 from core import flash
 from core import theme as T
 from core import whatsapp as W
@@ -30,17 +32,6 @@ _ESTADO = {W.PENDIENTE: "waiting", W.ABIERTA: "not answered yet", W.RESPONDIDA: 
 _MODELOS = ["claude-sonnet-5-5"]          # el coste del tope se calcula a su precio (`parte_agente.coste_usd`)
 _ESFUERZOS = ["low", "medium", "high"]
 _NOMBRE_MODELO = {"claude-sonnet-5-5": "Claude Sonnet 5.5"}
-
-
-def _filas(ed) -> list:
-    """Lo que devuelve un `data_editor` → lista de dicts (según la entrada puede volver como DataFrame)."""
-    try:
-        import pandas as pd
-        if isinstance(ed, pd.DataFrame):
-            return ed.to_dict("records")
-    except Exception:
-        pass
-    return list(ed or [])
 
 
 def _yo() -> str:
@@ -403,8 +394,8 @@ def render_ajustes(grupo) -> None:
         if not lista:
             st.caption(t("Nothing waiting. New proposals from WhatsApp show up here and in each project's WhatsApp tab."))
         obras = _obras(grupo)
-        for i, p in enumerate(lista):
-            tarjeta(p, grupo, "n%d_%s" % (i, p.get("ItemID", "")), obras=obras)
+        for p in lista:
+            tarjeta(p, grupo, edicion.clave("n", p.get("ItemID", "")), obras=obras)      # v771 · por su ID, no por su puesto
 
 
 def _kpis_pulsables(pre, kp, al_pulsar) -> None:
@@ -431,7 +422,8 @@ def _chats(grupo) -> None:
     datos = [{"Chat": c.get("Chat", ""), "Kind": c.get("Kind", "") or "group",
               "Job": str(c.get("ProjectID", "") or ""), "Person": str(c.get("Person", "") or ""),
               "Active": str(c.get("Active", "YES")).upper() == "YES"} for c in filas]
-    ed = st.data_editor(datos, key="wa_chats_ed", hide_index=True, width="stretch", num_rows="fixed",
+    # ⚠️ v771 · por el CHAT y no por la fila: el puente añade y ordena chats cada 5 min, y la obra elegida para uno caía en otro
+    _tb = edicion.tabla(pd.DataFrame(datos), "wa_chats_ed", [f["Chat"] for f in datos], hide_index=True, width="stretch",
                         column_config={
                             "Chat": st.column_config.TextColumn(t("Chat"), disabled=True),
                             # ⚠️ v729 · anchos FIJOS (medido en producción en v728): sin ancho, Streamlit les daba a
@@ -455,9 +447,11 @@ def _chats(grupo) -> None:
                             "Active": st.column_config.CheckboxColumn(t("Assistant reads it"))})
     if st.button(t(":material/save: Save chats"), key="wa_chats_save", type="primary"):
         try:
-            W.guardar_chats(grupo, [{"Chat": r["Chat"], "Kind": r["Kind"], "ProjectID": r["Job"] or "",
-                                     "Person": r["Person"] or "", "Active": "YES" if r["Active"] else "NO"}
-                                    for r in _filas(ed)], _yo())
+            _C = {"Kind": ("Kind", lambda v: v or "group"), "Job": ("ProjectID", lambda v: v or ""),
+                  "Person": ("Person", lambda v: v or ""), "Active": ("Active", lambda v: "YES" if v else "NO")}
+            W.guardar_chats(grupo, [dict({"Chat": k}, **{_C[c][0]: _C[c][1](v) for c, v in cam.items()})
+                                    for k, cam in _tb.cambios().items()], _yo())
+            _tb.soltar()
             flash.exito(t("Chats saved. The office PC uses them from its next pass (5 min)."))
         except Exception as ex:
             logger.warning("whatsapp_ui._chats: %s", ex)
@@ -476,7 +470,7 @@ def _personas(grupo) -> None:
         return
     datos = [{"Name": p.get("Name", ""), "Phone": p.get("Phone", ""), "Role": p.get("Role", "") or "",
               "COPEX user": p.get("Login", "") or "", "Note": p.get("Note", "") or ""} for p in ps]
-    ed = st.data_editor(datos, key="wa_people_ed", hide_index=True, width="stretch", num_rows="fixed",
+    _tb = edicion.tabla(pd.DataFrame(datos), "wa_people_ed", [f["Phone"] for f in datos], hide_index=True, width="stretch",
                         column_config={
                             "Name": st.column_config.TextColumn(t("WhatsApp name"), disabled=True),
                             "Phone": st.column_config.TextColumn(t("Phone"), disabled=True),
@@ -489,8 +483,10 @@ def _personas(grupo) -> None:
     st.caption(t("Crew and office write the daily logs; builder and client raise issues and questions."))
     if st.button(t(":material/save: Save people"), key="wa_people_save", type="primary"):
         try:
-            W.guardar_personas(grupo, [{"Phone": r["Phone"], "Name": r["Name"], "Role": r["Role"] or "",
-                                        "Login": r["COPEX user"] or "", "Note": r["Note"] or ""} for r in _filas(ed)], _yo())
+            _C = {"Role": "Role", "COPEX user": "Login", "Note": "Note"}
+            W.guardar_personas(grupo, [dict({"Phone": k, "Name": b["Name"]}, **{_C[c]: v or "" for c, v in cam.items()})
+                                       for k, b, cam in _tb.por_fila() if cam], _yo())
+            _tb.soltar()
             flash.exito(t("People saved."))
         except Exception as ex:
             logger.warning("whatsapp_ui._personas: %s", ex)

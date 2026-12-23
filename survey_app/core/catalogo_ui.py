@@ -11,6 +11,7 @@ import pandas as pd
 from core.i18n import t, etiqueta as _etq
 import streamlit as st
 
+from core import edicion
 from core import flash
 from core import busqueda
 
@@ -149,7 +150,7 @@ def render_catalogo(grupo):
                 df = df.drop(columns=["Activo"])
             _ev = st.dataframe(df, width="stretch", hide_index=True,
                                on_select="rerun", selection_mode="single-cell",
-                               key=f"cat_tbl_{_gen}",
+                               key=edicion.de_filas(f"cat_tbl_{_gen}", [i.get("ID", "") for i in items]),
                                column_config=tabla.cfg(None, {
                                    "Item": st.column_config.TextColumn(t("Item"), pinned=True),
                                    "Costo": st.column_config.NumberColumn(

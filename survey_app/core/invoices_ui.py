@@ -12,6 +12,7 @@ from datetime import timedelta as _timedelta
 
 import streamlit as st
 
+from core import edicion
 from core import flash
 from core.fallos import tras_guardar
 
@@ -236,7 +237,8 @@ def tabla_facturas(facturas, clave, con_cliente=True):
     _ev = st.dataframe(
         df, width="stretch", hide_index=True,
         # v569 · un toque en cualquier celda abre la factura (antes, solo la casilla)
-        on_select="rerun", selection_mode="single-cell", key=f"{clave}_{_gen}",
+        on_select="rerun", selection_mode="single-cell",
+        key=edicion.de_filas(f"{clave}_{_gen}", [f.get("ID", "") for f in _rows]),
         column_config=tabla.cfg(None, {
             "Nº":        st.column_config.TextColumn(t("No."), pinned=True),
             "Estado":    st.column_config.TextColumn(t("Status")),

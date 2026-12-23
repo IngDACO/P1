@@ -14,6 +14,7 @@ from core.i18n import t, etiqueta as _etiqueta
 import pandas as pd
 import streamlit as st
 
+from core import edicion
 from core import flash
 from core import busqueda
 
@@ -344,11 +345,12 @@ def render_inventario(grupo):
             "Assigned to":  _nom.get(str(a.get("AssignedTo", "")), a.get("AssignedTo", "")) or "—",
             "Valor":       round(INV.valor_actual(a), 0),
         } for a in _rows])
+        _clave_t = edicion.de_filas("inv_tbl", [a.get("ID", "") for a in _rows])        # v771 · la fila tocada, de ESTAS
         _ev = st.dataframe(
             df, width="stretch", hide_index=True,
             # ⚠️ v598 · `single-cell`, como Files en v592: con `single-row` un toque en la celda solo
             # la enmarcaba (la ficha se abría únicamente marcando la casilla).
-            on_select="rerun", selection_mode="single-cell", key="inv_tbl",
+            on_select="rerun", selection_mode="single-cell", key=_clave_t,
             column_config=tabla.cfg(None, {
                 "ID": st.column_config.TextColumn("ID", width=80, pinned=True),
                 "Nombre": st.column_config.TextColumn(t("Name"), pinned=True),
@@ -357,7 +359,7 @@ def render_inventario(grupo):
     _sr = [c[0] for c in (getattr(_s, "cells", None) or [])] or list(getattr(_s, "rows", None) or [])
     if _sr:
         st.session_state["_inv_open"] = str(_rows[_sr[0]].get("ID", ""))
-        st.session_state.pop("inv_tbl", None)
+        st.session_state.pop(_clave_t, None)
         st.rerun()
 
     _reportes(grupo)

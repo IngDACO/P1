@@ -22,6 +22,7 @@ import logging
 import streamlit as st
 
 from core import clock
+from core import edicion
 from core import flash
 from core.fallos import LecturaFallida
 from core import theme as T
@@ -470,8 +471,9 @@ def _p_facturas(c, grupo, k, **_):
           + _tarde(c.get("ExpiryDate"), grupo))
     with st.form(f"{k}_form", enter_to_submit=False, border=False):
         a, b = st.columns(2)
+        # v771 · la clave lleva la deuda: si otra persona cobra una parte, la caja nace con lo que queda
         m = a.number_input(t("Amount ($)"), min_value=0.0, max_value=float(round(c["_debe"], 2)),
-                           value=float(round(c["_debe"], 2)), step=50.0, key=f"{k}_m")
+                           value=float(round(c["_debe"], 2)), step=50.0, key=f"{k}_m{round(c['_debe'] * 100)}")
         fe = b.date_input(t("Payment date"), value=clock.today(grupo), format="DD/MM/YYYY", key=f"{k}_f")
         if st.form_submit_button(t(":material/check: Record payment"), type="primary", key=f"{k}_ok"):
             # v768 · D3 (Codex ABL03): la marca de ESTE cobro; un reintento tras un error lleva la misma
@@ -655,6 +657,23 @@ def _paginador(s, n) -> int:
     return _i
 
 
+_ID_CASO = ("ID", "ItemID", "log", "ps", "id", "pid")        # de lo más suyo a lo más general: un parte antes que su obra
+
+
+def claves_de(slug, casos) -> list:
+    """La clave de cada caso, por SU ID (v771 · INI-01). ⚠️ Era su puesto en la lista: al resolver el primero, el segundo subía a
+    su sitio con la nota ya escrita y otro toque lo resolvía también; y si otra persona cobraba la 0021 mientras tanto, «Record
+    payment» se apuntaba en la 0022 de otro cliente."""
+    out, veces = [], {}
+    for c in casos:
+        _id = next((str(c.get(x)) for x in _ID_CASO if str(c.get(x) or "").strip()), "") or edicion.huella(sorted(
+            (str(a), str(b)) for a, b in c.items() if isinstance(b, (str, int, float))))
+        k = edicion.clave("opsn", slug, _id)
+        veces[k] = veces.get(k, 0) + 1
+        out.append(k if veces[k] == 1 else f"{k}_{veces[k]}")
+    return out
+
+
 def _panel(x, grupo, filas, eq, abiertas) -> None:
     """La fila desplegada: sus casos con su acción y, abajo, «Open … ›» a su pantalla."""
     s = x["slug"]
@@ -663,12 +682,13 @@ def _panel(x, grupo, filas, eq, abiertas) -> None:
         if not casos:
             st.caption(t("Nothing left here: it is being updated."))
         _i = _paginador(s, len(casos)) if (s in DE_UNO_EN_UNO and casos) else 0
-        _ver = [(_i, casos[_i])] if (s in DE_UNO_EN_UNO and casos) else list(enumerate(casos[:MAX_CASOS]))
-        for j, (i, c) in enumerate(_ver):
+        _cl = claves_de(s, casos)
+        _ver = [(_cl[_i], casos[_i])] if (s in DE_UNO_EN_UNO and casos) else list(zip(_cl, casos[:MAX_CASOS]))
+        for j, (k, c) in enumerate(_ver):
             if j:
                 st.divider()
             try:
-                PANELES[s](c, grupo, f"opsn_{s}_{i}", eq=eq, filas=filas, abiertas=abiertas)
+                PANELES[s](c, grupo, k, eq=eq, filas=filas, abiertas=abiertas)
             except Exception as e:
                 logger.warning("necesita_ui: el panel %s: %r", s, e)
                 st.caption(t("This one can only be sorted out on its screen."))

@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import streamlit as st
 
-from core import clock, daily_log as DL, flash, theme
+from core import clock, daily_log as DL, edicion, flash, theme
 from core.i18n import t
 from core.maps import literal_md
 
@@ -731,18 +731,22 @@ def _problemas(reg, r, kp) -> None:
     lid = str(r.get("ID", "") or "")
     _ko = "%s_pb_open" % kp
     st.markdown(t("**:material/report: Something the office should know**"))
-    for i, f in enumerate(_fr):
+    _van = []
+    for f in _fr:
         tx = f.get("texto", "")
+        # v771 · por lo que dice: releer el parte los cambia de puesto (el número, solo si se repite)
+        i = edicion.huella(tx, _van.count(tx))
+        _van.append(tx)
         st.caption("“%s”%s" % (literal_md(tx), (" — %s" % literal_md(f["motivo"]))
                                 if f.get("motivo") else ""))
         if tx in _ya:
             st.caption(t(":material/check: Sent to the office ({a}).", a=_ya[tx]))
             continue
         if st.session_state.get(_ko) != i:
-            st.button(t(":material/campaign: Tell the office"), key="%s_pb%d" % (kp, i),
+            st.button(t(":material/campaign: Tell the office"), key="%s_pb%s" % (kp, i),
                       type="tertiary", on_click=_abrir_aviso, args=(_ko, i))
             continue
-        _kt = "%s_pb_txt%d" % (kp, i)
+        _kt = "%s_pb_txt%s" % (kp, i)
         # v694 · H15 del ciclo 6: si la obra ya tiene una alarma de seguridad abierta ese día, se dice, y lo del
         # parte puede ir a ESA alarma en vez de abrir otra por lo mismo (el balanceo del false car salió dos veces)
         _ya_al = _alarma_seguridad_del_dia(r)
@@ -754,14 +758,14 @@ def _problemas(reg, r, kp) -> None:
                      height=110)
         if _ya_al:
             st.button(t(":material/add_comment: Add it to {a}", a=_ya_al.get("ID", "")),
-                      key="%s_pb_add%d" % (kp, i), type="primary", width="stretch", on_click=_pedir_aviso,
+                      key="%s_pb_add%s" % (kp, i), type="primary", width="stretch", on_click=_pedir_aviso,
                       args=(lid, tx, _kt, _ko, str(_ya_al.get("ID", ""))))
         c1, c2 = st.columns(2)
         c1.button(t(":material/send: Send as a new alert") if _ya_al else t(":material/send: Send to the office"),
-                  key="%s_pb_env%d" % (kp, i),
+                  key="%s_pb_env%s" % (kp, i),
                   type="secondary" if _ya_al else "primary", width="stretch", on_click=_pedir_aviso,
                   args=(lid, tx, _kt, _ko))
-        c2.button(t("Cancel"), key="%s_pb_no%d" % (kp, i), type="tertiary", width="stretch",
+        c2.button(t("Cancel"), key="%s_pb_no%s" % (kp, i), type="tertiary", width="stretch",
                   on_click=_cerrar_aviso, args=(_ko,))
 
 

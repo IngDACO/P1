@@ -13,7 +13,7 @@ Cálculo (todo en mm; HGP/HGPR/HQ/DSTS en mm):
 """
 
 from core.i18n import d as _d
-from core import texto_svg
+from core import ascensores, texto_svg
 from core.num import cota                  # v762 · A4
 
 
@@ -40,7 +40,7 @@ def _nombre_lift(nombres, n) -> str:
         n = int(n)
     except (TypeError, ValueError):
         return str(n)
-    return str(nombres[n - 1]) if 0 < n <= len(nombres) else _d("Lift {n}", n=n)
+    return ascensores.rotulo(nombres, n - 1, _d) if n > 0 else _d("Lift {n}", n=n)       # v771 · la regla, en un sitio
 
 
 def belting_svg(results: list, proyecto: str = "", nombres=None) -> str:

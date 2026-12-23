@@ -183,7 +183,7 @@ def render_mi_ruta(usuario, grupo):
         except Exception:
             pass
     c1, c2 = st.columns([1.3, 2], vertical_alignment="bottom")
-    _dia = c1.date_input(t("Day"), value=_ini, key="miruta_dia", format="DD/MM/YYYY")
+    _dia = c1.date_input(t("Day"), value=_ini, key=f"miruta_dia_{_ini.isoformat()}", format="DD/MM/YYYY")
     _todas = c2.toggle(t("All my active sites"), key="miruta_todas",
                        help=t("Every active site you are assigned to, not only the ones on your board that day."))
     try:

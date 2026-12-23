@@ -589,18 +589,31 @@ def franja_label(ini, fin) -> str:
     return f"{_h(ini)}–{_h(fin)}" if (ini and fin) else (_h(ini) or _h(fin))
 
 
-def guardar_persona(grupo, lunes, usuario, dias: dict, solo=None) -> tuple:
+class OtroCambio(Exception):
+    """v771 · El día ya no es el que la persona estaba viendo: otra persona (o unas vacaciones aprobadas) lo cambió."""
+
+
+def texto_otro_cambio() -> str:
+    return t("This day changed while you had it open (someone else, or approved leave). Nothing was saved: it now shows what is on "
+             "the board. Make your change again.")
+
+
+def guardar_persona(grupo, lunes, usuario, dias: dict, solo=None, visto: dict = None) -> tuple:
     """Escribe la semana de una persona en UNA fila (1 escritura).
 
     `dias` = {'lun': {'asig','nota'}, ...}. Las celdas vacías se omiten para no
     engordar el JSON.
     ⚠️ v769 · HOR-04: `solo` = los días que CAMBIAN; los demás se quedan como están AHORA en la hoja. Sin él se escribe la
     semana entera (copiar una semana sobre otra).
+    v771 · PLA-02: `visto` = {día: celda} como la enseñaba la pantalla; si en la hoja ya es otra, no se escribe nada.
     """
     if solo is None:
         return cambiar_persona(grupo, lunes, usuario, lambda _hoy: dias)
 
     def _cambia(celdas):
+        for d, c in (visto or {}).items():
+            if _norm_cell(celdas.get(d)) != _norm_cell(c):
+                raise OtroCambio()
         for d in solo:
             if d in dias:
                 celdas[d] = dias[d]
@@ -642,6 +655,9 @@ def cambiar_persona(grupo, lunes, usuario, cambia) -> tuple:
             else:
                 w.batch_update([{"range": _a1(fila + 1, 5), "values": [[payload]]}],
                                value_input_option="RAW")
+    except OtroCambio:
+        _invalidate()
+        return False, texto_otro_cambio()
     except Exception as e:
         return False, f"{t('Error saving')}: {e}"
     _invalidate()

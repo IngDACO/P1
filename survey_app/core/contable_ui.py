@@ -14,7 +14,7 @@ from datetime import timedelta as _timedelta
 import pandas as pd
 import streamlit as st
 
-from core import clock, contable, flash, tabla
+from core import clock, contable, edicion, flash, tabla
 from core.i18n import etiqueta as _etq
 from core.i18n import t
 
@@ -58,10 +58,9 @@ def _editor_cuentas(grupo, perfil, cfg):
     for cat in contable.CATEGORIAS:
         filas.append({"Rubro": _etq(cat), "_k": cat, "Cuenta": cuentas.get(cat, "")})
 
-    ed = st.data_editor(
+    _tb = edicion.tabla(                              # v771 · tras guardar, lo tecleado no se queda encima de lo de otra persona
         pd.DataFrame([{"Rubro": f["Rubro"], "Cuenta": f["Cuenta"]} for f in filas]),
-        hide_index=True, width="stretch", disabled=["Rubro"],
-        key=f"cont_cuentas_{perfil}",
+        f"cont_cuentas_{perfil}", [f["_k"] for f in filas], hide_index=True, width="stretch", disabled=["Rubro"],
         column_config=tabla.cfg(extra={
             "Rubro":  st.column_config.TextColumn(t("Item"), width="medium"),
             "Cuenta": st.column_config.TextColumn(t("Account code")),
@@ -84,11 +83,12 @@ def _editor_cuentas(grupo, perfil, cfg):
         # `guardar_claves` fusiona un nivel, así que las de MYOB sobreviven a guardar las
         # de Xero. Antes se escribía `mapa()` entero y se congelaba lo de fábrica (v492).
         ok, msg = contable.guardar_claves(grupo, {
-            "cuentas": {perfil: {filas[i]["_k"]: str(ed.iloc[i]["Cuenta"] or "").strip()
-                                 for i in range(len(filas))}},
+            "cuentas": {perfil: {**{f["_k"]: str(f["Cuenta"] or "").strip() for f in filas},
+                                 **{k: str(c["Cuenta"] or "").strip() for k, c in _tb.cambios().items()}}},
             "categoria_seguimiento": seg.strip() or "Project",
             "gastos_incluyen_impuesto": bool(dentro)})
         if ok:
+            _tb.soltar()
             flash.exito(t("Accounting settings updated."))
             st.rerun()
         else:
@@ -112,9 +112,9 @@ def _editor_conceptos(grupo, cfg):
             "_k": k,
             "Cuenta": nombres.get(k, k)})
 
-    ed = st.data_editor(
+    _tb = edicion.tabla(
         pd.DataFrame([{"Concepto": f["Concepto"], "Cuenta": f["Cuenta"]} for f in filas]),
-        hide_index=True, width="stretch", disabled=["Concepto"], key="cont_conceptos",
+        "cont_conceptos", [f["_k"] for f in filas], hide_index=True, width="stretch", disabled=["Concepto"],
         column_config=tabla.cfg(extra={
             "Concepto": st.column_config.TextColumn(t("Item"), width="medium"),
             "Cuenta":   st.column_config.TextColumn(t("Name in payroll")),
@@ -122,9 +122,10 @@ def _editor_conceptos(grupo, cfg):
 
     if st.button(t(":material/save: Save earnings rates"), key="cont_save_conceptos"):
         ok, msg = contable.guardar_claves(grupo, {"conceptos": {
-            filas[i]["_k"]: str(ed.iloc[i]["Cuenta"] or "").strip() or filas[i]["_k"]
-            for i in range(len(filas))}})
+            **{f["_k"]: str(f["Cuenta"] or "").strip() or f["_k"] for f in filas},
+            **{k: str(c["Cuenta"] or "").strip() or k for k, c in _tb.cambios().items()}}})
         if ok:
+            _tb.soltar()
             flash.exito(t("Earnings rates updated."))
             st.rerun()
         else:

@@ -9,7 +9,7 @@ import logging
 
 import streamlit as st
 
-from core import clock, falsecar as FC, flash
+from core import clock, edicion, falsecar as FC, flash
 from core.i18n import t
 from core.maps import literal_md
 from core.num import dmy
@@ -319,7 +319,8 @@ def faltantes(grupo) -> None:
             "Missing": " · ".join(_doc[x] for x in f["falta"]),
             "Who": ", ".join(_nom.get(u, u) for u in f["usuarios"])} for f in filas]),
             hide_index=True, width="stretch", on_select="rerun", selection_mode="single-cell",
-            key=f"ps_faltantes_{st.session_state.get(_gk, 0)}", column_config=tabla.cfg())
+            column_config=tabla.cfg(),
+            key=edicion.de_filas(f"ps_faltantes_{st.session_state.get(_gk, 0)}", [f"{f['pid']}|{f['fecha']}" for f in filas]))
         st.caption(t(":material/touch_app: Tap a row to open that project here and catch up that day."))
         # ⚠️ La selección sobrevive en el widget: otra generación de clave tras usarla (v568).
         _s = getattr(_ev, "selection", None)

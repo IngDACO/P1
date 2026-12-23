@@ -16,6 +16,7 @@ import streamlit as st
 
 from core.i18n import t
 
+from core import ascensores as _ASC
 from core import projects as P
 from core import estado_vivo
 from core import plan_data
@@ -308,8 +309,36 @@ def ascensores_pdf(pdf, clave_n: str, nombres_obra=(), reabierto=False) -> list:
 def nombre_ascensor(nombres, i: int, tr=t) -> str:
     """El rótulo del ascensor `i` (desde 0): el que da el plano, o «Lift i+1» (`tr` = `t` en pantalla, `d` en un
     documento). El nombre del plano es un DATO: no se traduce."""
-    nombres = list(nombres or [])
-    return nombres[i] if 0 <= i < len(nombres) else tr("Lift {n}", n=i + 1)
+    return _ASC.rotulo(nombres, i, tr)
+
+
+def por_nombre(prefijo, claves, nombres_antes, nombres, vacios, confirma) -> None:
+    """v771 · HER-01: lo tecleado en controles SUELTOS por ascensor (`belt_hgpr_0`, `belt_hgpr_1`…) pasa al sitio de su
+    ascensor cuando el plano los nombra en otro orden. `claves` = los prefijos y `vacios` su valor sin medir. Va ANTES de
+    pintarlos. `confirma` = la marca que pide confirmar si no casa ningún nombre."""
+    if not nombres_antes or list(nombres_antes) == list(nombres):
+        return
+    ss, pide = st.session_state, False
+    for p, v0 in zip(claves, vacios):
+        antes = [ss.get(f"{prefijo}{p}{i}", v0) for i in range(len(nombres_antes))]
+        nuevos, c = _ASC.por_ascensor(nombres_antes, antes, nombres, v0)
+        pide = pide or c
+        for i, v in enumerate(nuevos):
+            ss[f"{prefijo}{p}{i}"] = v
+    ss[confirma] = pide
+
+
+def sin_confirmar(marca, clave_boton) -> bool:
+    """v771 · Los ascensores cambiaron y nada de lo medido se pudo emparejar por el nombre: se dice, con su botón, y hasta que
+    la persona confirme quien llama no calcula (v761 en Plumb, con su propio texto)."""
+    if not st.session_state.get(marca):
+        return False
+    st.warning(t(":material/warning: The lifts changed and what was measured on each one could not be matched by name: it is "
+                 "kept in the same place. Check that each value is on its lift, then confirm."))
+    if st.button(t(":material/check: The values are on the right lifts"), key=clave_boton):
+        st.session_state[marca] = False
+        st.rerun()
+    return True
 
 
 def fila_ascensor(nombres, i: int, tr=t):

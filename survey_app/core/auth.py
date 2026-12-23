@@ -348,6 +348,9 @@ def _invalidate_groups():
         pass
 
 
+GRUPO_A_LA_VISTA = ["Group", "Description", "Active", "TimeZone"]
+
+
 def list_groups(only_active: bool = False) -> list:
     """Grupos (lectura CACHEADA: se llamaba en cada render de los paneles del propietario)."""
     out = []
@@ -355,10 +358,12 @@ def list_groups(only_active: bool = False) -> list:
         activo = str(r.get("Active", "SI")).strip().upper() in _ACTIVE_OK
         if only_active and not activo:
             continue
-        out.append({"Group": str(r.get("Group", "")),
-                    "Description": str(r.get("Description", "")),
-                    "Active": "SI" if activo else "NO",
-                    "TimeZone": str(r.get("TimeZone", "")).strip()})
+        # ⚠️ v771 · ACC-06: TODAS las columnas, como `list_users` desde v433. Con las cuatro escritas a mano, la pantalla del
+        # propietario enseñaba vacío lo que la empresa tenía guardado (ABN, banco, impuesto, super) y «Save payroll settings»
+        # le ponía la retención a 0. Quien pinta una lista elige qué enseña (`GRUPO_A_LA_VISTA`).
+        out.append({**{h: str(r.get(h, "") or "").strip() for h in GROUPS_HEADERS},
+                    "Group": str(r.get("Group", "")), "Description": str(r.get("Description", "")),
+                    "Active": "SI" if activo else "NO"})
     return out
 
 

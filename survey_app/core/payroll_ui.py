@@ -18,6 +18,7 @@ import streamlit as st
 from core import tenant
 from core import auth, clock, timeclock
 from core import payroll
+from core import edicion
 from core import flash          # v365: mensajes que sobreviven al st.rerun()
 from core.maps import literal_md
 from core.num import num as _num, dmy as _dmy, parse_date as _pdt
@@ -99,7 +100,7 @@ def horas_sin_pagar_section(grupo, pref, desde=None, hasta=None):
         return
     st.warning(t(":material/schedule: **Hours clocked after their payslip was generated** — not paid by any "
                  "payslip yet:"))
-    for i, x in enumerate(_p[:10]):
+    for x in _p[:10]:
         c1, c2 = st.columns([4, 2])
         c1.markdown(t("**{n}** · {d} → {h} · **+{x} h** (payslip {p}: {a} h; clocked now: {b} h){s}",
                       n=literal_md(x["nombre"]), d=_dmy(x["desde"]), h=_dmy(x["hasta"]), x=f"{x['dif']:.2f}",
@@ -112,7 +113,8 @@ def horas_sin_pagar_section(grupo, pref, desde=None, hasta=None):
                          "{b} h): one working day is paid per day.", a=f"{-_aus:.2f}", b=f"{_num(x.get('aus_en')):.2f}"))
         _lbl = (t(":material/add: Adjustment payslip (+{h} h)", h=f"{x['dif']:.2f}") if x["pagada"]
                 else t(":material/add: Add +{h} h to {p}", h=f"{x['dif']:.2f}", p=x["nid"]))
-        if c2.button(_lbl, key=f"{pref}_saldar_{i}", width="stretch"):
+        # v771 · por su colilla: con el puesto, saldada la primera, otro toque saldaba la siguiente
+        if c2.button(_lbl, key=edicion.clave(pref, "saldar", x["nid"], x["desde"]), width="stretch"):
             st.session_state["_nom_accion"] = {"accion": "saldar", "nid": x["nid"],
                                                "horas": x.get("dif_exactas", x["dif"]), "aus": _aus,
                                                "en": x.get("en_exactas")}
@@ -271,7 +273,8 @@ def render_nominas(grupo):
     _ev = st.dataframe(
         df, width="stretch", hide_index=True,
         # v574 · un toque en cualquier celda abre la colilla (antes, solo la casilla)
-        on_select="rerun", selection_mode="single-cell", key=f"nom_tbl_{_gen}",
+        on_select="rerun", selection_mode="single-cell",
+        key=edicion.de_filas(f"nom_tbl_{_gen}", [x.get("ID", "") for x in _rows]),
         column_config=tabla.cfg(None, {"Usuario": st.column_config.TextColumn(t("Employee"), pinned=True),
                        "Estado": st.column_config.TextColumn(t("Status")),
                        "Periodo": st.column_config.TextColumn(t("Period")),

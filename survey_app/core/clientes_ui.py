@@ -10,6 +10,7 @@ import pandas as pd
 from core.i18n import t, etiqueta as _etq
 import streamlit as st
 
+from core import edicion
 from core import flash
 from core import busqueda
 
@@ -152,7 +153,7 @@ def _desglose_obras(key, proys, horas, costos, alarmas, con_coste, con_alertas):
         _ev = st.dataframe(
             df, width="stretch", hide_index=True,
             on_select="rerun", selection_mode="single-cell",
-            key=f"cls_tbl_{st.session_state.get(_gk, 0)}",
+            key=edicion.de_filas(f"cls_tbl_{st.session_state.get(_gk, 0)}", [f["id"] for f in filas]),
             column_config=tabla.cfg(None, {
                 "Proyecto": st.column_config.TextColumn(t("Project"), pinned=True),
                 "Avance": st.column_config.ProgressColumn(t("Progress"), min_value=0,
@@ -336,7 +337,8 @@ def _tabla_clientes(rows):
     with st.container(key="cpx_clis_wide"):           # v745 · D3: oculta en una caja estrecha (las tarjetas)
         _ev = st.dataframe(
             df, width="stretch", hide_index=True,
-            on_select="rerun", selection_mode="single-cell", key=f"cli_tbl_{_gen}",
+            on_select="rerun", selection_mode="single-cell",
+            key=edicion.de_filas(f"cli_tbl_{_gen}", [f"{r['ficha']}|{r['disp']}" for r in rows]),
             column_config=tabla.cfg(None, _colcfg),
         )
     _s = getattr(_ev, "selection", None)

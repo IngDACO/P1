@@ -21,6 +21,7 @@ import html as _h
 import pandas as pd
 import streamlit as st
 
+from core import edicion
 from core import flash
 from core import library as LIB
 from core import maps
@@ -459,7 +460,8 @@ def _tabla(items, pags, _PU):
         _ev = st.dataframe(df, width="stretch", hide_index=True,
                            # ⚠️ v598 · `single-cell`, como Files en v592: con `single-row` un toque
                            # en la celda solo la enmarcaba
-                           on_select="rerun", selection_mode="single-cell", key="lib_tbl_%d" % _gen,
+                           on_select="rerun", selection_mode="single-cell",
+                           key=edicion.de_filas("lib_tbl_%d" % _gen, [i.get("ID", "") for i in items]),
                            column_config=tabla.cfg(None, {
                                # v604 · más ancho: el título se cortaba donde se distingue
                                # (sin fijar: más ancho que el móvil, taparía las demás)

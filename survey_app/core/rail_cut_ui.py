@@ -11,6 +11,7 @@ from core.rail_cut import (extract_lf, compute_case1, compute_case2,
 from core.tool_pdf import tool_pdf
 from core.tool_save_ui import render_guardar
 from core import tool_save_ui
+from core import ascensores
 from core import plan_store
 from core import plan_ui
 from core import estado_vivo
@@ -248,12 +249,18 @@ def render_rail_cut_tab():
             # entera en 0) y estrena la tabla editable (v542: si no, Streamlit reaplica lo
             # tecleado en la tabla anterior sobre la nueva forma).
             _prev = [medida(x) for x in (list(base["L (mm)"]) if base is not None else [])]
+            # ⚠️ v771 · HER-01: por el NOMBRE del ascensor. «Lift 1A · Lift 1B» → «Lift 1B · Lift 1A» dejaba las L en su fila:
+            # el corte de 1A salía −600 en vez de +700, con ese nombre en el PDF y sin avisar
+            _hubo = bool(_prev)
+            _prev, st.session_state["_rc_L_confirmar"] = ascensores.por_ascensor(
+                [str(x) for x in base["Elevador"]] if base is not None and "Elevador" in base else [], _prev, _filas_n)
             # v534 · El rótulo de cada fila salía en español («Elevador 1») en una pantalla
             # en inglés. Es solo lo que se LEE: la columna sigue llamándose igual.
             base = pd.DataFrame({"Elevador": _filas_n,
-                                 "L (mm)": (_prev + [0.0] * n)[:n]})
-            if _prev:
+                                 "L (mm)": _prev})
+            if _hubo:
                 estado_vivo.tabla_nueva("rc")
+        _pide = plan_ui.sin_confirmar("_rc_L_confirmar", "rc_L_ok")
         L_edit = st.data_editor(base, width="stretch", hide_index=True,
                                 num_rows="fixed", disabled=["Elevador"],
                                 # v540 · Clave con generación: al cambiar de obra, tabla nueva.
@@ -275,6 +282,8 @@ def render_rail_cut_tab():
                 _faltan.append(t("LFKK and LFGK (from the drawing, or by hand)"))
             if A <= 0:
                 _faltan.append(t("how many 2500 and 5000 mm rails are installed (A = 0)"))
+            if _pide:
+                _faltan.append(t("confirm that each value is on its lift (above the table)"))
             _sin_l = [i for i, x in enumerate(L_list) if x <= 0]
             if _sin_l and _lifts:               # v753 · con los nombres del plano: «L for Lift 1B.2»
                 _faltan.append(t("L for {x}", x=", ".join(_filas_n[i] for i in _sin_l)))
@@ -303,7 +312,7 @@ def render_rail_cut_tab():
             # ⚠️ v593 · Lo de abajo es del ÚLTIMO cálculo: si un dato cambió, se dice — y no se
             # descarga ni se guarda. Y sus cifras y el PDF llevan LFKK/LFGK DEL CÁLCULO (antes
             # los de ahora: «LFKK 1150» junto a unos cortes hechos con 0, visto en producción).
-            _vig = _e.get("firma") == _ahora
+            _vig = _e.get("firma") == _ahora and list(_e.get("nombres") or []) == list(_lifts)      # v771 · y los mismos ascensores
             if not _vig:
                 _aviso_viejo()
             _lk, _lg = _e.get("lfkk", lfkk), _e.get("lfgk", lfgk)
@@ -381,19 +390,21 @@ def render_rail_cut_tab():
         rieles = ["RZ", "RO", "RF", "RB"]
         base = st.session_state.get("rc_in_df")
         cols_expected = ["Riel"] + [f"Elevador {i+1}" for i in range(n)]
-        if base is None or list(base.columns) != cols_expected:
+        _nom_in = list(st.session_state.get("_rc_in_nombres") or []) if base is not None else []
+        if base is None or list(base.columns) != cols_expected or (_nom_in and _nom_in != _filas_n):
             # ⚠️ v593 · Las columnas que ya había CONSERVAN lo tecleado (antes, todo a 0).
             # ⚠️ v730 · B17 de Codex: nacen VACÍAS («», en texto: ver `_celda`), no en 0: «RZ 0» sin teclear calculaba
             # un corte como si se hubiera medido. Lo conservado guarda también el vacío.
-            _prev = ({c: list(base[c]) for c in base.columns if c != "Riel"}
-                     if base is not None else {})
-            base = pd.DataFrame({"Riel": rieles,
-                                 **{f"Elevador {i+1}": [""] * 4 for i in range(n)}})
-            for _c, _v in _prev.items():
-                if _c in base.columns:
-                    base[_c] = [_celda(x) for x in _v]
-            if _prev:
+            _prev = [[_celda(x) for x in base[c]] for c in base.columns if c != "Riel"] if base is not None else []
+            _hubo = bool(_prev)
+            # ⚠️ v771 · HER-01: cada columna, con el NOMBRE de su ascensor (la clave de la columna es su puesto)
+            _prev, st.session_state["_rc_in_confirmar"] = ascensores.por_ascensor(
+                _nom_in, _prev, _filas_n, vacio=[""] * 4, medido=lambda v: any(str(x).strip() for x in v))
+            base = pd.DataFrame({"Riel": rieles, **{f"Elevador {i+1}": _prev[i] for i in range(n)}})
+            if _hubo:
                 estado_vivo.tabla_nueva("rc")
+        st.session_state["_rc_in_nombres"] = list(_filas_n)
+        _pide = plan_ui.sin_confirmar("_rc_in_confirmar", "rc_in_ok")
         # v534 · «Elevador N» es la CLAVE de la columna (se lee de vuelta al calcular y
         # vive en la sesión): se le cambia la etiqueta, no el nombre (v450).
         in_edit = st.data_editor(base, width="stretch", hide_index=True,
@@ -422,6 +433,8 @@ def render_rail_cut_tab():
             _faltan = []
             if lfkk <= 0 or lfgk <= 0:
                 _faltan.append(t("LFKK and LFGK (from the drawing, or by hand)"))
+            if _pide:
+                _faltan.append(t("confirm that each value is on its lift (above the table)"))
             _R4 = ("RZ", "RO", "RF", "RB")
             _sin = [[k for k in _R4 if _lect(r[k]) is None] for r in rows]
             # v593 sigue: las CUATRO en 0 tampoco son una medida (las cuatro juntas justo en el FFL no pasa)
@@ -456,7 +469,7 @@ def render_rail_cut_tab():
         _e = st.session_state.get("rc_res")
         if _e and _e.get("caso") == 2:
             res = _e["res"]
-            _vig = _e.get("firma") == _ahora
+            _vig = _e.get("firma") == _ahora and list(_e.get("nombres") or []) == list(_lifts)      # v771 · y los mismos ascensores
             if not _vig:
                 _aviso_viejo()
             _lk, _lg = _e.get("lfkk", lfkk), _e.get("lfgk", lfgk)

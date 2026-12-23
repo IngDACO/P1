@@ -11,6 +11,7 @@ from datetime import timedelta
 import pandas as pd
 import streamlit as st
 
+from core import edicion
 from core import flash
 from core import busqueda
 
@@ -1053,7 +1054,9 @@ def _archivos_section(pid: str):
             # ⚠️ v592 · `single-cell`: con `single-row` tocar el nombre solo ENMARCABA la celda
             # y no salía nada (visto en producción); había que dar con la casilla de la izquierda.
             on_select="rerun", selection_mode="single-cell",
-            key=f"arch_tbl_{pid}_{st.session_state.get(f'_arch_gen_{pid}', 0)}",
+            # v771 · PRA-17: con las filas que se ven (y su revisión); al filtrar, la 2 pasaba a ser otra
+            key=edicion.de_filas(f"arch_tbl_{pid}_{st.session_state.get(f'_arch_gen_{pid}', 0)}",
+                                 [f"{e.get('did')}|{e.get('nombre')}|{e.get('rev', '')}" for e in resto]),
             column_config=tabla.cfg())
         st.caption(t(":material/touch_app: Tap a row to download or reopen that file."))
         try:
@@ -2300,12 +2303,14 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
             "Fin": _ddmm(p.get("EndDateEst")),
             "Ppto": _ppto,
         })
+    # v771 · PRA-17: con las obras que se ven. Tocar Hurstville y buscar «ryde» dejaba «Open → / Invoice» sobre Ryde 2
+    _clave_t = edicion.de_filas("cart_tbl", [p.get("ID", "") for p in proys])
     _ev = st.dataframe(
         pd.DataFrame(_rows), hide_index=True, width="stretch",
         # ⚠️ v598 · `single-cell`, como Files en v592: con `single-row` un toque en el NOMBRE solo
         # enmarcaba la celda y la tira de acciones salía únicamente marcando la casilla (visto en
         # producción, con «Tap a row and choose what to do with it» debajo).
-        on_select="rerun", selection_mode="single-cell", key="cart_tbl",
+        on_select="rerun", selection_mode="single-cell", key=_clave_t,
         column_config=tabla.cfg(None, {
             "Progress": st.column_config.ProgressColumn(
                 t("Progress"), min_value=0, max_value=100, format="%d%%", width=78),
@@ -2387,7 +2392,7 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
                if _spf > 0 else t(":material/check: nothing left to invoice")))
         if _cs[1].button(t("Open →"), key="cartlist_open", width="stretch"):
             st.session_state["_admin_open_proj"] = _spid
-            st.session_state.pop("cart_tbl", None)   # limpia la selección → no re-abre al volver
+            st.session_state.pop(_clave_t, None)   # limpia la selección → no re-abre al volver
             st.rerun()
         if _con_fac and _cs[2].button(
                 t(":material/receipt_long: Invoice"), key="cartlist_fac", type="primary",
@@ -2395,7 +2400,7 @@ def _cartera_lista(proys, alarmas, delays, aheads, costos, pendientes=None,
                 help=f"New invoice with this project and its client already chosen · "
                      f"outstanding {_Tb.dinero(_spf, 0)}"):
             _ir_a_facturar(_spid, grupo)
-            st.session_state.pop("cart_tbl", None)
+            st.session_state.pop(_clave_t, None)
             st.rerun()
 
 
@@ -2887,15 +2892,29 @@ def _guardar_datos_obra(pid, grupo, prj, campos, ctx, cierre="", liberar=False):
     antes al cancelar o pausar). `cierre` = «Cancelled» / «On hold» cuando viene de `_confirmar_cierre`: entonces el
     aviso a la gente lo DICE (ciclo 2: les llegó «The project details were updated.») y, con `liberar`, se les quita
     del tablero desde hoy. Acaba en `st.rerun()`."""
-    nombre, asignados, actuales = ctx["nombre"], list(ctx["asignados"]), list(ctx["actuales"])
+    # ⚠️ v771 · PRA-05: las altas y bajas que hizo ESTA persona, sobre la cuadrilla de AHORA (la pregunta de cancelar puede
+    # confirmarse horas después)
+    def _difs(suyo, antes):
+        return [x for x in suyo if x not in antes], [x for x in antes if x not in suyo]
+    nombre = ctx["nombre"]
+    _mas, _menos = _difs(ctx["asignados"], ctx["actuales"])
+    actuales = [x.strip() for x in str(prj.get("FieldAssigned", "")).split(";") if x.strip()]
+    asignados = [x for x in actuales if x not in _menos] + [x for x in _mas if x not in actuales]
+    _sobre = {"FieldAssigned": P.altas_bajas(_mas, _menos)} if _mas or _menos else {}
+    _cm, _cq = _difs(ctx.get("certs") or [], ctx.get("certs0") or [])
+    if _cm or _cq:
+        _sobre["RequiredCerts"] = P.altas_bajas(_cm, _cq)
+    if not campos and not _sobre:                     # v771 · sin nada cambiado no hay aviso a la cuadrilla
+        flash.info(t("No changes to save."))
+        st.rerun()
     # ⚠️ v703 · H14 del ciclo 7: al REANUDAR una obra en pausa (o cancelada) solo salía «Changes saved.», y a la
     # cuadrilla —a la que se le dijo «You are off it until it restarts»— le llegaba «The project details were updated.»
     _parada = ("On hold", "Cancelled")
     _reanuda = bool(not cierre and str(prj.get("ManualStatus", "") or "") in _parada
-                    and str(campos.get("ManualStatus", "") or "") not in _parada)
+                    and str(campos.get("ManualStatus", prj.get("ManualStatus", "")) or "") not in _parada)
     # ⚠️ v742 · si no se guarda, se dice y NADA más: decía «Changes saved.» y avisaba a la cuadrilla de un cambio que
     # la hoja no tenía.
-    _okg, _msgg = P.update_project(pid, campos)
+    _okg, _msgg = P.update_project(pid, campos, **({"sobre": _sobre} if _sobre else {}))
     if not _okg:
         flash.error(t("The changes were NOT saved: {e}", e=_msgg))
         st.rerun()
@@ -3913,18 +3932,22 @@ def _detalle_proyecto(pid: str, grupo: str = None):
         _campos_disp = _field_users(grupo)
         _actuales = [x.strip() for x in str(prj.get("FieldAssigned", "")).split(";")
                      if x.strip()]
-        _opts = sorted(set(_campos_disp) | set(_actuales))
+        # ⚠️ v771 · PRA-05: la caja sigue a lo guardado mientras no se toque, y tocada lleva las altas y bajas de ESTA persona
+        # sobre la cuadrilla de ahora. Se quedaba con la de cuando se abrió la ficha, y cambiar solo el presupuesto sacaba de la
+        # obra (y del tablero) a quien otra persona acababa de asignar.
+        _opts = sorted(set(_campos_disp) | set(_actuales) | set(st.session_state.get(f"asig_{pid}") or []))
+        edicion.seguir(f"asig_{pid}", _actuales, edicion.mezclar_lista)
         # v559 · por su NOMBRE (salían los logins); se guarda el login, como siempre.
         _nm_asig = _etq_us(_opts)
-        asignados = st.multiselect(t(":material/engineering: Crew"), _opts,
-                                   default=_actuales, key=f"asig_{pid}",
+        asignados = st.multiselect(t(":material/engineering: Crew"), _opts, key=f"asig_{pid}",
                                    format_func=lambda u: _nm_asig.get(u, u),
                                    select_all=False)            # v564 · avisaría a todos
         _certs_act = [x.strip() for x in str(prj.get("RequiredCerts", "")).split(";")
                       if x.strip()]
+        _ocerts = list(credentials.CATALOGO) + [x for x in _certs_act if x not in credentials.CATALOGO]
+        edicion.seguir(f"certs_{pid}", _certs_act, edicion.mezclar_lista, _ocerts)
         _ecerts = st.multiselect(
-            t(":material/badge: Certificates the project requires"), credentials.CATALOGO,
-            default=_certs_act,
+            t(":material/badge: Certificates the project requires"), _ocerts,
             key=f"certs_{pid}",
             help=t("When staff are assigned, anyone who does not meet them is flagged."))
         # ⚠️ v559 · Estos dos van FUERA del formulario (los avisos de debajo tienen que
@@ -3980,18 +4003,22 @@ def _detalle_proyecto(pid: str, grupo: str = None):
             _cur_name = next((n for n in _cli_names if _C._norm(n) == _C._norm(_cur_txt)), "")
         _cidx = (_opts_cli.index(_cur_name) if _cur_name
                  else (_opts_cli.index(_CLI_OTRO) if _cur_txt else 0))
-        _ecli_sel = st.selectbox(t(":material/contacts: Client"), _opts_cli, index=_cidx,
+        edicion.seguir(f"ed_clisel_{pid}", _opts_cli[_cidx], opciones=_opts_cli)          # v771 · PRA-05
+        _ecli_sel = st.selectbox(t(":material/contacts: Client"), _opts_cli,
                                  key=f"ed_clisel_{pid}",
                                  help=t("Choose a client from Contacts or type a new one."))
         _ecli_new = ""
         if _ecli_sel == _CLI_OTRO:
-            _ecli_new = st.text_input(t("New client's name"),
-                                      value=(_cur_txt if not _cur_name else ""),
-                                      key=f"ed_clinew_{pid}")
+            edicion.seguir(f"ed_clinew_{pid}", _cur_txt if not _cur_name else "")
+            _ecli_new = st.text_input(t("New client's name"), key=f"ed_clinew_{pid}")
 
         # ── Editar datos ──
         # v670 · cancelar o pausar, pendiente de confirmar (H18): la pregunta va encima del formulario
         _cierre_pend = st.session_state.get(f"_prj_cierre_{pid}")
+        # v771 · PRA-05: la pregunta se queda puesta; si mientras tanto otra persona cambió el estado, ya no vale
+        if _cierre_pend and _cierre_pend.get("est0", "") != str(prj.get("ManualStatus", "") or ""):
+            st.session_state.pop(f"_prj_cierre_{pid}", None)
+            _cierre_pend = None
         if _cierre_pend:
             _confirmar_cierre(pid, grupo, prj, _cierre_pend)
         _reanudada = st.session_state.get(f"_prj_reanudada_{pid}")
@@ -4070,9 +4097,10 @@ def _detalle_proyecto(pid: str, grupo: str = None):
             _cmp_ed = _field_users(grupo)
             # v697 · H2: la cuadrilla primero y los demás marcados (como al crear)
             _cmp_ed = [u for u in _cmp_ed if u in (asignados or [])] + [u for u in _cmp_ed if u not in (asignados or [])]
+            _ing0 = [u for u in P.head_installers(prj) if u in _cmp_ed]
             ing = e1.multiselect(
                 t("Head installer/s"), _cmp_ed,
-                default=[u for u in P.head_installers(prj) if u in _cmp_ed],
+                default=_ing0,
                 format_func=lambda u: _etq_us(_cmp_ed).get(u, u) + ("" if (not asignados or u in asignados)
                                                                     else "  · " + t("not in the crew")),
                 select_all=False,
@@ -4143,7 +4171,10 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                         _ecli_id = next((str(c.get("ID", "")) for c in _cli_fichas
                                          if str(c.get("Name", "")) == _ecli_sel), "")
                     elif _ecli_sel == _CLI_OTRO:
-                        cliente, _ecli_id = _ecli_new.strip(), ""
+                        # v771 · sin tocarlo conserva SU ficha: una archivada no sale en la lista, y guardar cualquier otra cosa le
+                        # borraba el enlace
+                        cliente = _ecli_new.strip()
+                        _ecli_id = _cur_cid if cliente == _cur_txt else ""
                     else:
                         cliente, _ecli_id = "", ""
                     _campos = {   # todo en UNA escritura (batch) → sin rate limit
@@ -4151,7 +4182,6 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                         "Type": ("" if tipo == _TIPO_VACIO else tipo),
                         "Location": ubic, "Model": modelo,
                         "HeadInstallers": ";".join(ing), "StartDate": f_ini, "EndDateEst": f_fin,
-                        "FieldAssigned": ";".join(asignados),
                         # ⚠️ v672 · sin grupo, el peso guardado se queda como está: la caja enseña 1.0 cuando vale 0 (para
                         # que un grupo no promedie a 0) y al guardar escribía 1.0 sin que nadie lo tocara (H30: el rastro
                         # apuntaba «WeightInGrouping: 0 → 1.0» al cancelar una obra)
@@ -4167,17 +4197,24 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                         "Instructions": instr, "InductionLinks": ind, "Budget": presup,
                         "Lat": "" if _plat is None else _plat,
                         "Lng": "" if _plng is None else _plng,
-                        "RequiredCerts": ";".join(_ecerts),
                     }
                     if _con_ns and int(ns_ed) != _ns_ini:          # v730 · B1: solo si se cambió
                         _campos["NS"] = str(int(ns_ed))
+                    # ⚠️ v771 · PRA-05: se escribe SOLO lo que cambió (eran ~20 columnas siempre, con lo que otra persona
+                    # hubiera tocado mientras). Lo que la pantalla enseña distinto sin que nadie lo cambie, no cuenta: una fecha
+                    # guardada en otro formato, un encargado que ya no está en la lista.
+                    _campos = edicion.cambiado(
+                        dict(prj, StartDate=_iso(_a_fecha(prj.get("StartDate"))), EndDateEst=_iso(_a_fecha(prj.get("EndDateEst"))),
+                             HeadInstallers=";".join(ing) if set(ing) == set(_ing0) else prj.get("HeadInstallers", "")), _campos)
                     _ctx = {"nombre": nombre, "cliente": cliente, "ubic": ubic, "f_ini": f_ini, "f_fin": f_fin,
-                            "ind": ind, "asignados": list(asignados), "actuales": list(actuales)}
+                            "ind": ind, "asignados": list(asignados), "actuales": list(actuales),
+                            "certs": list(_ecerts), "certs0": list(_certs_act)}
                     # ⚠️ v670 · CANCELAR o PAUSAR se confirma con la lista de lo que queda abierto (ciclo 2, H18:
                     # «Changes saved.» y nada más, con factura por cobrar, certificación, retención y gente en el
                     # tablero de hoy). Se guarda lo del formulario y se pregunta arriba (`_confirmar_cierre`).
                     if est_man in ("Cancelled", "On hold") and est_man != str(prj.get("ManualStatus", "") or ""):
-                        st.session_state[f"_prj_cierre_{pid}"] = {"campos": _campos, "ctx": _ctx, "est": est_man}
+                        st.session_state[f"_prj_cierre_{pid}"] = {"campos": _campos, "ctx": _ctx, "est": est_man,
+                                                                  "est0": str(prj.get("ManualStatus", "") or "")}
                         st.session_state["_cierre_bajar"] = True
                         st.rerun()
                     _guardar_datos_obra(pid, grupo, prj, _campos, _ctx)
@@ -4232,9 +4269,11 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                 "Peso": P._num(a.get("Weight")),
                 "Avance %": P._num(a.get("Progress")),
             } for a in acts])
-            _edited = st.data_editor(
-                _adf, width="stretch", hide_index=True, num_rows="fixed",
-                key=f"acted_{pid}", disabled=["Avance %"],
+            # ⚠️ v771 · PRA-03: tras guardar un cambio de orden, Streamlit volvía a poner lo tecleado encima, por número de fila:
+            # enseñaba el orden de antes y el siguiente «Save» lo deshacía
+            _tb = edicion.tabla(
+                _adf, f"acted_{pid}", [a.get("Order") for a in acts], width="stretch", hide_index=True,
+                disabled=["Avance %"],
                 column_config=tabla.cfg(None, {
                     "Orden": st.column_config.NumberColumn(t("Order"), min_value=1, step=1,
                                                            help=t("Change the number to reorder")),
@@ -4268,27 +4307,40 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                     st.warning(t("«After» points to activities that no longer exist: {l}",
                                  l=", ".join(_faltan)))
             if st.button(t(":material/save: Save activity table"), key=f"savetbl_{pid}"):
-                edits = []
-                for i, a in enumerate(acts):
-                    r = _edited.iloc[i]
-                    # ⚠️ Las claves son las del CUADRO («Peso», «Orden»), no las etiquetas
-                    # que se ven («Weight», «Order»): leer por la etiqueta es un KeyError
-                    # que tumbaba el guardado entero (v471, el mismo fallo en Costos).
-                    edits.append({"orden0": a.get("Order"),
-                                  "Name": str(r["Actividad"]).strip(),
-                                  "DurationDays": int(r["Días"]),
-                                  "Weight": float(r["Peso"]),
-                                  "Order": int(r["Orden"]),
-                                  "Predecessors": str(r["Detras"] or "").strip(),
-                                  # v502: de vuelta a LOGIN. Una etiqueta que no
-                                  # reconozcamos no se inventa: vuelve vacía.
-                                  "Owner": _login_de.get(
-                                      str(r["Responsable"] or "").strip(), "")})
-                ok, msg = P.save_activities(pid, edits)
-                (flash.exito if ok else st.error)(msg)
-                if ok:
-                    _aviso_cambio("The schedule's activity table was updated.")
+                # ⚠️ Las claves son las del CUADRO («Peso», «Orden»), no las etiquetas que se ven («Weight», «Order»): leer por la
+                # etiqueta es un KeyError que tumbaba el guardado entero (v471, el mismo fallo en Costos).
+                _A = {"Actividad": ("Name", lambda v: str(v).strip()), "Días": ("DurationDays", int), "Peso": ("Weight", float),
+                      "Orden": ("Order", int), "Detras": ("Predecessors", lambda v: str(v or "").strip()),
+                      # v502: de vuelta a LOGIN. Una etiqueta que no reconozcamos no se inventa: vuelve vacía.
+                      "Responsable": ("Owner", lambda v: _login_de.get(str(v or "").strip(), ""))}
+                edits, _vacias = [], []
+                for _oid, _antes, _c in _tb.por_fila():
+                    # v771 · viajan TODAS las filas (el orden se remapea con el plan entero) y de cada una solo lo que se tocó
+                    _e = {"orden0": _oid, "Name0": str(_antes["Actividad"])}
+                    for _col, _v in _c.items():
+                        if _col in ("Actividad", "Días", "Peso", "Orden") and (_v is None or not str(_v).strip()):
+                            _vacias.append(str(_antes["Actividad"]))          # PRA-13: vaciarla reventaba o guardaba «nan»
+                        else:
+                            _e[_A[_col][0]] = _A[_col][1](_v)
+                    edits.append(_e)
+                if _vacias:
+                    st.error(t("The name, days, weight and order cannot be empty. Fill them in: {l}. Nothing was saved.",
+                               l=", ".join(dict.fromkeys(_vacias))))
+                elif not any(len(e) > 2 for e in edits):
+                    flash.info(t("No changes to save."))
                     st.rerun()
+                else:
+                    ok, msg = P.save_activities(pid, edits)
+                    if ok or msg == P.texto_cambio():
+                        _tb.soltar()                                          # otra tabla: con lo guardado y nada tecleado
+                    if ok:
+                        flash.exito(msg)
+                        _aviso_cambio("The schedule's activity table was updated.")
+                        st.rerun()
+                    if msg == P.texto_cambio():
+                        flash.error(msg)
+                        st.rerun()
+                    st.error(msg)
 
             # ── v501: congelar el plan ACORDADO ──────────────────
             # ⚠️ Va AQUÍ, donde se ajusta el plan, y con un botón (decisión del usuario):
@@ -4690,7 +4742,8 @@ def _dashboard_agrupacion(ag, grupo):
 def _miembros_editor(ags_proys, todos, key, pesos_actuales=None):
     """Tabla para elegir QUÉ proyectos componen una agrupación y con qué peso.
 
-    Devuelve ({pid: peso} de los marcados, [los que tienen un peso que no vale]). Peso por defecto **1** (todos
+    Devuelve ({pid: peso} de los marcados, [los que tienen un peso que no vale], {pid: peso} de los que ENSEÑABA al nacer:
+    v771 · con ellos sabe `set_grouping_members` qué cambió esta persona). Peso por defecto **1** (todos
     cuentan igual): antes había que ponerlo a mano en cada proyecto y, si quedaba en 0,
     el avance de la agrupación daba 0 aunque los elevadores fueran al 100%.
     ⚠️ v767 · D1: un peso menor que `P.PESO_MIN` en una fila que la persona CAMBIÓ (o en una alta) se dice; antes
@@ -4711,10 +4764,9 @@ def _miembros_editor(ags_proys, todos, key, pesos_actuales=None):
         })
     if not filas:
         st.caption(t("There are no projects in this company yet."))
-        return {}, []
-    ed = st.data_editor(
-        pd.DataFrame(filas), hide_index=True, width="stretch",
-        num_rows="fixed", key=key,
+        return {}, [], {}
+    _tb = edicion.tabla(
+        pd.DataFrame(filas), key, [str(p.get("ID", "")) for p in todos], hide_index=True, width="stretch",
         disabled=["Project", "Avance %", "Already in another"],
         # ⚠️ v563 · las cabeceras de una tabla NO interpretan `:material/…:` (salía el
         # código literal) y «In the grouping» se cortaba en «In the grou…».
@@ -4726,15 +4778,16 @@ def _miembros_editor(ags_proys, todos, key, pesos_actuales=None):
             "Already in another": st.column_config.TextColumn(
                 t("Already in another group"), help=t("Ticking it here MOVES it to this group.")),
         }))
-    out, malos = {}, []
-    for _, r in ed.iterrows():
+    out, malos, antes = {}, [], {}
+    for i, (pid, b, _c) in enumerate(_tb.por_fila()):
+        r = _tb.ed.iloc[i]
+        if bool(b["In the grouping"]):
+            antes[pid] = float(b["Weight"])
         if bool(r["In the grouping"]):
-            pid = str(r["Project"]).rsplit("(", 1)[-1].rstrip(")")
             out[pid] = P._num(r["Weight"], -1.0)
-            if P.problema_peso(out[pid]) and (pid not in pesos_actuales
-                                              or abs(out[pid] - P._num(pesos_actuales[pid])) > 1e-9):
+            if P.problema_peso(out[pid]) and (pid not in antes or abs(out[pid] - antes[pid]) > 1e-9):
                 malos.append(str(r["Project"]))
-    return out, malos
+    return out, malos, antes
 
 
 def _aviso_pesos(malos) -> str:
@@ -4851,7 +4904,9 @@ def _panel_agrupaciones(grupo: str):
             _falta = [p for p in P.list_projects(grupo=grupo, incluir_archivados=True)
                       if str(p.get("ID")) in _act
                       and str(p.get("ID")) not in {str(q.get("ID")) for q in todos}]
-            _sel, _malos = _miembros_editor(nom_ags, todos + _falta, f"agmem_{_ag['ID']}", _act)
+            # ⚠️ v771 · PRB-02: `_visto` = los que enseñaba la tabla al nacer. Con los de esta pasada, un ascensor que otra persona
+            # llevó a otra agrupación volvía aquí al cambiar solo un peso (AGL04, que v767 dio por cerrado)
+            _sel, _malos, _visto = _miembros_editor(nom_ags, todos + _falta, f"agmem_{_ag['ID']}", _act)
             if len(_sel) > 12:
                 st.warning(t("{n} projects: each change is a write to the sheet; it may "
                              "take a few seconds.").replace("{n}", str(len(_sel))))
@@ -4861,16 +4916,17 @@ def _panel_agrupaciones(grupo: str):
                 # tocar la hoja.
                 if _malos:
                     st.error(_aviso_pesos(_malos))           # v767 · D1
-                elif set(_sel) == set(_act) and all(abs(float(_sel[k]) - float(_act[k])) < 1e-9
-                                                    for k in _sel):
+                elif set(_sel) == set(_visto) and all(abs(float(_sel[k]) - float(_visto[k])) < 1e-9
+                                                      for k in _sel):
                     flash.info(t("No changes to save."))
                     st.rerun()
                 else:
                     # ⚠️ v767 · Codex AGL04: con lo que se VIO (`antes`): solo se escribe lo que se cambió aquí
                     with st.spinner(t("Saving…")):
-                        ok, msg = P.set_grouping_members(_ag["ID"], _sel, grupo, antes=_act)
+                        ok, msg = P.set_grouping_members(_ag["ID"], _sel, grupo, antes=_visto)
                     (flash.exito if ok else st.error)(msg)
                     if ok:
+                        edicion.soltar(f"agmem_{_ag['ID']}")
                         st.rerun()
         with st.expander(t(":material/delete: Delete group"), key=f"exp_agr_del_{_ag['ID']}"):
             st.caption(t("The projects are not deleted; they are only ungrouped."))
@@ -4906,7 +4962,7 @@ def _panel_agrupaciones(grupo: str):
         _sf = f"_{_ng}" if _ng else ""
         nom = st.text_input(t("Group name"), key=f"nueva_agr_nom{_sf}")
         des = st.text_input(t("Description (optional)"), key=f"nueva_agr_des{_sf}")
-        _nuevos, _malos_n = _miembros_editor(nom_ags, todos, f"agmem_nueva{_sf}")
+        _nuevos, _malos_n, _ = _miembros_editor(nom_ags, todos, f"agmem_nueva{_sf}")
         if st.button(t("Create group"), key="nueva_agr_btn", width="stretch"):
             if not nom.strip():
                 st.error(t("The name is required."))
@@ -5060,9 +5116,9 @@ def _field_activities(pid):
         "Fin real": str(a.get("ActualEndDate", "")) or "—",
         "Nota": str(a.get("Note", "")),
     } for a in acts])
-    _ed = st.data_editor(
-        _df, hide_index=True, width="stretch", num_rows="fixed",
-        key=f"fldacts_{pid}",
+    # ⚠️ v771 · PRB-02: Ana guardaba 50 %, la oficina lo subía a 80 % y, al apuntar Ana 10 % en OTRA, el 50 volvía
+    _tb = edicion.tabla(
+        _df, f"fldacts_{pid}", [a.get("Order") for a in acts], hide_index=True, width="stretch",
         disabled=["N", "Actividad", "Inicio real", "Fin real"],
         column_config=tabla.cfg(None, {
             "Avance %": st.column_config.NumberColumn(min_value=0, max_value=100, step=5,
@@ -5072,21 +5128,22 @@ def _field_activities(pid):
     st.caption(t("The dates record themselves: **start** when it goes above 0, **end** when it reaches 100."))
     if st.button(t(":material/save: Save progress"), key=f"fldsave_{pid}", width="stretch"):
         cambios, _vacias = [], []
-        for i, a in enumerate(acts):
-            r = _ed.iloc[i]
+        for _oid, _antes, _c in _tb.por_fila():
             # ⚠️ La columna del cuadro es «Nota»; leerla por su ETIQUETA («Note») es un
             # KeyError que tumba el guardado del campo entero (v499, mismo fallo que v471).
-            _av, _nt = r["Avance %"], r["Nota"]
-            # ⚠️ Una celda BORRADA vuelve como NaN: `int(NaN)` reventaba el guardado
-            #    ENTERO (se perdía toda la edición, no solo esa fila) y `str(NaN)`
-            #    guardaba el texto "nan" como nota del campo.
-            if pd.isna(_av):
-                _vacias.append(str(a.get("Name", "")))
-                continue                    # vaciar no es poner 0: se deja como estaba
-            nav = int(P._num(_av))
-            nnota = "" if pd.isna(_nt) else str(_nt)
-            if nav != int(P._num(a.get("Progress"))) or nnota != str(a.get("Note", "")):
-                cambios.append({"orden": a.get("Order"), "avance": nav, "nota": nnota})
+            # ⚠️ Una celda BORRADA llega como `None`: vaciar no es poner 0, se deja como estaba (y se dice).
+            if "Avance %" in _c and _c["Avance %"] is None:
+                _vacias.append(str(_antes["Actividad"]))
+                continue
+            if not _c:
+                continue
+            _x = {"orden": _oid, "nombre": str(_antes["Actividad"]),
+                  "avance": int(P._num(_c.get("Avance %", _antes["Avance %"])))}
+            if "Avance %" not in _c:                    # solo la nota: el avance, el de AHORA (otra persona pudo subirlo)
+                _x["avance"] = next((P._num(a.get("Progress")) for a in acts if str(a.get("Order")) == _oid), _x["avance"])
+            if "Nota" in _c:
+                _x["nota"] = str(_c["Nota"] or "")
+            cambios.append(_x)
         _msg_vac = ("You left the progress blank on: **" + "**, **".join(_vacias)
                     + "**. Those are left as they were — type a number (0-100) if you meant to change them.") if _vacias else ""
         if not cambios:
@@ -5102,9 +5159,14 @@ def _field_activities(pid):
             #    fallaba se quedaba en la cola y salía un clic tarde (barrido de verif_v570).
             ok, msg = P.save_field_progress(pid, cambios)
             if ok:
+                _tb.soltar()
                 if _msg_vac:
                     flash.aviso(_msg_vac)
                 flash.exito(msg)
+                st.rerun()
+            elif msg == P.texto_cambio():
+                _tb.soltar()
+                flash.error(msg)
                 st.rerun()
             else:
                 st.error(msg)
@@ -5795,8 +5857,9 @@ def _editor_ganancia_hora(pid, _items, _gh, _T):
     # columna OCULTA (`Usuario`: None en el column_config) y es la que se lee al guardar.
     # Leer el nombre para guardar sería indexar por algo que puede repetirse (v306).
     _nm = _etq_us([str(x.get("usuario", "")) for x in _items])
-    _gen = st.session_state.get(f"_gh_gen_{pid}", 0)          # v757 · ver la clave de la tabla
-    _ed = st.data_editor(
+    # ⚠️ v771 · PRB-02: la tabla va por COSTE. Guardado el $10/h de Ana, si Ben sumaba horas y pasaba delante, el siguiente
+    # «Save» se lo ponía a Ben. Cada ganancia, de su persona; y solo las que se tocan.
+    _tb = edicion.tabla(
             pd.DataFrame([{
                 "Usuario": str(x.get("usuario", "")),
                 "Persona": _nm.get(str(x.get("usuario", "")), str(x.get("usuario", ""))),
@@ -5808,9 +5871,7 @@ def _editor_ganancia_hora(pid, _items, _gh, _T):
                 "Ganas": round(P._num(x.get("horas"))
                                * P._num(_gh.get(str(x.get("usuario", "")), 0)), 2),
             } for x in _items]),
-            # ⚠️ v757 · la clave lleva GENERACIÓN: «Use their trade prices» guarda otras ganancias y la tabla con la misma
-            # clave seguiría enseñando lo tecleado antes (trampa 31: un data_editor se vacía con OTRA clave)
-            hide_index=True, width="stretch", key=f"gh_ed_{pid}_{_gen}",
+            f"gh_ed_{pid}", [str(x.get("usuario", "")) for x in _items], hide_index=True, width="stretch",
             # ⚠️ Solo se teclea la GANANCIA. Precio/h y «Ganas» son consecuencia y van
             # bloqueados, igual que en la cotización (v355).
             disabled=["Usuario", "Persona", "Horas", "Costo/h", "Precio/h", "Ganas"],
@@ -5826,8 +5887,7 @@ def _editor_ganancia_hora(pid, _items, _gh, _T):
                 "Ganas": st.column_config.NumberColumn(t("You make"), format="$%,.2f",
                                                        help=t("Hours × profit/h."))}))
 
-    _nuevo = {str(_ed.iloc[i]["Usuario"]): P._num(_ed.iloc[i]["Ganancia/h"])
-              for i in range(len(_ed)) if P._num(_ed.iloc[i]["Ganancia/h"]) > 0}
+    _ed = _tb.ed
     # ⚠️ La clave de la fila es "Horas" (v360). v468 renombro ESTA LECTURA a
     # "Hours" y no la clave, asi que `_ed.iloc[i]["Hours"]` lanzaba KeyError y el
     # bloque reventaba en cuanto alguien tuviera horas fichadas en la obra. Llevaba
@@ -5842,9 +5902,14 @@ def _editor_ganancia_hora(pid, _items, _gh, _T):
     _c1, _c2 = st.columns([2, 1])
     if _c1.button(t(":material/save: Save profits"), key=f"gh_save_{pid}",
                   type="primary", width="stretch"):
-        ok, msg = P.set_ganancia_hora(pid, _nuevo)
+        _cam = {u: P._num(c["Ganancia/h"]) for u, c in _tb.cambios().items() if "Ganancia/h" in c}
+        if not _cam:
+            flash.info(t("No changes to save."))
+            st.rerun()
+        ok, msg = P.cambiar_ganancia_hora(pid, _cam)
         (flash.exito if ok else st.error)(msg)
         if ok:
+            _tb.soltar()
             st.rerun()
     # ⚠️ La vuelta atrás ya NO es «volver al %» —ese modelo se eliminó—: es dejar la
     # obra SIN ganancia por hora, o sea valiendo su costo, que es lo que la app avisa.
@@ -5855,6 +5920,7 @@ def _editor_ganancia_hora(pid, _items, _gh, _T):
         ok, msg = P.set_ganancia_hora(pid, {})
         (flash.exito if ok else st.error)(msg)
         if ok:
+            _tb.soltar()                 # v771 · la hoja quedaba vacía y la tabla seguía con los $10: otro «Save» los reponía
             st.rerun()
 
 
@@ -5896,12 +5962,10 @@ def _por_oficio(pid, _items, _gh, _nm, _T):
                           disabled=_igual,
                           help=t("Sets each person's profit/h so that their price/h is the sell price of their trade. "
                                  "Whoever has no trade keeps what they have.")):
-        _nuevo = {str(k): P._num(v) for k, v in (_gh or {}).items() if P._num(v) > 0}
-        _nuevo.update({u: g for u, (g, _v, _n) in _usa.items()})
-        ok, msg = P.set_ganancia_hora(pid, _nuevo)
+        ok, msg = P.cambiar_ganancia_hora(pid, {u: g for u, (g, _v, _n) in _usa.items()})
         (flash.exito if ok else st.error)(msg)
         if ok:
-            st.session_state[f"_gh_gen_{pid}"] = st.session_state.get(f"_gh_gen_{pid}", 0) + 1
+            edicion.soltar(f"gh_ed_{pid}")
             st.rerun()
 
 
@@ -6307,11 +6371,13 @@ def render_expenses(pid, grupo, can_delete=False, key_prefix="ex",
         # escrito y se vacía solo al guardar, con otra generación de claves (trampa 31).
         # Con la generación 0 las claves son las de siempre.
         _rg = st.session_state.get(f"_rec_gen_{key_prefix}_{pid}", 0)
-        _sf = f"_{_rg}" if _rg else ""
+        # v771 · PRB-13: con la obra en las claves. Un recibo a medias en una obra ($240, faltaba la foto) aparecía escrito en la
+        # siguiente que se abriera, y se guardaba en ella.
+        _sf = f"_{pid}" + (f"_{_rg}" if _rg else "")
         # ⚠️ v617 · SIN Enter: visto en producción, un Enter en el importe GUARDÓ el recibo a medias
         # (sin proveedor ni foto); el «Ir» del teclado del móvil hace lo mismo. Barrido a toda la app:
         # todo formulario de 2 campos o más (`verif_v617`); los de UNO conservan el Enter.
-        with st.form(f"{key_prefix}_add_{pid}{_sf}", clear_on_submit=False, enter_to_submit=False):
+        with st.form(f"{key_prefix}_add{_sf}", clear_on_submit=False, enter_to_submit=False):
             c1, c2 = st.columns(2)
             cat = c1.selectbox(t("Category"), E.CATEGORIAS, key=f"{key_prefix}_cat{_sf}")
             val = c2.number_input(t("Total value of the receipt"), min_value=0.0, step=1.0,
@@ -6969,7 +7035,7 @@ def _pnl_por_proyecto(grupo: str, T):
         # ⚠️ v567 · «single-cell»: con «single-row» la fila solo se elegía con su casilla y
         # tocar la celda solo la enmarcaba (visto en producción). Con celda, un toque en
         # cualquier sitio de la fila la abre (medido en una mini-app 1.64: `cells=[(0, col)]`).
-        selection_mode="single-cell", key=f"pnl_prj_tbl_{_gen}",
+        selection_mode="single-cell", key=edicion.de_filas(f"pnl_prj_tbl_{_gen}", [r["id"] for r in rows]),
         column_config=tabla.cfg(None, {
             "Proyecto":  st.column_config.TextColumn(t("Project"), pinned=True),
             "Resultado": st.column_config.NumberColumn(t("Result"), format="dollar"),
@@ -7169,7 +7235,7 @@ def render_group_profitability(grupo: str):
                 "Invoiced":   r["facturado"],
                 "To invoice": r["por_facturar"],
             } for r in _orden]), width="stretch", hide_index=True, on_select="rerun",
-                selection_mode="single-cell", key=f"rent_tbl_{_gen}",
+                selection_mode="single-cell", key=edicion.de_filas(f"rent_tbl_{_gen}", [r["id"] for r in _orden]),
                 column_config=tabla.cfg(None, {
                     "Proyecto":   st.column_config.TextColumn(t("Project"), pinned=True),
                     "Cost":       st.column_config.NumberColumn(t("Cost"), format="dollar"),
@@ -7692,7 +7758,7 @@ def render_group_expenses(grupo: str):
                              else "—"),
                 "Avance %": _pct_tabla(f["avance"]),        # v731 · la columna pinta «%.0f%%»: nunca «0» con algo hecho
             } for f in con_pres]), hide_index=True, width="stretch", on_select="rerun",
-                selection_mode="single-cell", key=f"ge_tbl_{_gen}",
+                selection_mode="single-cell", key=edicion.de_filas(f"ge_tbl_{_gen}", [f["id"] for f in con_pres]),
                 column_config=tabla.cfg(None, {
                     "Proyecto":     st.column_config.TextColumn(t("Project"), pinned=True),
                     "Status":       st.column_config.TextColumn(t("Status")),
@@ -7725,7 +7791,7 @@ def render_group_expenses(grupo: str):
             **({"Jobs": f.get("trabajos", 0.0)} if _hay_trab else {}),       # v727 · sus trabajos
             "Total cost": f["total"],
         } for f in sin_pres]), hide_index=True, width="stretch", on_select="rerun",
-            selection_mode="single-cell", key=f"ge_sin_{_gen2}",
+            selection_mode="single-cell", key=edicion.de_filas(f"ge_sin_{_gen2}", [f["id"] for f in sin_pres]),
             column_config=tabla.cfg(None, {
                 "Proyecto":   st.column_config.TextColumn(t("Project"), pinned=True),
                 "Purchases":  st.column_config.NumberColumn(t("Purchases"), format="$%,.2f"),
@@ -7805,8 +7871,9 @@ def jornadas_largas_section(grupo: str):
                    "people out until they are fixed. Put the real end:", n=len(_lg), h=f"{timeclock.JORNADA_MAX_H:g}"))
         _abierta = st.session_state.get("_gh_fix")
         # v743 · se cortaba en 10 sin manera de arreglar el resto (la familia de A8): «Show all (n)»
-        for i, j in enumerate(_lg if st.session_state.get("_gh_largas_todas") else _lg[:10]):
+        for j in (_lg if st.session_state.get("_gh_largas_todas") else _lg[:10]):
             _id = f"{j['cuenta'] or j['usuario']}|{j['entrada']}"
+            i = edicion.clave(_id)                # v771 · la hora puesta es de ESTA jornada: arreglada una, la siguiente la heredaba
             c1, c2 = st.columns([4, 1])
             c1.markdown(f"**{maps.literal_md(j['nombre'])}** · {_fdh(j['entrada'])} → {_fdh(j['salida'])} · "
                         f"**{j['horas']:.2f} h**")
@@ -8116,7 +8183,8 @@ def render_group_hours(grupo: str):
         _hev = st.dataframe(
             pd.DataFrame(filas), width="stretch", hide_index=True,
             # v577 · un toque abre la ficha (antes: casilla + un botón aparte, sin `t()`)
-            on_select="rerun", selection_mode="single-cell", key=f"gh_tbl_{_gen}",
+            on_select="rerun", selection_mode="single-cell",
+            key=edicion.de_filas(f"gh_tbl_{_gen}", [d["usuario"] for d in datos]),
             column_config=tabla.cfg(None, _cc))
         _ord_rot = {"general": t("Workday"), "sin_asignar": t("Unallocated"),
                     "costo": t("Labour charged to projects and jobs"), "interno": t("On overhead")}.get(_campo)
@@ -8199,7 +8267,7 @@ def render_group_hours(grupo: str):
             _pev = st.dataframe(pd.DataFrame([{
                 "Proyecto": _rot(k), "Share": round(100 * h / _tot), "Horas": round(h, 1)}
                 for k, h in _fp]), width="stretch", hide_index=True,
-                on_select="rerun", selection_mode="single-cell", key=f"gh_ptbl_{_pg}",
+                on_select="rerun", selection_mode="single-cell", key=edicion.de_filas(f"gh_ptbl_{_pg}", [k for k, _h in _fp]),
                 column_config=tabla.cfg(None, {
                     "Proyecto": st.column_config.TextColumn(t("Project"), pinned=True),
                     "Share": st.column_config.ProgressColumn(t("Share of the hours"), min_value=0,
@@ -8236,7 +8304,8 @@ def render_group_hours(grupo: str):
         if _mat:
             _mg = st.session_state.get("_gh_mtbl_gen", 0)
             _mev = st.dataframe(pd.DataFrame(_mat), width="stretch", hide_index=True,
-                                on_select="rerun", selection_mode="single-cell", key=f"gh_mtbl_{_mg}",
+                                on_select="rerun", selection_mode="single-cell",
+                                key=edicion.de_filas(f"gh_mtbl_{_mg}", [d["usuario"] for d in _filas_m]),
                                 column_config=tabla.cfg(None, {
                                     "Persona": st.column_config.TextColumn(t("Person"), pinned=True,
                                                                            width=_w_pers),
@@ -8626,10 +8695,11 @@ def _editar_localizacion(pid, grupo, prj):
     _actuales = _loc_personas(prj)
     # Fuera del form: para avisar en vivo de contacto/credenciales al asignar (v149).
     # ⚠️ v564 · por su NOMBRE y sin «Select all» (asignaría y avisaría a todo el campo)
-    _opc = sorted(set(campos) | set(_actuales))
+    _opc = sorted(set(campos) | set(_actuales) | set(st.session_state.get(f"eloc_asg_{pid}") or []))
     _nm_opc = _etq_us(_opc)
+    edicion.seguir(f"eloc_asg_{pid}", _actuales, edicion.mezclar_lista)              # v771 · PRA-05, como en una obra
     _asg = st.multiselect(t(":material/engineering: Who normally works here"),
-                          _opc, default=_actuales, key=f"eloc_asg_{pid}",
+                          _opc, key=f"eloc_asg_{pid}",
                           format_func=lambda u: _nm_opc.get(u, u), select_all=False)
     _nuevos = [u for u in _asg if u not in _actuales]
     if _nuevos:
@@ -8651,21 +8721,21 @@ def _editar_localizacion(pid, grupo, prj):
              or str(prj.get("Location", "") or ""))
 
     with st.form(f"eloc_form_{pid}", enter_to_submit=False):
-        nom = st.text_input(t("Name *"), value=str(prj.get("Name", "")),
-                            key=f"eloc_nom_{pid}")
+        edicion.seguir(f"eloc_nom_{pid}", str(prj.get("Name", "")))
+        nom = st.text_input(t("Name *"), key=f"eloc_nom_{pid}")
         c1, c2 = st.columns(2)
         _tp = str(prj.get("Type", "")) or P.TIPOS_INTERNOS[0]
         # ⚠️ La pertenencia se pregunta con `es_interno`, la definición ÚNICA, no
         # comparando contra la lista aquí — el guardián de v422 lo exige, y con razón:
         # así solo hay un sitio donde cambiar qué cuenta como interno.
-        tipo = c1.selectbox(t("Type *"), P.TIPOS_INTERNOS,
-                            index=P.TIPOS_INTERNOS.index(_tp) if P.es_interno(_tp) else 0,
-                            key=f"eloc_tipo_{pid}", format_func=_etq)
+        edicion.seguir(f"eloc_tipo_{pid}", _tp if P.es_interno(_tp) else P.TIPOS_INTERNOS[0], opciones=P.TIPOS_INTERNOS)
+        tipo = c1.selectbox(t("Type *"), P.TIPOS_INTERNOS, key=f"eloc_tipo_{pid}", format_func=_etq)
         # ⚠️ De LISTA como todo lo demás. Aquí NO se filtra por «campo»: una oficina
         # o un almacén los suele llevar alguien de administración.
         _us_loc = _usuarios_de(grupo)
+        _resp0 = [u for u in P.head_installers(prj) if u in _us_loc]
+        edicion.seguir(f"eloc_resp_{pid}", _resp0, edicion.mezclar_lista, _us_loc)
         resp = c2.multiselect(t("Person in charge"), _us_loc,
-                              default=[u for u in P.head_installers(prj) if u in _us_loc],
                               format_func=lambda u: _etq_us(_us_loc).get(u, u),
                               key=f"eloc_resp_{pid}", select_all=False)
         # ⚠️ «Cerrada» es el estado propio de una localización (v422): no tiene avance,
@@ -8675,32 +8745,37 @@ def _editar_localizacion(pid, grupo, prj):
         _opts, _est_i = ui.opciones_con_actual(_opts, _est_act)    # v487: se conserva
         # v564 · la ayuda dice lo que pasa DE VERDAD (antes prometía que la archivada
         # desaparecía de la lista, y no desaparecía)
+        edicion.seguir(f"eloc_est_{pid}", _opts[_est_i], opciones=_opts)
         est = st.selectbox(t("Status"), _opts,
-                           index=_est_i,
                            format_func=lambda v: {"": t("Open"),
                                                   P.INTERNO_CERRADA: t("Closed"),
                                                   P.ARCHIVADO: t("Archived")}.get(v, v),
                            key=f"eloc_est_{pid}",
                            help=t("Closed = no longer used, but it stays in the list with its history. Archived = it leaves the list; «Show archived» brings it back."))
-        instr = st.text_area(t(":material/push_pin: Instructions / notes"),
-                             value=str(prj.get("Instructions", "")),
-                             key=f"eloc_ins_{pid}")
+        edicion.seguir(f"eloc_ins_{pid}", str(prj.get("Instructions", "")))
+        instr = st.text_area(t(":material/push_pin: Instructions / notes"), key=f"eloc_ins_{pid}")
         _guardar = st.form_submit_button(t(":material/save: Save"), type="primary",
                                          width="stretch")
     if _guardar:
         if not nom.strip():
             st.error(t("The name is required."))
             return
-        _ok, _msg = P.update_project(pid, {
-            "Name": nom.strip(), "Type": tipo,
-            "HeadInstallers": ";".join(resp), "Instructions": instr,
-            "FieldAssigned": ";".join(_asg),
-            "ManualStatus": est,
-            "Status": P.derive_estado(0, est, tipo),
-            "Location": _ubic,
-            "Lat": "" if _plat is None else _plat,
-            "Lng": "" if _plng is None else _plng,
-        })
+        _bajas = [u for u in _actuales if u not in _asg]
+        _camb = edicion.cambiado(                                       # v771 · solo lo que cambió
+            dict(prj, HeadInstallers=";".join(resp) if set(resp) == set(_resp0) else prj.get("HeadInstallers", "")), {
+                "Name": nom.strip(), "Type": tipo,
+                "HeadInstallers": ";".join(resp), "Instructions": instr,
+                "ManualStatus": est,
+                "Status": P.derive_estado(0, est, tipo),
+                "Location": _ubic,
+                "Lat": "" if _plat is None else _plat,
+                "Lng": "" if _plng is None else _plng,
+            })
+        if not _camb and not _nuevos and not _bajas:
+            flash.info(t("No changes to save."))
+            st.rerun()
+        _ok, _msg = P.update_project(pid, _camb, **({"sobre": {"FieldAssigned": P.altas_bajas(_nuevos, _bajas)}}
+                                                    if _nuevos or _bajas else {}))
         if not _ok:
             st.error(_msg)
             return

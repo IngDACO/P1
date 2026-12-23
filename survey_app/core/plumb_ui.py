@@ -8,6 +8,7 @@ from core.i18n import t, d
 import pandas as pd
 
 from core.plumb import compute_plumb, plumb_table_doc, plumb_svg, plumb_iso_svg, plumb_detail_svg, plumb_card_svg, cierre_cuadra
+from core import ascensores
 from core import plan_store
 from core import plan_ui
 from core import estado_vivo
@@ -125,16 +126,7 @@ def bsr_por_ascensor(nombres_antes, bsr_antes, nombres) -> tuple:
     0. Si ninguno se puede emparejar y había algo medido (los nombres cambiaron del todo: «Lift 1» → «Lift 1B.1»), se
     quedan por posición y `confirmar` = True: la pantalla lo pide antes de calcular. Sin nombres antes (la tabla nueva,
     o el BSR del Survey), por posición sin preguntar: no hay nada que emparejar."""
-    nombres = list(nombres or [])
-    antes = [medida(x) for x in (bsr_antes or [])]
-    n = len(nombres)
-    if not nombres_antes:
-        return (antes + [0.0] * n)[:n], False
-    por_nombre = {str(k): v for k, v in zip(nombres_antes, antes)}
-    if any(str(x) in por_nombre for x in nombres):
-        return [float(por_nombre.get(str(x), 0.0)) for x in nombres], False
-    _medido = any(antes)
-    return (antes + [0.0] * n)[:n], bool(_medido)
+    return ascensores.por_ascensor(nombres_antes, [medida(x) for x in (bsr_antes or [])], nombres)      # v771 · compartida
 
 
 def _rail_a_mano(plano, pid) -> bool:
@@ -353,7 +345,7 @@ def render_plumb_tab():
     # ⚠️ v592 · Lo de abajo es del ÚLTIMO cálculo: si un dato cambió después, se dice — y no
     # se descarga ni se guarda (se mezclarían las entradas nuevas con los resultados viejos:
     # visto en producción, plantilla 350 en pantalla y RW de la de 300).
-    _vigente = data.get("firma") == _ahora
+    _vigente = data.get("firma") == _ahora and _nom_calc == list(_lifts)      # v771 · y los mismos ascensores
     if not _vigente:
         st.warning(t(":material/warning: You changed data since the last calculation. What is "
                      "below belongs to the previous one — press **Calculate plumb lines** to "
@@ -362,13 +354,14 @@ def render_plumb_tab():
     def _et(i) -> str:
         """El ascensor del CÁLCULO («Lift 3 of 3»): la obra ya puede llamarse «… — Lift 1». v753 · con el nombre
         del plano si lo da («Lift 1B.2 (2 of 2)»)."""
-        if i - 1 < len(_nom_calc):
-            return t("{x} ({i} of {n})", x=_nom_calc[i - 1], i=i, n=n) if n > 1 else _nom_calc[i - 1]
+        if _nom_calc:                    # v771 · también el que el plano no nombra: su rótulo es el de la tabla
+            _x = plan_ui.nombre_ascensor(_nom_calc, i - 1)
+            return t("{x} ({i} of {n})", x=_x, i=i, n=n) if n > 1 else _x
         return t("Lift {i} of {n}", i=i, n=n) if n > 1 else t("Lift {i}", i=i)
 
     def _nombre(i) -> str:
         """v592 · El cajetín: «Bondi Junction Tower — Lift 1 · lift 3 of 3» (decía «… Lift 1 · Lift 3»)."""
-        suf = (_nom_calc[i - 1] if i - 1 < len(_nom_calc)                     # v753 · el nombre del plano
+        suf = (plan_ui.nombre_ascensor(_nom_calc, i - 1, d) if _nom_calc      # v753 · el nombre del plano
                else (d("lift {i} of {n}", i=i, n=n) if n > 1 else ""))
         return " · ".join(x for x in (_pr_base, suf) if x) or d("Lift {i}", i=i)
 

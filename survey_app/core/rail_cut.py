@@ -18,7 +18,7 @@ CASO 2 — el riel a cortar es el ÚLTIMO instalado (el de más arriba):
 """
 
 from core.i18n import d as _d
-from core import texto_svg
+from core import ascensores, texto_svg
 from core.num import cota                  # v762 · A4
 import logging
 import re
@@ -107,8 +107,7 @@ def _m1(v) -> str:
 def _rotulo_ascensor(nombres, i: int, ancho: float) -> str:
     """v753 · #36/#40: el rótulo del ascensor `i` bajo sus barras: el nombre del plano («Lift 1B.2», escapado: es
     texto del PDF) o «Lift N», a 8.5 en negrita y, si no cabe en `ancho`, más pequeño (`texto_svg.ajustado`)."""
-    nombres = list(nombres or [])
-    txt = nombres[i] if 0 <= i < len(nombres) else _d("Lift {n}", n=i + 1)
+    txt = ascensores.rotulo(nombres, i, _d)                  # v771 · la regla, en un sitio
     fs, txt = texto_svg.ajustado(txt, ancho, 8.5, True)
     return f'font-size="{fs:g}" fill="#1f2937" font-weight="bold">{txt}'
 
