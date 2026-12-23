@@ -1081,20 +1081,22 @@ def _form(g, key=""):
 def _det(pid, grupo=None):
     from core import projects as P
     st.caption("DETALLE " + str((P.get_project(pid) or {}).get("Name")))
-_a, _b = PU._nuevo_proyecto_form, PU._detalle_proyecto
+_a, _b, _c = PU._nuevo_proyecto_form, PU._detalle_proyecto, PU._delays
 PU._nuevo_proyecto_form, PU._detalle_proyecto = _form, _det
+PU._delays = lambda ps: {str(p["ID"]): 12.0 for p in ps} if timeclock.sheet_id_para("Projects") == %r else {}
 try:
     PU.render_owner_projects()
 finally:
-    PU._nuevo_proyecto_form, PU._detalle_proyecto = _a, _b
+    PU._nuevo_proyecto_form, PU._detalle_proyecto, PU._delays = _a, _b, _c
 '''
-_at = AppTest.from_string(_OWN, default_timeout=120)
+_at = AppTest.from_string(_OWN % LB, default_timeout=120)
 _at.session_state["own_np_grupo"] = "empB"
 _at.session_state["ownerproj_sel"] = "empB · PRJ-0001 · Hospital de B"
 _at.run()
 _tx = _textos(_at)
 chk("crear una obra para B abre el formulario en el libro de B", not _at.exception and "FORM " + LB in _tx, (_at.exception, _tx[-300:]))
 chk("elegir «empB · PRJ-0001» abre la de B, no la de A", "DETALLE Hospital de B" in _tx, _tx[-300:])
+chk("⚠️ PRB-10 · los retrasos se calculan en el libro de CADA empresa (al propietario ninguna obra le salía con retraso)", "1 behind schedule" in _tx, _tx[:400])
 _html = " ".join(str(m.value) for m in _at.markdown)
 _tA, _tB = _html.find("Torre de A"), _html.find("Hospital de B")
 _corte = _html[min(_tA, _tB):max(_tA, _tB)] if min(_tA, _tB) >= 0 else ""

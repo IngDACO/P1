@@ -219,6 +219,8 @@ ROTURAS = [
     ('⚠️ ACC-04 · «Open project» sin la empresa de la fila', PU,
      [('        with tenant.como_grupo(idmap[sel].get("Group", "")):\n',
        '        if True:\n')]),
+    ('⚠️ PRB-10 · al propietario ninguna obra le sale con retraso', PU,
+     [('"delays": _delays(_ps), ', '"delays": {}, ')]),
     ('ACC-04 · la cartera del propietario mezcla empresas', PU,
      [('        with tenant.como_grupo(_ge):\n            _datos_emp[_ge]',
        '        if True:\n            _datos_emp[_ge]')]),

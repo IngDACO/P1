@@ -206,6 +206,8 @@ ROTURAS = [
     ('WHA-20 · sin huellas', YM,
      [('pip install -q --require-hashes --only-binary :all: -r .github/requisitos_manana.txt',
        'pip install -q -r survey_app/requirements.txt')]),
+    ('⚠️ v783 · el trabajo de la mañana, sin validez para YAML', YM,
+     [('        run: |\n          pip install -q --require-hashes', '        run: pip install -q --require-hashes')]),
     ('⚠️ IAS-02 · las imágenes se pintan', CA,
      [('    s = _IMAGEN.sub(lambda m: m.group(1), s)\n',
        ''),

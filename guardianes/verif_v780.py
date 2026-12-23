@@ -623,6 +623,33 @@ if os.name == "nt":
 _wf, _pg = fuente(".github/workflows/resumen_manana.yml", REPO), fuente(".github/workflows/ping.yml", REPO)
 chk("⚠️ WHA-20 · el trabajo con todos los secretos instala versiones con huella y acciones por su commit", "--require-hashes --only-binary :all: -r .github/requisitos_manana.txt" in _wf
     and len(re.findall(r"uses: actions/[\w-]+@[0-9a-f]{40}\b", _wf)) == 2 == _wf.count("uses: ") and re.search(r"(?m)^permissions: \{\}", _pg) is not None)
+
+
+def yml_malo(txt):
+    """Las líneas que YAML no admite: un valor sin comillas con «: » dentro (o acabado en «:»). GitHub rechaza el archivo ENTERO, y su trabajo deja
+    de correr sin que nadie lo note: la v780 se subió con `run: pip install … --only-binary :all: -r …`. (PyYAML no está entre las librerías.)"""
+    malas, bloque = [], None
+    for n, l in enumerate(txt.splitlines(), 1):
+        if not l.strip():
+            continue
+        sangria = len(l) - len(l.lstrip())
+        if bloque is not None and sangria > bloque:
+            continue                                   # dentro de un `|` o `>`: ahí vale todo
+        bloque = None
+        m = re.match(r"\s*(?:- )?[\w.-]+:(?:\s+(.*))?$", l)
+        if l.strip().startswith("#") or not m:
+            continue
+        v = re.sub(r"\s+#.*$", "", m.group(1) or "").strip()
+        if re.match(r"[|>][+-]?\d*$", v):
+            bloque = sangria + (2 if l.lstrip().startswith("- ") else 0)
+        elif v and v[0] not in "\"'[{" and re.search(r":(\s|$)", v):
+            malas.append((n, v))
+    return malas
+
+
+chk("⚠️ v783 · los trabajos de GitHub se pueden leer: ningún valor suelto lleva «: » (el resumen de la mañana quedó sin validez)", yml_malo(_wf) == [] == yml_malo(_pg), (yml_malo(_wf), yml_malo(_pg)))
+chk("(sonda) lo que se subió con la v780 se ve, y lo que va en bloque o entre comillas no", len(yml_malo("      - name: Install\n        run: pip install --only-binary :all: -r a.txt\n")) == 1
+    and yml_malo("run: |\n  pip install --only-binary :all: -r a.txt\nname: 'a: b'\nuses: x@1     # v5: uno\n") == [] and len(yml_malo("run: |\n  a: b\nname: c: d\n")) == 1)
 import candado_manana as CD                                                   # noqa: E402
 _rq, _cd = fuente("requirements.txt"), fuente(".github/requisitos_manana.txt", REPO)
 chk("⚠️ …y ese candado está al día con requirements.txt (si no: `py -3.12 candado_manana.py`)", CD.mal(_rq, _cd) == [], CD.mal(_rq, _cd)[:4])
