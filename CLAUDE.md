@@ -216,6 +216,9 @@ C:\Users\diego\P1\survey_app\
 │   │                       #   borra el autor o la oficina (oculta: Active=NO); no acredita avance
 │   ├── hojas.py            # lector por LOTES del libro (1 batchGet para todas las hojas, v339);
 │   │                       #   una hoja creada por OTRO proceso entra en ≤10 min (`_indice_al_dia`, v611)
+│   ├── fallos.py           # «no se pudo leer» no es «no hay» (v769): `LecturaFallida` (hija de `HojaOcupada`), `anotar` (la shell lo
+│   │                       #   dice arriba) y `tras_guardar` (lo que solo adorna algo YA guardado). Trampa 64
+│   ├── sin_cortes.py       # desde su PRIMERA escritura una pasada no se corta, y el mismo botón no se atiende dos veces (v770). Trampa 65
 │   ├── num.py              # helpers únicos: num() / parse_date() / col_letter() (v323)
 │   ├── flash.py            # mensajes que SOBREVIVEN a un st.rerun() (v365-v367). Módulo HOJA.
 │   │                       #   flash.exito/aviso/error/info() encolan; la shell y el login
@@ -779,6 +782,17 @@ Estas cinco mordieron en una sola tanda:
     ⚠️ v767 · el gemelo: en una pasada ENTERA Streamlit ya borra el estado de lo que no pintó, así que una guarda
     «solo en el cambio» es doble ahí y su rotura se escapa; es la única si la pasada del cambio se corta con un
     `st.rerun()` (un botón): por ese camino se prueba.
+
+64. ⚠️ **Una lectura que falla NO es una hoja vacía.** (v769) Un 429 se convertía en `[]`, se guardaba 120 s y quien decidía con
+    él generaba la nómina dos veces, borraba la semana del tablero o decía «All clear». → `hojas` lanza `LecturaFallida`; un
+    `except Exception` delante de una lectura la deja pasar (`except LecturaFallida: raise`), y quien solo enseña usa
+    `fallos.si_no_se_lee` (lo apunta y la shell lo dice). ⚠️ Y nada cacheado averigua POR DENTRO el libro de la empresa: el
+    primero que lo llamaba lo fijaba para todas (`timeclock._hoja_del_libro`, el libro va en la clave). Dos redes AST en verif_v769.
+
+65. ⚠️ **Streamlit corta un guardado a medias, y `except Exception` no lo ve.** (v770) Un segundo clic o un componente que se
+    monta paran la pasada en el siguiente `st.algo` o acceso a la sesión (`StopException` es `BaseException`): la fila escrita y
+    su alarma, no. → `core/sin_cortes.py` desde la primera escritura; una capa NUEVA que escriba fuera de la app (otra API)
+    llama a `sin_cortes.marcar()`. AppTest no corta pasadas: se prueba con `mundo_falso.Sesion` (ScriptRunner de verdad).
 
 **Y la regla de siempre, que volvió a aplicar:** antes de borrar el LECTOR de un mecanismo, buscar
 sus ESCRITORES y convertirlos. En v299 `_nav_pending` tenía dos vivos («Abrir proyecto» tras el
@@ -1570,13 +1584,15 @@ espalda) del catálogo; si el código no está o no se detecta → aviso + entra
 (NO el ancho); AnchoDiente se guarda como dato secundario.
 
 
-## Últimas versiones desplegadas (v768 = actual)
+## Últimas versiones desplegadas (v770 = actual)
 
 Historial COMPLETO — las secciones detalladas y el índice de las 440 versiones — en
 **`HISTORIAL.md`**. Abrilo solo para el detalle de una versión puntual; no lo cargues entero.
 
 | Ver | Cambio principal |
 |---|---|
+| v770 | Un guardado que empieza, acaba; y un segundo toque no lo repite |
+| v769 | El libro de cada empresa, y «no se pudo leer» deja de ser «no hay» |
 | v768 | Sin leer la hoja no hay ID (A16) y dos personas a la vez no se pisan (A17 + D3) |
 | v767 | Trabajos, clientes, To-do, partes y cotizaciones (A13); agrupaciones, localizaciones, inventario, Library y el expediente (A14); toda fecha de la hoja por `num.parse_date` (A15); el peso mínimo 0.1 (D1); y el redondeo de las colillas de antes de v766 |
 | v766 | Nóminas, horas y previsión (A12) y D5, la regla del 10 % en todas partes: horas EXACTAS en la obra, Horas y la nómina; un pago tardío en un día de ausencia ya pagada no paga ese día dos veces; el super y la retención al % de la colilla (guardado; solo PAYG y Superannuation); el editor de conceptos conserva lo suyo; la… |
@@ -1590,7 +1606,5 @@ Historial COMPLETO — las secciones detalladas y el índice de las 440 versione
 | v758 | La BARRA de dinero en la cabecera de cada obra (#58, maqueta D11) sin GST (M2) y sin total a costo (M3), la columna «Invoiced» de la cartera; lo visto al medir v757 (`_por_oficio` con «Group», el historial del MARCO en el Cloud) |
 | v757 | El oficio de cada persona con su precio de VENTA por hora (D7) y la IA lee la foto de la credencial (D9); lo visto al medir v756 (el adelante del navegador en el Cloud, «Clear» sin partir) |
 | v756 | La gente: desmarcar cierra la ficha (#10), la terminación del correo (#21), el nombre en la ficha (#22), «Crew» (#24), credenciales en dos niveles «Important»/«Low» (#16) y «Users» → «Workers» (D8); lo visto al medir v755 (migas alineadas, la miga de Workers a tiempo, el icono de RAIL, el atrás del navegador en el… |
-| v755 | «←» vuelve a lo que estaba ABIERTO (#42), «→» al lado (#2/D12) y las migas que se pulsan (#5); en Plumb, RAIL sale del código del riel también con el PDF subido a mano |
-| v754 | Quitar el PDF al crear la obra suelta lo leído (#8), «All 17 dimensions read» con el riel fuera del catálogo (#9), su altura escrita a mano para ESA obra (D6) con aviso al propietario, y los ascensores con nombre también con el PDF subido a mano |
 
 _(y 679 versiones anteriores en `HISTORIAL.md`)_
