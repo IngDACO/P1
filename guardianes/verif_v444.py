@@ -73,6 +73,9 @@ def sec(t_):
     print(f"\n{'─' * 70}\n{t_}\n{'─' * 70}")
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tablas_ast import es_edicion, es_tabla                       # noqa: E402
+
 UI = sorted(list((RAIZ / "core").glob("*_ui.py")) + [RAIZ / "app.py"])
 ARB = {f: ast.parse(f.read_text(encoding="utf-8")) for f in UI}
 
@@ -92,8 +95,7 @@ def _fn_de(tr, nodo):
 huerfanas, miradas = [], 0
 for f, tr in ARB.items():
     for nd in ast.walk(tr):
-        if not (isinstance(nd, ast.Call)
-                and getattr(nd.func, "attr", "") in ("dataframe", "data_editor")):
+        if not es_tabla(nd):                    # v774 · también `edicion.tabla` (tablas_ast.py)
             continue
         cc = next((k.value for k in nd.keywords if k.arg == "column_config"), None)
         # ⚠️ CADUCADO en v450 y ACTUALIZADO, no relajado: la configuración pasó a
@@ -132,6 +134,8 @@ chk(f"0 huérfanas en las {miradas} tablas con column_config", not huerfanas,
     str(huerfanas))
 chk("...y el chequeo miró algo (0 sobre 0 tablas no es un aprobado)", miradas >= 20,
     str(miradas))
+_edi = sum(1 for tr in ARB.values() for nd in ast.walk(tr) if es_edicion(nd))
+chk("...también las que pasan por `edicion.tabla` (desde v771 no las veía)", _edi >= 8, str(_edi))
 
 # ── 2 ────────────────────────────────────────────────────────────
 sec("2. El DATO no se tocó: identificadores, editores y valores")

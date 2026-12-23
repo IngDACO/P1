@@ -99,7 +99,8 @@ chk("…y la CLAVE de la tabla lleva la generación (cambia tras borrar)",
 _eg = ast.unparse(FN["_editor_ganancia_hora"])
 chk("ganancia: se GUARDA por el login (columna «Usuario»), no por el nombre",
     # v771: `edicion.tabla` recibe el login como ID de cada fila, y es lo que vuelve en `cambios()`
-    "[str(x.get('usuario', '')) for x in _items]" in _eg and "_tb.cambios()" in _eg and "['Persona']" not in _eg)
+    # (con su clave delante: la misma lista sale en más sitios, y la rotura se escapaba)
+    "f'gh_ed_{pid}', [str(x.get('usuario', '')) for x in _items]" in _eg and "_tb.cambios()" in _eg and "['Persona']" not in _eg)
 _cs = ast.unparse(FN["_costos_section"])
 # ⚠️ v581 · era la clase propia `cpx-kpis-cst` con `flex:1 1 110px`: ahora es la rejilla
 # del tema (`cpx-kpis`) con esa misma base en `--cpx-min` — a 846 px el flex seguía

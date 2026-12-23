@@ -46,6 +46,8 @@ def sec(t):
 
 
 from core import tabla  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from tablas_ast import es_edicion, es_tabla  # noqa: E402
 
 GLOBAL = set(tabla.CABECERAS)
 ESP = re.compile(r"[áéíóúñÁÉÍÓÚÑ]|^(Fecha|Estado|Tipo|Cliente|Horas|Costo|Nombre|Grupo|"
@@ -71,7 +73,7 @@ _SUPLE = {}
 
 
 def _tablas():
-    """(fichero, linea, res, filas, disabled, etiquetas_locales) de cada tabla."""
+    """(fichero, linea, res, filas, disabled, etiquetas_locales, función, llamada) de cada tabla."""
     out = []
     for f in sorted(os.listdir("core")):
         if not f.endswith("_ui.py"):
@@ -94,8 +96,7 @@ def _tablas():
                     call, res = nd.value, nd.targets[0].id
                 elif isinstance(nd, ast.Call):
                     call = nd
-                if call is None or getattr(call.func, "attr", "") not in \
-                        ("data_editor", "dataframe") or not call.args:
+                if call is None or not es_tabla(call) or not call.args:      # v774 · también `edicion.tabla`
                     continue
                 filas = _claves(call.args[0])
                 for x in ast.walk(call.args[0]):
@@ -118,7 +119,7 @@ def _tablas():
                         for x in ast.walk(kw.value):
                             if isinstance(x, ast.Name) and x.id in var:
                                 loc |= var[x.id]
-                out.append((f, call.lineno, res, filas, dis, loc, fn))
+                out.append((f, call.lineno, res, filas, dis, loc, fn, call))
     return out
 
 
@@ -128,19 +129,24 @@ sec("1. Ninguna LECTURA del resultado usa una clave que la fila no tiene")
 
 def lecturas_rotas():
     mal = []
-    for f, ln, res, filas, _d, _l, fn in _tablas():
+    for f, ln, res, filas, _d, _l, fn, _c in _tablas():
         if not res:
             continue
         # ⚠️ v499: el código real suele hacer `r = _edited.iloc[i]` y luego `r["Peso"]`.
         # La sonda solo miraba la forma directa `_edited.iloc[i]["Peso"]`, así que el
         # `KeyError` del guardado de actividades (leía «Weight» y «Order», que son las
         # ETIQUETAS) pasó por delante. Se sigue UN nivel de alias.
+        # v774 · y `edicion.tabla` devuelve la tabla en `.ed` (un nivel más: `_ed = _tb.ed`) y sus filas en `.por_fila()`.
         alias = {res}
-        for a in ast.walk(fn):
-            if isinstance(a, ast.Assign) and len(a.targets) == 1 and isinstance(a.targets[0], ast.Name):
-                txt = ast.unparse(a.value)
-                if txt.startswith(f"{res}.iloc") or txt.startswith(f"{res}.loc")                         or txt == res:
-                    alias.add(a.targets[0].id)
+        for _vuelta in range(3):
+            for a in ast.walk(fn):
+                if isinstance(a, ast.Assign) and len(a.targets) == 1 and isinstance(a.targets[0], ast.Name):
+                    txt = ast.unparse(a.value)
+                    if any(txt.startswith((f"{x}.iloc", f"{x}.loc")) or txt in (x, f"{x}.ed") for x in alias):
+                        alias.add(a.targets[0].id)
+                _it = getattr(a, "iter", None)
+                if _it is not None and ast.unparse(_it) == f"{res}.por_fila()" and isinstance(a.target, ast.Tuple):
+                    alias |= {x.id for x in a.target.elts[1:] if isinstance(x, ast.Name)}
         for sub in ast.walk(fn):
             if not (isinstance(sub, ast.Subscript)
                     and isinstance(sub.slice, ast.Constant)
@@ -168,7 +174,7 @@ sec("2. Ningun `disabled` apunta a una columna que no existe")
 
 def disabled_rotos():
     mal = []
-    for f, ln, _r_, filas, dis, _l, _fn in _tablas():
+    for f, ln, _r_, filas, dis, _l, _fn, _c in _tablas():
         h = sorted(dis - filas)
         if h:
             mal.append("%s:%d disabled=%s no existe (quedaria EDITABLE)" % (f, ln, h))
@@ -185,7 +191,7 @@ sec("3. Ninguna cabecera se pinta con su clave CRUDA en español")
 
 def cabeceras_crudas():
     mal = []
-    for f, ln, _r_, filas, _d_, loc, _fn in _tablas():
+    for f, ln, _r_, filas, _d_, loc, _fn, _c in _tablas():
         for k in sorted(filas):
             if k not in GLOBAL and k not in loc and ESP.search(k):
                 mal.append("%s:%d  %r" % (f, ln, k))
@@ -217,7 +223,12 @@ _cab_txt = _cabeceras_de(io.open("core/tabla.py", encoding="utf-8").read())
 (ok if _cab_txt and _cab_txt == GLOBAL else fallo)(
     "CABECERAS leído del texto = el del módulo (%d claves)" % len(GLOBAL),
     sorted(_cab_txt ^ GLOBAL)[:5])
+_eds = [x for x in _tablas() if es_edicion(x[7])]
+(ok if len(_eds) >= 6 else fallo)("las tablas de `edicion.tabla` se miran (%d; desde v771 no se veían)" % len(_eds))
 PRUEBAS = [
+    ("lectura (edicion.tabla)", "core/projects_ui.py", '_ed.iloc[i]["Horas"]', '_ed.iloc[i]["Hours"]', lecturas_rotas),
+    ("disabled (edicion.tabla)", "core/projects_ui.py", 'disabled=["Usuario", "Persona", "Horas", "Costo/h"',
+     'disabled=["Usuario", "Persona", "Hours", "Costo/h"', disabled_rotos),
     ("lectura", "core/quotes_ui.py", 'ed.iloc[i]["Cant."]', 'ed.iloc[i]["Qty"]',
      lecturas_rotas),
     ("disabled", "core/quotes_ui.py", 'disabled=["Concepto", "Costo"',

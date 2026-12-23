@@ -58,8 +58,9 @@ sec("1. Las CLAVES de dato siguen en español (traducirlas rompe en silencio)")
 # renombrar UNA ya no bajaba del mínimo: romper_v439 lo destapó. El mínimo va a la cuenta REAL)
 # (v717 · otra vez: la pantalla nueva de Timeclock y el menú lateral en ella suben las cuentas —«clock_in» de 7 a 10—, y
 # romper_v439 volvió a quedar ciega. A la cuenta REAL de nuevo; los cuatro mínimos, no solo el que ella rompe)
+# (v774 · «clock_in» de 10 a 11 y «proyecto» de 12 a 13: los envíos de v771 y las horas al minuto; a la cuenta REAL)
 CLAVES = {
-    "core/timeclock_ui.py": {'"usuario"': 10, '"proyecto"': 12, '"clock_in"': 10, '"tipo"': 4},
+    "core/timeclock_ui.py": {'"usuario"': 10, '"proyecto"': 13, '"clock_in"': 11, '"tipo"': 4},
     "core/prestart_ui.py":  {'"usuario"': 10, '"User"': 2, '"fecha"': 2, '"nombre"': 5},
     "core/ausencias_ui.py": {"'From'": 5, "'To'": 5, "'Type'": 3, '"User"': 1},
     "core/route_ui.py":     {'"User"': 1, '"Location"': 4},

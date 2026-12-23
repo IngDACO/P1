@@ -30,6 +30,10 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 RAIZ = Path(r"C:\Users\diego\P1\survey_app")
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tablas_ast import es_tabla                                   # noqa: E402
+
+
 def _fn_de(tr, nodo):
     for c in ast.walk(tr):
         if isinstance(c, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -43,8 +47,7 @@ malos, miradas = [], 0
 for f in sorted(list((RAIZ / "core").glob("*_ui.py")) + [RAIZ / "app.py"]):
     tr = ast.parse(f.read_text(encoding="utf-8"))
     for n in ast.walk(tr):
-        if not (isinstance(n, ast.Call)
-                and getattr(n.func, "attr", "") in ("dataframe", "data_editor")):
+        if not es_tabla(n):                     # v774 · también `edicion.tabla` (tablas_ast.py)
             continue
         cc = _cc_dict(next((k.value for k in n.keywords if k.arg == "column_config"), None))
         if cc is None:

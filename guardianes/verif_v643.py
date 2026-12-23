@@ -357,6 +357,10 @@ import tempfile                                                   # noqa: E402
 
 _G = os.path.join(os.path.dirname(RAIZ), "guardianes")
 _red = os.path.join(tempfile.gettempdir(), "verif_v643_red_%d.txt" % os.getpid())
+# ⚠️ v774 · vacío al empezar: una rotura que corta el guardián deja el suyo, y Windows vuelve a dar ese número de proceso (un rojo de la
+# tanda del 23/12 eran dos líneas de otra pasada)
+if os.path.exists(_red):
+    os.remove(_red)
 _hijo = r"""
 import json, smtplib, requests, sitecustomize as S
 def parado(f):

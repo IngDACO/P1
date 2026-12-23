@@ -61,8 +61,10 @@ _ms = [n for n in ast.walk(_a) if isinstance(n, ast.Call)
 chk(len(_ms) >= 2, f"el alta Y la edición de obra usan multiselect ({len(_ms)})")
 
 print("\n== 2. Se guardan los LOGIN, unidos por «;» ==")
-chk(_pu.count('";".join(ing)') >= 2, "los dos guardados de obra unen con «;»")
-chk(_pu.count('";".join(resp)') >= 2, "…y los dos de localización, también")
+# ⚠️ v774 · cada guardado por SU línea y no por la cuenta: desde v771 hay un uso más de cada uno (el aviso a la cuadrilla) y, con «2 o
+# más», guardar UNO solo ya no se veía (romper_v459).
+chk('ingeniero=";".join(ing)' in _pu and '"HeadInstallers": ";".join(ing)' in _pu, "los dos guardados de obra unen con «;»")
+chk('ingeniero=";".join(resp)' in _pu and '"HeadInstallers": ";".join(resp)' in _pu, "…y los dos de localización, también")
 chk("resp.strip()" not in _pu, "no queda el guardado de texto libre")
 
 print("\n== 3. Quién sale en cada lista ==")

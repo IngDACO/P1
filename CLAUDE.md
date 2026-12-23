@@ -219,6 +219,11 @@ C:\Users\diego\P1\survey_app\
 │   ├── fallos.py           # «no se pudo leer» no es «no hay» (v769): `LecturaFallida` (hija de `HojaOcupada`), `anotar` (la shell lo
 │   │                       #   dice arriba) y `tras_guardar` (lo que solo adorna algo YA guardado). Trampa 64
 │   ├── sin_cortes.py       # desde su PRIMERA escritura una pasada no se corta, y el mismo botón no se atiende dos veces (v770). Trampa 65
+│   ├── edicion.py          # cada control es de LO SUYO, no de su puesto (v771): `tabla` (TODA tabla que se guarda: nunca un
+│   │                       #   `st.data_editor` suelto), `de_filas` (la clave de una tabla que se TOCA), `seguir`. Trampa 66
+│   ├── ascensores.py       # el rótulo de cada ascensor de un hueco y lo medido en él cuando el plano los reordena (v771)
+│   ├── tarifas.py          # la tarifa por hora CON SU FECHA (v774): toda hora se valora a la de su día
+│   ├── pasada.py           # lo que se calcula UNA vez por pasada (v774): `with pasada.una():` + `memo(clave, fn)`
 │   ├── num.py              # helpers únicos: num() / parse_date() / col_letter() (v323)
 │   ├── flash.py            # mensajes que SOBREVIVEN a un st.rerun() (v365-v367). Módulo HOJA.
 │   │                       #   flash.exito/aviso/error/info() encolan; la shell y el login
@@ -793,6 +798,11 @@ Estas cinco mordieron en una sola tanda:
     monta paran la pasada en el siguiente `st.algo` o acceso a la sesión (`StopException` es `BaseException`): la fila escrita y
     su alarma, no. → `core/sin_cortes.py` desde la primera escritura; una capa NUEVA que escriba fuera de la app (otra API)
     llama a `sin_cortes.marcar()`. AppTest no corta pasadas: se prueba con `mundo_falso.Sesion` (ScriptRunner de verdad).
+
+66. ⚠️ **Lo tecleado en una tabla es de la FILA nº 2, no de quien estaba en ella.** (v771) Si la lista cambia, la edición, la
+    selección o el clic caen en otro. → la clave de un control lleva el ID de lo suyo; una tabla que se guarda, `edicion.tabla`; una
+    que se toca, `edicion.de_filas`. ⚠️ Y al mudar una llamada, buscar las REDES que la buscaban por su nombre: tres quedaron ciegas y
+    en verde (`guardianes/tablas_ast.py`).
 
 **Y la regla de siempre, que volvió a aplicar:** antes de borrar el LECTOR de un mecanismo, buscar
 sus ESCRITORES y convertirlos. En v299 `_nav_pending` tenía dos vivos («Abrir proyecto» tras el
@@ -1584,13 +1594,17 @@ espalda) del catálogo; si el código no está o no se detecta → aviso + entra
 (NO el ancho); AnchoDiente se guarda como dato secundario.
 
 
-## Últimas versiones desplegadas (v770 = actual)
+## Últimas versiones desplegadas (v774 = actual)
 
 Historial COMPLETO — las secciones detalladas y el índice de las 440 versiones — en
 **`HISTORIAL.md`**. Abrilo solo para el detalle de una versión puntual; no lo cargues entero.
 
 | Ver | Cambio principal |
 |---|---|
+| v774 | Las horas, la colilla y el coste: una vez y a la tarifa de su día |
+| v773 | Lo que se factura es lo que se debe, y Xero lo sabe |
+| v772 | El avance va a la actividad que es |
+| v771 | Cada control es de lo suyo, no de su puesto en la lista |
 | v770 | Un guardado que empieza, acaba; y un segundo toque no lo repite |
 | v769 | El libro de cada empresa, y «no se pudo leer» deja de ser «no hay» |
 | v768 | Sin leer la hoja no hay ID (A16) y dos personas a la vez no se pisan (A17 + D3) |
@@ -1602,9 +1616,5 @@ Historial COMPLETO — las secciones detalladas y el índice de las 440 versione
 | v762 | Las cotas con los decimales que tienen en las cinco herramientas (A4), un número que no es finito no pasa (A5) y lo de cada herramienta (A11): el sentido de Plumb y su ficha «DOES NOT FIT», el hidráulico de Buffers y su «(drawing)»/«(by hand)», el lector de «435.5 −5/0», Belting y Rails caso 1 |
 | v761 | Lo preparado avisa si cambió (A1), un plano o un Excel se reconoce por su CONTENIDO (A2), lo que puso el plano anterior se suelta al llegar otro (A3), el Survey no guarda ni saca PDF con el cálculo desactualizado (A8) y un RAIL de otro plano se vacía (D6) |
 | v760 | Los controles segmentados (`cpxseg_*`) en filas REPARTIDAS cuando no caben, y en el teléfono de 44 px y 8 a cada lado: las pestañas de la obra en una línea |
-| v759 | Lo visto al medir v758: las cuatro cifras de la barra de dinero sin céntimos y 2 por fila cuando no caben, y una obra a costo facturada por delante de lo trabajado dice «Invoiced ahead of the work» |
-| v758 | La BARRA de dinero en la cabecera de cada obra (#58, maqueta D11) sin GST (M2) y sin total a costo (M3), la columna «Invoiced» de la cartera; lo visto al medir v757 (`_por_oficio` con «Group», el historial del MARCO en el Cloud) |
-| v757 | El oficio de cada persona con su precio de VENTA por hora (D7) y la IA lee la foto de la credencial (D9); lo visto al medir v756 (el adelante del navegador en el Cloud, «Clear» sin partir) |
-| v756 | La gente: desmarcar cierra la ficha (#10), la terminación del correo (#21), el nombre en la ficha (#22), «Crew» (#24), credenciales en dos niveles «Important»/«Low» (#16) y «Users» → «Workers» (D8); lo visto al medir v755 (migas alineadas, la miga de Workers a tiempo, el icono de RAIL, el atrás del navegador en el… |
 
 _(y 679 versiones anteriores en `HISTORIAL.md`)_

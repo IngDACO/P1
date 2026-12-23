@@ -151,6 +151,10 @@ def _fn(n):
 _rad = [n for n in ast.walk(_fn("filtrar")) if isinstance(n, ast.Call) and ast.unparse(n.func) == "st.radio"]
 chk("⚠️ el filtro se RECUERDA (`persist_state`)",
     _rad and any(k.arg == "persist_state" and ast.unparse(k.value) == "'session'" for k in _rad[0].keywords))
+_tab = [n for n in ast.walk(ast.parse(io.open(os.path.join(RAIZ, "core", "invoices_ui.py"), encoding="utf-8").read())) if isinstance(n, ast.Call)
+        and any(k.arg == "key" and "de_filas(f'{clave}_{_gen}'" in ast.unparse(k.value) for k in n.keywords)]
+chk("⚠️ la tabla se toca por CELDAS, sin la columna de casillas (v771: `toca` pone la selección por su cuenta y no lo veía)",
+    len(_tab) == 1 and any(k.arg == "selection_mode" and ast.unparse(k.value) == "'single-cell'" for k in _tab[0].keywords), len(_tab))
 at = toca(_app(), "fac_tbl_0", 1, "Cliente")
 chk("⚠️ un toque en una CELDA abre esa factura (la 2ª de la lista: 0005)",
     at.session_state["_fac_open"] == "FAC-5" and at.session_state["_fac_tbl_gen"] == 1
