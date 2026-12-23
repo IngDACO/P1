@@ -1868,6 +1868,8 @@ def _autoagenda(grupo, pid, nuevos, quitados, fecha_ini, fecha_fin, al_flash=Fal
     try:
         if nuevos and fecha_ini and fecha_fin:
             r = R.autopoblar_proyecto(grupo, pid, nuevos, fecha_ini, fecha_fin)
+            if r.get("error"):              # ⚠️ v777 · PRA-09: con un 429 no se llenaba y no salía nada
+                raise R.SinTablero()
             if r["llenadas"]:
                 _oc = (f" · {r['ocupadas']} day(s) already taken were left alone"
                        if r["ocupadas"] else "")
@@ -1883,15 +1885,22 @@ def _autoagenda(grupo, pid, nuevos, quitados, fecha_ini, fecha_fin, al_flash=Fal
                               "auto-planned. Plan by hand in :material/calendar_month: Planning if needed."))
         elif nuevos and not fecha_fin:
             msgs.append(":material/calendar_month: The project has no **end date**, so nothing was auto-planned. Set one in :material/edit: Data, or plan by hand in :material/calendar_month: Planning.")
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning("_autoagenda %s: %s", pid, e)
+        flash.error(t("The board could not be written, so **nobody was planned** on this project: use «Plan it» in its Status tab, "
+                      "or plan by hand in Planning."))
     try:
         if quitados:
-            n = R.limpiar_proyecto(grupo, pid, quitados)
+            # ⚠️ v777 · PRA-08: desde HOY, como los demás. Sin fecha borraba también los días que esa persona YA trabajó en la obra
+            n = R.limpiar_proyecto(grupo, pid, quitados, desde=clock.today(grupo))
+            if n is None:
+                raise R.SinTablero()
             if n:
-                msgs.append(f":material/cleaning_services: Planner: {n} day(s) cleared for those unassigned.")
-    except Exception:
-        pass
+                msgs.append(f":material/cleaning_services: Planner: {n} day(s) cleared from today for those unassigned.")
+    except Exception as e:
+        logger.warning("_autoagenda %s: %s", pid, e)
+        flash.error(t("The board could not be changed: {l} is still planned on this project. Take them off in Planning → Panel.",
+                      l=", ".join(_nombres_de(quitados, grupo))))
     # v558 · `al_flash`: cuando lo que sigue es un `st.rerun()` (el alta abre la obra
     # nueva), un `st.caption` no llegaría a verse.
     for m in msgs:
@@ -2109,10 +2118,11 @@ def _field_users(grupo):
     ofrecer administradores alargaría la lista con gente que no aplica.
     ⚠️ Definición ÚNICA a propósito: había tres copias de este filtro repartidas por
     el módulo, y dos definiciones de lo mismo no fallan hoy, divergen mañana (v323).
+    ⚠️ v777 · PLA-11: solo las cuentas ACTIVAS. Quien ya está en la obra se conserva donde se edita (`sorted(set(...) | set(actuales))`).
     """
     try:
         return [u["User"] for u in auth.list_users(grupo)
-                if str(u.get("Role", "")) == "field"]
+                if str(u.get("Role", "")) == "field" and auth.activo(u)]
     except Exception:
         return []
 
@@ -3035,12 +3045,18 @@ def _guardar_datos_obra(pid, grupo, prj, campos, ctx, cierre="", liberar=False):
         try:
             from core import roster as _R
             _n = _R.limpiar_proyecto(grupo, pid, desde=clock.today(grupo))
+            if _n is None:                   # v777 · PRA-09: el aviso de abajo estaba escrito y no saltaba nunca
+                raise _R.SinTablero()
             if _n:
                 flash.info(t(":material/calendar_month: Board: {n} day(s) cleared from today.", n=_n))
         except Exception as e:
             logger.warning("_guardar_datos_obra liberar %s: %s", pid, e)
             flash.aviso(t("The board could not be cleared: do it in Planning."))
-    _autoagenda(grupo, pid, [] if cierre else nuevos, _quitados, ctx["f_ini"], ctx["f_fin"], al_flash=True)
+    # ⚠️ v777 · PRA-16: una obra que YA estaba parada no se planifica: pausar es justo lo que vació el tablero (v670)
+    _sigue_parada = not cierre and str(campos.get("ManualStatus", prj.get("ManualStatus", "")) or "") in (*_parada, P.ARCHIVADO)
+    if nuevos and _sigue_parada:
+        flash.info(t(":material/pause_circle: The project is stopped, so nobody was put on the board. Plan them when it restarts."))
+    _autoagenda(grupo, pid, [] if cierre or _sigue_parada else nuevos, _quitados, ctx["f_ini"], ctx["f_fin"], al_flash=True)
     st.rerun()
 
 
@@ -3246,6 +3262,9 @@ def _liberar_tablero_obra(grupo, pid) -> None:
     n = _RO.limpiar_proyecto(grupo, pid, desde=_man)
     # v677 · con el NOMBRE de la obra, como el Radar (decía «PRJ-0039: 40 day(s) freed…»)
     _nom = str((P.get_project(pid) or {}).get("Name", "") or "").strip()
+    if n is None:                            # v777 · PRA-09
+        flash.error(t("The board could not be changed just now: {p} is still on it. Try again.", p=_nom or pid))
+        return
     flash.exito(t("{p}: {n} day(s) freed on the board from {f}.", p=f"{_nom} ({pid})" if _nom else pid, n=n,
                   f=_fmt_fecha(_man.isoformat())))
 
@@ -4144,11 +4163,16 @@ def _detalle_proyecto(pid: str, grupo: str = None):
             _cmp_ed = _field_users(grupo)
             # v697 · H2: la cuadrilla primero y los demás marcados (como al crear)
             _cmp_ed = [u for u in _cmp_ed if u in (asignados or [])] + [u for u in _cmp_ed if u not in (asignados or [])]
-            _ing0 = [u for u in P.head_installers(prj) if u in _cmp_ed]
+            # ⚠️ v777 · PRA-15: el guardado que ya no es de campo (o ya no está activo) se conserva y se dice (v487); se borraba al
+            # cambiar cualquier otro
+            _hi_fuera = [u for u in P.head_installers(prj) if u not in _cmp_ed]
+            _cmp_ed = _hi_fuera + _cmp_ed
+            _ing0 = P.head_installers(prj)
             ing = e1.multiselect(
                 t("Head installer/s"), _cmp_ed,
                 default=_ing0,
-                format_func=lambda u: _etq_us(_cmp_ed).get(u, u) + ("" if (not asignados or u in asignados)
+                format_func=lambda u: _etq_us(_cmp_ed).get(u, u) + ("  · " + t("not a field worker now") if u in _hi_fuera else
+                                                                    "" if (not asignados or u in asignados)
                                                                     else "  · " + t("not in the crew")),
                 select_all=False,
                 help=(t("Workers of this company.") if _cmp_ed else
@@ -8869,7 +8893,8 @@ def _editar_localizacion(pid, grupo, prj):
         # ⚠️ De LISTA como todo lo demás. Aquí NO se filtra por «campo»: una oficina
         # o un almacén los suele llevar alguien de administración.
         _us_loc = _usuarios_de(grupo)
-        _resp0 = [u for u in P.head_installers(prj) if u in _us_loc]
+        _us_loc = [u for u in P.head_installers(prj) if u not in _us_loc] + list(_us_loc)      # v777 · PRA-15: el guardado se conserva
+        _resp0 = P.head_installers(prj)
         edicion.seguir(f"eloc_resp_{pid}", _resp0, edicion.mezclar_lista, _us_loc)
         resp = c2.multiselect(t("Person in charge"), _us_loc,
                               format_func=lambda u: _etq_us(_us_loc).get(u, u),

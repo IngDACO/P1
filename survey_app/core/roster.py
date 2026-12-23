@@ -341,122 +341,6 @@ def trabajos_idx(grupo) -> dict:
     return idx
 
 
-def add_trabajo(grupo, numero, nombre, color, proyecto_id="") -> tuple:
-    w = _ws_trab()
-    if w is None:
-        return False, t("Google Sheets is not configured.")
-    if not str(nombre).strip():
-        return False, t("The job name is required.")
-    from core import hojas
-    try:
-        tid = _next_id(w, "TRB")
-    except hojas.SinIDs:                    # v768 · A16: sin leer la hoja no hay ID, y nada se escribe
-        return False, hojas.aviso_sin_ids()
-    try:
-        w.append_row([tid, str(grupo), str(numero).strip(), str(nombre).strip(),
-                      str(color) or _COLOR_DEFECTO, str(proyecto_id or ""), "SI"],
-                     value_input_option="RAW")
-    except Exception as e:
-        return False, f"{t('Error saving')}: {e}"
-    _invalidate()
-    return True, tid
-
-
-def update_trabajo(tid, cambios: dict) -> tuple:
-    w = _ws_trab()
-    if w is None:
-        return False, t("Google Sheets is not configured.")
-    try:
-        from core import hojas
-        with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-            recs = w.get_all_values()
-            fila = next((i for i, r in enumerate(recs) if r and r[0] == str(tid)), None)
-            if fila is None:
-                return False, t("Job not found.")
-            col = {h: i for i, h in enumerate(TRAB_HEADERS)}
-            peticiones = []
-            for k, v in cambios.items():
-                if k in col:
-                    a1 = _a1(fila + 1, col[k] + 1)
-                    peticiones.append({"range": a1, "values": [[str(v)]]})
-            if peticiones:
-                w.batch_update(peticiones, value_input_option="RAW")
-    except Exception as e:
-        return False, f"{t('Error updating')}: {e}"
-    _invalidate()
-    return True, t("Job updated.")
-
-
-def set_activo_trabajo(tid, activo: bool) -> tuple:
-    return update_trabajo(tid, {"Active": "SI" if activo else "NO"})
-
-
-def usos_de_trabajo(grupo, tid) -> int:
-    """En cuántas celdas del roster (todas las semanas) está asignado este trabajo.
-
-    Sirve para decidir si se puede BORRAR sin dejar huérfano el histórico: el
-    tablero resuelve nombre y color por ID (`trabajos_idx`), así que borrar un
-    trabajo asignado dejaría esas celdas mostrando el ID crudo y sin color.
-    Lectura CACHEADA (`_roster_records`), no cuesta una llamada nueva.
-    """
-    tid = str(tid or "").strip()
-    if not tid:
-        return 0
-    n = 0
-    for r in _roster_records():
-        if str(r.get("Group", "")) != str(grupo):
-            continue
-        try:
-            datos = json.loads(r.get("DataJSON", "") or "{}")
-        except Exception:
-            continue
-        for d in DIAS:
-            for it in _norm_cell(datos.get(d, {}))["items"]:
-                if str(it.get("asig", "")) == tid:
-                    n += 1
-    return n
-
-
-def delete_trabajo(grupo, tid) -> tuple:
-    """Quita un trabajo del catálogo. SIEMPRE se puede (v301).
-
-    Dos caminos según si tiene historia, para que borrar nunca destruya datos:
-      · **Sin usar en ningún roster** → se borra la FILA de verdad. No hay nada que
-        conservar.
-      · **Asignado alguna vez** → se marca `Activo = ELIMINADO`: desaparece del
-        catálogo y del desplegable de asignación, pero la fila SIGUE ahí, así que
-        `trabajos_idx` continúa resolviendo su nombre y su color en las semanas
-        pasadas del tablero. Sin eso, esas celdas mostrarían `TRB-####` sin color.
-
-    (v295 lo IMPEDÍA cuando estaba en uso; el usuario pidió poder borrarlo igual
-    «sin eliminar el historial de que existió» — esto es exactamente eso.)
-    """
-    usos = usos_de_trabajo(grupo, tid)
-    if usos:
-        ok, _ = update_trabajo(tid, {"Active": ELIMINADO})
-        if not ok:
-            return False, t("Could not delete.")
-        return True, (t("Job removed from the catalogue. The history is kept: it "
-                        "still shows with its name and colour on") + f" {usos} "
-                      + (t("day already planned") if usos == 1
-                         else t("days already planned")) + ".")
-    w = _ws_trab()
-    if w is None:
-        return False, t("Google Sheets is not configured.")
-    try:
-        from core import hojas
-        with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-            recs = w.get_all_values()          # FRESCO: ruta de escritura (regla v108)
-            fila = next((i for i, r in enumerate(recs) if r and r[0] == str(tid)), None)
-            if fila is None:
-                return False, t("Job not found.")
-            w.delete_rows(fila + 1)
-    except Exception as e:
-        return False, f"{t('Error deleting')}: {e}"
-    _invalidate()
-    return True, t("Job deleted.")
-
-
 def _a1(fila, col) -> str:
     """(fila, col) 1-indexado → 'A1'. col máx 26 nos sobra (7 columnas)."""
     return f"{chr(64 + col)}{fila}"
@@ -598,7 +482,21 @@ def texto_otro_cambio() -> str:
              "the board. Make your change again.")
 
 
-def guardar_persona(grupo, lunes, usuario, dias: dict, solo=None, visto: dict = None) -> tuple:
+class SinTablero(Exception):
+    """El tablero no se pudo leer o escribir: quien llama lo dice (v777 · PRA-09)."""
+
+
+def con_estado(celda) -> bool:
+    """¿Ese día tiene OFF, Leave…? (un estado, no una obra)."""
+    return any(it["asig"] in ESTADOS for it in _norm_cell(celda)["items"])
+
+
+def es_ausencia(celda) -> bool:
+    """¿Lo puso una ausencia APROBADA? (su nota lleva el ID: «Annual leave · AUS-0010»). Ni se copia ni se pisa (v777)."""
+    return con_estado(celda) and "AUS-" in _norm_cell(celda)["nota"]
+
+
+def guardar_persona(grupo, lunes, usuario, dias: dict, solo=None, visto: dict = None, saltados: list = None) -> tuple:
     """Escribe la semana de una persona en UNA fila (1 escritura).
 
     `dias` = {'lun': {'asig','nota'}, ...}. Las celdas vacías se omiten para no
@@ -606,6 +504,8 @@ def guardar_persona(grupo, lunes, usuario, dias: dict, solo=None, visto: dict = 
     ⚠️ v769 · HOR-04: `solo` = los días que CAMBIAN; los demás se quedan como están AHORA en la hoja. Sin él se escribe la
     semana entera (copiar una semana sobre otra).
     v771 · PLA-02: `visto` = {día: celda} como la enseñaba la pantalla; si en la hoja ya es otra, no se escribe nada.
+    ⚠️ v777 · PLA-05: con `saltados` (una lista), un día que NO es el abierto y tiene un estado se queda como está y se apunta ahí:
+    «The whole week» ponía la obra encima de unas vacaciones aprobadas, sin decirlo.
     """
     if solo is None:
         return cambiar_persona(grupo, lunes, usuario, lambda _hoy: dias)
@@ -614,7 +514,11 @@ def guardar_persona(grupo, lunes, usuario, dias: dict, solo=None, visto: dict = 
         for d, c in (visto or {}).items():
             if _norm_cell(celdas.get(d)) != _norm_cell(c):
                 raise OtroCambio()
+        if saltados is not None:
+            saltados[:] = [d for d in solo if d not in (visto or {}) and con_estado(celdas.get(d))]
         for d in solo:
+            if d in (saltados or ()):
+                continue
             if d in dias:
                 celdas[d] = dias[d]
             else:
@@ -822,6 +726,8 @@ def _sin_cerradas(celdas, cerradas, tidx) -> dict:
     out = {}
     for dk, cel in (celdas or {}).items():
         c = _norm_cell(cel)
+        if es_ausencia(cel):                # v777 · PLA-06: la baja de la semana pasada no es de esta
+            continue
         items = [it for it in c["items"]
                  if not ((proyecto_de(it["asig"], tidx) or it["asig"]) in cerradas)
                  and not str(proyecto_de(it["asig"], tidx) or it["asig"]).startswith("JOB-")]
@@ -831,22 +737,50 @@ def _sin_cerradas(celdas, cerradas, tidx) -> dict:
     return out
 
 
+def _es_trabajo(asig, tidx) -> bool:
+    return str(proyecto_de(asig, tidx) or asig).startswith("JOB-")
+
+
+def mezcla_copia(origen, destino, cerradas, tidx) -> dict:
+    """La semana de una persona tras copiarle encima la anterior: lo que se copia (`_sin_cerradas`), menos los días en que ya está
+    de ausencia u OFF, y con los TRABAJOS que ya tenía puestos (van en sus días). La misma cuenta para escribir y para decir a
+    quién se le pisa algo.
+
+    ⚠️ v777 · PLA-06: la copia ponía a Ana de baja también esta semana (cancelar su ausencia no lo quitaba) y a Beto le cambiaba las
+    vacaciones APROBADAS por la obra; los trabajos ya programados se iban del tablero y seguían «Scheduled»."""
+    out = _sin_cerradas(origen, cerradas, tidx)
+    for dk, cel in (destino or {}).items():
+        c = _norm_cell(cel)
+        if con_estado(cel):
+            out[dk] = cel
+            continue
+        suyos = [it for it in c["items"] if _es_trabajo(it["asig"], tidx)]
+        if suyos:
+            nuevo = _norm_cell(out.get(dk))
+            out[dk] = {"items": [{"a": it["asig"], "i": it["ini"], "f": it["fin"]} for it in nuevo["items"] + suyos],
+                       "nota": nuevo["nota"] or c["nota"]}
+    return out
+
+
 def copiar_semana(grupo, lunes_origen, lunes_destino, cerradas=None) -> tuple:
     """Clona todas las asignaciones de una semana a otra (1 fila por persona).
     v676 · sin los días de obras CERRADAS (`cerradas`, de `projects.ids_cerradas`): copiar arrastraba una obra
-    terminada semana a semana (H4 del ciclo 3)."""
+    terminada semana a semana (H4 del ciclo 3). v777 · y sin tocar las ausencias ni los trabajos de esta (`mezcla_copia`), sobre
+    lo que hay AHORA en la hoja; a quién no se le pudo guardar, se dice."""
     datos = get_semana(grupo, lunes_origen)
     if not datos:
         return False, t("The source week is empty.")
     cerradas = set(cerradas or ())
     tidx = trabajos_idx(grupo)
-    n = 0
+    n, mal = 0, []
     for usuario, dias in datos.items():
-        dias = _sin_cerradas(dias, cerradas, tidx)       # v726 · siempre: también quita los trabajos
-        if not dias:
+        if not _sin_cerradas(dias, cerradas, tidx):       # v726 · siempre: también quita los trabajos
             continue
-        ok, _ = guardar_persona(grupo, lunes_destino, usuario, dias)
+        ok, _ = cambiar_persona(grupo, lunes_destino, usuario, lambda hoy, _d=dias: mezcla_copia(_d, hoy, cerradas, tidx))
         n += 1 if ok else 0
+        mal += [] if ok else [str(usuario)]
+    if mal:
+        return False, t("{n} person(s) copied. The week of {l} could not be saved: copy it again.", n=n, l=", ".join(mal))
     return True, f"{n} " + t("person(s) copied.")
 
 
@@ -866,22 +800,24 @@ def _a_date(x):
 _MAX_SEMANAS = 104   # tope de seguridad (~2 años) para no auto-poblar rangos absurdos
 
 
-def autopoblar_proyecto(grupo, pid, usuarios, fecha_ini, fecha_fin,
-                        solo_vacias=True) -> dict:
+def autopoblar_proyecto(grupo, pid, usuarios, fecha_ini, fecha_fin) -> dict:
     """Rellena el planificador con un PROYECTO (asig=PRJ-####) entre sus fechas, Lun–Vie,
     para los usuarios dados y SOLO en celdas vacías (no pisa OFF ni otro proyecto). v219.
 
     Eficiente: lee la hoja UNA vez y escribe en 1 `batch_update` (filas existentes) + 1
     `append_rows` (semanas nuevas), así el rango no dispara el rate limit. Devuelve
-    {llenadas, ocupadas, actualizadas, nuevas, semanas}, y `pasado` si la obra ya debía haber acabado.
+    {llenadas, ocupadas, actualizadas, nuevas, semanas}, `pasado` si la obra ya debía haber acabado, y `error` si el tablero no se
+    pudo leer o escribir (v777 · PRA-09: con un 429 devolvía ceros, igual que «no había nada que hacer», y nadie lo decía).
 
     ⚠️ v644 · Desde HOY: lo que ya pasó es historia. Asignar a alguien a una obra empezada llenaba sus
     semanas pasadas (con PRJ-0034, del 14/09 al 29/10 en un 03/11), y el tablero decía que estuvo
     planificado días en que nadie lo planificó; Compliance lo compara con lo fichado."""
     vacio = {"llenadas": 0, "ocupadas": 0, "actualizadas": 0, "nuevas": 0, "semanas": 0}
-    w = _ws_roster()
-    if w is None or not usuarios or not pid:
+    if not usuarios or not pid:
         return vacio
+    w = _ws_roster()
+    if w is None:
+        return {**vacio, "error": True}
     ini, fin = _a_date(fecha_ini), _a_date(fecha_fin)
     if not ini or not fin or fin < ini:
         return vacio
@@ -901,8 +837,9 @@ def autopoblar_proyecto(grupo, pid, usuarios, fecha_ini, fecha_fin,
     with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
             vals = w.get_all_values()
-        except Exception:
-            return vacio
+        except Exception as e:
+            logger.warning("autopoblar_proyecto: el tablero no se pudo leer: %s", e)
+            return {**vacio, "error": True}
         existentes = {}                       # (semana, usuario) -> (row_idx0, datos)
         for i, r in enumerate(vals):
             if i == 0:                        # cabecera
@@ -954,7 +891,8 @@ def autopoblar_proyecto(grupo, pid, usuarios, fecha_ini, fecha_fin,
                         if str(pid) not in cell["asigs"]:
                             ocupadas += 1     # ya tiene asignación(es): no se pisa (solo vacías)
                         continue
-                    datos[dk] = {"items": [{"a": str(pid), "i": "", "f": ""}], "nota": ""}
+                    # ⚠️ v777 · PLA-10: con SU nota («doctor 10:00»): un día que solo tenía nota la perdía
+                    datos[dk] = {"items": [{"a": str(pid), "i": "", "f": ""}], "nota": cell["nota"]}
                     llenadas += 1
                     cambiado = True
                 if not cambiado:
@@ -978,24 +916,31 @@ def autopoblar_proyecto(grupo, pid, usuarios, fecha_ini, fecha_fin,
                 w.append_rows(nuevas, value_input_option="RAW")
         except Exception as e:
             logger.warning("autopoblar_proyecto: %s", e)
-            return vacio
+            return {**vacio, "error": True}
     _invalidate()
     return {"llenadas": llenadas, "ocupadas": ocupadas,
             "actualizadas": len(updates), "nuevas": len(nuevas), "semanas": len(semanas)}
 
 
-def anadir_trabajo(grupo, jid, usuarios, fecha_ini, fecha_fin, h_ini="", h_fin="") -> dict:
+def anadir_trabajo(grupo, jid, usuarios, fecha_ini, fecha_fin, h_ini="", h_fin="", quitar_desde=None) -> dict:
     """v726 · Pone un TRABAJO en el tablero de esas personas esos días, con su franja, AÑADIÉNDOLO a lo que ya tengan
     (una entrega de 13:00 a 16:00 cabe en un día de obra: el día pasa a tener dos asignaciones, como un día doble de
     v274). Lunes a viernes, y el sábado o el domingo solo si el trabajo empieza o acaba en él. Desde HOY (v644).
-    Lee la hoja UNA vez y escribe en 1 `batch_update` + 1 `append_rows`. → {añadidas, ya, actualizadas, nuevas}."""
+    Lee la hoja UNA vez y escribe en 1 `batch_update` + 1 `append_rows`. → {añadidas, ya, actualizadas, nuevas}, y `error` si no se
+    pudo leer o escribir.
+
+    ⚠️ v777 · PLA-08: `quitar_desde` (reprogramar) quita ANTES lo que ese trabajo tuviera desde esa fecha, a quien sea, en la MISMA
+    escritura. Eran dos: se quitaban los días viejos, la segunda lectura daba un 429 y el trabajo se quedaba fuera del tablero con
+    «Job scheduled.» en pantalla."""
     vacio = {"anadidas": 0, "ya": 0, "actualizadas": 0, "nuevas": 0}
-    w = _ws_roster()
     ini, fin = _a_date(fecha_ini), _a_date(fecha_fin) or _a_date(fecha_ini)
-    if w is None or not usuarios or not jid or not ini or not fin or fin < ini:
+    if not usuarios or not jid or not ini or not fin or fin < ini:
         return vacio
+    w = _ws_roster()
+    if w is None:
+        return {**vacio, "error": True}
     _hoy = clock.today(grupo)
-    if fin < _hoy:
+    if fin < _hoy and quitar_desde is None:
         return vacio
     ini0, ini = ini, max(ini, _hoy)
     usuarios = [str(u) for u in usuarios]
@@ -1003,8 +948,9 @@ def anadir_trabajo(grupo, jid, usuarios, fecha_ini, fecha_fin, h_ini="", h_fin="
     with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
             vals = w.get_all_values()
-        except Exception:
-            return vacio
+        except Exception as e:
+            logger.warning("anadir_trabajo: el tablero no se pudo leer: %s", e)
+            return {**vacio, "error": True}
         existentes, next_n = {}, 0
         for i, r in enumerate(vals):
             if i == 0:
@@ -1030,6 +976,11 @@ def anadir_trabajo(grupo, jid, usuarios, fecha_ini, fecha_fin, h_ini="", h_fin="
             f += timedelta(days=1)
         anadidas = ya = 0
         updates, nuevas, tocadas = [], [], {}
+        if quitar_desde is not None:
+            for (sem, u), (idx0, datos) in existentes.items():
+                _sin, _tq = _sin_asignacion(datos, jid, sem, quitar_desde)
+                if _tq:
+                    tocadas[(sem, u)] = [idx0, _sin, True]
         for u in usuarios:
             for f in dias:
                 sem = lunes_de(f).isoformat()
@@ -1068,7 +1019,7 @@ def anadir_trabajo(grupo, jid, usuarios, fecha_ini, fecha_fin, h_ini="", h_fin="
                 w.append_rows(nuevas, value_input_option="RAW")
         except Exception as e:
             logger.warning("anadir_trabajo: %s", e)
-            return vacio
+            return {**vacio, "error": True}
     _invalidate()
     return {"anadidas": anadidas, "ya": ya, "actualizadas": len(updates), "nuevas": len(nuevas)}
 
@@ -1100,21 +1051,45 @@ def dias_desde(grupo, pid, desde) -> dict:
     return out
 
 
-def limpiar_proyecto(grupo, pid, usuarios=None, desde=None) -> int:
+def _sin_asignacion(datos, pid, semana, desde=None) -> tuple:
+    """(las celdas de una fila sin esa obra o trabajo, cuántos días se quitaron). Desde `desde`, si se da: el pasado se queda."""
+    out, n = dict(datos or {}), 0
+    for dk in list(out):
+        if desde is not None:
+            _f = _dia_de_fila(semana, dk)
+            if _f is None or _f < desde:
+                continue
+        c = _norm_cell(out.get(dk))
+        if str(pid) in c["asigs"]:
+            rest = [it for it in c["items"] if it["asig"] != str(pid)]
+            if rest or c["nota"].strip():
+                out[dk] = {"items": [{"a": it["asig"], "i": it["ini"], "f": it["fin"]} for it in rest], "nota": c["nota"]}
+            else:
+                out.pop(dk)
+            n += 1
+    return out, n
+
+
+def limpiar_proyecto(grupo, pid, usuarios=None, desde=None):
     """Quita del planificador TODAS las celdas asignadas a un proyecto (para cuando se
     desasigna a alguien). Si `usuarios` se da, solo esas personas. 1 `batch_update`. v219.
     v670 · con `desde` (una fecha), solo los días a partir de ella: al cancelar o pausar una obra el pasado se queda
-    como estaba planificado (H18 del ciclo 2)."""
-    w = _ws_roster()
-    if w is None or not pid:
+    como estaba planificado (H18 del ciclo 2).
+    ⚠️ v777 · PRA-09: → cuántos días quitó, o **None** si el tablero no se pudo leer o escribir. Devolvía 0: «0 day(s) freed», con su
+    tic verde, y todos seguían planificados. Quien llama lo DICE."""
+    if not pid:
         return 0
+    w = _ws_roster()
+    if w is None:
+        return None
     us = set(str(u) for u in usuarios) if usuarios else None
     from core import hojas
     with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
         try:
             vals = w.get_all_values()
-        except Exception:
-            return 0
+        except Exception as e:
+            logger.warning("limpiar_proyecto: el tablero no se pudo leer: %s", e)
+            return None
         updates, quitadas = [], 0
         for i, r in enumerate(vals):
             if i == 0:
@@ -1128,23 +1103,9 @@ def limpiar_proyecto(grupo, pid, usuarios=None, desde=None) -> int:
                 datos = json.loads(r[4] or "{}")
             except Exception:
                 continue
-            ch = False
-            for dk in list(datos.keys()):
-                if desde is not None:
-                    _f = _dia_de_fila(r[2], dk)
-                    if _f is None or _f < desde:
-                        continue
-                n = _norm_cell(datos.get(dk))
-                if str(pid) in n["asigs"]:
-                    rest = [it for it in n["items"] if it["asig"] != str(pid)]
-                    if rest or n["nota"].strip():
-                        datos[dk] = {"items": [{"a": it["asig"], "i": it["ini"], "f": it["fin"]}
-                                              for it in rest], "nota": n["nota"]}
-                    else:
-                        datos.pop(dk)
-                    ch = True
-                    quitadas += 1
-            if ch:
+            datos, _nq = _sin_asignacion(datos, pid, r[2], desde)
+            quitadas += _nq
+            if _nq:
                 updates.append({"range": _a1(i + 1, 5),
                                 "values": [[json.dumps(_compact(datos), ensure_ascii=False)]]})
         try:
@@ -1152,6 +1113,6 @@ def limpiar_proyecto(grupo, pid, usuarios=None, desde=None) -> int:
                 w.batch_update(updates, value_input_option="RAW")
         except Exception as e:
             logger.warning("limpiar_proyecto: %s", e)
-            return 0
+            return None
     _invalidate()
     return quitadas

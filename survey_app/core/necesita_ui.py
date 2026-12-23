@@ -147,8 +147,10 @@ def _hacer(acc, grupo) -> tuple:
         return True, t("Job {j} closed. Its invoice, ready to check:", j=acc["id"])
     if a == "programar":
         from core import jobs as J
-        return J.programar(acc["id"], yo, acc["desde"], acc.get("hasta", ""), acc.get("h1", ""), acc.get("h2", ""),
-                           acc.get("crew") or [])
+        _av = []
+        ok, msg = J.programar(acc["id"], yo, acc["desde"], acc.get("hasta", ""), acc.get("h1", ""), acc.get("h2", ""),
+                              acc.get("crew") or [], avisos=_av)
+        return ok, " ".join([str(msg)] + _av)                 # v777 · PLA-08
     if a == "renovar":
         return _renovar(acc, yo)
     if a == "tarea":

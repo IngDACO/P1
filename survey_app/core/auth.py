@@ -1113,6 +1113,11 @@ def set_rate(usuario: str, tarifa, desde=None) -> tuple:
     return True, f"{t('Rate for')} '{usuario}' {t('updated.')}"
 
 
+def activo(u) -> bool:
+    """¿Esa cuenta puede entrar? (la misma regla que el login)."""
+    return str((u or {}).get("Active", "SI")).strip().upper() in _ACTIVE_OK
+
+
 def etiqueta_usuarios(users) -> dict:
     """`{usuario: etiqueta}` — el Nombre, con el LOGIN detrás **solo si se repite**.
 

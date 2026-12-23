@@ -135,6 +135,15 @@ def _diferir(accion, jid, **kw) -> None:
     st.rerun()
 
 
+def _facturado(jid, grupo) -> float:
+    try:
+        from core import invoices as INV
+        return float(INV.facturado_por_proyecto(grupo).get(str(jid), 0) or 0)
+    except Exception:
+        logger.warning("jobs_ui: lo facturado de %s", jid, exc_info=True)
+        return 0.0
+
+
 def _drive_listo() -> bool:
     try:
         from core import drive_store
@@ -176,7 +185,7 @@ def _hacer_pendiente(grupo) -> None:
     if not p:
         return
     a, jid, yo = p.get("a"), p.get("jid"), _yo()
-    ok, msg = False, ""
+    ok, msg, avisos = False, "", []
     # ⚠️ la empresa, otra vez AQUÍ (trampa 55): la ficha ya la mira, pero esta es la puerta de TODAS las acciones
     if a not in ("tipo_nuevo", "sembrar"):
         _de = J.get_tipo(jid) if a == "tipo_editar" else J.get(jid)
@@ -201,8 +210,11 @@ def _hacer_pendiente(grupo) -> None:
                 _ir_a_facturar(jid, grupo)
                 msg = t("Job {j} closed. Its invoice, ready to check:", j=jid)
         elif a == "reabrir":
+            _cerrado = J.estado(J.get(jid)) == J.CERRADO
             ok, msg = J.reabrir(jid, yo)
             msg = t("Job {j} reopened: back to «In progress».", j=jid) if ok else msg
+            if ok and _cerrado and _facturado(jid, grupo) > 0:         # v777 · PLA-21
+                avisos.append(t("It already has {x} invoiced: that invoice stays as it is.", x=T.dinero_justo(_facturado(jid, grupo))))
         elif a == "pausar":
             ok, msg = J.pausar(jid, yo)
             msg = t("Job {j} on hold.", j=jid) if ok else msg
@@ -210,8 +222,9 @@ def _hacer_pendiente(grupo) -> None:
             ok, msg = J.reanudar(jid, yo)
             msg = t("Job {j} resumed.", j=jid) if ok else msg
         elif a == "cancelar":
-            ok, msg = J.cancelar(jid, yo, p.get("motivo", ""))
-            msg = t("Job {j} cancelled and taken off the board from today.", j=jid) if ok else msg
+            ok, msg = J.cancelar(jid, yo, p.get("motivo", ""), avisos=avisos)
+            msg = (t("Job {j} cancelled and taken off the board from today.", j=jid) if not avisos
+                   else t("Job {j} cancelled.", j=jid)) if ok else msg
         elif a == "archivar":
             ok, msg = J.archivar(jid, yo)
             msg = t("Job {j} archived.", j=jid) if ok else msg
@@ -220,7 +233,7 @@ def _hacer_pendiente(grupo) -> None:
             msg = t("Job {j} restored.", j=jid) if ok else msg
         elif a == "programar":
             ok, msg = J.programar(jid, yo, p.get("desde"), p.get("hasta"), p.get("h1"), p.get("h2"),
-                                  p.get("crew") or [], al_tablero=p.get("tablero", True))
+                                  p.get("crew") or [], al_tablero=p.get("tablero", True), avisos=avisos)
         elif a == "editar":
             ok, msg = J.editar(jid, yo, **(p.get("cambios") or {}))
             msg = t("Job {j} saved.", j=jid) if ok else msg
@@ -244,6 +257,8 @@ def _hacer_pendiente(grupo) -> None:
         logger.warning("jobs_ui: la acción %s de %s falló: %s", a, jid, e)
         ok, msg = False, t("That could not be saved: {e}", e=str(e))
     (flash.exito if ok else flash.error)(str(msg))
+    for _x in avisos:                                   # v777 · guardado, pero algo no salió (PLA-08): en ámbar, no con un tic
+        flash.aviso(_x)
     st.rerun()
 
 
@@ -400,11 +415,20 @@ def _lista(grupo) -> None:
 
 
 # ── El precio de un trabajo aislado (T3) ─────────────────────────────────────
-def _precio(grupo, tp, pref, actual=None) -> dict:
+def _precio(grupo, tp, pref, actual=None):
     """El precio sale de la lista de servicios (Finance → Catalogue), editable; si el trabajo no está en ella, se
-    escribe en el trabajo. Devuelve el dict que se guarda en `JobJSON.precio`."""
+    escribe en el trabajo. Devuelve el dict que se guarda en `JobJSON.precio`, o **None** si no se tocó nada de él.
+
+    ⚠️ v777 · PLA-07: lo guardado manda mientras no se cambie AQUÍ. «Edit details» devolvía siempre un precio nuevo: guardar una nota
+    en un trabajo de cotización borraba la cotización, su número y su coste (la ganancia pasaba de $51 a $561), y en uno del
+    catálogo lo recalculaba con la tarifa de HOY ($561 pactados → $621, también en uno ya facturado)."""
     from core import auth, catalogo as CAT
     actual = dict(actual or {})
+    _de_cot = bool(actual.get("cotizacion"))
+    if _de_cot:
+        st.caption(t(":material/request_quote: From quote {n}: price {p}, cost {c}. It stays linked to it whatever you change here.",
+                     n=str(actual.get("numero") or actual.get("cotizacion")), p=T.dinero_justo(_num(actual.get("precio"))),
+                     c=T.dinero_justo(_num(actual.get("costo")))))
     serv = [i for i in CAT.list_items(grupo, tipo=CAT.SERVICIO)]
     sid = {str(i.get("ID")): i for i in serv}
     _def = str(actual.get("catalogo_id") or "") if actual else str((tp or {}).get("ServiceID", "") or "")
@@ -424,7 +448,12 @@ def _precio(grupo, tp, pref, actual=None) -> dict:
         _cant0 = _num((actual or {}).get("cantidad")) if "cantidad" in (actual or {}) else 1.0
         cant = b.number_input(t("Qty"), min_value=0.0, value=float(_cant0), step=1.0,
                               key=f"{pref}_cant_{el}")
-        costo = CAT.costo_de(it, cant)
+        costo, horas = CAT.costo_de(it, cant), CAT.horas_de(it, cant)
+        # lo PACTADO: el mismo servicio y la misma cantidad que se guardaron, con el coste de entonces
+        _pactado = bool(actual) and actual.get("catalogo_id") == el and "costo" in actual and abs(float(cant) - float(_cant0)) < 1e-9
+        _hoy_c = costo
+        if _pactado:
+            costo, horas = round(_num(actual.get("costo")), 2), _num(actual.get("horas"))
         try:
             _m = float(auth.group_margin_default(grupo) or 0)
         except Exception:
@@ -438,14 +467,20 @@ def _precio(grupo, tp, pref, actual=None) -> dict:
         precio = d.number_input(t("Price ex GST"), min_value=0.0, value=round(costo + gan, 2), step=10.0,
                                 key=f"{pref}_prec_{el}_{round(costo + gan, 2)}",
                                 help=t("Cost + profit. You can change it: what you type is the price."))
-        horas = CAT.horas_de(it, cant)
-        st.caption(t("Cost from the catalogue: {h} h × {r} = **{c}** · the {h} h are what the job is measured "
-                     "against (hours from the time clock).", h=f"{horas:g}", r=T.dinero_justo(it.get("HourlyRate")),
-                     c=T.dinero_justo(costo)))
+        if _pactado and abs(_hoy_c - costo) >= 0.01:
+            st.caption(t("Agreed with a cost of **{c}** ({h} h). The catalogue would give {x} today: this job keeps its own, "
+                         "unless you change the quantity.", c=T.dinero_justo(costo), h=f"{horas:g}", x=T.dinero_justo(_hoy_c)))
+        else:
+            st.caption(t("Cost from the catalogue: {h} h × {r} = **{c}** · the {h} h are what the job is measured "
+                         "against (hours from the time clock).", h=f"{horas:g}", r=T.dinero_justo(it.get("HourlyRate")),
+                         c=T.dinero_justo(costo)))
         if _pv > 0:
             st.caption(t(":material/sell: Sell price from the catalogue: {h} h × {v} = **{p}**.", h=f"{horas:g}",
                          v=T.dinero_justo(CAT.tarifa_venta(it)), p=T.dinero_justo(_pv)))
-        return {"origen": "catalogue", "catalogo_id": el, "concepto": str(it.get("Name", "")), "cantidad": cant,
+        if _pactado and abs(float(precio) - round(_num(actual.get("precio")), 2)) < 0.005:
+            return None                                       # nada tocado: lo guardado se queda entero
+        return {**({k: actual[k] for k in ("cotizacion", "numero") if k in actual} if _de_cot else {}),
+                "origen": "catalogue", "catalogo_id": el, "concepto": str(it.get("Name", "")), "cantidad": cant,
                 "horas": horas, "costo": costo, "ganancia": round(float(precio) - costo, 2),
                 "precio": round(float(precio), 2)}
     b.empty()
@@ -453,8 +488,13 @@ def _precio(grupo, tp, pref, actual=None) -> dict:
                            key=f"{pref}_hest")
     precio = d.number_input(t("Price ex GST"), min_value=0.0, value=float(actual.get("precio", 0) or 0), step=50.0,
                             key=f"{pref}_precm")
-    st.caption(t("Not in the catalogue: the price is set on this job. Add the service in Finance → Catalogue to "
-                 "reuse it next time."))
+    if not _de_cot:
+        st.caption(t("Not in the catalogue: the price is set on this job. Add the service in Finance → Catalogue to "
+                     "reuse it next time."))
+    if actual and _def not in sid and abs(float(precio) - _num(actual.get("precio"))) < 0.005 and abs(float(h_est) - _num(actual.get("horas"))) < 1e-9:
+        return None
+    if _de_cot:                                    # otro importe, la misma cotización: su número y su coste se quedan
+        return {**actual, "horas": h_est, "precio": round(float(precio), 2)}
     return {"origen": "typed", "horas": h_est, "precio": round(float(precio), 2)} if precio or h_est else {}
 
 
@@ -554,7 +594,7 @@ def _nuevo(grupo) -> None:
                 hasta=hasta or "", h_ini=h1.strftime("%H:%M") if h1 else "", h_fin=h2.strftime("%H:%M") if h2 else "",
                 direccion=direccion, lat=_lat or "", lng=_lng or "", crew=crew,
                 checklist=[x for x in chk.replace("\r", "").split("\n") if x.strip()], instrucciones=instr,
-                precio=precio or None, creado_por=_yo(), al_tablero=tablero)
+                precio=precio or None, creado_por=_yo(), al_tablero=tablero, avisos=(_mal := []))
             if not ok:
                 st.error(res)
                 return
@@ -567,6 +607,8 @@ def _nuevo(grupo) -> None:
             st.session_state["_job_open"] = res
             flash.exito(t("Job {j} created.", j=res) + (" " + t("{n} attachment(s) saved.", n=_subidos)
                                                          if _subidos else ""))
+            for _x in _mal:                              # v777 · PLA-08
+                flash.aviso(_x)
             st.rerun()
 
 
@@ -935,6 +977,10 @@ def _acciones(job, grupo) -> None:
     elif est in (J.POR_PROGRAMAR, J.PROGRAMADO, J.EN_CURSO):
         if st.button(t(":material/pause: Put on hold"), width="stretch", key=f"jobd_pausar_{jid}"):
             _diferir("pausar", jid)
+    if est == J.CERRADO:                          # v777 · PLA-21: se cerró por error, o falta una visita
+        if st.button(t(":material/undo: Reopen"), width="stretch", key=f"jobd_reabrir_{jid}",
+                     help=t("Back to «In progress»: the crew sees it again. An invoice already made stays as it is.")):
+            _diferir("reabrir", jid)
     if est in (J.CERRADO, J.CANCELADO):
         if st.button(t(":material/archive: Archive"), width="stretch", key=f"jobd_archivar_{jid}"):
             _diferir("archivar", jid)
@@ -1076,7 +1122,9 @@ def _editar(job, grupo, obras) -> None:
                 cambios["cliente"] = _cl.get(_cid) or (str(job.get("Client", "")) if _cid == _c0 else "")
             else:
                 cambios["cliente"] = "" if _c0 else str(job.get("Client", ""))
-            cambios["precio"] = _precio(grupo, tipos.get(tid), f"jobe_p_{jid}", d.get("precio") or {})
+            _px = _precio(grupo, tipos.get(tid), f"jobe_p_{jid}", d.get("precio") or {})
+            if _px is not None:
+                cambios["precio"] = _px
         cambios["direccion"] = st.text_input(t("Address"), value=str(job.get("Location", "")), key=f"jobe_dir_{jid}")
         if cambios["direccion"] != str(job.get("Location", "")):
             cambios["lat"], cambios["lng"] = "", ""

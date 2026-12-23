@@ -34,12 +34,19 @@ def _haversine(a, b) -> float:
 
 
 def ordenar_ruta(paradas: list, inicio=None) -> list:
-    """Ordena paradas [{lat,lon,...}] por vecino más cercano (greedy).
+    """Ordena paradas [{lat, lon, ini?}]: primero las que tienen HORA (`ini` «HH:MM»), por ella; las demás, por vecino más cercano
+    (greedy) desde la última.
+
+    ⚠️ v777 · PLA-12: iba solo por cercanía, desde la primera de la celda. Los trabajos se AÑADEN al final (v726), así que la entrega
+    de las 07:00 salía la última, y el botón abría así la navegación.
 
     `inicio`=(lat,lon) opcional (p.ej. dónde arranca el técnico); si es None se
     empieza por la primera parada de la lista.
     """
-    rest = list(paradas)
+    con = sorted((p for p in paradas if str(p.get("ini") or "").strip()), key=lambda p: str(p["ini"]).strip().zfill(5))
+    rest = [p for p in paradas if not str(p.get("ini") or "").strip()]
+    if con:
+        return con + ordenar_ruta(rest, inicio=(con[-1]["lat"], con[-1]["lon"]))
     if not rest:
         return []
     ruta = []
@@ -79,6 +86,36 @@ def gmaps_dir_url(paradas: list, desde_actual: bool = True) -> str:
     if wpts:
         q["waypoints"] = "|".join(f"{la},{lo}" for la, lo in wpts)
     return "https://www.google.com/maps/dir/?" + urllib.parse.urlencode(q, safe=",|")
+
+
+MAX_PARADAS = 10            # las que coge un enlace de Google Maps: 9 intermedias y el destino (su documentación de «Maps URLs»)
+MAX_NAVEGADOR = 3           # en el navegador del móvil, sin su aplicación: 3 intermedias
+
+
+def tramos_gmaps(paradas: list, desde_actual: bool = True) -> list:
+    """Los enlaces para pasar por TODAS las paradas en orden: uno, o varios si no caben (v777 · PLA-19: Google hacía las que cabían
+    y la app decía «going through every site»). Dos seguidas en el mismo punto (dos ascensores de una torre) son una parada."""
+    pts = []
+    for p in paradas:
+        if not pts or (p["lat"], p["lon"]) != (pts[-1]["lat"], pts[-1]["lon"]):
+            pts.append(p)
+    out, i = [], 0
+    while i < len(pts):
+        # sin el punto de partida del teléfono, el origen es una parada más (cabe una más)
+        n = MAX_PARADAS + (0 if desde_actual else 1)
+        trozo = pts[i:i + n]
+        out.append(gmaps_dir_url(trozo, desde_actual=desde_actual))
+        if i + n >= len(pts):
+            break
+        i += n if desde_actual else n - 1        # el siguiente arranca donde acabó este
+    return out
+
+
+def _botones_ruta(paradas, desde_actual, texto, icono, **kw) -> None:
+    urls = [u for u in tramos_gmaps(paradas, desde_actual) if u]
+    for i, u in enumerate(urls, 1):
+        st.link_button(texto + (" · " + t("part {i} of {n}", i=i, n=len(urls)) if len(urls) > 1 else ""), u, icon=icono,
+                       width="stretch", **kw)
 
 
 # ── Coordenadas / mapa ───────────────────────────────────────────
@@ -158,7 +195,7 @@ def obras_de_mi_dia(usuario, grupo, fecha) -> list:
         p = P.get_project(pid) or {}
         if p and str(p.get("Group", "")) == str(grupo):
             vistos.add(pid)
-            out.append(p)
+            out.append(dict(p, _ini=str(a.get("ini") or "")))          # v777 · PLA-12: a qué hora va, para el orden de la ruta
     return out
 
 
@@ -221,7 +258,7 @@ def render_mi_ruta(usuario, grupo):
     for p in proys:
         c = _coords_de(p)
         if c:
-            paradas.append({"lat": c[0], "lon": c[1],
+            paradas.append({"lat": c[0], "lon": c[1], "ini": str(p.get("_ini") or ""),
                             "nombre": str(p.get("Name", "")),
                             "cliente": str(p.get("Client", "")),
                             "ubic": str(p.get("Location", ""))})
@@ -242,17 +279,19 @@ def render_mi_ruta(usuario, grupo):
                        key=f"miruta_{usuario}"):
         _mapa_respaldo(marcs)
 
-    st.markdown(t("**Suggested order** (nearest to farthest):"))
+    # v777 · PLA-12: decía «(nearest to farthest)» y la primera no se elegía por cercanía a nada
+    st.markdown(t("**Suggested order** (by start time):") if any(p["ini"] for p in ruta) else
+                t("**Suggested order** (after the first one, always the nearest):"))
     for i, p in enumerate(ruta, 1):
-        extra = f" · {p['cliente']}" if p["cliente"] else ""
+        extra = (f" · {p['ini']}" if p["ini"] else "") + (f" · {p['cliente']}" if p["cliente"] else "")
         dirtxt = f" — {p['ubic']}" if p["ubic"] else ""
         st.markdown(f"{i}. **{p['nombre']}**{extra}{dirtxt}")
 
-    url = gmaps_dir_url(ruta, desde_actual=True)
-    if url:
-        st.link_button(t("Open the route in Google Maps"), url,
-                       icon=":material/navigation:", width="stretch")
-        st.caption(t("Turn-by-turn navigation opens in Google Maps from your current location, going through every site in this order."))
+    _botones_ruta(ruta, True, t("Open the route in Google Maps"), ":material/navigation:")
+    st.caption(t("Turn-by-turn navigation opens in Google Maps from your current location, going through every site in this order."))
+    if len(ruta) > MAX_NAVEGADOR + 1:
+        st.caption(t(":material/info: Open it in the Google Maps app: in the phone's browser it only takes {n} stops on the way.",
+                     n=MAX_NAVEGADOR))
     if sin_ubic:
         st.caption(t(":orange[:material/warning:] No location (they are left out of the route)") + ": "
                    + ", ".join(sin_ubic))
@@ -377,6 +416,7 @@ def dia_de_ruta(grupo, fecha) -> dict:
                   and str(u.get("Active", "SI")).strip().upper() in auth._ACTIVE_OK]
     except Exception:
         campos = []
+    _et = auth.etiqueta_usuarios(auth.list_users(grupo)) if campos else {}        # v777 · PLA-20: con dos «Mei Chen», cuál
     # El fichaje: HOY, el de «Today's crew» (las sesiones abiertas y quién fichó hoy); un día PASADO, dónde fichó cada
     # uno (el dato de «Cumplimiento» del Panel, v307); un día futuro, nada que leer.
     from core import timeclock
@@ -393,7 +433,8 @@ def dia_de_ruta(grupo, fecha) -> dict:
     sin_coord = []                   # obras SIN pin, por ID (la cifra «No location» de un día futuro)
     for u in campos:
         usr = str(u.get("User", ""))
-        nom = str(u.get("Name", "") or usr)
+        _nom_f = str(u.get("Name", "") or usr)               # el del fichaje (las filas viejas van por nombre)
+        nom = _et.get(usr) or _nom_f
         try:
             aa = roster.asignaciones_dia(grupo, usr, fecha) or []   # v274: varias por día
         except Exception:
@@ -417,7 +458,7 @@ def dia_de_ruta(grupo, fecha) -> dict:
                 continue
             obra = str(prj.get("Name", ""))
             franja = roster.franja_label(a.get("ini"), a.get("fin"))
-            _estado, _tono = _estado_dia(usr, nom, pid, a.get("ini") or "", fecha, hoy, hm, fich, real)
+            _estado, _tono = _estado_dia(usr, _nom_f, pid, a.get("ini") or "", fecha, hoy, hm, fich, real)
             c = _coords_de(prj)
             # ⚠️ Una obra SIN pin no se cae (v307): sale en su parada con «Set pin» y en la tabla.
             if not c and pid not in sin_coord:
@@ -425,6 +466,8 @@ def dia_de_ruta(grupo, fecha) -> dict:
             s = sitios.setdefault(pid, {"pid": pid, "nombre": obra, "dir": str(prj.get("Location", "")),
                                         "lat": c[0] if c else None, "lon": c[1] if c else None, "personas": []})
             s["personas"].append({"usuario": usr, "nombre": nom, "estado": _estado, "tono": _tono, "franja": franja})
+            if str(a.get("ini") or "").strip():              # v777 · PLA-12: la hora de la primera persona que llega
+                s["ini"] = min((x for x in (s.get("ini"), str(a["ini"]).strip().zfill(5)) if x))
             filas.append({"Persona": nom,
                           "Horario": franja or t("full day"),
                           t("Site"): obra, t("Status"): f"{_EMOJI[_tono]} {_estado}",
@@ -725,9 +768,7 @@ def render_ruta_dia(grupo):
                                              help=t("Open {n}'s day on the board", n=p["nombre"])):
                                     _dia_persona(p["usuario"], fecha)
                 if len(ruta) > 1:
-                    st.link_button(t("Open the full route in Google Maps"),
-                                   gmaps_dir_url(ruta, desde_actual=False),
-                                   icon=":material/route:", width="stretch", type="primary")
+                    _botones_ruta(ruta, False, t("Open the full route in Google Maps"), ":material/route:", type="primary")
 
     # ── Debajo: quién está libre (con nombre → su día en el tablero, para asignarle) y quién no trabaja ──
     if d["free"]:

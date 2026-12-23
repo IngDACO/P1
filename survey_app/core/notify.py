@@ -229,6 +229,10 @@ def notify_user(usuario: str, subject: str, lines: list, link: str = None) -> di
     return res
 
 
+def app_url() -> str:
+    return _sec("APP_URL", _APP_URL_DEFAULT)
+
+
 def notify_assignment(usuario: str, prj: dict) -> dict:
     """Avisa a un usuario de campo que le asignaron un proyecto (con sus datos)."""
     from core import maps

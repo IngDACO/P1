@@ -36,13 +36,22 @@ def _to_time(hhmm, default="07:00") -> _time:
     return _time(7, 0)
 
 
-def _staff(grupo):
-    """Personal de campo del grupo que va al tablero."""
+def _staff(grupo, datos=None):
+    """Personal de campo del grupo que va al tablero: el ACTIVO y, si se da la semana (`datos`), quien ya no lo está pero tiene algo
+    puesto en ella, para poder reasignarlo (su etiqueta lo dice, `_etq`).
+
+    ⚠️ v777 · PLA-11: salían todos. A quien dejó la empresa «Assign» lo sugería en verde («Suggested (free)»), contaba en «Free
+    today: 3 of 9» y la ruta del día, que sí mira si está activo, decía 8."""
     try:
         return [u for u in auth.list_users(grupo=grupo)
-                if str(u.get("Role", "")).lower() == "field"]
+                if str(u.get("Role", "")).lower() == "field"
+                and (auth.activo(u) or any(R.celda_items(datos or {}, str(u.get("User", "")), d) for d in R.DIAS_TODOS))]
     except Exception:
         return []
+
+
+def _activos(staff) -> list:
+    return [u for u in staff or [] if auth.activo(u)]
 
 
 def _etq(staff=None, grupo=""):
@@ -70,7 +79,12 @@ def _etq(staff=None, grupo=""):
             base = auth.list_users(grupo=_g) or []
         except Exception:
             base = []
-    return auth.etiqueta_usuarios(base or (staff or []))
+    base = base or (staff or [])
+    out = auth.etiqueta_usuarios(base)
+    for u in base:                                    # v777 · PLA-11: está aquí por lo que ya tiene puesto
+        if not auth.activo(u):
+            out[str(u.get("User") or "")] += " " + t("(inactive)")
+    return out
 
 
 def _corta(asig, tidx) -> str:
@@ -117,11 +131,40 @@ def _min(hhmm):
 
 
 def _solapa(i1, f1, i2, f2) -> bool:
-    """¿Se solapan dos franjas? Una franja vacía (día completo) ocupa todo → siempre choca."""
+    """¿Se solapan dos franjas? Una franja vacía (día completo) ocupa todo → siempre choca.
+
+    ⚠️ v777 · PLA-16: una guardada con el fin antes del inicio (22:00–06:00) llega hasta el día siguiente: no chocaba con nada, ni
+    con otra igual. Las nuevas no se guardan (`_franja_mal`)."""
     a1, a2, b1, b2 = _min(i1), _min(f1), _min(i2), _min(f2)
     if None in (a1, a2, b1, b2):
         return True
+    a2, b2 = a2 + (1440 if a2 <= a1 else 0), b2 + (1440 if b2 <= b1 else 0)
     return a1 < b2 and b1 < a2
+
+
+def _franja_mal(ini, fin) -> bool:
+    """La regla de los trabajos (`jobs.valida`): una franja no acaba antes de empezar."""
+    a, b = _min(ini), _min(fin)
+    return a is not None and b is not None and b <= a
+
+
+def _dar_acceso(pid, usuario) -> bool:
+    """La obra, en la cuenta de quien se acaba de poner en ella desde el tablero, y se le AVISA si es nueva para él.
+
+    ⚠️ v777 · PLA-14 (decidido por el usuario): entrar en una obra desde «Save» de la celda o «Assign» no avisaba a nadie; hacerlo
+    desde los datos de la obra, sí. Si no se pudo dar el acceso → False (v742: se dice)."""
+    try:
+        ok, nuevo = P.add_field_user(pid, usuario)
+    except Exception:
+        logger.warning("roster_ui: acceso de %s a %s", usuario, pid, exc_info=True)
+        return False
+    if ok and nuevo:
+        try:
+            from core import notify
+            notify.notify_assignment(usuario, P.get_project(pid) or {})
+        except Exception:
+            logger.warning("roster_ui: el aviso de %s a %s", pid, usuario, exc_info=True)
+    return bool(ok)
 
 
 _EJE_MIN = 240   # 4 h: por debajo, un día de una hora daría un eje sin contexto
@@ -265,7 +308,7 @@ def _vista_dia(grupo, lunes, usuario, nom, dia, datos, tidx):
                         unsafe_allow_html=True)
 
         # ── Detalle por asignación (activo: cada obra se abre desde aquí) ──
-        _ETQ = {"dia": "all day", "rara": "franja incompleta"}
+        _ETQ = {"dia": t("all day"), "rara": t("check the times")}          # v777 · PLA-23 (salía «franja incompleta»)
         for i, it in enumerate(items):
             k = _clase_franja(it)
             cl = st.columns([4, 2, 1, 2])
@@ -561,6 +604,10 @@ def _asignacion_inteligente(grupo, lunes, staff, tidx, dias=None):
         if certs:
             st.caption(t(":material/badge: Requires: ") + " · ".join(certs))   # v551: «Exige»
 
+        if _franja_mal(ini, fin):                    # v777 · PLA-16: «15:30–07:00» no chocaba con nadie y salían todos libres
+            st.warning(t("The time window ends before it starts."))
+            return
+        staff = _activos(staff)                      # PLA-11
         if not _dsel_l:
             st.caption(t("Pick at least one day."))
             return
@@ -610,10 +657,7 @@ def _asignacion_inteligente(grupo, lunes, staff, tidx, dias=None):
                     ok, _ = _asignar_dias(grupo, lunes, _u, datos.get(_u, {}), _dsel_l, pid, ini, fin)
                     if ok:
                         # ⚠️ v742 · en el tablero y SIN la obra en su cuenta (no la ve en My projects): se dice
-                        try:
-                            if not P.add_field_user(pid, _u)[0]:
-                                _sin_acceso.append(_et.get(_u) or _u)
-                        except Exception:
+                        if not _dar_acceso(pid, _u):
                             _sin_acceso.append(_et.get(_u) or _u)
                         _hechos.append(_et.get(_u) or _u)
                     else:
@@ -729,7 +773,7 @@ def _radar_sin_gente(grupo, sp):
     if not (sp.get("obras") or sp.get("jefes")):
         return
     _nprj = {str(p.get("ID", "")): str(p.get("Name", "") or p.get("ID", "")) for p in P.list_projects(grupo=grupo)}
-    _nom = {str(u.get("User", "")): str(u.get("Name") or u.get("User", "")) for u in auth.list_users(grupo)}
+    _nom = _etq(grupo=grupo)                # v777 · PLA-20: con dos «Mei Chen», cuál
     _jefes_de = {}
     for u, pid in sp.get("jefes", []):
         _jefes_de.setdefault(pid, []).append(_nom.get(u, u))
@@ -766,6 +810,9 @@ def _liberar_cerrada(grupo, pid) -> None:
     from core.num import dmy as _dmy
     # v677 · con el NOMBRE de la obra (decía «PRJ-0039: 40 day(s) freed…», visto verificando v676)
     _nom = str((P.get_project(pid) or {}).get("Name", "") or "").strip()
+    if n is None:                           # v777 · PRA-09: decía «0 day(s) freed», con su tic, y todos seguían en él
+        flash.error(t("The board could not be changed just now: {p} is still on it. Try again.", p=_nom or pid))
+        return
     flash.exito(t("{p}: {n} day(s) freed on the board from {f}.", p=f"{_nom} ({pid})" if _nom else pid, n=n,
                   f=_dmy(_man.isoformat())))
 
@@ -775,7 +822,7 @@ def _radar_cerradas(grupo, lst):
     if not lst:
         return
     _prj = {str(p.get("ID", "")): p for p in P.list_projects(grupo=grupo, incluir_archivados=True)}
-    _nom = {str(u.get("User", "")): str(u.get("Name") or u.get("User", "")) for u in auth.list_users(grupo)}
+    _nom = _etq(grupo=grupo)
     st.markdown(t("**:red[:material/event_busy:] Planned on a closed project or job (completed, cancelled or archived):**"))
     for pid in dict.fromkeys(pid for _u, pid, _d in lst):
         p = _prj.get(pid, {})
@@ -985,6 +1032,7 @@ def _panel_kpis(grupo, lunes, staff, datos, choques, sin_cumplir, dias=None, sp=
     _lbl_libres, _lbl_obra = t("Free today"), t("Assigned today")
     if d is None and clock.today().weekday() >= 5 and lunes == R.semana_de_trabajo():
         d, _lbl_libres, _lbl_obra = "lun", t("Free on Monday"), t("Assigned on Monday")
+    staff = _activos(staff)                 # v777 · PLA-11: quien ya no entra no es «libre» ni es de los N
     libres = ([u for u in staff if not R.celda_items(datos, u["User"], d)]
               if d else [])
     en_obra = ([u for u in staff if any(a not in R.ESTADOS for a in R.celda_asigs(datos, u["User"], d))]
@@ -998,7 +1046,7 @@ def _panel_kpis(grupo, lunes, staff, datos, choques, sin_cumplir, dias=None, sp=
             t("of {n} people · see the day", n=len(staff)), theme.AZUL, {"vista": "🕐 Día"}),
            ("pnl_libres", ":material/event_available:", _lbl_libres,
             (len(libres) if d else "—"),
-            (", ".join((u.get("Name") or u["User"]) for u in libres[:2]) +
+            (", ".join((_et.get(u["User"]) or u["User"]) for u in libres[:2]) +
              ("…" if len(libres) > 2 else "")) if libres else
             (t("no gaps") if d else t("today is not in this view")),
             theme.VERDE if libres else theme.GRIS_TXT, {"tool": "asignar"}),
@@ -1044,7 +1092,7 @@ def _confirmar_copia(grupo, lunes, staff, datos):
     """Confirmación de «Copy previous week» (v551): quién recibe la semana anterior y a
     quién se le PISA lo que ya tiene en esta. `datos` = la semana destino (la que se ve)."""
     origen = R.get_semana(grupo, lunes - timedelta(days=7)) or {}
-    _nom = {u["User"]: (u.get("Name") or u["User"]) for u in staff}
+    _nom = _etq(staff, grupo)
     # ⚠️ v676 · lo de obras CERRADAS no se copia, y se dice (H4 del ciclo 3: arrastraba una obra terminada semana a semana)
     try:
         _cerradas = P.ids_cerradas(grupo)
@@ -1058,8 +1106,18 @@ def _confirmar_copia(grupo, lunes, staff, datos):
         return any(R._norm_cell((sem or {}).get(d, {}))["items"]
                    or str(R._norm_cell((sem or {}).get(d, {}))["nota"]).strip()
                    for d in R.DIAS_TODOS)
-    pisa = [u for u, sem in origen.items()
-            if _con_algo(datos.get(u, {})) and datos.get(u) != sem]
+    # ⚠️ v777 · PLA-06: con la MISMA cuenta que escribe (`mezcla_copia`): a quién se le pierde algo de esta semana, y a quién se le
+    # respetan su ausencia y sus trabajos (decía «replace» y se llevaba unas vacaciones aprobadas)
+    def _pierde(hoy, tras):
+        for d in R.DIAS_TODOS:
+            a, b = R._norm_cell((hoy or {}).get(d)), R._norm_cell(tras.get(d))
+            if [i for i in a["items"] if i not in b["items"]] or (a["nota"].strip() and a["nota"] != b["nota"]):
+                return True
+        return False
+    _tras = {u: R.mezcla_copia(sem, datos.get(u, {}), _cerradas, _tidx) for u, sem in origen.items()}
+    pisa = [u for u in origen if _con_algo(datos.get(u, {})) and _pierde(datos.get(u), _tras[u])]
+    _fuera = [u for u in origen if any(R.con_estado(c) for c in (datos.get(u) or {}).values())]
+    _bajas = [u for u, sem in origen.items() if any(R.es_ausencia(c) for c in (sem or {}).values())]
     with st.container(border=True, key="ros_copiar_conf"):
         if not origen:
             st.info(t("The previous week is empty: there is nothing to copy."))
@@ -1072,6 +1130,12 @@ def _confirmar_copia(grupo, lunes, staff, datos):
                     "{who}", _esc(", ".join(_nom.get(u, u) for u in pisa))))
             else:
                 st.caption(t("Nobody's plan for this week will be replaced."))
+            if _fuera:
+                st.caption(t(":material/beach_access: Their leave, days off and training of this week stay as they are: {l}.",
+                             l=_esc(", ".join(_nom.get(u, u) for u in _fuera))))
+            if _bajas:
+                st.caption(t(":material/event_busy: Leave of the previous week is not copied: {l}.",
+                             l=_esc(", ".join(_nom.get(u, u) for u in _bajas))))
             if _no_copia:
                 # v677 · con el NOMBRE de la obra (decía «installer CI 1 → PRJ-0039», visto verificando v676)
                 _np = {str(p.get("ID", "")): str(p.get("Name", "") or "")
@@ -1098,14 +1162,13 @@ def render_planificacion(grupo):
         st.warning(t("Planning needs Google Sheets configured."))
         return
 
-    staff = _staff(grupo)
-    if not staff:
-        st.info(t("You have no workers yet. Add them in Planning → Workers."))
-        return
-
     lunes = _semana_activa()
     tidx  = R.trabajos_idx(grupo)
     datos = R.get_semana(grupo, lunes)
+    staff = _staff(grupo, datos)
+    if not staff:
+        st.info(t("You have no workers yet. Add them in Planning → Workers."))
+        return
 
     # Días VISIBLES de esta semana: los cinco de siempre + los extra que tengan algo
     # asignado o se hayan añadido a mano (v390).
@@ -1278,7 +1341,7 @@ def render_planificacion(grupo):
             from core import projects_ui as _PU
             with st.container(key="ros_dia_abierto"):
                 _PU._bajar_a("ros_dia_abierto", "_ros_dia_bajar")
-                _vista_dia(grupo, lunes, _u["User"], _u.get("Name") or _u["User"],
+                _vista_dia(grupo, lunes, _u["User"], _etq(staff, grupo).get(_u["User"]) or _u["User"],
                            _da["d"], datos, tidx)
         elif _da:
             st.session_state.pop("_dia_abierto", None)
@@ -1462,7 +1525,7 @@ def _cumplimiento(grupo, lunes, staff, tidx, dias=None):
                     _est = ", ".join(R.etiqueta_de(a, tidx) for a in plan_asigs)
                     _d = real_txt if reales else "workday (no project or job)"
                     filas.append((":blue[:material/info:]", nom,
-                                  f"marcado {_est} but clocked in at {_d}{_ahora(usr)}"))
+                                  t("marked {e} but clocked in at {d}", e=_est, d=_d) + _ahora(usr)))
                 # OFF/Leave sin fichar: correcto, no se lista
             elif trabajos_sin_prj:                          # trabajo(s) sin enlace a PRJ
                 _tr = ", ".join(R.etiqueta_de(a, tidx) for a in trabajos_sin_prj)
@@ -1493,12 +1556,12 @@ def render_board_readonly(grupo, resaltar_usuario=""):
     """
     if not R.is_configured():
         return
-    staff = _staff(grupo)
-    if not staff:
-        return
     lunes = _semana_activa()
     tidx  = R.trabajos_idx(grupo)
     datos = R.get_semana(grupo, lunes)
+    staff = _staff(grupo, datos)
+    if not staff:
+        return
 
     c1, c2, c3 = st.columns([1, 3, 1])
     if c1.button("◀", key="rosf_prev", width="stretch"):
@@ -1516,7 +1579,7 @@ def render_board_readonly(grupo, resaltar_usuario=""):
                 unsafe_allow_html=True)
 
 
-def _guardar_celda(grupo, lunes, usuario, datos, dias_destino, items, nota, visto=None):
+def _guardar_celda(grupo, lunes, usuario, datos, dias_destino, items, nota, visto=None, saltados=None):
     """Escribe la MISMA asignación en UNO O VARIOS días de la semana (v301).
 
     `dias_destino` = lista de claves de `R.DIAS`. Antes era `dia` + un booleano
@@ -1535,7 +1598,8 @@ def _guardar_celda(grupo, lunes, usuario, datos, dias_destino, items, nota, vist
     for d in (dias_destino or []):
         sem[d] = dict(cell)
     return R.guardar_persona(grupo, lunes, usuario, sem, solo=list(dias_destino or []),      # v769 · HOR-04
-                             visto={visto: _cruda(datos, usuario, visto)} if visto else None)       # v771 · PLA-02
+                             visto={visto: _cruda(datos, usuario, visto)} if visto else None,       # v771 · PLA-02
+                             saltados=saltados)                                                    # v777 · PLA-05
 
 
 def _cruda(datos, usuario, d) -> dict:
@@ -1609,7 +1673,18 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, et
                                             "wk": lunes.isoformat()}
         st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra
         st.rerun()
-    _def = [etq_by_val[a] for a in asigs if a in etq_by_val]
+    # ⚠️ v777 · PLA-04: lo que la celda YA tiene se ofrece siempre, aunque para asignar ya no salga (un trabajo hecho, una obra
+    # terminada): se descartaba al armar el valor inicial y guardar una nota lo borraba del tablero
+    for _a in dict.fromkeys(asigs):
+        if _a not in etq_by_val:
+            _e = f"{R.etiqueta_de(_a, tidx)} ({_a})"
+            etq, val_by_etq, etq_by_val = [_e] + list(etq), {**val_by_etq, _e: _a}, {**etq_by_val, _a: _e}
+    _aus = R.es_ausencia(_cruda(datos, usuario, d))
+    if _aus:
+        st.warning(t(":material/beach_access: Approved leave: {x}. Changing it here does not cancel it (they would still be on "
+                     "leave, and paid as such): cancel it in Planning → Absences.", x=_esc(nota)))
+        _seguro = st.checkbox(t("Plan this day anyway"), key=f"pvau{pref}_{_k}")
+    _def = [etq_by_val[a] for a in dict.fromkeys(asigs)]
     # v551 · `select_all=False`: el «Select all» de 1.64 aquí asignaba a la
     # persona TODAS las obras, trabajos y estados del día a la vez
     _sel = st.multiselect(t("Assignments for the day (you can pick several)"),
@@ -1618,7 +1693,7 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, et
     _selvals = [val_by_etq[e] for e in _sel]
     # Por cada asignación: si es PROYECTO/TRABAJO → franja horaria (default 7:00–15:30)
     # + aviso de cumplimiento de certificados. Los estados (OFF/Leave) no llevan franja.
-    _items = []
+    _items, _al_reves = [], []
     for _v in _selvals:
         if _v in R.ESTADOS:
             _items.append({"asig": _v, "ini": "", "fin": ""})
@@ -1642,6 +1717,10 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, et
                              key=f"pvf{pref}_{_k}_{_v}", step=900)
         _items.append({"asig": _v, "ini": _ti.strftime("%H:%M"),
                        "fin": _tf.strftime("%H:%M")})
+        # v777 · PLA-16: lo que YA estaba así se puede guardar (con una nota nueva); una franja nueva al revés, no
+        if _franja_mal(_items[-1]["ini"], _items[-1]["fin"]) and fr_cur.get(_v) != (_items[-1]["ini"], _items[-1]["fin"]):
+            _al_reves.append(R.etiqueta_de(_v, tidx))
+            st.warning(t("The time window ends before it starts."))
     _nota = st.text_input(t("Note (for the whole day)"), value=nota, key=f"pvn{pref}_{_k}",
                           placeholder=t("vehicle, equipment…"))
     # v301: planificar VARIOS días de una. Antes era un check "toda la
@@ -1666,12 +1745,19 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, et
         st.caption(f":material/content_copy: It will be saved the same on "
                    f"**{len(_destino)} days**.")
     if st.button(t(":material/save: Save"), key=f"pvs{pref}_{_q}", type="primary",
-                 width="stretch", disabled=not _destino):
-        ok, msg = _guardar_celda(grupo, lunes, usuario, datos, _destino, _items, _nota, visto=d)
+                 width="stretch", disabled=not _destino or bool(_al_reves) or (_aus and not _seguro)):
+        _salt = []
+        ok, msg = _guardar_celda(grupo, lunes, usuario, datos, _destino, _items, _nota, visto=d, saltados=_salt)
+        if ok and _salt:                     # v777 · PLA-05
+            _destino = [x for x in _destino if x not in _salt]
+            flash.aviso(t("{who}: these days were left as they were: {l}.", who=nom, l=", ".join(
+                f"{R.DIAS_LABEL[x]} {R.fecha_de_dia(lunes, x).strftime('%d/%m')} ("
+                + (R.celda(datos, usuario, x).get("nota") or ", ".join(R.etiqueta_de(a, tidx) for a in R.celda_asigs(datos, usuario, x)))
+                + ")" for x in _salt)))
         if ok:
             # cada PROYECTO agendado mete al usuario como asignado del proyecto
             # → acceso desde su cuenta (no quita a nadie de otros).
-            for _it in _items:
+            for _it in (_items if _destino else ()):
                 _pv = R.proyecto_de(_it["asig"], tidx)
                 if _pv and P.es_trabajo(_pv):
                     # v726 · un TRABAJO: la persona entra en su cuadrilla, sus días cubren este y, si estaba «To
@@ -1684,11 +1770,7 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, et
                         pass
                 elif _pv:
                     # ⚠️ v742 · sin la obra en su cuenta no la ve en My projects: se dice
-                    try:
-                        _oka = P.add_field_user(_pv, usuario)[0]
-                    except Exception:
-                        _oka = False
-                    if not _oka:
+                    if not _dar_acceso(_pv, usuario):
                         flash.aviso(t("Saved on the board, but {p} was not added to their account (they will not "
                                       "see it in My projects). Assign them in the project's Data.", p=_pv))
             st.session_state["_ros_pop_gen"] = _gp + 1     # v551 · se cierra
@@ -1743,11 +1825,14 @@ def _nuevo_trabajo_aqui(grupo, usuario, dia, pref, _k, _gp):
                 return
             ok, res = J.crear(grupo, tid, que, desde=dia, hasta=dia, h_ini=a.strftime("%H:%M"),
                               h_fin=b.strftime("%H:%M"), crew=[usuario],
-                              creado_por=(st.session_state.get("auth") or {}).get("usuario", ""))
+                              creado_por=(st.session_state.get("auth") or {}).get("usuario", ""), avisos=(_mal := []))
             if not ok:
                 st.error(res)
                 return
-            flash.exito(t("Job {j} created and on the board. Fill in the rest in Projects → Jobs.", j=res))
+            if _mal:
+                flash.aviso(t("Job {j} created.", j=res) + " " + " ".join(_mal))
+            else:
+                flash.exito(t("Job {j} created and on the board. Fill in the rest in Projects → Jobs.", j=res))
             st.session_state["_ros_pop_gen"] = _gp + 1     # se cierra, como «Save»
             st.rerun()
 
@@ -2158,6 +2243,8 @@ def _grid_html(staff, lunes, datos, tidx, resaltar="", dias=None) -> str:
         f = R.fecha_de_dia(lunes, d)
         ths.append(f'<th style="padding:6px 8px;font-size:12px;color:#6b7280;'
                    f'min-width:120px;">{R.DIAS_LABEL[d]} {f.strftime("%d/%m")}</th>')
+    # ⚠️ v777 · PLA-15, decidido por el usuario: los demás ven «Leave», no «Sick leave · AUS-0009» (es un dato de salud). La nota de
+    # una ausencia la lee entera solo la persona; las demás notas del tablero siguen a la vista
     filas = []
     _et = _etq(staff)
     for u in staff:
@@ -2170,7 +2257,7 @@ def _grid_html(staff, lunes, datos, tidx, resaltar="", dias=None) -> str:
                   f'border-right:1px solid #eef1f5;">{"<span style=\"font-family:&#39;Material Symbols Rounded&#39;;vertical-align:-2px\">arrow_forward</span> " if _mio else ""}{_esc(nom)}</td>']
         for d in dias:
             items = R.celda_items(datos, usr, d)              # v277: con franja horaria
-            nota  = R.celda(datos, usr, d).get("nota", "")
+            nota  = R.celda(datos, usr, d).get("nota", "") if _mio or not R.es_ausencia(_cruda(datos, usr, d)) else ""
             if items:
                 _chips = []
                 for it in items:
@@ -2208,10 +2295,14 @@ def _opciones(grupo, tidx):
         # es la vía por la que alguien de obra puede fichar ahí un día suelto, sin darle
         # acceso permanente — es lo que el usuario pidió como «asignados en momentos
         # particulares mediante la planificación».
-        for p in P.list_projects(grupo=grupo, incluir_internos=True):
+        # ⚠️ v777 · PLA-03: por el ID, con la etiqueta única (v306). Con el nombre a secas, dos «Harbour Tower» eran la misma opción:
+        # una imposible de elegir, y una celda que YA la tenía pasaba a la OTRA al guardar una nota (y se le daba acceso a ella)
+        _todas = P.list_projects(grupo=grupo, incluir_internos=True)
+        _ep = P.etiqueta_proyectos(_todas)
+        for p in _todas:
             if str(p.get("Status", "")) in ("Completed", "Cancelled", P.INTERNO_CERRADA):
                 continue
-            op.append((str(p.get("Name", "")), str(p.get("ID", ""))))
+            op.append((_ep[str(p.get("ID", ""))], str(p.get("ID", ""))))
     except Exception:
         pass
     # v726 · los TRABAJOS que se pueden planificar (T2 del usuario: en el tablero se elige un trabajo CONCRETO,

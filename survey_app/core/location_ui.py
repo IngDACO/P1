@@ -9,10 +9,15 @@ librería no está, cae a entrada manual de coordenadas (la app no se rompe).
 ⚠️ El mapa necesita reruns para capturar el clic, así que este selector debe ir
 FUERA de cualquier `st.form` (igual que el multiselect de asignados en el detalle).
 """
+import logging
+import time
+
 import streamlit as st
 
 from core import flash
 from core.i18n import t
+
+logger = logging.getLogger(__name__)
 
 _SYDNEY = (-33.8688, 151.2093)   # centro por defecto si aún no hay pin
 
@@ -44,8 +49,20 @@ def geocoder_activo() -> str:
     return "google" if _secret("GOOGLE_MAPS_API_KEY", "GOOGLE_GEOCODING_API_KEY") else "osm"
 
 
+class SinServicio(Exception):
+    """v777 · PLA-13: el geocoder no contestó (red, cuota…), que no es lo mismo que «esa dirección no existe»."""
+
+    def __init__(self, parciales=()):
+        super().__init__("geocoder")
+        self.parciales = list(parciales)
+
+
+_REINTENTO_S = 60           # tras un fallo, esa dirección no se vuelve a pedir en este rato (la ficha repinta sin parar)
+_fallos = {}                # {(dirección, cuántos): (cuándo, lo que se pudo traer)}
+
+
 def _google_geocode(d: str, key: str, pais: str) -> list:
-    """Geocodificación con Google (precisa, con número de casa en AU)."""
+    """Geocodificación con Google (precisa, con número de casa en AU). Si no contesta de verdad → `SinServicio`."""
     try:
         import requests
         r = requests.get(
@@ -64,13 +81,19 @@ def _google_geocode(d: str, key: str, pais: str) -> list:
                                           in ("ROOFTOP", "RANGE_INTERPOLATED")})
                 except Exception:
                     pass
+        elif j.get("status") != "ZERO_RESULTS":
+            logger.warning("geocoder: Google responde %s", j.get("status"))      # OVER_QUERY_LIMIT, REQUEST_DENIED…
+            raise SinServicio()
         return out
-    except Exception:
-        return []
+    except SinServicio:
+        raise
+    except Exception as e:
+        logger.warning("geocoder: Google no contesta: %s", type(e).__name__)
+        raise SinServicio() from None
 
 
 def _nominatim_geocode(d: str, limit: int, pais: str) -> list:
-    """Respaldo gratuito (OpenStreetMap). Restringe el país para no caer en otra nación."""
+    """Respaldo gratuito (OpenStreetMap). Restringe el país para no caer en otra nación. Si no contesta → `SinServicio`."""
     try:
         import requests
         params = {"q": d, "format": "jsonv2", "limit": limit, "addressdetails": 1}
@@ -90,13 +113,52 @@ def _nominatim_geocode(d: str, limit: int, pais: str) -> list:
                                           ("building", "house", "amenity")})
                 except Exception:
                     pass
+        elif not isinstance(j, list):
+            raise SinServicio()
         return out
-    except Exception:
+    except SinServicio:
+        raise
+    except Exception as e:
+        logger.warning("geocoder: OpenStreetMap no contesta: %s", type(e).__name__)
+        raise SinServicio() from None
+
+
+def geocode_candidates(direccion: str, limit: int = 6) -> list:
+    """`_candidatos` (guardado un día); si el servicio no contesta, lo que se haya podido traer, que NO se guarda.
+
+    ⚠️ v777 · PLA-13: un corte de red de un segundo guardaba «no existe» 24 horas, y para todas las empresas; y con la cuota de
+    Google agotada, el punto aproximado de OpenStreetMap."""
+    d = (direccion or "").strip()
+    if not d:
         return []
+    _k = (d, limit)
+    _f = _fallos.get(_k)
+    if _f and time.monotonic() - _f[0] < _REINTENTO_S:
+        return list(_f[1])
+    try:
+        r = _candidatos(d, limit)
+        _fallos.pop(_k, None)
+        return r
+    except SinServicio as e:
+        if len(_fallos) > 500:
+            _fallos.clear()
+        _fallos[_k] = (time.monotonic(), e.parciales)
+        return list(e.parciales)
+
+
+def sin_servicio(direccion: str, limit: int = 6) -> bool:
+    """¿La última búsqueda de esa dirección falló por el servicio? (para decir «no se pudo consultar», no «no existe»)."""
+    _f = _fallos.get(((direccion or "").strip(), limit))
+    return bool(_f) and time.monotonic() - _f[0] < _REINTENTO_S
+
+
+def olvidar_fallo(direccion: str, limit: int = 6) -> None:
+    """Quien pulsa «Search» otra vez quiere que se vuelva a intentar YA."""
+    _fallos.pop(((direccion or "").strip(), limit), None)
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
-def geocode_candidates(direccion: str, limit: int = 6) -> list:
+def _candidatos(direccion: str, limit: int = 6) -> list:
     """Candidatos [{lat, lon, label, exacto}] para una dirección. Cacheado 1 día.
 
     Prioriza **Google Geocoding** si hay API key en secrets (`GOOGLE_MAPS_API_KEY`):
@@ -110,7 +172,14 @@ def geocode_candidates(direccion: str, limit: int = 6) -> list:
     pais = _secret("GEO_PAIS", "GEO_COUNTRY") or "au"
     key = _secret("GOOGLE_MAPS_API_KEY", "GOOGLE_GEOCODING_API_KEY")
     if key:
-        g = _google_geocode(d, key, pais)
+        try:
+            g = _google_geocode(d, key, pais)
+        except SinServicio:
+            try:
+                _resp = _nominatim_geocode(d, limit, pais)
+            except SinServicio:
+                _resp = []
+            raise SinServicio(_resp) from None                # lo del respaldo vale ahora, pero no se guarda un día
         if g:
             return g[:limit]
     return _nominatim_geocode(d, limit, pais)
@@ -165,12 +234,17 @@ def location_picker(key, lat=None, lng=None, direccion=""):
                       label_visibility="collapsed", icon=":material/search:",
                       placeholder=t("Search address…"))
     if c2.button(t("Search"), key=f"{key}_btn", width="stretch"):
+        olvidar_fallo(q)
         _cands = geocode_candidates(q)
         st.session_state[f"{key}_cands"] = _cands
         st.session_state[f"{key}_qbusq"] = str(q or "").strip()      # v667 · lo que se ESCRIBIÓ
         st.session_state.pop(f"{key}_applied", None)     # reaplicar el mejor de esta búsqueda
         st.session_state.pop(f"{key}_candsel", None)
-        if not _cands:
+        # v777 · PLA-13: «no se pudo consultar» no es «no existe»; y lo del respaldo no lleva el número de la casa
+        if sin_servicio(q):
+            flash.aviso(t("The address service did not answer: try again in a moment, or click on the map.") if not _cands else
+                        t("Google did not answer: these come from OpenStreetMap and can be off by some houses. Check the pin."))
+        elif not _cands:
             # v558 · por flash: un `st.warning` justo antes del `st.rerun()` no se veía.
             flash.aviso(t("I could not find that address. Add city/state/country, or click on the map."))
         st.rerun()

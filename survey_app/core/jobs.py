@@ -28,7 +28,7 @@ import streamlit as st
 
 from core import clock, timeclock
 from core import projects as P
-from core.i18n import t
+from core.i18n import d as _d, t
 from core.fallos import LecturaFallida
 
 logger = logging.getLogger(__name__)
@@ -388,9 +388,12 @@ def valida(grupo, tipo_id, titulo, parent_id="", desde="", hasta="", h_ini="", h
 
 def crear(grupo, tipo_id, titulo, parent_id="", cliente="", cliente_id="", desde="", hasta="", h_ini="", h_fin="",
           direccion="", lat="", lng="", crew=(), checklist=None, instrucciones="", precio=None, creado_por="",
-          al_tablero: bool = True, desde_obra: str = "", estado_inicial: str = "") -> tuple:
+          al_tablero: bool = True, desde_obra: str = "", estado_inicial: str = "", avisos: list = None) -> tuple:
     """Da de alta un trabajo. (ok, JOB-#### | motivo). Con día y cuadrilla nace «Scheduled» y, si `al_tablero`, se
-    pone en el tablero de esas personas esos días, con su franja (sin pisar lo que ya tengan: se AÑADE)."""
+    pone en el tablero de esas personas esos días, con su franja (sin pisar lo que ya tengan: se AÑADE).
+
+    v777 · `avisos` = una lista donde deja lo que NO salió aunque el trabajo sí esté creado (PLA-08: no llegó al tablero); y a la
+    cuadrilla se le avisa (PLA-14, `avisar_cuadrilla`)."""
     err = valida(grupo, tipo_id, titulo, parent_id, desde, hasta, h_ini, h_fin)
     if err:
         return False, err
@@ -424,12 +427,77 @@ def crear(grupo, tipo_id, titulo, parent_id="", cliente="", cliente_id="", desde
     if not ok:
         return False, jid
     if al_tablero and crew and d1 and est in (PROGRAMADO, EN_CURSO):
-        try:
-            from core import roster as R
-            R.anadir_trabajo(grupo, jid, crew, d1, d2, a, b)
-        except Exception as e:
-            logger.warning("jobs.crear: no se pudo poner %s en el tablero: %s", jid, e)
+        _al_tablero(grupo, jid, crew, d1, d2, a, b, avisos)
+    if crew and d1 and est in (PROGRAMADO, EN_CURSO):
+        avisar_cuadrilla(grupo, jid, {"name": titulo, "type": tp.get("Name", ""), "where": direccion}, crew, (), (d1, d2, a, b))
     return True, jid
+
+
+SIN_TABLERO = "It is saved, but it is NOT on the board (the board could not be written): open its Schedule and save the plan again."
+
+
+def _al_tablero(grupo, jid, crew, d1, d2, a, b, avisos=None, quitar=False) -> None:
+    """Pone el trabajo en el tablero (con `quitar`, en vez de lo que tuviera desde hoy, en la MISMA escritura) y, si no se pudo, lo
+    deja en `avisos`.
+
+    ⚠️ v777 · PLA-08: nadie miraba lo que devolvía el tablero. Con un 429 salía «created and on the board» sin estarlo, y al
+    reprogramar, que quitaba primero los días viejos, el trabajo desaparecía del tablero con «Job scheduled.»."""
+    mal = True
+    try:
+        from core import roster as R
+        hoy = clock.today(grupo)
+        if crew and d1:
+            r = R.anadir_trabajo(grupo, jid, crew, d1, d2, a, b, quitar_desde=hoy if quitar else None)
+            mal = bool(r.get("error"))
+        else:
+            mal = R.limpiar_proyecto(grupo, jid, desde=hoy) is None
+    except Exception as e:
+        logger.warning("jobs: el tablero de %s: %s", jid, e)
+    if mal and avisos is not None:
+        avisos.append(t(SIN_TABLERO) if crew and d1 else
+                      t("The board could not be changed: take it off by hand in Planning → Panel."))
+
+
+def _cuando(d1, d2, a, b) -> str:
+    from core.num import dmy
+    s = dmy(d1) if not d2 or d2 == d1 else f"{dmy(d1)} – {dmy(d2)}"
+    return s + (f" · {a}–{b}" if a and b else "")
+
+
+def avisar_cuadrilla(grupo, jid, info, nuevos, fuera, cuando, cambiados=(), motivo="") -> int:
+    """v777 · PLA-14, decidido por el usuario (D9): a la cuadrilla se le avisa UNA vez de un trabajo nuevo, cambiado o cancelado.
+    `nuevos` = quien entra; `cambiados` = quien ya estaba y ve otro día u hora; `fuera` = quien sale (o todos, si se cancela).
+    De un trabajo cuyos días ya pasaron, nada. Un aviso que falla no deshace lo guardado. → a cuántos les llegó.
+
+    ⚠️ La oficina creaba la entrega de mañana a las 07:00 y a quien iba no le llegaba nada: lo veía si abría la app."""
+    d1, d2, a, b = cuando
+    if not d1 or (d2 or d1) < clock.today(grupo).isoformat():
+        return 0
+    from core import maps, notify
+    nom = " · ".join(x for x in (str(info.get("type") or ""), str(info.get("name") or "")) if x) or jid
+    donde = str(info.get("where") or "").strip()
+    _lin = [f"{_d('When')}: {_cuando(d1, d2, a, b)}"]
+    if donde:
+        _u = maps.maps_url(donde)
+        _lin.append(f'{_d("Where")}: ' + (f'<a href="{_u}">{donde}</a>' if _u else donde))
+    n = 0
+    for quien, asunto, cab in ((nuevos, _d("New job"), _d("You have a new job:")),
+                               (cambiados, _d("Job changed"), _d("The plan of this job changed:")),
+                               (fuera, _d("Job cancelled") if info.get("cancelado") else _d("Job no longer yours"),
+                                _d("This job was cancelled:") if info.get("cancelado") else _d("You are no longer on this job:"))):
+        for u in dict.fromkeys(str(x) for x in quien or ()):
+            try:
+                r = notify.notify_user(u, f"🧰 {asunto}: {nom}",
+                                       [f"{cab} <b>{nom}</b> ({jid})."] + ([f"{_d('Reason')}: {motivo}"] if motivo else []) + _lin,
+                                       notify.app_url())
+                n += 1 if r.get("email") or r.get("telegram") else 0
+            except Exception as e:
+                logger.warning("jobs: el aviso de %s a %s: %s", jid, u, e)
+    return n
+
+
+def _info(job) -> dict:
+    return {"name": job.get("Name", ""), "type": tipo_de(job).get("Name", "") or job.get("Type", ""), "where": job.get("Location", "")}
 
 
 def editar(jid, usuario, titulo=None, parent_id=None, cliente=None, cliente_id=None, direccion=None, lat=None,
@@ -468,9 +536,9 @@ def editar(jid, usuario, titulo=None, parent_id=None, cliente=None, cliente_id=N
     return _guardar(jid, d, campos)
 
 
-def programar(jid, usuario, desde, hasta="", h_ini="", h_fin="", crew=(), al_tablero: bool = True) -> tuple:
+def programar(jid, usuario, desde, hasta="", h_ini="", h_fin="", crew=(), al_tablero: bool = True, avisos: list = None) -> tuple:
     """Pone (o cambia) día, franja y cuadrilla. Lo que ya estaba en el tablero de este trabajo desde hoy se quita y
-    se vuelve a poner con lo nuevo (el pasado queda como se planificó, regla v670)."""
+    se vuelve a poner con lo nuevo (el pasado queda como se planificó, regla v670). `avisos`, como en `crear`."""
     job = get(jid)
     if not job:
         return False, t("Job not found.")
@@ -483,6 +551,8 @@ def programar(jid, usuario, desde, hasta="", h_ini="", h_fin="", crew=(), al_tab
     d1 = _iso(desde)
     d2 = _iso(hasta) or d1
     a, b = _hhmm(h_ini), _hhmm(h_fin)
+    _antes = (_iso(job.get("StartDate")), _iso(job.get("EndDateEst")) or _iso(job.get("StartDate")), *franja(job))
+    _crew0 = cuadrilla(job)
     d["franja"] = [a, b]
     est = estado(job)
     nuevo = est
@@ -497,13 +567,16 @@ def programar(jid, usuario, desde, hasta="", h_ini="", h_fin="", crew=(), al_tab
     ok, msg = _guardar(jid, d, campos)
     if not ok:
         return ok, msg
-    try:
-        from core import roster as R
-        R.limpiar_proyecto(job.get("Group"), jid, desde=clock.today(job.get("Group")))
-        if al_tablero and crew and d1 and nuevo in (PROGRAMADO, EN_CURSO):
-            R.anadir_trabajo(job.get("Group"), jid, crew, d1, d2, a, b)
-    except Exception as e:
-        logger.warning("jobs.programar: el tablero de %s: %s", jid, e)
+    _pone = bool(al_tablero and crew and d1 and nuevo in (PROGRAMADO, EN_CURSO))
+    _al_tablero(job.get("Group"), jid, crew if _pone else (), d1 if _pone else "", d2, a, b, avisos, quitar=True)
+    # v777 · PLA-14: a quien entra, a quien sale y, si cambió el día o la hora, a quien sigue. Sin cambios, a nadie
+    if est in (POR_PROGRAMAR, PROGRAMADO, EN_CURSO):
+        g, _ahora_ = job.get("Group"), (d1, d2, a, b)
+        _sale = [u for u in _crew0 if u not in crew]
+        if d1:
+            avisar_cuadrilla(g, jid, _info(job), [u for u in crew if u not in _crew0 or not _antes[0]], (), _ahora_,
+                             cambiados=[u for u in crew if u in _crew0] if _antes[0] and _antes != _ahora_ else ())
+        avisar_cuadrilla(g, jid, _info(job), (), _sale if d1 else _crew0, _antes)
     return True, t("Job scheduled.") if nuevo == PROGRAMADO else t("Job saved.")
 
 
@@ -533,7 +606,12 @@ def desde_tablero(jid, usuario_campo, fechas, quien="") -> None:
         campos["Status"] = PROGRAMADO
         _hist(d, PROGRAMADO, quien, "on the board")
     if campos:
-        _guardar(jid, d, campos)
+        _ok = _guardar(jid, d, campos)[0]
+        # v777 · PLA-14: a quien se acaba de poner (o a quien ya estaba y ahora va otro día)
+        _entra = str(usuario_campo) not in cuadrilla(job) or not a
+        if _ok and usuario_campo and na:
+            avisar_cuadrilla(job.get("Group"), jid, _info(job), [usuario_campo] if _entra else (), (),
+                             ((fs[0], fs[-1]) if _entra and fs else (na, nb)) + franja(job), cambiados=() if _entra else [usuario_campo])
 
 
 def _cambiar(jid, usuario, nuevo, nota="", campos=None, permitido=None) -> tuple:
@@ -606,7 +684,8 @@ def marcar_hecho(jid, usuario, nota, fotos=(), marcados=None) -> tuple:
 
 
 def reabrir(jid, usuario) -> tuple:
-    return _cambiar(jid, usuario, EN_CURSO, "reopened", permitido=(HECHO,))
+    """v777 · PLA-21: también uno CERRADO por error (no tenía vuelta: había que crear otro, con las horas y el dinero partidos)."""
+    return _cambiar(jid, usuario, EN_CURSO, "reopened", permitido=(HECHO, CERRADO))
 
 
 def cerrar(jid, usuario) -> tuple:
@@ -639,7 +718,7 @@ def reanudar(jid, usuario) -> tuple:
     return _guardar(jid, d, {"Status": volver, "ManualStatus": ""})
 
 
-def cancelar(jid, usuario, motivo="") -> tuple:
+def cancelar(jid, usuario, motivo="", avisos: list = None) -> tuple:
     job = get(jid)
     if not job:
         return False, t("Job not found.")
@@ -650,11 +729,11 @@ def cancelar(jid, usuario, motivo="") -> tuple:
     _hist(d, CANCELADO, usuario, motivo)
     ok, msg = _guardar(jid, d, {"Status": CANCELADO, "ManualStatus": CANCELADO})
     if ok:
-        try:
-            from core import roster as R
-            R.limpiar_proyecto(job.get("Group"), jid, desde=clock.today(job.get("Group")))
-        except Exception as e:
-            logger.warning("jobs.cancelar: el tablero de %s: %s", jid, e)
+        g = job.get("Group")
+        _al_tablero(g, jid, (), "", "", "", "", avisos)
+        _i = _iso(job.get("StartDate"))
+        avisar_cuadrilla(g, jid, dict(_info(job), cancelado=True), (), cuadrilla(job),
+                         (_i, _iso(job.get("EndDateEst")) or _i, *franja(job)), motivo=str(motivo or "").strip())
     return ok, msg
 
 

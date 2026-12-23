@@ -1414,6 +1414,8 @@ def _confirmar_asignacion(d, ctx) -> tuple:
     if dias:
         try:
             r = R.autopoblar_proyecto(ctx["grupo"], pid, [u], dias[0].isoformat(), dias[1].isoformat())
+            if r.get("error"):               # v777 · PRA-09: decía «0 day(s) assigned»
+                raise R.SinTablero()
             partes.append(t("Planner: {n} day(s) assigned.", n=r["llenadas"])
                           + (" " + t("{n} day(s) already taken were left alone.", n=r["ocupadas"]) if r["ocupadas"] else ""))
         except Exception as e:
