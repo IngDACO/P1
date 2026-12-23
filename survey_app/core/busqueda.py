@@ -31,10 +31,7 @@ def normalizar(s) -> str:
 
 def contiene(q, *textos) -> bool:
     """¿Está lo buscado en alguno de los textos (juntos, separados por un espacio)? Los dos lados normalizados.
-    Una búsqueda vacía lo encuentra todo."""
-    qn = normalizar(q).strip()
-    if not qn:
-        return True
+    Una búsqueda vacía (o de espacios) lo encuentra todo: no hay palabra que falte."""
     # v782 · B17 (AK06 de Codex): cada palabra, en cualquier orden, como la biblioteca («park hotel» encuentra «Hotel Park»)
     _donde = normalizar(" ".join("" if x is None else str(x) for x in textos))
-    return all(p in _donde for p in qn.split())
+    return all(p in _donde for p in normalizar(q).split())
