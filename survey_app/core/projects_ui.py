@@ -1120,6 +1120,11 @@ def _cargar_en_survey(pid, prj, grupo, params, matriz):
     # la última vez estuviera con otra obra. v539 · Y es de ESTE proyecto:
     # elegirlo luego en el selector no deja que el plano pise lo cargado.
     from core import estado_vivo as _ev
+    # ⚠️ v776 · HER-08 (como las otras cuatro): lo que hubiera en el Survey, fuera antes: era de otra obra, y lo que este no trae se
+    # quedaba. Y nada de esto lo puso el plano (HER-03): uno nuevo no lo pisa, y el rótulo dice si no coincide.
+    from core import plan_ui as _PUI
+    _ev.olvidar("sv")
+    _PUI.olvidar_puesto("sv")
     _ev.respetar("sv", pid)
     for k, v in params.items():
         try:

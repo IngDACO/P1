@@ -84,7 +84,7 @@ SIGLAS_PDF = ["BKS", "RAIL", "TKSW", "LengthTemplate", "SF1", "SF2", "BS", "BSR"
               "di", "dd"]
 
 
-def _se_puede(bks, rail, tksw, lt, bs, bsr_list, nombres=()) -> bool:
+def _se_puede(bks, rail, tksw, lt, bs, bsr_list, nombres=(), sg=None, tg=None) -> bool:
     """⚠️ v594 · Sin datos no se calcula: con un BSR en 0 (un ascensor sin medir) la plomada
     calculaba igual y daba un replanteo sin sentido — como Rails (v593) y Buffers (v594). Si
     falta algo, lo dice, quita el resultado anterior y devuelve False."""
@@ -95,6 +95,14 @@ def _se_puede(bks, rail, tksw, lt, bs, bsr_list, nombres=()) -> bool:
         _faltan.append(t("the BSR measured on {x}", x=", ".join(plan_ui.nombre_ascensor(nombres, i) for i in _sin)))
     elif _sin:
         _faltan.append(t("the BSR measured on lift {x}", x=", ".join(str(i + 1) for i in _sin)))
+    # ⚠️ v776 · HER-06: con un hueco más estrecho que el plano (BSR < BS), cuánto puede ceder el lado Omega sale de SG − TG/2: sin
+    # TG daba por bueno uno que no cabe (13,6 mm cortos, con la ficha «CHECK» en verde), y sin SG, «DOES NOT FIT» por 1 mm
+    if sg is not None and medida(bs) > 0 and any(0 < medida(x) < medida(bs) for x in bsr_list):
+        _sin2 = [x for x, v in (("SG", sg), ("TG", tg)) if medida(v) <= 0]
+        if _sin2:
+            _faltan.append(t("{x} (Fit data: a BSR is smaller than BS)", x=t(" and ").join(_sin2)))
+        elif medida(sg) <= medida(tg) / 2:
+            _faltan.append(t("SG or TG again (Fit data): SG has to be more than half of TG"))
     if st.session_state.get("_plb_bsr_confirmar"):
         # v761 · A3 (Codex AUL04): los ascensores cambiaron y su BSR no se pudo emparejar por el nombre: antes de
         # calcular, la persona confirma que cada BSR está en su ascensor (el aviso y el botón, encima de la tabla)
@@ -171,17 +179,14 @@ def render_plumb_tab():
         st.session_state["_plb_omega_obra"] = _pid_plb
         st.session_state.pop("_plb_cw_pdf", None)        # el de un PDF subido antes a mano ya no es el que manda
     if _plano:
-        plan_ui.aplicar(_plano, {
-            "params.BKS": "plb_bks", "params.TKSW": "plb_tksw",
-            "params.SF1": "plb_sf1", "params.SF2": "plb_sf2",
-            "params.BS": "plb_bs", "params.SG": "plb_sg", "params.TG": "plb_tg",
-            "rail_altura": "plb_rail"}, a_mano=("plb_pdf_name", _prj))   # RAIL = altura del diente, del catálogo
+        _mapa = {"params.BKS": "plb_bks", "params.TKSW": "plb_tksw",
+                 "params.SF1": "plb_sf1", "params.SF2": "plb_sf2",
+                 "params.BS": "plb_bs", "params.SG": "plb_sg", "params.TG": "plb_tg",
+                 "rail_altura": "plb_rail"}   # RAIL = altura del diente, del catálogo
+        plan_ui.aplicar(_plano, _mapa, a_mano=("plb_pdf_name", _prj))
         # ⚠️ v592 · FIJO, como en el Survey (v591): «8 value(s) taken from the project drawing»
         # salía solo en la pasada que rellenaba y se iba al tocar cualquier otro campo.
-        if _plano.get("params"):
-            st.caption(t(":green[:material/check_circle:] The drawing fields come from the "
-                         "project's drawing data. Check them and fill in the ones measured "
-                         "on site."))
+        plan_ui.procedencia(_plano, _mapa, _prj, "plb", "plb_pdf_name", medidos=True)        # v776 · mirando cada campo (HER-03)
 
     # ⚠️ v682 · Lo que el Survey de la obra ya midió (la plantilla y el BSR) se pedía otra vez a mano: la Plomada de
     # PRJ-0045 salía con LengthTemplate 0 y el BSR a 0, con 600 y 1840 guardados (ciclo 4). Solo se rellena lo VACÍO.
@@ -337,7 +342,7 @@ def render_plumb_tab():
     _ahora = _firma(bks, rail, tksw, lt, sf1, sf2, bs, sg, tg, omega, n, bsr_list)
 
     if st.button(t(":material/straighten: Calculate plumb lines"), type="primary", width="stretch",
-                 key="plb_calc") and _se_puede(bks, rail, tksw, lt, bs, bsr_list, _lifts):
+                 key="plb_calc") and _se_puede(bks, rail, tksw, lt, bs, bsr_list, _lifts, sg, tg):
         st.session_state["plb_res_multi"] = {"n": n, "firma": _ahora, "nombres": list(_lifts),
                                              "results": [compute_plumb({
             "BKS": bks, "RAIL": rail, "TKSW": tksw, "LengthTemplate": lt,
@@ -369,11 +374,14 @@ def render_plumb_tab():
             return t("{x} ({i} of {n})", x=_x, i=i, n=n) if n > 1 else _x
         return t("Lift {i} of {n}", i=i, n=n) if n > 1 else t("Lift {i}", i=i)
 
-    def _nombre(i) -> str:
+    def _nombre(i, base=None) -> str:
         """v592 · El cajetín: «Bondi Junction Tower — Lift 1 · lift 3 of 3» (decía «… Lift 1 · Lift 3»)."""
         suf = (plan_ui.nombre_ascensor(_nom_calc, i - 1, d) if _nom_calc      # v753 · el nombre del plano
                else (d("lift {i} of {n}", i=i, n=n) if n > 1 else ""))
-        return " · ".join(x for x in (_pr_base, suf) if x) or d("Lift {i}", i=i)
+        return " · ".join(x for x in (_pr_base if base is None else base, suf) if x) or d("Lift {i}", i=i)
+
+    def _lift_doc(i) -> str:
+        return plan_ui.nombre_ascensor(_nom_calc, i - 1, d) if _nom_calc else d("Lift {i}", i=i)
 
     # ── La plantilla (compartida, UNA vez) ──
     from core import projects_ui as _PU
@@ -495,27 +503,32 @@ def render_plumb_tab():
                         + plumb_card_svg(r, proyecto=_pr) + '</body></html>', 430)
 
     # ── PDF (con el nombre del proyecto) + guardar contra el proyecto ──
-    _svgs = []
-    for i, rr in enumerate(results):
-        _lbl = _nombre(i + 1)
-        _svgs.append(plumb_svg(rr, proyecto=_lbl))
-        _svgs.append((plumb_card_svg(rr, proyecto=_lbl), 0.60))
-    pdf_bytes = tool_pdf(
+    def _dibujos(pr):
+        _svgs = []
+        for i, rr in enumerate(results):
+            _lbl = _nombre(i + 1, pr)
+            _svgs.append(plumb_svg(rr, proyecto=_lbl))
+            _svgs.append((plumb_card_svg(rr, proyecto=_lbl), 0.60))
+        return _svgs
+    _hacer = lambda pr: tool_pdf(                          # noqa: E731  v776 · HER-12: el de la obra donde se guarda
         d("Plumb setting-out"),
-        meta={d("Project"): _pr_base or "—", d("Lifts"): str(n),
+        meta={d("Project"): pr or "—", d("Lifts"): str(n),
               "DBP": f"{cota(r0['dbp'], 1)} mm", "DBPW": f"{cota(r0['dbpw'], 1)} mm",
               "RW": f"{cota(r0['rw'], 1)} mm", "d1 / d2": f"{cota(r0['d1'], 1)} / {cota(r0['d2'], 1)} mm"},
-        svgs=_svgs,
+        svgs=_dibujos(pr),
         tablas=[(d("Per lift — fit and check"), _rows),
                 # ⚠️ v597 · con cabeceras del DOCUMENTO (salía «Línea · X inicial (mm) ·
                 # Desplazada»: `tool_pdf` imprime las claves, y las de `plumb_table` son dato)
-                (d("Template — line positions"), plumb_table_doc(r0))],
+                # ⚠️ v776 · HER-07: una por ascensor, con su nombre: las X van desde la pared real y dependen de SU BSR. Iba solo la
+                # del primero, sin decirlo (20 mm de error si se replantea con ella el segundo)
+                *[(d("Template — line positions") + (" · " + _lift_doc(i + 1) if len(results) > 1 else ""), plumb_table_doc(rr))
+                  for i, rr in enumerate(results)]],
         notas=[d("The template (DBP, d1, d2) is the same for the whole shaft; the BSR is measured "
                  "per lift and sets its fit and its check."),
                d("Site check: di + DBP + dd = BSR.")],
         siglas=SIGLAS_PDF)                       # v753 · la tabla «Abbreviations», del glosario
     render_guardar(herramienta="plomada", titulo_pdf=d("plumb setting-out"),
-                   pdf_bytes=pdf_bytes,
+                   pdf_bytes=_hacer(_pr_base), rehacer=_hacer,
                    resumen=(d("Template DBP {a} · d1 {b}/d2 {c} · {n} lift", a=cota(r0['dbp'], 1),
                               b=cota(r0['d1'], 1), c=cota(r0['d2'], 1), n=n) if n == 1 else
                             d("Template DBP {a} · d1 {b}/d2 {c} · {n} lifts", a=cota(r0['dbp'], 1),

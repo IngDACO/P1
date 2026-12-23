@@ -1225,7 +1225,7 @@ def render_survey_tab(_ROL, _GRUPO):
                           else None)
             if plan_ui.plano_a_mano("_sv_pdf_huella", _prj_sv):       # v775 · SUR-04: manda el PDF subido; de la obra, solo NS
                 _mapa_sv = {"ns": "ns"}
-            plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv)
+            plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv, prj=_prj_sv)
             st.session_state["_sv_ns_obra"] = _pid_sv
         # v751 · D1 del tracker: el lado del contrapeso del plano es el lado OMEGA. UNA vez por obra (como las paradas:
         # quien lo cambie a mano no lo ve volver); un survey cargado de la obra ya trae el suyo (`_cargar_en_survey`
@@ -1240,10 +1240,8 @@ def render_survey_tab(_ROL, _GRUPO):
             # RELLENABA los campos («17 values taken…»), y esa misma pasada cambia NS de 2 a 8 y
             # relanza para redimensionar la matriz: no lo vio nadie (ni en v589 ni en v590, en
             # producción). La cifra ya la da la línea del plano de arriba («17/17 parameters»).
-            if _plano_sv.get("params"):
-                st.caption(t(":green[:material/check_circle:] The drawing fields come from the "
-                             "project's drawing data. Check them and fill in the ones measured "
-                             "on site."))
+            # v776 · HER-03: y mirando cada campo (un survey reabierto, o tecleado encima, no es el del plano)
+            plan_ui.procedencia(_plano_sv, {k: v for k, v in _mapa_sv.items() if k != "ns"}, _prj_sv, "sv", medidos=True)
             if _plano_sv.get("rail"):
                 st.caption(t(":material/train: Rail from the drawing: **{r}** — adjust RAIL if "
                              "the catalogue does not have it.", r=_plano_sv['rail']))

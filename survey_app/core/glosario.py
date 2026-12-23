@@ -113,14 +113,15 @@ SIGLAS = {
               "positive = it falls short: add that much.", "calc", ""),
     "CutRCW": ("Cut on the 1st counterweight rail (Rails, Case 1)", "RCW − A. Negative = trim that much off the 1st "
                "rail; positive = it falls short: add that much.", "calc", ""),
-    "CutRZ": ("Cut on the top RZ rail (Rails, Case 2)", "LFKK − RZ with the second-to-last rail above the FFL, "
-              "LFKK + RZ below. Negative = that top rail falls short.", "calc", ""),
-    "CutRO": ("Cut on the top RO rail (Rails, Case 2)", "LFKK − RO with the second-to-last rail above the FFL, "
-              "LFKK + RO below. Negative = that top rail falls short.", "calc", ""),
-    "CutRF": ("Cut on the top RF rail (Rails, Case 2)", "LFGK − RF with the second-to-last rail above the FFL, "
-              "LFGK + RF below. Negative = that top rail falls short.", "calc", ""),
-    "CutRB": ("Cut on the top RB rail (Rails, Case 2)", "LFGK − RB with the second-to-last rail above the FFL, "
-              "LFGK + RB below. Negative = that top rail falls short.", "calc", ""),
+    # v776 · HER-04, decidido por el usuario: es la medida que debe QUEDAR, no lo que se quita
+    "CutRZ": ("Length the top RZ rail must have (Rails, Case 2)", "LFKK − RZ with the second-to-last rail above the FFL, "
+              "LFKK + RZ below: cut the top rail TO it. Negative = the second-to-last rail already passes the design end.", "calc", ""),
+    "CutRO": ("Length the top RO rail must have (Rails, Case 2)", "LFKK − RO with the second-to-last rail above the FFL, "
+              "LFKK + RO below: cut the top rail TO it. Negative = the second-to-last rail already passes the design end.", "calc", ""),
+    "CutRF": ("Length the top RF rail must have (Rails, Case 2)", "LFGK − RF with the second-to-last rail above the FFL, "
+              "LFGK + RF below: cut the top rail TO it. Negative = the second-to-last rail already passes the design end.", "calc", ""),
+    "CutRB": ("Length the top RB rail must have (Rails, Case 2)", "LFGK − RB with the second-to-last rail above the FFL, "
+              "LFGK + RB below: cut the top rail TO it. Negative = the second-to-last rail already passes the design end.", "calc", ""),
     "RZ": ("Car rail (Case 2)", "From the top of the second-to-last car rail to the FFL of the top landing, "
            "measured on site for each lift (above or below: the sub-case).", "site", ""),
     "RO": ("Car rail (Case 2)", "From the top of the second-to-last car rail to the FFL of the top landing, "

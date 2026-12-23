@@ -420,6 +420,9 @@ def _cabecera(prj: dict, datos: dict, fichado: bool, usa=None):
         _boton_archivos(prj)
 
 
+_PUSO = "_plano_puso"        # v776 · {campo: (obra, valor)} de lo que puso el plano de la obra
+
+
 def plano_a_mano(clave: str, prj) -> bool:
     """¿Esta herramienta está usando un PDF subido a mano para ESTA obra? (`clave` guarda su huella; `marcar_a_mano`, la obra.)
 
@@ -457,7 +460,7 @@ def cual_ascensor(datos: dict, clave: str, destino: dict) -> None:
                 st.session_state[destino[s]] = float(v)
 
 
-def aplicar(datos: dict, mapa: dict, neutros: dict = None, a_mano=None) -> int:
+def aplicar(datos: dict, mapa: dict, neutros: dict = None, a_mano=None, prj=None) -> int:
     """Vuelca valores del plano en session_state. `mapa` = {clave_plano: clave_widget}.
 
     Solo escribe si el widget está vacío/en cero, para no pisar algo que el
@@ -473,6 +476,8 @@ def aplicar(datos: dict, mapa: dict, neutros: dict = None, a_mano=None) -> int:
     había borrado el campo al salir de la herramienta, que v534 dejó de hacer.
     """
     forzar = bool(st.session_state.pop(_FORZAR, False))
+    _pid = str((prj or (a_mano[1] if a_mano else None) or {}).get("ID", ""))
+    _puso, _cambiados = st.session_state.setdefault(_PUSO, {}), []
     if a_mano and not forzar and plano_a_mano(*a_mano):        # v775 · SUR-04: manda el PDF subido para esta obra
         return 0
     n = 0
@@ -489,7 +494,13 @@ def aplicar(datos: dict, mapa: dict, neutros: dict = None, a_mano=None) -> int:
             vacio = not actual
         if destino in (neutros or {}) and actual == (neutros or {})[destino]:
             vacio = True
-        if vacio or forzar:
+        # ⚠️ v776 · HER-03: el plano de la obra CAMBIÓ y este campo seguía siendo el del anterior: se actualiza (y se dice). Lo
+        # tecleado o reabierto (no lo puso el plano) se queda; `procedencia` dice que no es el del plano.
+        _era = _puso.get(destino)
+        _otro = bool(_pid) and _era is not None and _era[0] == _pid and _igual(actual, _era[1]) and not _igual(val, _era[1])
+        if _otro:
+            _cambiados.append((destino, _era[1], val))
+        if vacio or forzar or _otro:
             try:
                 # Un entero se queda entero (el nº de paradas): con `forzar` se escribe
                 # también donde ya había un valor, y ese valor dice el tipo del widget.
@@ -497,5 +508,60 @@ def aplicar(datos: dict, mapa: dict, neutros: dict = None, a_mano=None) -> int:
                                              and not isinstance(actual, bool) else float(val))
             except (TypeError, ValueError):
                 st.session_state[destino] = val
+            if _pid:
+                _puso[destino] = (_pid, val)
             n += 1
+    if _cambiados:
+        from core.num import cota
+        st.info(t(":material/update: The project's drawing now says something else: {l}. The fields were updated.",
+                  l=" · ".join("%s %s → %s" % (_sigla(k), cota(a), cota(b)) for k, a, b in _cambiados)))
     return n
+
+
+def _igual(a, b) -> bool:
+    try:
+        return abs(float(a) - float(b)) < 0.005
+    except (TypeError, ValueError):
+        return str(a) == str(b)
+
+
+def _sigla(destino: str) -> str:
+    """«rc_lfkk» → «LFKK» (el nombre de la cota en su campo)."""
+    return "HGP −" if destino == "belt_hgptol" else destino.rsplit("_", 1)[-1].upper()
+
+
+def olvidar_puesto(herramienta) -> None:
+    """Lo que hay en ESA herramienta ya no lo puso el plano (se reabrió un cálculo guardado): un plano nuevo no lo pisa (HER-03)."""
+    puso = st.session_state.get(_PUSO) or {}
+    for k in [k for k in puso if estado_vivo.de_herramienta(herramienta, k)]:
+        del puso[k]
+
+
+def procedencia(datos: dict, mapa: dict, prj, clave: str, a_mano: str = "", medidos: bool = False) -> None:
+    """El rótulo de dónde salen los campos, MIRÁNDOLOS (v776 · HER-03): verde solo si valen lo que dice el plano de la obra; si no,
+    cuál no y cuánto dice el plano, con un botón para ponerlo. Va después de `aplicar` y ANTES de crear los campos. `medidos` = la
+    herramienta lleva además cotas que se miden en obra (Survey y plomada): se recuerda.
+
+    ⚠️ Era un texto fijo que solo miraba si el plano TRAE el dato: con LFKK 1200 (del plano viejo, o de un cálculo reabierto) y el
+    plano en 1150 decía en verde «LFKK and LFGK come from the project's drawing data»: 50 mm en cada riel."""
+    if not datos or (a_mano and plano_a_mano(a_mano, prj)):
+        return
+    from core.num import cota
+    bien, mal = [], []
+    for origen, destino in mapa.items():
+        val = (((datos.get("params") or {}).get(origen.split(".", 1)[1])) if origen.startswith("params.") else datos.get(origen))
+        if val in (None, "", 0, 0.0):
+            continue
+        (bien if _igual(st.session_state.get(destino), val) else mal).append((destino, st.session_state.get(destino), val))
+    if bien and not mal:
+        st.caption(t(":green[:material/check_circle:] From the project's drawing: {l}.", l=", ".join(_sigla(k) for k, _a, _v in bien))
+                   + (" " + t("Check them and fill in the ones measured on site.") if medidos else ""))
+    elif mal:
+        c1, c2 = st.columns([3, 1], vertical_alignment="center")
+        c1.warning(t(":material/difference: Not the drawing's value: {l}.",
+                     l=" · ".join(t("**{k}** {a} (the drawing says {b})", k=_sigla(k), a=cota(a or 0), b=cota(v)) for k, a, v in mal)))
+        if c2.button(t("Use the drawing's"), key=f"usa_plano_{clave}", width="stretch"):
+            for k, _a, v in mal:
+                st.session_state[k] = float(v)                        # aún no hay ningún campo pintado en esta pasada
+                st.session_state.setdefault(_PUSO, {})[k] = (str((prj or {}).get("ID", "")), v)
+            st.rerun()

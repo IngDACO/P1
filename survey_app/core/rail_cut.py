@@ -19,7 +19,7 @@ CASO 2 — el riel a cortar es el ÚLTIMO instalado (el de más arriba):
 
 from core.i18n import d as _d
 from core import ascensores, texto_svg
-from core.num import cota                  # v762 · A4
+from core.num import cota, num             # v762 · A4
 import logging
 import re
 
@@ -39,9 +39,9 @@ def extract_lf(pdf_file) -> dict:
             text.append(plano or "")
         full = "\n".join(text)
         for key in ("LFKK", "LFGK"):
-            m = re.search(rf"{key}\s*[=:\s]\s*(-?\d+(?:[.,]\d+)?)", full, re.IGNORECASE)
+            m = re.search(rf"{key}\s*[=:\s]\s*(-?\d{{1,3}}(?:,\d{{3}})+|-?\d+(?:[.,]\d+)?)", full, re.IGNORECASE)
             if m:
-                result[key] = float(m.group(1).replace(",", "."))
+                result[key] = num(m.group(1), None)                     # v776 · HER-05: «1,150» es 1150
     except Exception as e:
         logger.warning("rail_cut: extracción LF falló: %s", e)
     return result
@@ -271,13 +271,13 @@ def rail_cut_svg(res: dict, caso: int = 1, n2500: int = 0, n5000: int = 0,
     VW = max(430, left + unit * n + gelev * max(0, n - 1) + 30)
     VH, TOP, H = 300, 96, 128
     base = TOP + H
-    cutH = 15
+    cutH = 44                 # v776 · HER-04: el riel de ARRIBA entero (era una franja de 15 en la punta, «lo que se quita»)
     p = [f'<svg viewBox="0 0 {VW} {VH}" xmlns="http://www.w3.org/2000/svg" '
          f'style="width:100%;max-width:{VW}px;font-family:Arial,Helvetica,sans-serif;'
          f'display:block;margin:0 auto">',
          f'<rect x="0" y="0" width="{VW}" height="{VH}" fill="#ffffff"/>', cab,
          f'<text x="18" y="40" font-size="8" fill="#5b6472">'
-         f'{_d("Case 2")} &#183; {_d("the LAST rail (the top one) is cut")} &#183; '
+         f'{_d("Case 2")} &#183; {_d("the LAST rail (the top one) is cut TO this length")} &#183; '
          f'{_d("illustrative heights, not to scale")}</text>',
          f'<line x1="26" y1="{base}" x2="{VW-24}" y2="{base}" '
          f'stroke="#1f2937" stroke-width="1.5"/>']
@@ -299,15 +299,23 @@ def rail_cut_svg(res: dict, caso: int = 1, n2500: int = 0, n5000: int = 0,
             # Cuerpo del riel (altura ilustrativa)
             p.append(f'<rect x="{x:.1f}" y="{TOP}" width="{railW}" height="{H}" rx="3" '
                      f'fill="#f2f6fa" stroke="{col}" stroke-width="1.2"/>')
-            # Banda de corte arriba (el último tramo instalado, el que se corta)
+            # El último riel instalado, el de arriba: su LONGITUD es el número (v776 · HER-04)
+            # en negativo no va ninguno (el penúltimo ya pasa del final): hueco y en rojo, no un riel que no existe
+            _hay = v >= 0
             p.append(f'<rect x="{x:.1f}" y="{TOP}" width="{railW}" height="{cutH}" '
-                     f'fill="{col}" fill-opacity="0.85"/>')
+                     + (f'fill="{col}" fill-opacity="0.85"/>' if _hay else
+                        'fill="#ffffff" stroke="#c0392b" stroke-width="1.0" stroke-dasharray="3,2"/>'))
             p.append(f'<line x1="{x-3:.1f}" y1="{TOP+cutH}" x2="{x+railW+3:.1f}" '
                      f'y2="{TOP+cutH}" stroke="#c0392b" stroke-width="1.0" '
                      f'stroke-dasharray="3,2"/>')
-            # Valor del corte, arriba del riel
+            # la cota de ese tramo, a su lado: de la junta con el penúltimo a la punta
+            _xc = x + railW + 4
+            p.append(f'<line x1="{_xc:.1f}" y1="{TOP}" x2="{_xc:.1f}" y2="{TOP+cutH}" stroke="{col}" stroke-width="1.0"/>')
+            for _yc in (TOP, TOP + cutH):
+                p.append(f'<line x1="{_xc-2.5:.1f}" y1="{_yc}" x2="{_xc+2.5:.1f}" y2="{_yc}" stroke="{col}" stroke-width="1.0"/>')
+            # La medida, arriba del riel
             p.append(f'<text x="{x+railW/2:.1f}" y="{TOP-6:.0f}" text-anchor="middle" '
-                     f'font-size="8.5" fill="{col}" font-weight="bold">{_m1(v)}</text>')
+                     f'font-size="8.5" fill="{col if _hay else "#c0392b"}" font-weight="bold">{_m1(v)}</text>')
             # Etiqueta del riel al pie
             p.append(f'<text x="{x+railW/2:.1f}" y="{base+13:.0f}" text-anchor="middle" '
                      f'font-size="7.5" fill="#1f2937">{lbl}</text>')
@@ -322,6 +330,6 @@ def rail_cut_svg(res: dict, caso: int = 1, n2500: int = 0, n5000: int = 0,
              f'fill-opacity="0.85"/>')
     p.append(f'<text x="132" y="{VH-18}" font-size="8" fill="#5b6472">'
              f'{_d("counterweight")} (RF, RB) &#183; '
-             f'{_d("the cut (mm) goes on the TOP rail")}</text>')
+             f'{_d("mm = the length the TOP rail must have")}</text>')
     p.append("</svg>")
     return "".join(p)

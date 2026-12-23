@@ -98,10 +98,8 @@ def render_buffer_cut_tab():
     _pr = str((_prj or {}).get("Name", "") or "")     # v181: al diagrama y al PDF
     if _plano:
         plan_ui.aplicar(_plano, {"hkp": "bc_hkp", "hgp": "bc_hgp"}, a_mano=("bc_pdf_name", _prj))
-        # ⚠️ v594 · FIJO (como v591-v593): salía solo en la pasada que rellenaba (visto en
-        # producción: se iba al cambiar el nº de buffers).
-        if _plano.get("hgp" if _cw else "hkp"):
-            st.caption(t(":green[:material/check_circle:] {s} comes from the project's drawing data.", s=_S))
+        # v594 · fijo; v776 · y mirando el campo (HER-03)
+        plan_ui.procedencia(_plano, {"hgp": "bc_hgp"} if _cw else {"hkp": "bc_hkp"}, _prj, "bc", "bc_pdf_name")
 
     # ── 1. PDF → HKP ────────────────────────────────────────
     st.markdown(t("**1. Drawing parameter ({s})**", s=_S))
@@ -282,10 +280,10 @@ def render_buffer_cut_tab():
     else:
         _notas = [d("Cut = {s} − {m}. A buffer below {s} (the measured value is greater than the drawing's) has "
                     "nothing to cut: check it on site.", s=_rS, m=_rM)]
-    pdf_bytes = tool_pdf(
+    _hacer = lambda pr: tool_pdf(                                  # noqa: E731  v776 · HER-12: el de la obra donde se guarda
         d("Buffer shims") if _rhyd else d("Buffer cutting"),       # v762 · A11
-        meta=_meta,
-        svgs=[svg],
+        meta={**_meta, d("Project"): pr or "—"},
+        svgs=[buffer_cut_svg(res, proyecto=pr)],
         tablas=[(d("Shims per buffer") if _rhyd else d("Cuts per buffer"), filas)],
         notas=_notas,
         siglas=(["HGP", "HGPR"] if BC.es_contrapeso(res) else ["HKP", "HKPR"]))   # v753 · «Abbreviations»
@@ -293,7 +291,7 @@ def render_buffer_cut_tab():
     # de siempre («HGP 150 · hydraulic · Buffer 1: remove 10.0 shims»)
     _pref = [f"{_rS} {cota(res['HKP'])}"] + ([d("hydraulic")] if _rhyd else [])
     render_guardar(herramienta="buffers", titulo_pdf=d("buffer shims") if _rhyd else d("buffer cutting"),
-                   pdf_bytes=pdf_bytes,
+                   pdf_bytes=_hacer(_pr), rehacer=_hacer,
                    resumen=" · ".join(_pref + [", ".join(
                        d("Buffer {i}: {c}", i=b["n"], c=BC.resumen_buffer(b, res))
                        for b in res["buffers"])]),

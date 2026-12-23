@@ -14,7 +14,7 @@ Cálculo (todo en mm; HGP/HGPR/HQ/DSTS en mm):
 
 from core.i18n import d as _d
 from core import ascensores, texto_svg
-from core.num import cota                  # v762 · A4
+from core.num import cota, medida          # v762 · A4
 
 
 def compute_dsts(hgp, hq, hgpr) -> float:
@@ -88,12 +88,14 @@ def belting_svg(results: list, proyecto: str = "", nombres=None) -> str:
         # con él hasta con 3 ascensores (el título ocupa 350 de los 498).
         # v595 · MEDIDO: un nombre largo se salía por la izquierda del dibujo (como v590-v594).
         p.append(f'<text x="{VW-18}" y="50" text-anchor="end" font-size="9" '
-                 f'fill="#1f2937" font-weight="bold">{texto_svg.cabe(proyecto, VW - 36, 9, True)}</text>')
+                 f'fill="#1f2937" font-weight="bold">{texto_svg.cabe(proyecto, VW - 126, 9, True)}</text>')
 
     # ── FFL: línea de referencia común a todos los elevadores ──
     p.append(f'<line x1="{ML}" y1="{y_ffl}" x2="{VW-ML}" y2="{y_ffl}" '
              f'stroke="{RED}" stroke-width="2"/>')
-    p.append(f'<text x="{ML+2}" y="{y_ffl-4}" font-size="8.5" fill="{RED}" '
+    # v776 · HER-14: el rótulo de la línea, arriba con una muestra: junto a ella lo cruzaba la cota del primer ascensor si subía
+    p.append(f'<line x1="18" y1="47" x2="32" y2="47" stroke="{RED}" stroke-width="2"/>')
+    p.append(f'<text x="37" y="50" font-size="8.5" fill="{RED}" '
              f'font-weight="bold">FFL {_d("top floor")}</text>')
 
     for i, r in enumerate(results):
@@ -163,6 +165,16 @@ POSICIONES = ("Above", "Level", "Below")       # DATO (como `rc_caso`): la panta
 _SIGNO = {"Above": 1, "Level": 0, "Below": -1}
 
 
+def tolerancia_mal(hgp, tol) -> bool:
+    """¿La tolerancia de menos del HGP es mayor que él? (caso II: dejaría un HGP mínimo negativo). La pantalla y el asistente."""
+    return medida(tol) > 0 and medida(hgp) > 0 and medida(tol) >= medida(hgp)
+
+
+def por_encima(r) -> list:
+    """Los ascensores (0…) cuyo DTFFLCWS sale 0 o menos: el striker quedaría a la altura del FFL de arriba, o por encima."""
+    return [int(f["elevador"]) - 1 for f in (r or {}).get("filas") or [] if float(f["dtf"]) <= 0]
+
+
 def elongacion(hq_mm) -> tuple:
     """`(E mm, tope m)` del primer tramo de la tabla con HQ —en METROS— ≤ tope. Sin HQ, o pasados los 150 m de la
     tabla: `(None, None)` (la E va a mano)."""
@@ -210,7 +222,7 @@ def mm_txt(x) -> str:
 
 # Del cuadro «Set the CW striker at» del dibujo caben estas líneas sin pisar el corte del recorrido; con más
 # ascensores, las primeras y «+N more» (la tabla y el PDF los traen todos).
-_LINEAS_CUADRO = 4
+_LINEAS_CUADRO = 3        # v776 · HER-14: con 4 el cuadro tapaba «CW striker»
 
 # v739 · lo mínimo que se DIBUJA (px) del pedestal (HSS2), del buffer (HP), del tramo HGP + E sobre el buffer y de A:
 # a escala salían de 1 a 14 px con los planos reales. Con estos mínimos las 2 líneas del striker, HP y HSS2 caben

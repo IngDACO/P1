@@ -1,6 +1,8 @@
 """
 UI de la pestaña de corte de rieles.
 """
+import re
+
 import streamlit as st
 
 from core.i18n import t, d
@@ -16,7 +18,7 @@ from core import plan_store
 from core import plan_ui
 from core import estado_vivo
 from core import tabla
-from core.num import cota, finito, medida   # v762 · cota: A4, finito: A5 · v753 · una celda vacía (NaN) cuenta como 0
+from core.num import cota, finito, medida, num   # v762 · cota: A4, finito: A5 · v753 · una celda vacía (NaN) cuenta como 0
 from core import glosario                # v753 · el (?) de cada sigla, de UN sitio (tracker #34/#37/#39/#44)
 from core import incrustar
 from core import clock
@@ -37,6 +39,10 @@ SIGLAS_PDF_1 = ["LFKK", "LFGK", "A", "L", "RC", "RCW", "CutRC", "CutRCW"]
 SIGLAS_PDF_2 = ["LFKK", "LFGK", "RZ", "RO", "RF", "RB", "CutRZ", "CutRO", "CutRF", "CutRB"]
 
 
+# v776 · HER-04: cómo se LLAMA cada resultado del caso 2 (la clave `CutRZ` se queda: es el dato guardado)
+_LARGO = {"CutRZ": "RZ → length", "CutRO": "RO → length", "CutRF": "RF → length", "CutRB": "RB → length"}
+
+
 def _cfg_mm(n, nombres=None):
     """v597 · Las columnas de cortes («Lift 1»…) con UN decimal, como el resumen guardado y el
     PDF (sin formato la tabla quitaba el «.0»: «650» junto a «650.5»). Con su etiqueta (v579).
@@ -54,9 +60,12 @@ def _lect(v):
     if v is None:
         return None
     if isinstance(v, str):
-        v = v.strip().replace(",", ".")
-        if not v:
+        # ⚠️ v776 · HER-05: «1,250» es 1250 (el separador de miles de aquí) y «12,5» es 12.5: la regla de `num`. Era siempre un
+        # decimal: 1,25 mm, y el corte salía con 1249 mm de error sin un aviso
+        v = v.strip()
+        if not v or not _NUMERO.fullmatch(v):
             return None
+        v = num(v, None)
     try:
         f = float(v)
     except (TypeError, ValueError):
@@ -64,6 +73,9 @@ def _lect(v):
     # ⚠️ v762 · A5 (Codex AQ22/AQ23/AQL04): «1e309» o «inf» se leían como infinito y el corte salía «−inf» en la
     # tabla y en el PDF. Un número que no es finito no es una lectura (`_no_es_numero` lo dice al calcular).
     return f if finito(f) else None
+
+
+_NUMERO = re.compile(r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:[.,]\d+)?")
 
 
 def _corte_de_mas(res, e, tr=t) -> str:
@@ -157,12 +169,9 @@ def render_rail_cut_tab():
     _pr = str((_prj or {}).get("Name", "") or "")     # v180: al diagrama y al PDF
     _lifts = plan_ui.ascensores(_prj, _plano, "rc_n", reabierto=bool(_reab))      # v753 · #36/#40: LIFT NUMBER (S)
     if _plano:
-        plan_ui.aplicar(_plano, {"lfkk": "rc_lfkk", "lfgk": "rc_lfgk"}, a_mano=("rc_pdf_name", _prj))
-        # ⚠️ v593 · FIJO (como v591/v592): salía solo en la pasada que rellenaba y se iba al
-        # tocar cualquier otro campo (visto en producción).
-        if _plano.get("lfkk") or _plano.get("lfgk"):
-            st.caption(t(":green[:material/check_circle:] LFKK and LFGK come from the project's "
-                         "drawing data."))
+        _mapa = {"lfkk": "rc_lfkk", "lfgk": "rc_lfgk"}
+        plan_ui.aplicar(_plano, _mapa, a_mano=("rc_pdf_name", _prj))
+        plan_ui.procedencia(_plano, _mapa, _prj, "rc", "rc_pdf_name")        # v593 · fijo; v776 · y mirando el campo (HER-03)
 
     st.markdown(t("**1. Drawing parameters (LFKK, LFGK)**"))
     # Plan B, plegado: desde v137 el plano vive en el PROYECTO y sus valores
@@ -225,6 +234,9 @@ def render_rail_cut_tab():
     # siempre al Caso 2, sin dar ningún error. Con la constante no pueden divergir.
     _C1 = "Case 1 — first installed (the bottom one)"
     _C2 = "Case 2 — last installed (the top one)"
+    # ⚠️ v776 · HER-04, decidido por el usuario (23/12): el número del caso 2 es LA MEDIDA QUE DEBE QUEDAR en el riel de arriba, no lo
+    # que se le quita (para eso haría falta saber si es de 2500 o de 5000). Decía «the cut (mm) goes on the TOP rail»: quien le
+    # quitara 1050 a uno de 2500 lo dejaba 400 mm largo. Y en negativo, el penúltimo YA pasa del final: sobra, no falta.
     caso = st.radio(t("Which rail is cut?"), [_C1, _C2], key="rc_caso", format_func=t)
 
     st.markdown("---")
@@ -345,21 +357,23 @@ def render_rail_cut_tab():
                        "RC (mm)": cota(x["RC"], 1), "CutRC (mm)": cota(x["CutRC"], 1),
                        "RCW (mm)": cota(x["RCW"], 1), "CutRCW (mm)": cota(x["CutRCW"], 1)}
                       for i, x in enumerate(res["elevadores"])]
-            _pdf = tool_pdf(
+            _hacer = lambda pr: tool_pdf(                                       # noqa: E731  v776 · HER-12
                 d("Rail cutting — Case 1"),
-                meta={d("Project"): _pr or "—",
+                meta={d("Project"): pr or "—",
                       d("A (installed stack)"): f"{cota(res['A'])} mm",
                       d("Make-up"): f"{_e['n2500']}×2500 + {_e['n5000']}×5000",
                       "LFKK / LFGK": f"{cota(_lk)} / {cota(_lg)} mm"},
-                svgs=[svg], tablas=[(d("Cuts per lift"), _filas)],
+                svgs=[rail_cut_svg(res, caso=1, n2500=_e["n2500"], n5000=_e["n5000"], proyecto=pr, nombres=_e.get("nombres"))],
+                tablas=[(d("Cuts per lift"), _filas)],
                 notas=([d("WARNING: {x}", x=_aviso_largo)] if _aviso_largo else []) + [
                        d("Case 1: the rail to cut is the first one installed (at the bottom). "
                          "CutRC = RC − A, CutRCW = RCW − A."),
                        d("Negative = trim that much off the 1st rail; positive = it falls short: "
                          "add that much.")],
                 siglas=SIGLAS_PDF_1)                     # v753 · la tabla «Abbreviations», del glosario
+            _pdf = _hacer(_pr)
             render_guardar(herramienta="rieles", titulo_pdf=d("rail cutting"),
-                           pdf_bytes=_pdf,
+                           pdf_bytes=_pdf, rehacer=_hacer,
                            # v593 · en inglés (decía «Caso 1 · … E1: …»). ⚠️ v597 · con el
                            # decimal de la tabla: redondeaba a entero y un corte de 650.5 se
                            # guardaba como «650» (redondeo al par) con «650.5» en pantalla
@@ -463,6 +477,7 @@ def render_rail_cut_tab():
             else:
                 st.session_state["rc_res"] = {
                     "caso": 2, "res": compute_case2(lfkk, lfgk, [{k: _lect(r[k]) for k in _R4} for r in rows], subcaso),
+                    "lecturas": [{k: _lect(r[k]) for k in _R4} for r in rows],
                     "subcaso": subcaso, "sub": sub, "n": int(n), "nombres": list(_lifts),
                     "lfkk": float(lfkk), "lfgk": float(lfgk), "firma": _ahora}
                 st.session_state["_bajar_cpx_rc_res"] = True  # v625 · al resultado, solo si lo hay
@@ -474,23 +489,25 @@ def render_rail_cut_tab():
             if not _vig:
                 _aviso_viejo()
             _lk, _lg = _e.get("lfkk", lfkk), _e.get("lfgk", lfgk)
+            _lecturas = _e.get("lecturas") or []
             signo = "LFKK/LFGK − R" if _e["subcaso"] == "encima" else "LFKK/LFGK + R"
             _cifras([("f", t("Formula"), signo), ("lfkk", t("LFKK"), cota(_lk)),
                      ("lfgk", t("LFGK"), cota(_lg)), ("n", t("Lifts"), str(_e["n"]))], "rc2")
             _sub_txt = t(_S1) if _e["subcaso"] == "encima" else t(_S2)
             st.caption(t("Sub-case: {x}", x=_sub_txt))
             mat = _result_matrix(["CutRZ", "CutRO", "CutRF", "CutRB"], res, _e["n"])
-            st.subheader(t("Result — cuts (mm)"))
+            mat.index = [_LARGO[k] for k in mat.index]
+            st.subheader(t("Result — length the top rail must have (mm)"))
             st.dataframe(mat, width="stretch", column_config=_cfg_mm(_e["n"], _e.get("nombres")))
-            st.caption(t("The cut (mm) goes on the TOP rail of each line: car RZ, RO · "
-                         "counterweight RF, RB."))
-            # ⚠️ v682 · H14 del ciclo 4: «CutRF Lift 2 = −290» salía sin una palabra (y así se guardaba, CAL-0019). En el
-            # Caso 2 un negativo es que el riel de arriba se queda CORTO: no hay nada que cortarle. Como en Buffers: se dice.
+            st.caption(t("**Cut the top rail of each line TO this length**: it is what must be LEFT, not what to take off. Car RZ, "
+                         "RO · counterweight RF, RB."))
+            # ⚠️ v682 · H14 del ciclo 4: «CutRF Lift 2 = −290» salía sin una palabra (y así se guardaba, CAL-0019). v776: en el
+            # Caso 2 un negativo es que el PENÚLTIMO ya pasa del final de diseño (decía que el de arriba se quedaba corto).
             _neg = [(i, k[3:], float(x.get(k) or 0)) for i, x in enumerate(res)        # v753 · i = el índice
                     for k in ("CutRZ", "CutRO", "CutRF", "CutRB") if float(x.get(k) or 0) < 0]
             if _neg:
-                st.warning(t(":material/warning: A negative value means that top rail falls SHORT by that much: there "
-                             "is nothing to cut off it. Check the measurement on site, and the sub-case (above or "
+                st.warning(t(":material/warning: A negative value means the second-to-last rail ALREADY passes the design end "
+                             "by that much: no rail goes on top. Check the measurement on site, and the sub-case (above or "
                              "below the FFL): {x}.", x=", ".join(t("{i} {r} {v} mm", r=r, v=cota(v, 1),
                                                                    i=plan_ui.nombre_ascensor(_e.get("nombres"), i))
                                                                   for i, r, v in _neg)))
@@ -501,29 +518,35 @@ def render_rail_cut_tab():
                 + svg + '</body></html>', 330)
 
             _filas = [{d("Lift"): plan_ui.fila_ascensor(_e.get("nombres"), i, d),
-                       **{k: cota(float(x.get(k) or 0), 1)                   # v763 · como la pantalla
-                          for k in ("CutRZ", "CutRO", "CutRF", "CutRB")}}
+                       # v776 · HER-05: con la lectura de obra al lado (el PDF llevaba solo el resultado)
+                       **{q: v for k, r in (("CutRZ", "RZ"), ("CutRO", "RO"), ("CutRF", "RF"), ("CutRB", "RB"))
+                          for q, v in ((r, cota(_lecturas[i].get(r) or 0) if i < len(_lecturas) else "—"),
+                                       (_LARGO[k], cota(float(x.get(k) or 0), 1)))}}            # v763 · como la pantalla
                       for i, x in enumerate(res)]
             _sub_doc = d("above the FFL") if _e["subcaso"] == "encima" else d("below the FFL")
-            _pdf = tool_pdf(
+            _hacer = lambda pr: tool_pdf(                                       # noqa: E731  v776 · HER-12: el de la obra donde se guarda
                 d("Rail cutting — Case 2"),
-                meta={d("Project"): _pr or "—", d("Sub-case"): _sub_doc, d("Formula"): signo,
+                meta={d("Project"): pr or "—", d("Sub-case"): _sub_doc, d("Formula"): signo,
                       "LFKK / LFGK": f"{cota(_lk)} / {cota(_lg)} mm"},
-                svgs=[svg], tablas=[(d("Cuts per lift"), _filas)],
-                notas=[d("Case 2: the rail to cut is the last one installed (at the top).")]
-                + ([d("A negative value means that top rail falls short by that much: there is nothing to cut off "
-                      "it. Check the measurement on site, and the sub-case (above or below the FFL).")] if _neg else []),
+                svgs=[rail_cut_svg({"elevadores": res}, caso=2, proyecto=pr, nombres=_e.get("nombres"))],
+                tablas=[(d("Length of the top rail, per lift (mm)"), _filas)],
+                notas=[d("Case 2: the last rail installed (the top one) is cut TO the length given: it is what must be left, not "
+                         "what to take off.")]
+                + ([d("A negative value means the second-to-last rail already passes the design end by that much: no rail goes on "
+                      "top. Check the measurement on site, and the sub-case (above or below the FFL).")] if _neg else []),
                 siglas=SIGLAS_PDF_2)                     # v753 · la tabla «Abbreviations», del glosario
+            _pdf = _hacer(_pr)
             render_guardar(herramienta="rieles", titulo_pdf=d("rail cutting"),
-                           pdf_bytes=_pdf,
+                           pdf_bytes=_pdf, rehacer=_hacer,
                            # v593 · en inglés y con su plural (decía «(encima) · 2 lift(s)»)
                            resumen=(d("Case 2 ({s}) · {n} lift", s=_sub_doc, n=len(res)) if len(res) == 1
                                     else d("Case 2 ({s}) · {n} lifts", s=_sub_doc, n=len(res)))
                            # v682 · H14: el aviso, también en lo guardado (lo lee el historial y el asistente)
-                           + (d(" · CHECK: negative cut on {x}", x=", ".join(
+                           + (d(" · CHECK: negative length on {x}", x=", ".join(
                                d("{i} {r}", i=plan_ui.nombre_ascensor(_e.get("nombres"), i, d), r=r)
                                for i, r, _v in _neg)) if _neg else ""),
-                           datos={"subcaso": _e["subcaso"], "elevadores": res},
+                           # v776 · qué es el número: lo guardado antes decía «corte» (el historial y el asistente lo leen)
+                           datos={"subcaso": _e["subcaso"], "elevadores": res, "es": "largo"},
                            nombre_archivo=f"Rail_cutting_case2_{_archivo(_pr, 'shaft')}_{_hoy}.pdf",
                            key="rc2", obra_id=str((_prj or {}).get("ID", "")),   # v592
                            vigente=_vig)                                         # v593

@@ -9,6 +9,7 @@ notas. Los dibujos entran como SVG vía `report._svg_flowable` (svglib), así qu
 valen los mismos SVG que ya se muestran en pantalla.
 """
 import io as _io
+import logging
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -30,6 +31,8 @@ C_ZEBRA = colors.HexColor("#f4f7fb")
 
 from core.pdf_texto import esc_pdf       # v653 · el texto de la hoja, escapado
 from core.num import cota                  # v763 · un float de una tabla, como cota (A4)
+
+logger = logging.getLogger(__name__)
 
 
 # v739 · lo que pide libre en la página una tabla larga para empezar en ella: su título, la cabecera y ~2 filas (pt)
@@ -149,6 +152,7 @@ def tool_pdf(titulo: str, meta: dict = None, svgs: list = None,
 
     try:
         doc.build(story)
-    except Exception:
+    except Exception as e:
+        logger.warning("tool_pdf(%s): no se pudo generar: %r", titulo, e)       # v776 · HER-15: no quedaba ni una línea
         return None
     return buf.getvalue()

@@ -15,7 +15,7 @@ que las redes de idioma de las pantallas leerían como palabras (trampa 61).
 """
 from core import texto_svg
 from core.i18n import t
-from core.num import medida
+from core.num import cota, medida
 
 MEDIDAS = ("BSR", "FS", "LengthTemplate")
 
@@ -24,9 +24,8 @@ _TINTA, _GRIS, _MURO = "#1f2937", "#6b7280", "#9aa3ae"
 
 
 def _n(v) -> str:
-    """Una cota: 1840 o 1840.5 (sin «.0»)."""
-    f = medida(v)
-    return f"{f:.0f}" if abs(f - round(f)) < 0.05 else f"{f:.1f}"
+    """Una cota: 1840, 1840.5 o 1985.25 (sus decimales, v776 · HER-13)."""
+    return cota(medida(v))
 
 
 def _cota(sigla: str, v) -> str:

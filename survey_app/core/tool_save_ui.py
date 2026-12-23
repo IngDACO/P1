@@ -76,7 +76,8 @@ def _snapshot(herramienta: str) -> dict:
     return out
 
 
-_DE_ANTES = {"buffers": {"bc_tipo": "car", "bc_clase": "std"}}
+# v776 · HER-08: y un belting de antes de v738 era del caso I (con el caso II en pantalla, sus datos no se veían en ningún sitio)
+_DE_ANTES = {"buffers": {"bc_tipo": "car", "bc_clase": "std"}, "belting": {"belt_caso": "Case I"}}
 
 
 def aplicar_restauracion(herramienta: str) -> str:
@@ -90,6 +91,11 @@ def aplicar_restauracion(herramienta: str) -> str:
         return ""
     st.session_state.pop(_PENDIENTE, None)
     import pandas as _pd
+    # ⚠️ v776 · HER-08: lo que hubiera en la herramienta, FUERA antes de poner lo guardado: era de otra obra, y lo que el cálculo no
+    # trae se quedaba (los HGPR 222 y 333 de la otra al subir a 3 ascensores). Va antes de crear ningún control, así que se puede.
+    estado_vivo.olvidar(_PREFIJO.get(herramienta, "").rstrip("_"))
+    from core import plan_ui as _PU
+    _PU.olvidar_puesto(_PREFIJO.get(herramienta, "").rstrip("_"))       # HER-03: lo reabierto no lo puso el plano; `procedencia` dice si no coincide
     # v534 · Estos valores se cargan A PROPÓSITO: que la herramienta no los olvide al
     # pintarse aunque la última vez estuviera con otra obra. ⚠️ v539 · Y son de la obra
     # del cálculo: elegirla luego en el selector ya no los borra.
@@ -156,7 +162,7 @@ def _firma(resumen, datos) -> str:
 
 def render_guardar(herramienta: str, titulo_pdf: str, pdf_bytes: bytes,
                    resumen: str, datos: dict, nombre_archivo: str,
-                   key: str, obra_id: str = "", vigente: bool = True) -> None:
+                   key: str, obra_id: str = "", vigente: bool = True, rehacer=None) -> None:
     """Descarga del PDF + guardado contra un proyecto.
 
     `herramienta` es la clave de `toolruns.HERRAMIENTAS`. Junto a los resultados
@@ -166,10 +172,10 @@ def render_guardar(herramienta: str, titulo_pdf: str, pdf_bytes: bytes,
     y solo se ofrecen instalaciones abiertas (como el Survey en v590). `vigente=False` = los
     datos cambiaron tras el último cálculo: ni se descarga ni se guarda (se mezclarían las
     entradas nuevas con los resultados viejos).
-    """
-    if not pdf_bytes:
-        return
 
+    v776 · `rehacer(nombre_obra)` → el PDF con ESA obra (HER-12): guardado en otra que la de arriba, se archivaba en ella uno que
+    decía «Project: Torre A». Sin PDF (HER-15), se dice y se puede guardar igual: desaparecían las dos cosas sin una palabra.
+    """
     st.markdown("---")
     if not vigente:
         st.caption(t(":material/lock: Recalculate to download or save it: the data changed "
@@ -184,9 +190,12 @@ def render_guardar(herramienta: str, titulo_pdf: str, pdf_bytes: bytes,
                    "calculate again. It is not offered for download or saving.", x=", ".join(_mal[:4])))
         return
     c1, c2 = st.columns([1, 1])
-    c1.download_button(t(":material/download: Download {x} (PDF)", x=titulo_pdf), data=pdf_bytes,
-                       file_name=nombre_archivo, mime="application/pdf",
-                       width="stretch", key=f"dl_{key}")
+    if pdf_bytes:
+        c1.download_button(t(":material/download: Download {x} (PDF)", x=titulo_pdf), data=pdf_bytes,
+                           file_name=nombre_archivo, mime="application/pdf",
+                           width="stretch", key=f"dl_{key}")
+    else:
+        c1.warning(t(":material/warning: The PDF could not be made. The calculation can still be saved to the project, without it."))
 
     if not toolruns.is_configured():
         c2.caption(t(":material/lock: Saving to the project needs Google Sheets configured."))
@@ -206,6 +215,7 @@ def render_guardar(herramienta: str, titulo_pdf: str, pdf_bytes: bytes,
         c2.caption(t("There are no open installation projects to attach this calculation to."))
         return
 
+    _obra_arriba = next((p for p in proys if str(p.get("ID", "")) == obra_id), None)
     idmap = {f"{p.get('Name')} ({p.get('ID')})": p for p in proys}
     firma = _firma(resumen, datos)
     _kg = f"_guardado_{key}"
@@ -223,19 +233,24 @@ def render_guardar(herramienta: str, titulo_pdf: str, pdf_bytes: bytes,
                  if nombre_archivo.lower().endswith(".pdf") else nombre_archivo)
         from core import tenant
         tenant.quedarse_en(prj.get("Group"))      # v769 · ACC-05 (sin obra elegida arriba, se elige aquí)
+        _pdf = pdf_bytes
+        if rehacer and pdf_bytes and str(prj.get("ID", "")) != obra_id:       # v776 · HER-12
+            from core.num import nombre_archivo as _na
+            _pdf = rehacer(str(prj.get("Name", ""))) or pdf_bytes
+            _arch = _arch.replace(_na(str((_obra_arriba or {}).get("Name", "")), "shaft"), _na(str(prj.get("Name", "")), "shaft"), 1)
         with st.spinner(t("Saving…")):
             res = toolruns.registrar(
                 pid=str(prj.get("ID", "")),
                 grupo=str(prj.get("Group", grupo)),
                 herramienta=herramienta, resumen=resumen,
                 datos={"entradas": _snapshot(herramienta), "resultados": datos},
-                usuario=usuario, pdf=pdf_bytes, filename=_arch)
+                usuario=usuario, pdf=_pdf, filename=_arch if _pdf else "")
         if res.get("ok"):
             # v592 · Se apunta y se relanza: el aviso se queda (antes era de UNA pasada) y el
             # botón pasa a «Saved» mientras el cálculo sea el mismo.
             st.session_state[_kg] = {"firma": firma, "pid": str(prj.get("ID", "")),
                                      "id": res.get("id", ""), "nombre": str(prj.get("Name", "")),
-                                     "drive": bool(res.get("drive_id")),
+                                     "drive": bool(res.get("drive_id")) or not _pdf,
                                      "sin_files": bool(res.get("sin_files"))}           # v742
             st.rerun()
         else:

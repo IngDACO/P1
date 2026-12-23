@@ -1526,6 +1526,9 @@ def _belting_caso2(entrada, ctx) -> dict:
     if not lifts:
         falta.append("lifts: for each lift, where the car sill is against the FFL of the pit landing sill (above, "
                      "level or below) and that distance (DCSFFLP), measured on site")
+    if BL.tolerancia_mal(hgp, tol):                       # v776 · HER-11: la misma parada que la pantalla
+        falta.append("hgp_tolerance_mm: it must be smaller than the HGP (%s on %s leaves a minimum HGP of %s mm)"
+                     % (BL.mm_txt(tol), BL.mm_txt(hgp), BL.mm_txt(hgp - tol)))
     datos = {"HSG": hsg, "HSS2": hss2, "HP": hp, "HGP": hgp, "HGP_tolerance_minus": tol or 0.0, "HQ": hq}
     entradas = {k: {"mm": v, "from": fuente.get(c, "missing")} for (k, v), c in
                 zip(datos.items(), ("hsg_mm", "hss2_mm", "hp_mm", "hgp_mm", "hgp_tolerance_mm", "hq_mm"))}
@@ -1553,6 +1556,11 @@ def _belting_caso2(entrada, ctx) -> dict:
                        "Case II."})
     if r["tol"] > 0:
         base["A_with_HGP_at_its_minimum_mm"] = r["a_tol"]
+    _neg = BL.por_encima(r)
+    if _neg:                                              # v776 · HER-11: un resultado ≤ 0 salía como una cota más
+        base["warning"] = ("DTFFLCWS is 0 or less on lift %s: the striker would be at or ABOVE the top FFL, so it is not a value to "
+                           "use. Say so first and tell them to check HSG, HSS2, HP and HGP against the drawing."
+                           % ", ".join(str(i + 1) for i in _neg))
     return base
 
 
@@ -1705,10 +1713,10 @@ def _calculos(entrada, ctx) -> dict:
                 "still_out_of_limit": s.get("still_out_of_limit"),
                 "opening_cuts": f.get("cuts"),
                 "limiting_wall": s.get("limiting_wall"),
-                "plumb_lines": ({"left_real_wall_to_left_plumb_di_mm": round(_num((pl.get("verif") or {}).get("plomo_izq_pared_izq")), 1),
-                                 "right_plumb_to_right_real_wall_dd_mm": round(_num((pl.get("verif") or {}).get("plomo_der_pared_der")), 1),
-                                 "between_plumbs_dbp_mm": round(_num(pl.get("dbp")), 1),
-                                 "check": "di + DBP + dd = BSR %.1f" % _num(pl.get("bsr"))} if pl else None)}
+                "plumb_lines": ({"left_real_wall_to_left_plumb_di_mm": round(_num((pl.get("verif") or {}).get("plomo_izq_pared_izq")), 2),
+                                 "right_plumb_to_right_real_wall_dd_mm": round(_num((pl.get("verif") or {}).get("plomo_der_pared_der")), 2),
+                                 "between_plumbs_dbp_mm": round(_num(pl.get("dbp")), 2),
+                                 "check": "di + DBP + dd = BSR %g" % round(_num(pl.get("bsr")), 2)} if pl else None)}
     herr = {}
     for r in runs:                                              # el último de cada herramienta
         k = str(r.get("Tool", ""))
@@ -1746,8 +1754,10 @@ def _calculos(entrada, ctx) -> dict:
     out["how_to_read"] = (
         "survey = the solution saved on this project, recalculated now: the shifts, what stays out of limit, the landing door "
         "openings to cut (a limiting wall is NEVER cut) and the plumb line check. site_tools = the LATEST saved "
-        "calculation of each tool on this project. Rail cutting: in Case 2 a negative value means that top rail falls short "
-        "(nothing to cut: check the measurement and the sub-case); in Case 1 negative = trim, positive = add. Buffers: "
+        "calculation of each tool on this project. Rail cutting: in Case 2 (CutRZ, CutRO, CutRF, CutRB) each number is the LENGTH the top rail "
+        "must have after cutting, NEVER what to take off; a negative one means the second-to-last rail already passes the design "
+        "end, so no rail goes on top (check the measurement and the sub-case). In Case 1 (CutRC, CutRCW) negative = trim that much, "
+        "positive = add it. Buffers: "
         "what_to_do says it per buffer. A standard buffer is cut by the difference; a negative difference means it is "
         "already below the drawing's value (nothing to cut, check on site). A hydraulic buffer is NEVER cut: the difference "
         "is mm of shims to remove under it (positive) or add (negative). HKP/HKPR = car buffer, HGP/HGPR = counterweight. "

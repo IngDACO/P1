@@ -15,6 +15,7 @@ import logging
 from core import clock
 
 from core.i18n import t
+from core.num import cota
 logger = logging.getLogger(__name__)
 
 # Qué herramienta usa cada dato (para poder decir qué falta y a quién afecta)
@@ -400,14 +401,14 @@ def por_herramienta(datos: dict) -> list:
     lado = ({"L": t("Left"), "R": t("Right")}.get(datos.get("cw_lado"))
             or (t("both (one per lift)") if len(_cwl) > 1 else None))
     _omega = t("Omega side (counterweight)")
-    riel = (f"{rail} · RAIL {ralt:.0f}" if (rail and ralt) else (rail or None))
+    riel = (f"{rail} · RAIL {cota(ralt)}" if (rail and ralt) else (rail or None))       # v776 · HER-13: 88.9 salía 89
     _mano = " (" + t("typed by hand") + ")" if (ralt and datos.get("rail_mano")) else ""   # v754 · D6: no del catálogo
     riel = (riel + _mano) if (riel and ralt) else riel
     # v753 · #36/#40: los ascensores de «LIFT NUMBER (S)». Opcional: solo 28 de 451 planos lo traen
     _lifts = " · ".join(str(x) for x in (datos.get("lifts") or [])) or None
     _et_lifts = t("Lifts")
     par  = f"{npar}/{ntot}" if npar else None
-    ralt_txt = (f"{ralt:.0f}{_mano}" if ralt else None)
+    ralt_txt = (f"{cota(ralt)}{_mano}" if ralt else None)
     return [
         {"tool": t("Lift survey"),
          "items": [(t("Shaft parameters"), par), (t("No. of stops (NS)"), _v("ns")),
