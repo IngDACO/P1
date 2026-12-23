@@ -439,7 +439,8 @@ def lectura_ia(grupo: str):
         return
     _ir = {"project": t("Open the project"), "absences": t("Go to Absences"), "time_fixes": t("Go to Time fixes"),
            "panel": t("Go to Panel"), "users": t("Go to Workers"), "invoices": t("Go to Invoices"),
-           "expenses": t("Go to Expenses"), "prestart": t("Go to Pre-Start")}
+           "expenses": t("Go to Expenses"), "prestart": t("Go to Pre-Start"),
+           "whatsapp": t("Go to WhatsApp")}                       # v780 · IAS-13: era el único destino sin botón
     if res.get("titular"):
         st.markdown("**%s**" % maps.literal_md(res["titular"]))
     for i, p in enumerate(res.get("puntos") or []):
@@ -462,7 +463,9 @@ def lectura_ia(grupo: str):
                 admin_digest.group_digest.clear()     # los hechos, de ahora
             except Exception:
                 pass
-            RD.del_dia(grupo, _u, _id, rehacer=True)
+            _nuevo, _mot = RD.del_dia(grupo, _u, _id, rehacer=True)
+        if _nuevo is None:                                       # v780 · IAS-13: salía otra vez el de antes, sin decir nada
+            flash.aviso(t("It could not be prepared again ({m}): this is still the one from {h}.", m=_mot or "?", h=res.get("hora", "")))
         st.rerun()
     if b2.button(t(":material/send: Send it to me"), key=f"brief_send_{grupo}"):
         from core import notify

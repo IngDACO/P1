@@ -34,7 +34,7 @@ CARPETA = os.environ.get("COPEX_WHATSAPP", r"C:\CopeX\whatsapp")
 GDRIVE = os.path.join(os.path.expanduser("~"), "gdrive_para_streamlit.toml")
 LOTE = 2000
 CUENTAS = ("eventos", "filas", "archivos", "archivos_pendientes", "sin_grupo", "fallos", "ocupado",
-           "propuestas", "agente_centimos", "agente_fallos", "con_obra", "sin_files")
+           "propuestas", "agente_centimos", "agente_fallos", "con_obra", "sin_files", "ignorados", "apartadas", "cambiadas")
 
 
 class SinFiles(Exception):
@@ -44,6 +44,9 @@ class SinFiles(Exception):
     def __init__(self, fid, motivo):
         super().__init__(motivo)
         self.fid = fid
+TROPIEZOS_MAX = 5        # v780 · WHA-04: al 5.º fallo seguido de un chat, ese lote se deja sin leer (y se dice)
+ATASCO = 3               # v780 · fallos seguidos antes de avisar en la campana (15 min)
+LLAMADAS_TROCEO = 60     # v780 · WHA-10: como mucho, para encontrar la fila que Google no admite
 LOTES_AGENTE = 3         # lotes del agente por chat y pasada (el resto, en la siguiente: acota tiempo y gasto)
 _TIPO_CHAT = {"group": "group", "direct": "person", "self": "test"}      # de chats.json al alta en COPEX
 
@@ -89,7 +92,29 @@ class Oficina:
     def hoy(self, g):
         from core import clock
         return clock.today(g)
-CERROJO_S = 600          # un cerrojo más viejo que esto es de una pasada colgada (o de un corte de luz): se quita
+CERROJO_S = 3600         # un cerrojo más viejo que esto es de una pasada colgada: se quita aunque su proceso siga
+
+
+def _vive(pid) -> bool:
+    """¿Sigue en marcha el proceso `pid`? ⚠️ En Windows `os.kill(pid, 0)` NO pregunta: manda un Ctrl+C."""
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except OSError:
+            return True
+    import ctypes
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x1000, False, int(pid))        # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return False
+    try:
+        cod = ctypes.c_ulong()
+        return bool(k.GetExitCodeProcess(h, ctypes.byref(cod))) and cod.value == 259       # STILL_ACTIVE
+    finally:
+        k.CloseHandle(h)
 
 
 def _cerrojo(carpeta):
@@ -98,8 +123,13 @@ def _cerrojo(carpeta):
     cerrojo, o None si ya hay otra pasada."""
     import time
     ruta = os.path.join(carpeta, "local", "puente.lock")
+    # v780 · WHA-11: se quita si su proceso ya no existe (un corte de luz) o si lleva una hora. Con «10 minutos» a secas, una
+    # pasada larga (dos chats con lotes de 60 s) seguía trabajando y otra entraba a la vez.
     try:
-        if time.time() - os.path.getmtime(ruta) > CERROJO_S:
+        edad = time.time() - os.path.getmtime(ruta)
+        with open(ruta, encoding="ascii", errors="ignore") as fh:
+            _p = fh.read().strip()
+        if edad > CERROJO_S or (not _p and edad > 60) or (_p.isdigit() and not _vive(int(_p))):
             os.remove(ruta)
     except OSError:
         pass
@@ -128,7 +158,7 @@ def leer_estado(carpeta) -> dict:
     # ⚠️ v722 · se conserva TODO lo guardado (el cursor del agente por chat y el gasto del día): solo con las 3 claves
     # de v719, el agente volvía a leerlo todo en cada pasada (y a gastar). Lo cazó verif_v722.
     return dict(est, seq=int(est.get("seq", 0) or 0), media=list(est.get("media") or []),
-                subidos=dict(est.get("subidos") or {}))
+                subidos=dict(est.get("subidos") or {}), fotos=list(est.get("fotos") or []))
 
 
 def guardar_estado(carpeta, est) -> None:
@@ -208,7 +238,8 @@ def subir_archivo(grupo, pid, ruta, ev, gdrive=GDRIVE) -> str:
             usados = []                  # sin la lista, se sube igual: un nombre repetido no pierde nada
         nombre = nombre_libre(nombre, usados)
         fid = dr.upload(pid, nombre, datos, mime)
-        _ok, _m = P.add_document(pid, nombre, "foto" if mime.startswith("image/") else "otro", fid,
+        # v780 · D7: la de un chat de persona, «Others» = solo la oficina, hasta que ella diga que es de la obra
+        _ok, _m = P.add_document(pid, nombre, "foto" if mime.startswith("image/") and not ev.get("privado") else "otro", fid,
                                  subido_por="WhatsApp · %s" % (ev.get("sender") or ""))
         if not _ok:   # v742 · en Drive y en su chat, pero no en Files: se cuenta; subirlo otra vez lo duplicaría
             raise SinFiles(fid, _m)
@@ -226,9 +257,52 @@ def correr(carpeta=CARPETA, subir=None, marcar=None, archivo=None, gdrive=GDRIVE
         return _pasada(carpeta, subir, marcar, archivo, gdrive, oficina or Oficina(), leer)
     finally:
         try:
-            os.remove(cerrojo)
+            with open(cerrojo, encoding="ascii", errors="ignore") as fh:
+                mio = fh.read().strip() == str(os.getpid())
+            if mio:                         # v780 · solo el propio
+                os.remove(cerrojo)
         except OSError:
             pass
+
+
+def _codigo(e) -> int:
+    """El código HTTP de un error de Google (400, 429, 403…), o 0."""
+    try:
+        return int(getattr(e, "code", 0) or getattr(getattr(e, "response", None), "status_code", 0) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _subir_filas(subir, grupo, filas) -> list:
+    """Sube las filas; devuelve las que Google NO admite (v780 · WHA-10). Un 400 es del CONTENIDO: se parte en mitades hasta dar
+    con la fila mala y se aparta; bloqueaba todo lo posterior para siempre. Cualquier otro error (cuota, permisos, red) sube
+    tal cual: el lote entero se reintenta en la pasada siguiente."""
+    try:
+        subir(grupo, filas)
+        return []
+    except Exception as e:
+        if _codigo(e) != 400 or len(filas) < 2:
+            raise
+        original = e
+    pila, malas, bien, n = [filas[len(filas) // 2:], filas[:len(filas) // 2]], [], 0, 0
+    while pila:
+        trozo = pila.pop()
+        n += 1
+        if n > LLAMADAS_TROCEO:
+            raise original
+        try:
+            subir(grupo, trozo)
+            bien += len(trozo)
+        except Exception as e:
+            if _codigo(e) != 400:
+                raise
+            if len(trozo) == 1:
+                malas += trozo
+            else:
+                pila += [trozo[len(trozo) // 2:], trozo[:len(trozo) // 2]]
+    if not bien:                            # no es una fila: es la hoja
+        raise original
+    return malas
 
 
 def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
@@ -242,21 +316,33 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
     est = leer_estado(carpeta)
     grupos = sorted({str(c.get("grupo")) for c in chats.values() if c.get("grupo")})
     ahora = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    # v780 · WHA-10: cada empresa lleva SU cursor. Con uno para todas, si fallaba la hoja de una, lo de las demás —ya escrito— se
+    # volvía a subir cada 5 min. "" = los chats sin empresa (solo se cuentan).
+    seqs = {g: int((est.get("seqs") or {}).get(g, est["seq"]) or 0) for g in grupos + [""]}
+    de = {g: [n for n, c in chats.items() if str(c.get("grupo") or "") == g] for g in grupos}
+    con_grupo = [n for ns in de.values() for n in ns]
+    seqs0 = dict(seqs)
 
     con = sqlite3.connect("file:%s?mode=ro" % os.path.join(carpeta, "local", "live.sqlite"), uri=True)
     con.row_factory = sqlite3.Row
     try:
-        evs = [dict(r) for r in con.execute("SELECT * FROM events WHERE seq > ? ORDER BY seq LIMIT ?",
-                                            (est["seq"], LOTE))]
+        tope = int(con.execute("SELECT COALESCE(MAX(seq), 0) FROM events").fetchone()[0])
+        lotes, hasta, quedan = {}, {}, {}
+        for g in grupos + [""]:
+            ns = de.get(g, con_grupo)
+            donde = "seq > ? AND seq <= ? AND chat %s (%s)" % ("IN" if g else "NOT IN", ",".join("?" * len(ns)))
+            lotes[g] = [dict(r) for r in con.execute("SELECT * FROM events WHERE %s ORDER BY seq LIMIT ?" % donde,
+                                                     [seqs[g], tope] + ns + [LOTE])]
+            hasta[g] = int(lotes[g][-1]["seq"]) if len(lotes[g]) == LOTE else max(tope, seqs[g])
+            quedan[g] = con.execute("SELECT COUNT(*) FROM events WHERE " + donde, [seqs[g], tope] + ns).fetchone()[0]
         claves = {}                     # D4: cuándo se habló de una clave en cada chat
-        if evs:
-            desde = min(int(e["time"] or 0) for e in evs) - W.CONTEXTO_MIN * 60000
+        horas = [int(e["time"] or 0) for g in grupos for e in lotes[g]] + [int(e.get("time") or 0) for e in est["media"]]
+        if horas:
             for r in con.execute("SELECT chat, time, text FROM events WHERE event IN ('message', 'edit') "
-                                 "AND time >= ?", (desde,)):
+                                 "AND time >= ?", (min(horas) - W.CONTEXTO_MIN * 60000,)):
                 if W.menciona_clave(r["text"]):
                     claves.setdefault(r["chat"], []).append(int(r["time"]))
         captura = {r["key"]: r["value"] for r in con.execute("SELECT key, value FROM state")}
-        quedan = con.execute("SELECT COUNT(*) FROM events WHERE seq > ?", (est["seq"],)).fetchone()[0]
         remitentes = _remitentes(con, list(chats))
     finally:
         con.close()
@@ -286,8 +372,11 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
             cuentas["fallos"] += 1
             oficina[g] = None
     sin_leer = [g for g in grupos if oficina[g] is None]
-    if sin_leer:
-        evs = []
+
+    def tipo_de(chat) -> str:
+        """group · person · test · ignore: lo que dice la oficina (E1)."""
+        of = oficina.get(str((chats.get(chat) or {}).get("grupo") or "")) or {}
+        return str((of.get("chats", {}).get(chat) or {}).get("Kind", "") or "")
 
     _dias = {}
 
@@ -326,66 +415,77 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
         ruta = os.path.join(carpeta, ev.get("media_path") or "")
         if not pid or not ev.get("media_path") or not os.path.exists(ruta):
             return ""
+        extra = ev.get("extra") or {}
+        extra = json.loads(extra or "{}") if isinstance(extra, str) else extra
+        mime = str(extra.get("mimetype") or mimetypes.guess_type(ruta)[0] or "")
+        # v780 · D7 (WHA-14): la foto de un chat de PERSONA (un certificado médico, su licencia) no la ve la cuadrilla hasta que
+        # la oficina diga que es de la obra. En un grupo de obra ya las vieron todos.
+        privado = tipo_de(ev.get("chat")) == "person" and mime.startswith("image/")
+        clave = str(ev.get("seq"))
         # ⚠️ Si Drive lo aceptó pero luego falló la hoja, la pasada siguiente repite el lote: sin esto, otra copia.
-        if str(ev.get("seq")) in est["subidos"]:
-            return est["subidos"][str(ev.get("seq"))]
-        try:
-            fid = archivo(cfg["grupo"], pid, ruta, ev)
+        if clave not in est["subidos"]:
+            try:
+                fid = archivo(cfg["grupo"], pid, ruta, dict(ev, privado=True) if privado else ev)
+            except SinFiles as e:
+                cuentas["sin_files"] += 1
+                fid = e.fid
+            except Exception:
+                cuentas["fallos"] += 1
+                return ""
             cuentas["archivos"] += 1
-            est["subidos"][str(ev.get("seq"))] = fid
-            return fid
-        except SinFiles as e:
-            cuentas["archivos"] += 1
-            cuentas["sin_files"] += 1
-            est["subidos"][str(ev.get("seq"))] = e.fid
-            return e.fid
-        except Exception:
-            cuentas["fallos"] += 1
-            return ""
+            est["subidos"][clave] = fid
+            if privado:
+                loc = W.fecha_local(ev.get("time") or 0, cfg["grupo"])
+                est["fotos"].append({"g": cfg["grupo"], "chat": ev.get("chat"), "pid": pid, "fid": fid, "local": loc,
+                                     "id": ev.get("target") or ev.get("id"), "phone": str(ev.get("phone") or ""),
+                                     "sender": str(ev.get("sender") or "")})
+            guardar_estado(carpeta, est)        # v780 · WHA-11: si el PC se apaga ahora, no se sube otra vez
+        return est["subidos"][clave]
 
-    por_grupo = {}
-    # 1) Archivos que esperaban (su chat no tenía obra, o falló la subida): si ya se puede, van con una fila nueva.
-    sigue = []
-    for ev in est["media"]:
-        cfg = chats.get(ev.get("chat")) or {}
-        pid = obra(ev, cfg) if cfg.get("grupo") else ""
-        fid = subir_media(ev, cfg, pid) if cfg.get("grupo") else ""
-        if fid:
-            por_grupo.setdefault(cfg["grupo"], []).append(W.fila(ev, cfg["grupo"], pid, contexto(ev), fid))
-        else:
-            sigue.append(ev)
-    # 2) Lo nuevo.
-    for ev in evs:
-        cuentas["eventos"] += 1
-        cfg = chats.get(ev.get("chat")) or {}
-        grupo = str(cfg.get("grupo") or "")
-        if not grupo:
-            cuentas["sin_grupo"] += 1
+    # 1) Lo que se sube, empresa por empresa; cada una avanza cuando su hoja lo aceptó (v780).
+    atasco = est.setdefault("atasco", {})
+    cuentas["sin_grupo"] = len(lotes[""])
+    cuentas["eventos"] = len(lotes[""])
+    seqs[""] = hasta[""]
+    for grupo in grupos:
+        if oficina[grupo] is None:
             continue
-        pid = obra(ev, cfg)
-        fid = ""
-        if ev.get("event") == "media":
-            fid = subir_media(ev, cfg, pid)
-            if not fid:
-                sigue.append({k: ev.get(k) for k in ("seq", "event", "chat", "id", "target", "time", "sender",
-                                                      "phone", "kind", "text", "extra", "media_path")})
-        por_grupo.setdefault(grupo, []).append(W.fila(ev, grupo, pid, contexto(ev), fid))
-
-    ok = True
-    for grupo, filas in por_grupo.items():
+        filas, sigue = [], []
+        # Los archivos que esperaban (su chat no tenía obra, o falló la subida): si ya se puede, van con una fila nueva.
+        esperaban = [ev for ev in est["media"] if (chats.get(ev.get("chat")) or {}).get("grupo") == grupo]
+        for ev, nuevo in [(e, False) for e in esperaban] + [(e, True) for e in lotes[grupo]]:
+            cuentas["eventos"] += nuevo
+            # v780 · WHA-13: «Ignore» es que de ese chat no sube NADA (seguían subiendo el texto, el nombre y el teléfono)
+            if tipo_de(ev.get("chat")) == "ignore":
+                cuentas["ignorados"] += 1
+                continue
+            cfg = chats[ev.get("chat")]
+            pid = obra(ev, cfg)
+            fid = ""
+            if ev.get("event") == "media":
+                fid = subir_media(ev, cfg, pid)
+                if not fid:
+                    sigue.append({k: ev.get(k) for k in ("seq", "event", "chat", "id", "target", "time", "sender",
+                                                          "phone", "kind", "text", "extra", "media_path")})
+            if nuevo or fid:
+                filas.append(W.fila(ev, grupo, pid, contexto(ev), fid))
         try:
-            subir(grupo, filas)
-            cuentas["filas"] += len(filas)
+            malas = _subir_filas(subir, grupo, filas) if filas else []
+            cuentas["filas"] += len(filas) - len(malas)
+            cuentas["apartadas"] += len(malas)
         except Exception:
             cuentas["fallos"] += 1
-            ok = False
-    if ok:
-        if evs:
-            est["seq"] = int(evs[-1]["seq"])
-        est["media"] = sigue
-        quedan -= len(evs)
-        _vivos = {str(e.get("seq")) for e in sigue}     # lo ya subido y apuntado ya no hace falta recordarlo
-        est["subidos"] = {k: v for k, v in est["subidos"].items() if k in _vivos or int(k) > est["seq"]}
+            atasco[grupo] = int(atasco.get(grupo, 0) or 0) + 1
+            continue
+        atasco.pop(grupo, None)
+        quedan[grupo] -= len(lotes[grupo])
+        seqs[grupo] = hasta[grupo]
+        est["media"] = [e for e in est["media"] if e not in esperaban] + sigue
+        est.update(seqs=dict(seqs), seq=min(seqs.values()))
+        guardar_estado(carpeta, est)            # v780 · WHA-11: lo ya escrito, escrito está
+    est.update(seqs=dict(seqs), seq=min(seqs.values()))
+    _vivos = {str(e.get("seq")) for e in est["media"]}     # lo ya subido y apuntado ya no hace falta recordarlo
+    est["subidos"] = {k: v for k, v in est["subidos"].items() if k in _vivos or int(k) > est["seq"]}
     cuentas["archivos_pendientes"] = len(est["media"])
 
     # 3) Quién escribe (para que la oficina diga quién es quién) y el agente (etapa 2).
@@ -397,10 +497,11 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
         try:
             nuevas = {}
             # v723 · de lo nuevo Y de todo lo guardado: quien escribió antes de la etapa 2 no volvía a salir nunca
-            fuentes = [(ev.get("chat"), ev.get("phone"), ev.get("sender")) for ev in evs if ev.get("event") == "message"]
+            fuentes = [(ev.get("chat"), ev.get("phone"), ev.get("sender")) for ev in lotes[g] if ev.get("event") == "message"]
             for chat, tel, nombre in fuentes + remitentes:
                 tel = W.telefono_limpio(tel)
-                if tel and tel not in of["personas"] and tel not in nuevas and (chats.get(chat) or {}).get("grupo") == g:
+                if tel and tel not in of["personas"] and tel not in nuevas and (chats.get(chat) or {}).get("grupo") == g \
+                        and tipo_de(chat) != "ignore":
                     nuevas[tel] = {"Phone": tel, "Name": str(nombre or ""), "Role": "", "Login": "",
                                    "Note": "", "UpdatedBy": "bridge", "Updated": ahora}
             if nuevas:
@@ -409,10 +510,17 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
                 of["personas"].update(nuevas)
         except Exception:
             cuentas["fallos"] += 1
+        W.invalidar()       # v780 · WHA-06: las propuestas, como están AHORA (se leyeron al empezar, antes de subir las fotos)
         try:
             cuentas["con_obra"] += _dar_obra(g, ofi, chats, obra, ahora)
         except Exception:
             cuentas["fallos"] += 1
+        try:
+            cuentas["propuestas"] += _fotos_por_confirmar(g, est, ofi, ahora)
+            cuentas["cambiadas"] += _cambiadas(carpeta, est, g, de[g], of, ofi, seqs0[g], tope, ahora)
+        except Exception:
+            cuentas["fallos"] += 1
+        guardar_estado(carpeta, est)
         try:
             notas[g] = _agente(carpeta, est, g, chats, of, ofi, leer, cuentas, obra)
         except Exception:
@@ -421,11 +529,13 @@ def _pasada(carpeta, subir, marcar, archivo, gdrive, ofi, leer=None) -> dict:
     # 4) La señal de vida, en el libro de cada empresa con chats (aunque no haya nada nuevo).
     for grupo in grupos:
         nombres = ", ".join(n for n, c in chats.items() if c.get("grupo") == grupo)
-        nota = "; ".join(x for x in ("" if ok else "upload failed, retrying",
-                                     "COPEX could not be read, retrying" if sin_leer else "", notas.get(grupo, "")) if x)
+        _at = int(atasco.get(grupo, 0) or 0)
+        nota = "; ".join(x for x in ((W.NOTA_ATASCO if _at >= ATASCO else "upload failed") + ", retrying" if _at else "",
+                                     "COPEX could not be read, retrying" if grupo in sin_leer else "", notas.get(grupo, "")) if x)
+        _pend = sum(1 for e in est["media"] if (chats.get(e.get("chat")) or {}).get("grupo") == grupo)
         try:
             marcar(grupo, [ahora, _iso(captura.get("alive")), captura.get("connection", ""),
-                           _iso(captura.get("since")), nombres, max(0, quedan) + len(est["media"]), nota])
+                           _iso(captura.get("since")), nombres, max(0, quedan[grupo]) + _pend, nota])
         except Exception:
             cuentas["fallos"] += 1
     guardar_estado(carpeta, est)
@@ -456,6 +566,94 @@ def _dar_obra(g, ofi, chats, obra, ahora) -> int:
     if filas:
         ofi.anotar(g, filas, W.SHEET_ITEMS, W.HEADERS_ITEMS)
     return len(filas)
+
+
+def _fotos_por_confirmar(g, est, ofi, ahora) -> int:
+    """v780 · D7: las fotos de chats de PERSONA ya subidas («Office only»), en una propuesta por persona, obra y día: la oficina
+    dice si las ve la cuadrilla. Si ya hay una esperando, se le añaden. Lo que no se pueda apuntar se queda en `est["fotos"]`."""
+    from core import whatsapp as W
+    mias = [f for f in est["fotos"] if f.get("g") == g]
+    if not mias:
+        return 0
+    vivas = {str(p.get("ItemID", "")): p for p in ofi.propuestas(g)}
+    por = {}
+    for f in mias:
+        por.setdefault((f["chat"], f["pid"], f["local"][:10], f["phone"] or f["sender"]), []).append(f)
+    filas = []
+    for (chat, pid, dia, quien), fs in por.items():
+        n = 0
+        while True:
+            iid = W.item_id(chat, "%s|%s|%s" % (pid, dia, quien), W.FOTO + ("#%d" % n if n else ""))
+            p = vivas.get(iid)
+            if p is None or (p.get("Status") == W.PENDIENTE and not p.get("DecidedBy")):
+                break
+            n += 1                          # esa ya la decidió la oficina: las nuevas, en otra
+        ids = list(dict.fromkeys(((W.detalle(p).get("files") or []) if p else []) + [f["fid"] for f in fs]))
+        msgs = list(dict.fromkeys(([x for x in str(p.get("MessageIDs", "")).split(",") if x] if p else [])
+                                  + [str(f["id"]) for f in fs]))
+        filas.append(W.fila_item({
+            "ItemID": iid, "Group": g, "ProjectID": pid, "Chat": chat, "Type": W.FOTO, "Status": W.PENDIENTE,
+            "Summary": "%d photo%s" % (len(ids), "" if len(ids) == 1 else "s"),
+            "Detail": {"files": ids, "day": dia, "who": fs[0]["sender"]}, "MessageIDs": ",".join(msgs),
+            "Sender": fs[0]["sender"], "SenderPhone": fs[0]["phone"],
+            "MessageDate": (p or {}).get("MessageDate") or fs[0]["local"], "DecidedBy": "", "Updated": ahora}))
+    ofi.anotar(g, filas, W.SHEET_ITEMS, W.HEADERS_ITEMS)
+    est["fotos"] = [f for f in est["fotos"] if f.get("g") != g]
+    return len(filas)
+
+
+def _cambiadas(carpeta, est, g, nombres, of, ofi, desde, tope, ahora) -> int:
+    """v780 · WHA-08: lo que su autor corrigió («belts in» → «belts NOT in») o borró DESPUÉS de que se propusiera. El asistente
+    solo lee mensajes nuevos: la tarjeta seguía con el texto de antes y se confirmaba lo que el autor había retirado. Aquí,
+    sin otra lectura de IA: lo borrado sale de la lista; lo corregido lleva el texto de ahora y lo dice."""
+    from core import whatsapp as W
+    cur = est.setdefault("cambios", {})
+    ini = int(cur.get(g, desde) or 0)
+    con = sqlite3.connect("file:%s?mode=ro" % os.path.join(carpeta, "local", "live.sqlite"), uri=True)
+    con.row_factory = sqlite3.Row
+    try:
+        toc = {(r["chat"], r["target"]) for r in con.execute(
+            "SELECT chat, target FROM events WHERE event IN ('edit', 'delete') AND seq > ? AND seq <= ? AND chat IN (%s)"
+            % ",".join("?" * len(nombres)), [ini, tope] + list(nombres))}
+        filas = []
+        for p in (ofi.propuestas(g) if toc else []):
+            ids = [x for x in str(p.get("MessageIDs", "")).split(",") if x]
+            chat = str(p.get("Chat", ""))
+            if p.get("Type") == W.FOTO or p.get("Status") not in (W.PENDIENTE, W.ABIERTA, W.INFO) or p.get("DecidedBy") \
+                    or not any((chat, i) in toc for i in ids):
+                continue
+            ms = {r["id"]: r for r in con.execute("SELECT %s FROM messages WHERE chat = ? AND id IN (%s)"
+                                                  % (_cols(con), ",".join("?" * len(ids))), [chat] + ids)}
+            vivos = [_mensaje(con, ms[i], of, g)["text"] for i in ids if i in ms and not ms[i]["deleted_time"]]
+            d, cambio = W.detalle(p), {}
+            if ms and not vivos:
+                cambio = {"Status": W.DESCARTADA}
+                d["removed"] = True
+            else:
+                ahora_dice = "\n".join(x for x in vivos if x).strip()
+                if not ahora_dice or ahora_dice in (d.get("text", ""), d.get("now", "")):
+                    continue
+                d["now"] = ahora_dice[:4000]
+                if p.get("Type") == "log":            # es lo que se guardará
+                    d["text"] = ahora_dice[:4000]
+                    cambio = {"Summary": re.sub(r"\s+", " ", ahora_dice)[:140]}
+            filas.append(W.fila_item(dict({h: p.get(h, "") for h in W.HEADERS_ITEMS}, Detail=d, Updated=ahora, **cambio)))
+    finally:
+        con.close()
+    if filas:
+        ofi.anotar(g, filas, W.SHEET_ITEMS, W.HEADERS_ITEMS)
+    cur[g] = max(ini, tope)
+    return len(filas)
+
+
+def _junta(antes, ahora) -> str:
+    """El texto de un parte que sigue en otro mensaje: el entero si el asistente lo devolvió entero; si no, uno tras otro."""
+    def _p(x):
+        return re.sub(r"\W+", " ", str(x or "")).strip().lower()
+    a, b = str(antes or "").strip(), str(ahora or "").strip()
+    if not a or _p(a) in _p(b) or (_p(a.splitlines()[0]) and _p(a.splitlines()[0]) in _p(b)):
+        return b or a
+    return a if _p(b) in _p(a) else a + "\n" + b
 
 
 def _remitentes(con, nombres) -> list:
@@ -502,13 +700,32 @@ def _agente(carpeta, est, g, chats, of, ofi, leer, cuentas, obra) -> str:
     hoy = ofi.hoy(g)
     gasto = est.setdefault("gasto", {})
     clave_dia = "%s|%s" % (g, hoy.isoformat())
-    gasto_hoy = {k: v for k, v in gasto.items() if k.endswith(hoy.isoformat())}
-    est["gasto"] = gasto = gasto_hoy | {clave_dia: gasto_hoy.get(clave_dia, 0.0)}
+    # v780 · WHA-09: cada empresa limpia SOLO lo suyo. Con dos en días distintos (Sídney y Bogotá, 16 h al día) cada una
+    # borraba el gasto de la otra en cada pasada, y el tope no frenaba a ninguna.
+    est["gasto"] = gasto = {k: v for k, v in gasto.items() if not k.startswith(g + "|") or k == clave_dia}
+    gasto.setdefault(clave_dia, 0.0)
     tope = W.num(aj.get("daily_budget_usd"), 1.0)
     props = list(ofi.propuestas(g))     # copia LOCAL: lo creado en esta pasada se añade (lotes siguientes)
     vistos = {str(p.get("ItemID", "")) for p in props}
     memoria = A.memoria(props)
+    por_id = {str(p.get("ItemID", "")): p for p in props}
     cursores = est.setdefault("agente", {})
+    tropiezos, caido, sin_leer = est.setdefault("tropiezos", {}), est.setdefault("caido", {}), est.setdefault("sin_leer", {})
+    for k in [k for k, v in sin_leer.items() if k in chats and chats[k].get("grupo") == g and v.get("dia") != hoy.isoformat()]:
+        sin_leer.pop(k)                     # lo de otro día
+
+    def nota(extra="") -> str:
+        n = [extra] if extra else []
+        n += ["%s %d messages of %s" % (W.NOTA_SIN_LEER, v["n"], k) for k, v in sin_leer.items()
+              if (chats.get(k) or {}).get("grupo") == g]
+        if (caido.get(g) or {}).get("n", 0) >= ATASCO:
+            n.append("%s (%s)" % (W.NOTA_CAIDO, caido[g]["motivo"]))
+        return "; ".join(n)
+
+    def gastado(usd):
+        gasto[clave_dia] = round(gasto[clave_dia] + usd, 5)
+        guardar_estado(carpeta, est)        # v780 · WHA-11: lo gastado, apuntado aunque el PC se apague
+        return usd
     ya_respondidas = set()
     usd_total = 0.0
     con = sqlite3.connect("file:%s?mode=ro" % os.path.join(carpeta, "local", "live.sqlite"), uri=True)
@@ -521,10 +738,11 @@ def _agente(carpeta, est, g, chats, of, ofi, leer, cuentas, obra) -> str:
                 continue
             for _lote in range(LOTES_AGENTE):
                 if gasto[clave_dia] >= tope:
-                    return "agent budget reached"
+                    return nota("agent budget reached")
                 cur = int(cursores.get(chat, 0) or 0)
                 nev = con.execute("SELECT seq, id FROM events WHERE event = 'message' AND chat = ? AND seq > ? "
-                                  "ORDER BY seq LIMIT ?", (chat, cur, A.MAX_NUEVOS)).fetchall()
+                                  "ORDER BY seq LIMIT ?",
+                                  (chat, cur, max(1, A.MAX_NUEVOS >> max(0, int(tropiezos.get(chat, 0)) - 1)))).fetchall()
                 if not nev:
                     break
                 ids = [r["id"] for r in nev]
@@ -555,12 +773,25 @@ def _agente(carpeta, est, g, chats, of, ofi, leer, cuentas, obra) -> str:
                             else "(a person's chat: each message belongs to the project that person is on that day)")
                 try:
                     items, resp, info = (leer or A.leer)(chat, obra_txt, nuevos, ctx, ab, aj, memoria, A.hoy_txt(hoy))
-                except Exception:
+                except Exception as e:
+                    # ⚠️ v780 · WHA-04: lo que falla también cuesta. Se suma, el lote se acorta desde el 2.º tropiezo y al 5.º se
+                    # deja sin leer y se DICE. Se mandaban los mismos 80 mensajes cada 5 min, para siempre y sin contarlo.
                     cuentas["agente_fallos"] += 1
-                    break
-                usd = float(info.get("usd", 0.0) or 0.0)
-                gasto[clave_dia] = round(gasto[clave_dia] + usd, 5)
-                usd_total += usd
+                    usd_total += float(getattr(e, "usd", 0.0) or 0.0)
+                    if getattr(e, "del_lote", True):
+                        tropiezos[chat] = int(tropiezos.get(chat, 0)) + 1
+                        if tropiezos[chat] >= TROPIEZOS_MAX:
+                            tropiezos.pop(chat)
+                            cursores[chat] = int(nev[-1]["seq"])
+                            sin_leer[chat] = {"dia": hoy.isoformat(), "n": (sin_leer.get(chat) or {}).get("n", 0) + len(nuevos)}
+                        gastado(float(getattr(e, "usd", 0.0) or 0.0))
+                        break
+                    caido[g] = {"n": int((caido.get(g) or {}).get("n", 0)) + 1, "motivo": str(getattr(e, "motivo", "") or "error")}
+                    gastado(float(getattr(e, "usd", 0.0) or 0.0))
+                    return nota()           # el servicio no contesta: a los demás chats tampoco
+                tropiezos.pop(chat, None)
+                caido.pop(g, None)
+                usd_total += gastado(float(info.get("usd", 0.0) or 0.0))
                 todos = {m["id"]: m for m in ab + ctx + nuevos}
                 filas, vistos_lote = [], {}
                 respondidas = {r["question"]: r["answer"] for r in resp}
@@ -570,8 +801,32 @@ def _agente(carpeta, est, g, chats, of, ofi, leer, cuentas, obra) -> str:
                     vistos_lote[clave] = vistos_lote.get(clave, -1) + 1
                     iid = W.item_id(chat, it["message_ids"][0],
                                     it["type"] + ("#%d" % vistos_lote[clave] if vistos_lote[clave] else ""))
+                    sigue_a = ""
                     if iid in vistos:
-                        continue                # ya propuesto (y quizá decidido): no se reabre
+                        # Ya propuesto (y quizá decidido): no se reabre. ⚠️ v780 · WHA-07: pero si trae un mensaje NUEVO («Issues:
+                        # guide shoe broken», 6 min después), no se tira: a lo que aún espera se le añade; si ya se
+                        # decidió, va como otra propuesta, solo con lo nuevo.
+                        p0 = por_id.get(iid) or {}
+                        suyos = [x for x in str(p0.get("MessageIDs", "")).split(",") if x]
+                        _nv = {m["id"] for m in nuevos}
+                        mas = [x for x in it["message_ids"] if x in _nv and x not in suyos]
+                        if not mas or it["type"] == "question":
+                            continue
+                        if p0.get("Status") in (W.PENDIENTE, W.INFO) and not p0.get("DecidedBy"):
+                            d0 = W.detalle(p0) if not isinstance(p0.get("Detail"), dict) else dict(p0["Detail"])
+                            d0["text"] = _junta(d0.get("text"), it["text"])[:4000]
+                            p1 = dict({h: p0.get(h, "") for h in W.HEADERS_ITEMS}, Summary=it["summary"], Detail=d0,
+                                      MessageIDs=",".join(suyos + mas), DueDate=it["due"] or p0.get("DueDate", ""),
+                                      Updated=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+                            por_id[iid] = p1
+                            filas.append(W.fila_item(p1))
+                            continue
+                        sigue_a, m0 = iid, todos.get(mas[0]) or m0
+                        iid = W.item_id(chat, mas[0], it["type"])
+                        if iid in vistos:
+                            continue
+                        it = dict(it, message_ids=mas, text="\n".join((todos.get(x) or {}).get("text", "") for x in mas).strip()
+                                  or it["text"])
                     vistos.add(iid)
                     estado = {"log": W.PENDIENTE, "todo": W.PENDIENTE, "doc": W.PENDIENTE,
                               "question": W.ABIERTA}.get(it["type"], W.INFO)
@@ -585,13 +840,15 @@ def _agente(carpeta, est, g, chats, of, ofi, leer, cuentas, obra) -> str:
                         "Chat": chat, "Type": it["type"], "Status": estado, "Summary": it["summary"],
                         "Detail": {"text": it["text"], "day": it["day"] or str(m0.get("local", ""))[:10],
                                    "who": it["who"] or m0.get("sender", ""), "author_login": m0.get("login", ""),
-                                   "file": m0.get("file", ""), "prompt_v": A.PROMPT_V},
+                                   "file": m0.get("file", ""), "prompt_v": A.PROMPT_V,
+                                   **({"follows": sigue_a} if sigue_a else {})},
                         "MessageIDs": ",".join(it["message_ids"]), "Sender": m0.get("sender", ""),
                         "SenderPhone": m0.get("phone", ""), "MessageDate": m0.get("local", ""),
                         "DueDate": it["due"], "AnsweredBy": resp_por, "AnsweredAt": resp_en, "DecidedBy": "",
                         "Updated": datetime.now(timezone.utc).isoformat(timespec="seconds")}
                     filas.append(W.fila_item(nueva))
                     props.append(nueva)          # una pregunta de este lote, abierta para el siguiente
+                    por_id[iid] = nueva
                 # una pregunta que ya estaba abierta y ahora tiene respuesta: versión nueva, respondida (una sola vez:
                 # sin tocar el dict de la propuesta, que es de quien lo leyó)
                 for q, a_id in respondidas.items():
@@ -608,10 +865,11 @@ def _agente(carpeta, est, g, chats, of, ofi, leer, cuentas, obra) -> str:
                     ofi.anotar(g, filas, W.SHEET_ITEMS, W.HEADERS_ITEMS)
                     cuentas["propuestas"] += len(filas)
                 cursores[chat] = int(nev[-1]["seq"])
+                guardar_estado(carpeta, est)
     finally:
         con.close()
         cuentas["agente_centimos"] += int(round(usd_total * 100))
-    return ""
+    return nota()
 
 
 def main(argv) -> int:
@@ -626,7 +884,7 @@ def main(argv) -> int:
         return 1
     print("%s · %s" % (datetime.now().isoformat(timespec="seconds"),
                        " | ".join("%s %d" % (k, c.get(k, 0)) for k in CUENTAS)))
-    return 1 if c.get("fallos") else 0
+    return 1 if c.get("fallos") or c.get("agente_fallos") or c.get("apartadas") else 0
 
 
 if __name__ == "__main__":

@@ -26,7 +26,8 @@ _TIPO = {"log": (":material/rate_review:", "Daily log", T.AZUL), "todo": (":mate
          "doc": (":material/description:", "Drawing", "#8e44ad"),
          "issue": (":material/report:", "Builder issue", T.ROJO),
          "question": (":material/help:", "Question", "#16a085"),
-         "commitment": (":material/event:", "Commitment", T.VERDE)}
+         "commitment": (":material/event:", "Commitment", T.VERDE),
+         W.FOTO: (":material/photo_camera:", "Photos", T.AZUL)}
 _ESTADO = {W.PENDIENTE: "waiting", W.ABIERTA: "not answered yet", W.RESPONDIDA: "answered", W.INFO: "",
            W.CONFIRMADA: "confirmed", W.DESCARTADA: "dismissed", W.VISTA: "seen"}
 _MODELOS = ["claude-sonnet-5-5"]          # el coste del tope se calcula a su precio (`parte_agente.coste_usd`)
@@ -94,7 +95,15 @@ def _hacer(accion, item, grupo, pid="", autor="") -> None:
         _ahora = W.vigente(item.get("ItemID"), grupo)
         if _ahora and str(_ahora.get("Status", "")) != str(item.get("Status", "")):
             W.invalidar()
-            flash.info(t("That was already dealt with by {w}: nothing was done again.", w=_ahora.get("DecidedBy") or "—"))
+            if W.detalle(_ahora).get("removed"):
+                flash.info(t("Its author deleted that message in WhatsApp: it is off the list."))
+            else:
+                flash.info(t("That was already dealt with by {w}: nothing was done again.", w=_ahora.get("DecidedBy") or "—"))
+            return
+        # v780 · WHA-07/08: el puente le añadió otro mensaje, o su autor lo corrigió, mientras la tarjeta estaba en pantalla
+        if _ahora and accion not in ("dismiss", "seen") and W.detalle(_ahora) != W.detalle(item):
+            W.invalidar()
+            flash.aviso(t("It changed in WhatsApp while you were looking at it: check the new text and confirm again."))
             return
         if accion == "log":
             from core import daily_log as DL
@@ -129,6 +138,14 @@ def _hacer(accion, item, grupo, pid="", autor="") -> None:
             if not _apuntado(item, grupo, pid, t("The task is on the list")):
                 return
             flash.exito(t("Added to the project's To-do."))
+        elif accion == "photo":
+            # v780 · D7 · de «Office only» a foto de la obra: desde aquí las ve la cuadrilla
+            from core import projects as P
+            n = P.cambiar_tipo_documentos(pid, W.detalle(item).get("files") or [], "foto")
+            if not _apuntado(item, grupo, pid, t("The photos are in the project")):
+                return
+            flash.exito(t("{n} photos are now in the project's site photos: the crew sees them.", n=n) if n != 1 else
+                        t("The photo is now in the project's site photos: the crew sees it."))
         elif accion == "files":
             W.decidir(item, W.VISTA, _yo(), grupo, ProjectID=pid)
             st.session_state["_prjsel_pending"] = pid
@@ -159,6 +176,8 @@ def _botones(item) -> list:
         return [(t("Add to To-do"), "todo", True), (t("Not needed"), "dismiss", False)]
     if tp == "doc" and es == W.PENDIENTE:
         return [(t("Open Files"), "files", True), (t("Not for this project"), "dismiss", False)]
+    if tp == W.FOTO and es == W.PENDIENTE:
+        return [(t("Show them to the crew"), "photo", True), (t("Keep them for the office"), "seen", False)]
     if tp == "question" and es == W.ABIERTA:
         return [(t("Mark as answered"), "answered", True), (t("Not a question for us"), "dismiss", False)]
     if tp in ("issue", "commitment") and es == W.INFO:
@@ -182,9 +201,17 @@ def tarjeta(item, grupo, clave, pid_elegido="", obras=None) -> None:
                                        literal_md(item.get("Chat", "")), literal_md(_obra)) if x)
         st.markdown(T.chip(t(nombre), color) + (" " + T.chip(t(estado), T.GRIS_TXT) if estado else "")
                     + " <span class='wa-sub'>%s</span>" % _sub, unsafe_allow_html=True)
-        st.markdown(literal_md(item.get("Summary", "")))
+        if item.get("Type") == W.FOTO:
+            _fotos(d.get("files") or [])
+        else:
+            st.markdown(literal_md(item.get("Summary", "")))
         if item.get("Type") == "log" and d.get("text"):
             st.caption(_lineas(d["text"]))
+        if d.get("follows"):                 # v780 · WHA-07
+            st.caption(t(":material/subdirectory_arrow_right: It continues one that was already dealt with: this is only the new part."))
+        if d.get("now"):                     # v780 · WHA-08
+            st.caption(t(":orange[:material/edit: Its author edited it in WhatsApp after it was read.]")
+                       + ("" if item.get("Type") == "log" else " " + t("It says now: {x}", x=literal_md(d["now"][:300]))))
         if item.get("Type") == "question" and item.get("Status") == W.RESPONDIDA and item.get("AnsweredBy"):
             st.caption(t("Answered by {who} · {when}", who=literal_md(item.get("AnsweredBy", "")),
                          when=_dmy(item.get("AnsweredAt"))))
@@ -215,6 +242,22 @@ def tarjeta(item, grupo, clave, pid_elegido="", obras=None) -> None:
                          width="stretch", disabled=apagado, on_click=_hacer, args=(acc, item, grupo, pid, elegido))
 
 
+def _fotos(ids) -> None:
+    """v780 · D7 · Las fotos que mandó en un chat de persona: solo las ve la oficina hasta que diga que son de la obra."""
+    st.markdown(t("{n} photos. Only the office sees them.", n=len(ids)) if len(ids) != 1 else t("1 photo. Only the office sees it."))
+    try:
+        from core import drive_store as DS
+        minis = DS.miniaturas(ids[:FOTOS_A_LA_VISTA]) if DS.is_available() else {}
+    except Exception as e:
+        logger.warning("whatsapp_ui._fotos: %s", type(e).__name__)
+        minis = {}
+    if minis:
+        st.image([minis[i] for i in ids if i in minis], width=110)
+    if len(ids) > len(minis):
+        st.caption(t("They are in the project's Files, under «Others»."))
+
+
+FOTOS_A_LA_VISTA = 6
 _CSS = ("<style>.wa-sub{color:%s;font-size:13px;margin-left:.25rem}</style>" % T.GRIS_TXT)
 
 
@@ -319,15 +362,31 @@ def render_obra(pid, grupo) -> None:
         T.section(t("On site"), t("what the builder and the crew said"))
         if not sitio:
             st.caption(t("No questions, issues or commitments yet."))
-        for i, p in enumerate(sitio[:12]):
+        # v780 · WHA-18: las preguntas sin contestar primero («1 open» bajaba aquí y no estaba entre las 12 más nuevas), y todas
+        sitio = sorted(sitio, key=lambda p: not (p.get("Type") == "question" and p.get("Status") == W.ABIERTA))
+        _tod = "_wa_sitio_todos_%s" % pid
+        _vis = sitio if st.session_state.get(_tod) else sitio[:12]
+        for i, p in enumerate(_vis):
             tarjeta(p, grupo, "s%d_%s" % (i, p.get("ItemID", "")))
+        if len(_vis) < len(sitio) and st.button(t("Show all ({n})", n=len(sitio)), key="wa_sitio_todos_%s" % pid):
+            st.session_state[_tod] = True
+            st.rerun()
     msgs = _conversacion(pid, grupo)
     trabajo = {m for p in props for m in str(p.get("MessageIDs", "")).split(",") if m}
     with st.container(key="wa_job_chat"):
         PU._bajar_a("wa_job_chat", "_bajar_wa_job_chat", bloque="start")
         with st.expander(t("The conversation — {n} messages (the ones about the project, in bold)", n=len(msgs)),
                          key="exp_wa_conv_%s" % pid):
-            for m in msgs[-60:]:
+            _todos = "_wa_conv_todos_%s" % pid
+            if len(msgs) > 60 and not st.session_state.get(_todos):
+                st.caption(t("The last {n} of {m}.", n=60, m=len(msgs)))
+                if st.button(t("Show all ({n})", n=len(msgs)), key="wa_conv_todos_%s" % pid):
+                    st.session_state[_todos] = True
+                    st.rerun()
+                _vistos = msgs[-60:]
+            else:
+                _vistos = msgs
+            for m in _vistos:
                 txt = literal_md((m.get("Text") or "").replace("\n", " · ")) or "[%s]" % str(m.get("Kind", "")).replace(
                     "Message", "")
                 linea = "%s · %s: %s" % (_dmy(m.get("Date")), literal_md(m.get("Sender", "")), txt)
@@ -435,7 +494,8 @@ def _chats(grupo) -> None:
                                                                      format_func=lambda k: _kind.get(k, k),
                                                                      help=t("A project group goes to its project; a person's "
                                                                             "chat goes to the project that person is on "
-                                                                            "that day")),
+                                                                            "that day. Ignore: nothing from that chat is sent "
+                                                                            "to COPEX any more.")),
                             "Job": st.column_config.SelectboxColumn(t("Project"), options=[""] + list(obras), width=300,
                                                                     format_func=lambda p: obras.get(p, p),
                                                                     help=t("For a project group or a test chat")),
@@ -444,7 +504,9 @@ def _chats(grupo) -> None:
                                                                        format_func=lambda u: usuarios.get(u, u),
                                                                        help=t("For a person's chat: whose board says "
                                                                               "the project")),
-                            "Active": st.column_config.CheckboxColumn(t("Assistant reads it"))})
+                            "Active": st.column_config.CheckboxColumn(
+                                t("Assistant reads it"), help=t("Off: its messages are still kept here, but the assistant proposes "
+                                                                "nothing from them. To keep nothing, choose Ignore in Kind."))})
     if st.button(t(":material/save: Save chats"), key="wa_chats_save", type="primary"):
         try:
             _C = {"Kind": ("Kind", lambda v: v or "group"), "Job": ("ProjectID", lambda v: v or ""),

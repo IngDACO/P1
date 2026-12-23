@@ -91,7 +91,9 @@ def recortar(mensajes, hoy) -> list:
             # v645 · lo que escribió la app al tocar una tarjeta lo sigue siendo mañana (`chat_agent._para_el_modelo`)
             **({"app": str(m["app"]), "card": str(m.get("card") or "")} if m.get("app") else {})}
            for m in (mensajes or [])
-           if isinstance(m, dict) and m.get("role") in ("user", "assistant") and str(m.get("content") or "").strip()]
+           if isinstance(m, dict) and m.get("role") in ("user", "assistant") and str(m.get("content") or "").strip()
+           # v780 · IAS-17: «no está disponible» no es de la conversación (ni los errores de la API que se guardaban antes)
+           and not m.get("error") and not str(m["content"]).startswith("⚠️ Error contacting the API")]
     out = [m for m in out if m["at"] >= _lim][-MAX_MENSAJES:]
     while out and (out[0]["role"] != "user" or len(json.dumps(out, ensure_ascii=False)) > MAX_JSON):
         out = out[1:]

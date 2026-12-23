@@ -99,6 +99,14 @@ SINONIMOS = {
     "cages": ["Hoardings & protection"],
     "glass shaft protection": ["Hoardings & protection"],
     "snap test": ["Snap test (trimmer beam/hook point load test)"],
+    "load test on hook point": ["Snap test (trimmer beam/hook point load test)"],     # v780 · WHA-17
+    "hook point load test": ["Snap test (trimmer beam/hook point load test)"],
+    "load test beam": ["Snap test (trimmer beam/hook point load test)"],
+    "put up beam": ["Install top-of-shaft beam/hook point"],
+    "film from doors": ["Prep doors (panels/blades, frames)"],       # quitar el plástico de la puerta es prepararla
+    "film from door panels": ["Prep doors (panels/blades, frames)"],
+    "film off doors": ["Prep doors (panels/blades, frames)"],
+    "film off door panels": ["Prep doors (panels/blades, frames)"],
     "pull test": ["Snap test (trimmer beam/hook point load test)"],
     "trimmer beam": ["Install top-of-shaft beam/hook point"],
     "hook point": ["Install top-of-shaft beam/hook point"],
@@ -504,9 +512,11 @@ ETAPAS_TERMINOS = {
 # ⚠️ Con los partes reales, 21 propuestas salieron de líneas bajo «Issues»/«Pendings lifts to
 # do» — ahí se cuentan problemas y lo que FALTA, no avance. Y «cube also needs to be
 # installed» acreditaba la caja. La regla del usuario: no asumir. Lo pendiente se aparta.
+# v780 · WHA-15: «Next: install belts», «Tomorrow:», «Still to do:» (con sus dos puntos, o solas en la línea).
 _CABECERA_PENDIENTE = re.compile(
-    r"^\W*(?:issues?|problems?|pendings?(?:\s+lifts?)?(?:\s+to\s+do)?|pending\s+items?"
-    r"|to\s+do(?:\s+list)?)\s*:?\s*(.*)$", re.I)
+    r"^\W*(?:(?:issues?|problems?|pendings?(?:\s+lifts?)?(?:\s+to\s+do)?|pending\s+items?"
+    r"|to\s+do(?:\s+list)?)\s*:?|(?:next(?:\s+(?:steps?|day|week|visit))?|tomorrow|plan(?:\s+for\s+\w+)?"
+    r"|(?:still|left)\s+to\s+do|remaining|outstanding|not\s+done)\s*(?::|$))\s*(.*)$", re.I)
 _NADA = re.compile(r"^\W*(?:nothing|none|nil|n/?a)(?:\s+today)?\W*$", re.I)
 # «Today day 6 rip out», «Install day 12»: una cabecera del día, no trabajo.
 _CABECERA_DIA = re.compile(
@@ -515,16 +525,25 @@ _CABECERA_DIA = re.compile(
 _PENDIENTE = re.compile(
     r"\b(?:yet\s+to|still\s+(?:needs?|to\s+be|has\s+to|have\s+to)|needs?\s+to\s+be|need\s+to"
     r"|to\s+be\s+(?:done|installed|fitted|fixed|finished|completed)"
-    r"|can'?t|cannot|couldn'?t|could\s+not|didn'?t|did\s+not|unable\s+to|wasn'?t\s+able"
+    r"|can'?t|cannot|could\s+not|did\s+not|unable\s+to"
+    # v780 · WHA-15: las negaciones más corrientes no estaban («Haven't installed…», «Belts weren't…», «Belts not installed»)
+    r"|(?:have|has|had|was|were|is|are|do|does|did|wo|would|could|should)n'?t|never"
+    r"|not\s+(?:yet\s+|been\s+)*(?!finished|completed)\w+ed|going\s+to\s+(?!plan\b)\w+"
+    r"|will\s+(?:install|fit|start|finish|complete|set|mount|hang|clean|continue|test|tune|adjust|run|throw|pull|connect"
+    r"|wire|arrive|deliver|pick|bring|come|return)"
     r"|waiting\s+(?:for|on)|missing|tomorrow|next\s+(?:week|day)|will\s+(?:be|need|have|do)"
     r"|arriving"
     # v586 · «Delivery got pushed back», «First delivery got delayed…» (corpus): no llegó.
-    r"|delayed|pushed\s+back|postponed)\b", re.I)
+    r"|delayed|pushed\s+back|postponed|cancell?ed)\b"
+    # «No belts installed», «No delivery today»; «No 2 rail» es el número dos
+    r"|^\W*no\s+(?!\d)\w", re.I)
 # ⚠️ Lo que se LLEVA no es lo que se instala: «Loaded 3 sets of hoardings onto the hilux»
 # acreditaba *Hoardings*. Excepción: las actividades que SON logística (recibir, entregar,
 # recoger) — sin ella «Picked up delivery» dejaría de proponer la entrega.
 _LOGISTICA = re.compile(
-    r"\b(?:un)?load(?:ed|ing|s)?\b|\bpick(?:ed|ing|s)?\s+up\b|\bdrop(?:ped|ping|s)?\s+(?:off|at)\b"
+    # v780 · WHA-17: cargar el TANQUE (del contrapeso) es *Throw fillerweights*, y un «load test» es la prueba del gancho
+    r"\bunload(?:ed|ing|s)?\b|\bload(?:ed|ing|s)?\b(?!\s+(?:(?:the|cw|counterweight|up)\s+)*(?:tank|filler\w*|weights?|tests?|cells?)\b)"
+    r"|\bpick(?:ed|ing|s)?\s+up\b|\bdrop(?:ped|ping|s)?\s+(?:off|at)\b"
     r"|\breturn(?:ed|ing|s)?\b|\bsen[dt]\s+back\b|\b(?:scrap|rubbish|tip)\s+runs?\b"
     r"|\bscrap\s*yard\b|\butes?\b|\bhilux\b|\bdmax\b", re.I)
 LOGISTICAS = frozenset((
@@ -541,7 +560,8 @@ LOGISTICAS = frozenset((
 # («Picked up rip-out kit», «rip out tools»). La primera versión lo leía como verbo y el
 # corpus de frases de v517 lo cazó: el kit se convertía en *Rip out mechanical*.
 _RETIRADA = re.compile(
-    r"\bremov\w*|\bdismantl\w*|\bdemolish\w*|\brip(?:ped|ping)\s*-?\s*out\b"
+    # v780 · WHA-17: quitar el PLÁSTICO de una puerta es prepararla, no desmontarla
+    r"\bremov\w*\b(?!\s+(?:(?:the|all|protective|plastic)\s+)*(?:films?|plastics?|protection|wrapp\w+|packag\w+)\b)|\bdismantl\w*|\bdemolish\w*|\brip(?:ped|ping)\s*-?\s*out\b"
     # ⚠️ «take off» a secas es IRSE («so [name] could take off and then…»): solo cuenta con
     # algo que se quita detrás o en medio («taking off the Tirak», «Take out CW tank»).
     r"|\b(?:took|take[sn]?|taking)\s+(?:off|out|down|apart)\s+"
@@ -1156,7 +1176,10 @@ def _clausulas(texto) -> list:
     """
     out = []
     en_pendiente = False
-    for n_linea, linea in enumerate(str(texto or "").splitlines()):
+    # ⚠️ v780 · WHA-15: el teclado del iPhone pone «’». Con el apóstrofo recto a secas, «Didn’t install the belts» se
+    # proponía como hecho: la barrera de v522 no existía para quien escribe desde un iPhone.
+    texto = re.sub("[\u2019\u2018\u02bc\u00b4`]", "'", str(texto or ""))
+    for n_linea, linea in enumerate(texto.splitlines()):
         l = linea.strip()
         if not l:
             continue
@@ -1164,8 +1187,13 @@ def _clausulas(texto) -> list:
         if m:
             en_pendiente = True
             l = m.group(1).strip()
+            if _NADA.match(l):               # v780 · WHA-17: «Issues: none» no abre ninguna sección
+                en_pendiente = False
             if not l or _NADA.match(l):
                 continue
+        elif en_pendiente and _NADA.match(l):
+            en_pendiente = False             # «Issues:» y, en la línea siguiente, «Nothing»
+            continue
         l = _CABECERA_DIA.sub(" ", l)
         prev = None
         for trozo in _LIMITE.split(l):
@@ -1273,7 +1301,8 @@ HUECO = 2
 # que las comas, puntos y rayas cortan la búsqueda. ⚠️ La raya solo cuando va entre
 # espacios: «3-phase» o «rip-out» son UNA palabra y no pueden partirse.
 SEP = "|"
-_LIMITE = re.compile(r"[,.;:!?()\n]|\s[-—–]\s|\s[—–]|[—–]\s")
+# v780 · WHA-17: y «then» («Installed belts then loaded ute» son dos trabajos).
+_LIMITE = re.compile(r"[,.;:!?()\n]|\bthen\b|\s[-—–]\s|\s[—–]|[—–]\s")
 
 
 def _casa(toks, palabras, tapado):

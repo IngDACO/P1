@@ -149,7 +149,23 @@ def contenido(chat, obra, nuevos, contexto, abiertas, memoria, hoy_txt) -> list:
 
 
 class Fallo(Exception):
-    pass
+    """Sin lectura. `motivo` dice por qué y `usd`, lo que costó: ⚠️ v780 · WHA-04: una respuesta cortada o que no vale también se
+    PAGA, y sin contarla el mismo lote se mandaba cada 5 min (hasta 50 USD al día) sin que el tope lo frenara."""
+    def __init__(self, motivo, usd=0.0):
+        super().__init__(motivo)
+        self.motivo, self.usd = str(motivo), float(usd or 0.0)
+
+    @property
+    def del_lote(self) -> bool:
+        """¿Falla por LO QUE SE LE MANDA (un lote más corto puede valer) o porque el servicio no contesta?"""
+        return self.motivo in ("refusal", "max_tokens", "json", "timeout")
+
+
+def _usd_de_un_corte(mensajes, aj) -> float:
+    """Lo que PUDO costar una llamada cortada por tiempo (la API no lo dice): la entrada y lo que se escribe en `TIEMPO` segundos,
+    por cada intento. Se cuenta de más a propósito: es un tope de gasto."""
+    ent = len(json.dumps(mensajes, ensure_ascii=False)) + sum(len(x["text"]) for x in sistema(aj))
+    return round((1 + REINTENTOS) * PA.coste_usd({"in": ent // 3, "out": int(TIEMPO * 80)}), 5)
 
 
 def _llamar(api_key, aj, mensajes, schema):
@@ -169,7 +185,7 @@ def _llamar(api_key, aj, mensajes, schema):
                            "format": {"type": "json_schema", "schema": schema}},
         )
     except anthropic.APITimeoutError:
-        raise Fallo("timeout")
+        raise Fallo("timeout", _usd_de_un_corte(mensajes, aj))
     except anthropic.AuthenticationError:
         raise Fallo("auth")
     except anthropic.RateLimitError:
@@ -178,20 +194,20 @@ def _llamar(api_key, aj, mensajes, schema):
         raise Fallo("api_%s" % getattr(e, "status_code", "?"))
     except anthropic.APIConnectionError:
         raise Fallo("connection")
+    u = r.usage                             # v780 · lo que costó, ANTES de saber si vale
+    uso = {"in": int(getattr(u, "input_tokens", 0) or 0), "out": int(getattr(u, "output_tokens", 0) or 0),
+           "cache_r": int(getattr(u, "cache_read_input_tokens", 0) or 0),
+           "cache_w": int(getattr(u, "cache_creation_input_tokens", 0) or 0)}
+    usd = PA.coste_usd(uso)
     # ⚠️ El motivo de parada ANTES de leer (trampa 50): un rechazo o un corte traen un JSON que no vale.
     if r.stop_reason in ("refusal", "max_tokens"):
-        raise Fallo(r.stop_reason)
+        raise Fallo(r.stop_reason, usd)
     txt = next((b.text for b in r.content if getattr(b, "type", "") == "text"), "")
     try:
         crudo = json.loads(txt)
     except ValueError:
-        raise Fallo("json")
-    u = r.usage
-    uso = {"in": int(getattr(u, "input_tokens", 0) or 0), "out": int(getattr(u, "output_tokens", 0) or 0),
-           "cache_r": int(getattr(u, "cache_read_input_tokens", 0) or 0),
-           "cache_w": int(getattr(u, "cache_creation_input_tokens", 0) or 0)}
-    return crudo, {"seg": round(time.time() - t0, 2), "modelo": str(getattr(r, "model", "") or ""), "uso": uso,
-                   "usd": PA.coste_usd(uso)}
+        raise Fallo("json", usd)
+    return crudo, {"seg": round(time.time() - t0, 2), "modelo": str(getattr(r, "model", "") or ""), "uso": uso, "usd": usd}
 
 
 def _fecha(s) -> str:
@@ -262,7 +278,11 @@ def leer(chat, obra, nuevos, contexto, abiertas, aj, memoria=None, hoy_txt="", a
         if not clave:
             raise Fallo("sin_clave")
         crudo, info = _llamar(clave, aj, msgs, esquema(tipos))
-    items, resp = validar(crudo, a_nuevos, inv, a_abiertas, tipos)
+    try:
+        items, resp = validar(crudo, a_nuevos, inv, a_abiertas, tipos)
+    except Exception as e:                  # v780 · un JSON con otra forma: también se pagó
+        logger.warning("whatsapp_agente.leer: %s", type(e).__name__)
+        raise Fallo("json", (info or {}).get("usd", 0.0))
     return items, resp, info
 
 
@@ -276,7 +296,8 @@ def memoria(propuestas, maximo=20) -> list:
     """Lo que la oficina confirmó o descartó, lo más nuevo primero: así aprende lo que a ESTA empresa le sirve."""
     out = []
     for r in propuestas:
-        if r.get("Status") in (W.CONFIRMADA, W.DESCARTADA):
+        # v780 · lo que decidió una PERSONA, de lo que propone él: ni lo que borró su autor ni las fotos (las propone el puente)
+        if r.get("Status") in (W.CONFIRMADA, W.DESCARTADA) and r.get("DecidedBy") and r.get("Type") in W.TIPOS:
             out.append("- %s %s: %s" % ("confirmed" if r["Status"] == W.CONFIRMADA else "DISMISSED (not useful)",
                                         r.get("Type", ""), str(r.get("Summary", ""))[:140]))
         if len(out) >= maximo:

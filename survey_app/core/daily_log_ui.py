@@ -530,7 +530,7 @@ def _leer_pendientes(pid, usuario, partes, oficina=False) -> None:
              and not _fallo(r.get("ID"))]
     if not falta:
         return
-    mapa, idi, _mem = SP.acreditado(pid), idioma(), _memoria()
+    mapa, idi, _mem = SP.acreditado(pid), idioma(), _memoria(falta[0].get("Group"))
 
     def _uno(r):
         return str(r.get("ID", "")), AG.leer(str(r.get("Text", "")), plan, str(r.get("Date", "")),
@@ -546,12 +546,12 @@ def _leer_pendientes(pid, usuario, partes, oficina=False) -> None:
              {lid: m for lid, (reg, m) in res if not reg})
 
 
-def _memoria() -> str:
+def _memoria(grupo) -> str:
     """v610 · El bloque CREW MEMORY para el agente (`agente_memoria.para_el_agente`), o "".
     ⚠️ Nunca tumba la lectura: sin memoria el agente lee igual, solo sabe menos."""
     try:
         from core import agente_memoria as MEM
-        return MEM.para_el_agente()
+        return MEM.para_el_agente(grupo)
     except Exception as e:
         logger.warning("daily_log_ui._memoria: %s", e)
         return ""
@@ -608,7 +608,7 @@ def _relectura(pid, usuario, partes) -> None:
         reg, mot = AG.leer(str(r.get("Text", "")), plan, str(r.get("Date", "")),
                            SP.acreditado(pid), previa,
                            list(previa.get("respuestas") or []) + pet["respuestas"], idioma(),
-                           memoria=_memoria())
+                           memoria=_memoria(r.get("Group")))
     if reg:
         # v608 · Lo ya enviado a la oficina sigue enviado en la lectura nueva.
         reg["avisos"] = list(previa.get("avisos") or [])

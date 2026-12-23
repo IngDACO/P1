@@ -27,6 +27,7 @@ que todo lo que se lee sale de SU libro.
 `LastSent` se apunta tras enviar. Si el apunte falla, la hora siguiente lo vuelve a mandar: dos es mejor que ninguno.
 """
 import logging
+import time
 
 import streamlit as st
 
@@ -150,17 +151,19 @@ def _admins_activos(grupo) -> set:
             and str(u.get("Active", "SI")).strip().upper() in auth._ACTIVE_OK}
 
 
-def lineas(res) -> list:
-    """Lo que se manda: el resumen y cómo dejar de recibirlo."""
-    from core import resumen_dia as RD
-    return RD.como_texto(res) + ["", t("Prepared at {h} with the app's data. You get it because you asked for it in "
-                                       "Home → Today's summary → «Every morning too»: untick it there to stop.",
-                                       h=res.get("hora", ""))]
+def lineas(res, idi="") -> list:
+    """Lo que se manda: el resumen y cómo dejar de recibirlo, en el idioma en que lo pidió (v780 · IAS-12: en el trabajo de la
+    mañana no hay sesión y el pie salía siempre en inglés)."""
+    from core import i18n, resumen_dia as RD
+    with i18n.en(idi):
+        return RD.como_texto(res) + ["", t("Prepared at {h} with the app's data. You get it because you asked for it in "
+                                           "Home → Today's summary → «Every morning too»: untick it there to stop.",
+                                           h=res.get("hora", ""))]
 
 
 def enviar_empresa(grupo, ignorar_hora=False) -> dict:
     """Dentro de `tenant.como_grupo(grupo)`. Devuelve SOLO cuentas (ver el módulo)."""
-    from core import hojas, notify, resumen_dia as RD
+    from core import hojas
     cuenta = dict.fromkeys(CUENTAS, 0)
     # ⚠️ SIN cabeceras: en una empresa donde nadie lo pidió, la hoja no existe y así NO se crea (un lector que escribe,
     # regla v145). Cada intento es un proceso nuevo: el lote se lee ahora, y la fila i es la i + 2 de la hoja.
@@ -185,31 +188,48 @@ def enviar_empresa(grupo, ignorar_hora=False) -> dict:
         else:
             _i = str(r.get("Language", "")).strip()
             por_idioma.setdefault(_i if _i in IDIOMAS else IDIOMAS[0], []).append((n, r))
-    lote = []
     for idi, gente in por_idioma.items():
-        # UNA vez por idioma; v649 · y si Home ya lo preparó hoy, ese (`del_dia` mira la hoja de la empresa)
-        res, _mot = RD.del_dia(grupo, gente[0][1].get("User", ""), idi)
-        if not res:
-            cuenta["fallos"] += len(gente)
-            continue
-        _lin = lineas(res)
-        for n, r in gente:
-            rr = notify.notify_user(str(r.get("User", "")), f"🔔 Today's summary — {grupo}", _lin,
-                                    notify._sec("APP_URL", notify._APP_URL_DEFAULT))
-            if rr.get("email") or rr.get("telegram"):
-                cuenta["enviados"] += 1
-                lote.append({"range": "%s%d" % (_col_letter(_COL["LastSent"]), n),
-                             "values": [[ahora.strftime("%Y-%m-%d %H:%M")]]})
-            else:
-                cuenta["sin_canal"] += 1
-    if lote:
-        w = _ws()                       # la hoja ya existe (hay filas): abrirla no crea nada
-        if w is None:
+        # ⚠️ v780 · IAS-12: cada idioma, lo suyo: se apunta en cuanto se manda y, si uno falla, no se lleva al otro. El apunte iba
+        # al final de los dos: si algo saltaba en medio, los correos ya mandados se repetían cada 15 min, hasta 16 veces.
+        try:
+            _mandar_idioma(grupo, idi, gente, ahora, cuenta)
+        except Exception as e:
+            logger.warning("resumen_envio(%s, %s): %s", grupo, idi, type(e).__name__)
             cuenta["errores"] += 1
-            return cuenta
-        w.batch_update(lote, value_input_option="RAW")
-        _invalidate()
     return cuenta
+
+
+def _mandar_idioma(grupo, idi, gente, ahora, cuenta) -> None:
+    """El resumen en un idioma, a quien lo pidió en él, y su `LastSent` detrás."""
+    from core import i18n, notify, resumen_dia as RD
+    # UNA vez por idioma; v649 · y si Home ya lo preparó hoy, ese (`del_dia` mira la hoja de la empresa)
+    res, _mot = RD.del_dia(grupo, gente[0][1].get("User", ""), idi)
+    if not res:
+        cuenta["fallos"] += len(gente)
+        return
+    _lin, lote = lineas(res, idi), []
+    with i18n.en(idi):
+        asunto = "🔔 " + t("Today's summary") + f" — {grupo}"
+    for n, r in gente:
+        rr = notify.notify_user(str(r.get("User", "")), asunto, _lin, notify.app_url())
+        if rr.get("email") or rr.get("telegram"):
+            cuenta["enviados"] += 1
+            lote.append({"range": "%s%d" % (_col_letter(_COL["LastSent"]), n), "values": [[ahora.strftime("%Y-%m-%d %H:%M")]]})
+        else:
+            cuenta["sin_canal"] += 1
+    for espera in ((0, 5, 20) if lote else ()):      # lo mandado, mandado está: se insiste en apuntarlo
+        time.sleep(espera)
+        try:
+            w = _ws()                       # la hoja ya existe (hay filas): abrirla no crea nada
+            if w is None:
+                raise RuntimeError("sin hoja")
+            w.batch_update(lote, value_input_option="RAW")
+            _invalidate()
+            return
+        except Exception as e:
+            logger.warning("resumen_envio: LastSent sin apuntar: %s", type(e).__name__)
+    if lote:
+        cuenta["errores"] += 1
 
 
 def enviar_todo(ignorar_hora=False) -> dict:

@@ -208,7 +208,15 @@ def generar(grupo, usuario, idioma, api_key=None) -> tuple:
 def _almacen() -> dict:
     """Lo preparado hoy, compartido por toda la oficina (es el mismo proceso). ⚠️ La empresa y el DÍA van en la clave:
     lo de una empresa no lo ve otra, y mañana es otro resumen."""
-    return {"datos": {}, "fallos": {}, "cerrojo": threading.Lock()}
+    return {"datos": {}, "fallos": {}, "cerrojo": threading.Lock(), "por_clave": {}}
+
+
+def _cerrojo_de(a, k):
+    """v780 · IAS-16: uno por empresa, día e idioma. Con uno para todos, el Home de una empresa esperaba a la API de otra."""
+    with a["cerrojo"]:
+        for _v in [x for x in a["por_clave"] if x[1] != k[1]]:
+            a["por_clave"].pop(_v, None)
+        return a["por_clave"].setdefault(k, threading.Lock())
 
 
 def _clave(grupo, idioma) -> tuple:
@@ -279,9 +287,12 @@ def del_dia(grupo, usuario, idioma, rehacer=False) -> tuple:
     _f = a["fallos"].get(k)
     if not rehacer and _f and time.time() - _f[0] < ESPERA_FALLO:
         return None, _f[1]
-    with a["cerrojo"]:
+    with _cerrojo_de(a, k):
         if not rehacer and k in a["datos"]:
             return a["datos"][k], ""
+        _f = a["fallos"].get(k)             # v780 · y si quien iba delante acaba de fallar, no se vuelve a esperar a la API
+        if not rehacer and _f and time.time() - _f[0] < ESPERA_FALLO:
+            return None, _f[1]
         res, mot = generar(grupo, usuario, idioma)
         if res:
             a["datos"][k] = res

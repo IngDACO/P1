@@ -681,6 +681,22 @@ SAL_OK, SAL_HACER, SAL_FIRMAR = "ok", "do", "sign"
 DOC_PRESTART, DOC_FALSECAR = "prestart", "falsecar"
 
 
+def no_pide_documentos(prj) -> str:
+    """Por qué ESE sitio no pide documentos de seguridad para salir, o "" si los pide (una sola regla, v780: la salida y el asistente)."""
+    from core import projects as P
+    if not prj:
+        return "it is not a project"
+    if P.es_interno(prj):
+        return "it is an internal place"
+    # v726 · un TRABAJO lo pide si su TIPO lo pide (Cages, Scaffolding sí; una entrega, no: se decide en Projects →
+    # Jobs → Types). Un tipo que no se encuentra, sí (la regla del usuario ante la duda).
+    if P.es_trabajo(prj):
+        from core import jobs as _J
+        if not _J.necesita_prestart(prj):
+            return "this type of job does not need one"
+    return ""
+
+
 def requisitos_salida(pid, grupo: str = "", nombre: str = "", usuario: str = "", dia=None) -> list:
     """Los documentos de seguridad que la obra `pid` pide para salir de ella ese día (hoy, por defecto):
     `[{"doc": prestart|falsecar, "estado": ok|do|sign, "quien": quién registró el Pre-Start}]`, en ese orden.
@@ -701,14 +717,8 @@ def requisitos_salida(pid, grupo: str = "", nombre: str = "", usuario: str = "",
         from core import prestart as PS
         from core import projects as P
         prj = P.get_project(pid) or {}
-        if not prj or P.es_interno(prj):
+        if no_pide_documentos(prj):
             return []
-        # v726 · un TRABAJO lo pide si su TIPO lo pide (Cages, Scaffolding sí; una entrega, no: se decide en Projects →
-        # Jobs → Types). Un tipo que no se encuentra, sí (la regla del usuario ante la duda).
-        if P.es_trabajo(prj):
-            from core import jobs as _J
-            if not _J.necesita_prestart(prj):
-                return []
         dia = dia or clock.today(grupo)
         out = []
         if PS.is_configured():

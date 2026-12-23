@@ -148,10 +148,14 @@ def firmes(filas) -> list:
     return [z[:4] for z in out[:MAX_LECCIONES]]
 
 
-def para_el_agente() -> str:
+def para_el_agente(grupo) -> str:
     """El bloque CREW MEMORY para el agente, o "" sin lecciones. ⚠️ Ordenado de forma
-    DETERMINISTA: va en la caché del prompt y cualquier byte distinto la invalida."""
-    _l = firmes(lecciones())
+    DETERMINISTA: va en la caché del prompt y cualquier byte distinto la invalida.
+
+    ⚠️ v780 · IAS-09: lo APRENDIDO es de todas las empresas (decisión de v610), pero una REGLA solo manda en la empresa que la
+    puso, además de las del propietario. La errata de una oficina llegaba como «rule set by the office» a los partes de
+    las demás, que ni la veían ni podían quitarla."""
+    _l = firmes([r for r in lecciones() if str(r.get("Kind")) != REGLA or str(r.get("Group", "")) in (str(grupo or ""), "")])
     if not _l:
         return ""
     _txt = []

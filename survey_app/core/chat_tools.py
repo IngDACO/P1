@@ -124,6 +124,12 @@ def _estado_del_dia(prj, pid, ctx) -> dict:
     if P.es_completada(prj) or str((prj or {}).get("Status", "")) in ("Cancelled", "On hold", "Archived"):
         _por = "complete" if P.es_completada(prj) else str((prj or {}).get("Status", "")).lower()
         return {"pre_start": "not_required", "false_car_check": "not_required", "why": f"the project is {_por}"}
+    # ⚠️ v780 · IAS-08: la app no lo pide en una oficina, un almacén o una entrega, y él se lo reclamaba a quien estaba allí. La
+    # regla es una sola, la de la salida (`timeclock.no_pide_documentos`).
+    from core import timeclock as _TC
+    _no = _TC.no_pide_documentos(prj)
+    if _no:
+        return {"pre_start": "not_required", "false_car_check": "not_required", "why": _no}
     # La oficina pregunta por la obra, no por su propia firma
     if ctx.get("rol") == "administrator":
         _vivo = FC.activo(prj, clock.today(g))
@@ -267,7 +273,8 @@ def _detalle_obra(entrada, ctx) -> dict:
             "stages": etapas, "next_up": siguiente,
             "todo_open": [{"task_id": r.get("ID", ""), "text": _corto(r.get("Text", "")), **_para_y_fecha(r, ctx)}
                           for r in TA.pendientes(pid)],
-            "open_alerts": [_corto(r.get("Message", "")) for r in AL.list_alerts(pid, "abierta")],
+            # v780 · IAS-06: para la oficina, lo que le pide algo a ELLA (`es_alarma`, v711); el campo lo ve todo junto
+            "open_alerts": [_corto(r.get("Message", "")) for r in AL.list_alerts(pid, "abierta") if not _oficina or AL.es_alarma(r)],
             "documents": _docs,
             "latest_daily_logs": [{"date": dmy(r.get("Date", "")), "by": r.get("Author", ""), "text": _corto(r.get("Text", ""))}
                                   for r in DL.partes(pid)[:MAX_PARTES]]}
@@ -356,11 +363,11 @@ def _cotizaciones(entrada, ctx) -> dict:
                            "company totals ignore the client filter. Where: Finance → Quotes.",
             "company_totals": {"out_with_clients_inc_tax": r["en_calle"], "won_inc_tax": r["ganado"],
                                "conversion_pct": r["conversion"], "superseded_versions": r.get("sustituidas", 0)},
-            "awaiting_reply": [x for x in tratos if x["status"] in ("sent", "expired")][:MAX_LISTA],
-            "to_chase_now": _seg[:MAX_LISTA],
-            "won": [x for x in tratos if x["status"] == "accepted"][:MAX_LISTA],
-            "lost": [x for x in tratos if x["status"] == "rejected"][:MAX_LISTA],
-            "drafts": [x for x in tratos if x["status"] == "draft"][:MAX_LISTA]}
+            **_lista("awaiting_reply", [x for x in tratos if x["status"] in ("sent", "expired")]),
+            **_lista("to_chase_now", _seg),
+            **_lista("won", [x for x in tratos if x["status"] == "accepted"]),
+            **_lista("lost", [x for x in tratos if x["status"] == "rejected"]),
+            **_lista("drafts", [x for x in tratos if x["status"] == "draft"])}
 
 
 def _equipo_txt(a, nom, hoy) -> dict:
@@ -414,12 +421,12 @@ def _activos(entrada, ctx) -> dict:
     return {"how_to_read": "Read only. «with» is the person responsible (custody); «where» is the location. The office "
                            "confirms or dismisses what the field says in Inventory → the asset. Written-off assets are "
                            "not listed.",
-            "assets": len(todos), "out_of_the_store": _fuera[:MAX_LISTA],
-            "not_returned_on_time": [x for x in _fuera if x.get("days_late")][:MAX_LISTA],
-            "service_overdue": [x for x in todos if x.get("service_overdue")][:MAX_LISTA],
-            "under_maintenance": [x for x in todos if x["status"] == "maintenance"][:MAX_LISTA],
-            "notices_from_the_field": _avs[:MAX_LISTA],
-            **({"matching_assets": todos[:MAX_LISTA]} if (_q or _p) else {})}
+            "assets": len(todos), **_lista("out_of_the_store", _fuera),
+            **_lista("not_returned_on_time", [x for x in _fuera if x.get("days_late")]),
+            **_lista("service_overdue", [x for x in todos if x.get("service_overdue")]),
+            **_lista("under_maintenance", [x for x in todos if x["status"] == "maintenance"]),
+            **_lista("notices_from_the_field", _avs),
+            **(_lista("matching_assets", todos) if (_q or _p) else {})}
 
 
 def _mi_equipo(entrada, ctx) -> dict:
@@ -442,20 +449,18 @@ def _pendiente_ventas_y_equipo(g) -> dict:
     out = {}
     try:
         from core import quotes as Q
-        out["quotes_to_chase"] = [{"number": x["numero"], "client": x["cliente"],
-                                   **({"expired_days_ago": x["vencida"]} if "vencida" in x
-                                      else {"days_left": x["quedan"]})} for x in Q.seguimiento(g)][:MAX_LISTA]
+        out.update(_lista("quotes_to_chase", Q.seguimiento(g), lambda x: {
+            "number": x["numero"], "client": x["cliente"],
+            **({"expired_days_ago": x["vencida"]} if "vencida" in x else {"days_left": x["quedan"]})}))
     except Exception as e:
         logger.warning("chat_tools: las cotizaciones por seguir no se pudieron leer: %s", e)
     try:
         from core import admin_digest as AD, inventory as INV
         nom = AD.nombres_usuarios()
-        out["equipment_notices_from_the_field"] = [
-            {"asset": x["activo"], "who": nom.get(x["usuario"], x["usuario"]), "says": x["tipo"],
-             "where": "Inventory → the asset"} for x in INV.avisos_pendientes(g)][:MAX_LISTA]
-        out["equipment_not_returned"] = [
-            {"asset": x["activo"], "days_late": x["dias"], "who": nom.get(x.get("usuario", ""), x.get("usuario", ""))}
-            for x in INV.alertas(g) if x.get("tipo") == "no_devuelto"][:MAX_LISTA]
+        out.update(_lista("equipment_notices_from_the_field", INV.avisos_pendientes(g), lambda x: {
+            "asset": x["activo"], "who": nom.get(x["usuario"], x["usuario"]), "says": x["tipo"], "where": "Inventory → the asset"}))
+        out.update(_lista("equipment_not_returned", [x for x in INV.alertas(g) if x.get("tipo") == "no_devuelto"], lambda x: {
+            "asset": x["activo"], "days_late": x["dias"], "who": nom.get(x.get("usuario", ""), x.get("usuario", ""))}))
     except Exception as e:
         logger.warning("chat_tools: el inventario no se pudo leer: %s", e)
     return out
@@ -479,6 +484,13 @@ def _una_directa(ctx) -> None:
         raise _Negado("That is enough changes for one go. Tell the person what is left and stop.")
 
 
+def _hecho(ctx, texto, deshacer) -> None:
+    """v780 · IAS-10: lo que hace SIN preguntar lo cuenta la app, no solo la frase del modelo: si la respuesta fallaba, la persona leía
+    «I could not get an answer» con la tarea ya apuntada; y si se lo pedía un texto ajeno, no se veía."""
+    if ctx.get("hechos") is not None:
+        ctx["hechos"].append({"texto": texto, "deshacer": deshacer})
+
+
 def _apuntar_tarea(entrada, ctx) -> dict:
     from core import tareas as TA
     prj = _obra(entrada, ctx)
@@ -486,6 +498,8 @@ def _apuntar_tarea(entrada, ctx) -> dict:
     ok, r = TA.crear(str(prj.get("ID", "")), ctx["grupo"], entrada.get("text"), ctx["usuario"])
     if not ok:
         raise _Negado(str(r))
+    _hecho(ctx, t("Added to the to-do list of {j}: «{x}»", j=str(prj.get("Name", "")), x=_corto(entrada.get("text"))),
+           {"que": "nueva", "id": str(r), "pid": str(prj.get("ID", ""))})
     return {"done": True, "task_id": r, "job": prj.get("Name", "")}
 
 
@@ -493,10 +507,14 @@ def _marcar_tarea(entrada, ctx) -> dict:
     from core import tareas as TA
     prj = _obra(entrada, ctx)
     _una_directa(ctx)
-    ok, r = TA.marcar(str(entrada.get("task_id", "")).strip(), str(prj.get("ID", "")),
-                      bool(entrada.get("done", True)), ctx["usuario"])
+    _tid, _pid, _si = str(entrada.get("task_id", "")).strip(), str(prj.get("ID", "")), bool(entrada.get("done", True))
+    _tx = next((_corto(x.get("Text", "")) for x in TA.de_obra(_pid) if str(x.get("ID", "")) == _tid), _tid)
+    ok, r = TA.marcar(_tid, _pid, _si, ctx["usuario"])
     if not ok:
         raise _Negado(str(r))
+    _hecho(ctx, t("Marked as done on the to-do list of {j}: «{x}»", j=str(prj.get("Name", "")), x=_tx) if _si else
+           t("Reopened on the to-do list of {j}: «{x}»", j=str(prj.get("Name", "")), x=_tx),
+           {"que": "marcada", "id": _tid, "pid": _pid, "hecha": _si})
     # v744 · reabierta sin su nota en el hilo: hecho, y lo que falta, dicho
     return {"done": True, "job": prj.get("Name", ""), **({"warning": str(r)} if r else {})}
 
@@ -620,7 +638,7 @@ def _ofrecer_credito(lid, prj, texto, dia, ctx) -> str:
         # v770 · el parte ya está guardado; leerlo tarda y se puede dejar (cerrar el panel). Si se deja, el chat lo sabe.
         (ctx.get("apuntar") or (lambda _m: None))(t("Daily log saved. Open it in **Daily log** to confirm what it proposes."))
         sin_cortes.soltar()
-        reg, _m = AG.leer(texto, plan, dia, mapa, None, None, idioma(), _k, memoria=DLU._memoria())
+        reg, _m = AG.leer(texto, plan, dia, mapa, None, None, idioma(), _k, memoria=DLU._memoria(ctx["grupo"]))
         if not reg:
             return ""
         DLU._apuntar({str(lid): reg}, {})
@@ -746,6 +764,24 @@ def _alarmas_abiertas(g) -> list:
     return [r for r in AL._alarmas_visibles() if str(r.get("Group", "")) == str(g) and str(r.get("Status", "")) == "abierta"]
 
 
+def _alarmas_para_la_oficina(g) -> tuple:
+    """`(alarmas, cuántos avisos al campo sin leer)`: las de seguridad primero y luego la más nueva.
+
+    ⚠️ v780 · IAS-06: contaba también los avisos que la oficina MANDA al campo («on hold»…): el Home decía «Alarms · 0» y él, 11. Y
+    como la lista iba de la más vieja a la más nueva y se corta a 15, con 15 de esos el near miss de hoy no llegaba ni a él ni al
+    correo de la mañana."""
+    from core import alerts as AL
+    abiertas = _alarmas_abiertas(g)
+    als = sorted([r for r in abiertas if AL.es_alarma(r)], key=lambda r: str(r.get("Date", "")), reverse=True)
+    return sorted(als, key=lambda r: not AL.es_seguridad(r)), len(abiertas) - len(als)
+
+
+def _lista(nombre, xs, f=None, tope=0) -> dict:
+    """Una lista acotada con CUÁNTAS hay al lado (v780 · IAS-11: de 23 ausencias por aprobar recibía 15 y no sabía que faltaban 8)."""
+    xs = list(xs)
+    return {nombre + "_count": len(xs), nombre: [f(x) if f else x for x in xs[:tope or MAX_LISTA]]}
+
+
 def _cartera(entrada, ctx) -> dict:
     from core import admin_digest as AD
     b = AD._base(ctx["grupo"])
@@ -817,12 +853,12 @@ def _equipo(entrada, ctx) -> dict:
     # ⚠️ v644 · Toda la gente de campo, por su nombre: sin ella, «put installer on PRJ-0034» no se preparó (examen
     # real), porque el modelo no sabía quién era «installer». Con el login detrás solo si el nombre se repite.
     return {"date": dmy(dia), **({"to": dmy(hasta)} if hasta != dia else {}),
-            "field_staff": sorted(auth.etiqueta_usuarios(_campo).values(), key=str.lower)[:MAX_LISTA * 2],
+            **_lista("field_staff", sorted(auth.etiqueta_usuarios(_campo).values(), key=str.lower), tope=MAX_LISTA * 2),
             "clocked_in_now": list(fichados.values()), "planned": planificado,
             "absent": _aus, "the_week_on_the_board": _hueco,
-            "credentials_expiring": [{"who": nom.get(str(c.get("usuario", "")), c.get("usuario", "")), "credential": c.get("tipo", ""),
-                                      "expires": dmy(c.get("vencimiento", "")), "days_left": c.get("dias")}
-                                     for c in CR.expiring(g)[:MAX_LISTA]]}
+            **_lista("credentials_expiring", CR.expiring(g), lambda c: {
+                "who": nom.get(str(c.get("usuario", "")), c.get("usuario", "")), "credential": c.get("tipo", ""),
+                "expires": dmy(c.get("vencimiento", "")), "days_left": c.get("dias")})}
 
 
 def _bandejas(entrada, ctx) -> dict:
@@ -831,30 +867,34 @@ def _bandejas(entrada, ctx) -> dict:
     nom = AD.nombres_usuarios()
     _quien = lambda r: nom.get(str(r.get("User", "")), r.get("Name", ""))        # noqa: E731
     _dias = FC.dias_sin_registro(g)
-    _als = _alarmas_abiertas(g)
+    _als, _al_campo = _alarmas_para_la_oficina(g)
     _cors = CO.list_group(g)
     from core import daily_log as DL, daily_log_ui as DLU
     _partes = DLU.partes_para_la_oficina(g)
     _obras = {str(o.get("ID", "")): o.get("Name", "") for o in _mis_obras(ctx)}
     return {
-        "absences_to_approve": [{"id": r.get("ID", ""), "who": _quien(r), "type": AU.nombre_tipo(str(r.get("Type", ""))),
-                                 "from": dmy(r.get("From", "")), "to": dmy(r.get("To", "")), "days": r.get("Days", ""),
-                                 "reason": _corto(r.get("Reason", ""))} for r in AU.pendientes(g)[:MAX_LISTA]],
-        "time_fixes_to_review": [{"id": r.get("ID", ""), "who": _quien(r), "job": r.get("Project", ""), "field": r.get("Field", ""),
-                                  "was": r.get("OldValue", ""), "now": r.get("NewValue", ""), "reason": _corto(r.get("Reason", "")),
-                                  # v666 · la que lo cubre AHORA (también una generada después)
-                                  "already_on_payslip": CO.nomina_de(r, g),
-                                  # v644 · otra posterior volvió a cambiar ese fichaje: se revisa aquella
-                                  "superseded_by": CO.sustituida_por(r, _cors)} for r in CO.pendientes(g)[:MAX_LISTA]],
+        **_lista("absences_to_approve", AU.pendientes(g), lambda r: {
+            "id": r.get("ID", ""), "who": _quien(r), "type": AU.nombre_tipo(str(r.get("Type", ""))),
+            "from": dmy(r.get("From", "")), "to": dmy(r.get("To", "")), "days": r.get("Days", ""),
+            "reason": _corto(r.get("Reason", ""))}),
+        **_lista("time_fixes_to_review", CO.pendientes(g), lambda r: {
+            "id": r.get("ID", ""), "who": _quien(r), "job": r.get("Project", ""), "field": r.get("Field", ""),
+            "was": r.get("OldValue", ""), "now": r.get("NewValue", ""), "reason": _corto(r.get("Reason", "")),
+            # v666 · la que lo cubre AHORA (también una generada después)
+            "already_on_payslip": CO.nomina_de(r, g),
+            # v644 · otra posterior volvió a cambiar ese fichaje: se revisa aquella
+            "superseded_by": CO.sustituida_por(r, _cors)}),
         # ⚠️ v666 · lo que NO ve: concluyó «that week doesn't look paid» con la nómina pagada (ciclo 1)
         "payslips": "You cannot see payslips. already_on_payslip is the payslip that covers that day NOW (empty = none "
                     "covers it today). For anything else about whether someone was paid, say you cannot see payroll: "
                     "it is in Finance → Payroll.",
-        "sick_days_over_balance": [{"id": x["id"], "who": x["nombre"], "days": len(x["dias"])} for x in AU.excesos_por_decidir(g)[:MAX_LISTA]],
-        "open_alerts": [{"id": r.get("ID", ""), "job": _obras.get(str(r.get("ProjectID", "")), r.get("ProjectID", "")),
-                         "project_id": r.get("ProjectID", ""), "message": _corto(r.get("Message", "")),
-                         "from": nom.get(str(r.get("CreatedBy", "")), r.get("CreatedBy", "")), "date": dmy(r.get("Date", ""))}
-                        for r in _als[:MAX_LISTA]],
+        **_lista("sick_days_over_balance", AU.excesos_por_decidir(g), lambda x: {"id": x["id"], "who": x["nombre"], "days": len(x["dias"])}),
+        **_lista("open_alerts", _als, lambda r: {
+            "id": r.get("ID", ""), "job": _obras.get(str(r.get("ProjectID", "")), r.get("ProjectID", "")),
+            "project_id": r.get("ProjectID", ""), "message": _corto(r.get("Message", "")),
+            "from": nom.get(str(r.get("CreatedBy", "")), r.get("CreatedBy", "")), "date": dmy(r.get("Date", ""))}),
+        # v780 · los que la oficina MANDÓ al campo y nadie ha marcado: solo cuántos (no son avisos para ella)
+        "notices_sent_to_the_field_still_open_count": _al_campo,
         "days_worked_without_records": {"count": len(_dias), "latest": [
             {"date": dmy(x["fecha"]), "job": x["nombre"], "project_id": x["pid"], "missing": x["falta"]} for x in _dias[:MAX_LISTA]]},
         # v646 · Los partes que su autor no revisó en 2 días: la oficina los confirma por él (decisión del usuario)
@@ -888,12 +928,12 @@ def _whatsapp_bandeja(g, obras) -> dict:
         "to_confirm": {"count": len(esp), "latest": [
             {"type": p.get("Type", ""), "job": _obra(p), "project_id": p.get("ProjectID", ""),
              "from": p.get("Sender", ""), "summary": _corto(p.get("Summary", ""))} for p in esp[:MAX_LISTA]]},
-        "builder_questions_with_no_answer": [
-            {"job": _obra(p), "project_id": p.get("ProjectID", ""), "from": p.get("Sender", ""),
-             "question": _corto(p.get("Summary", "")), "site_hours_waiting": p.get("horas")} for p in sr[:MAX_LISTA]],
-        "commitments_next_7_days": [
-            {"date": dmy(p["fecha"]), "who": p.get("Sender", ""), "what": _corto(p.get("Summary", "")),
-             "job": _obra(p), "project_id": p.get("ProjectID", "")} for p in comp[:MAX_LISTA]]}
+        **_lista("builder_questions_with_no_answer", sr, lambda p: {
+            "job": _obra(p), "project_id": p.get("ProjectID", ""), "from": p.get("Sender", ""),
+            "question": _corto(p.get("Summary", "")), "site_hours_waiting": p.get("horas")}),
+        **_lista("commitments_next_7_days", comp, lambda p: {
+            "date": dmy(p["fecha"]), "who": p.get("Sender", ""), "what": _corto(p.get("Summary", "")),
+            "job": _obra(p), "project_id": p.get("ProjectID", "")})}
 
 
 def _dinero_trabajo(job, g) -> dict:
@@ -996,14 +1036,14 @@ def _dinero(entrada, ctx) -> dict:
                                                        "estimated_revenue": x.get("ingreso"), "estimated_profit": x.get("ganancia"),
                                                        "margin_pct": x.get("margen_ing")} for x in _filas[:MAX_LISTA]],
             "over_budget": E.over_budget(g),
-            "pending_to_invoice": [{"project_id": k, "name": _nombres.get(k, k), "amount": round(v, 2)} for k, v in _por[:MAX_LISTA]],
+            **_lista("pending_to_invoice", _por, lambda x: {"project_id": x[0], "name": _nombres.get(x[0], x[0]), "amount": round(x[1], 2)}),
             # v647 · El total de TODAS, no de las listadas: el resumen del día lo sumaba a mano, y la lista va acotada
             "pending_to_invoice_total": round(sum(v for _, v in _por), 2),
-            "open_invoices": [{"number": f.get("Number", ""), "client": f.get("ClientName", ""), "total": f.get("Total", ""),
-                               "collected": f.get("Collected", ""), "due": dmy(f.get("ExpiryDate", "")), "status": INV.estado_cobro(f),
-                               # v675 · de qué obras es (verificando v673: «I can't tell which job 0006 belongs to»)
-                               "jobs": _obras_de_factura(f)}
-                              for f in _abiertas[:MAX_LISTA]],
+            **_lista("open_invoices", _abiertas, lambda f: {
+                "number": f.get("Number", ""), "client": f.get("ClientName", ""), "total": f.get("Total", ""),
+                "collected": f.get("Collected", ""), "due": dmy(f.get("ExpiryDate", "")), "status": INV.estado_cobro(f),
+                # v675 · de qué obras es (verificando v673: «I can't tell which job 0006 belongs to»)
+                "jobs": _obras_de_factura(f)}),
             # v673 · H1: por CLIENTE y de siempre, con lo cobrado en facturas anuladas APARTE (supuso «if 0006 is the
             # only invoice issued to C1…» con $14,058 cobrados a C1)
             "by_client_all_time": _por_cliente(g),

@@ -2136,6 +2136,23 @@ def _documentos_frescos(dws):
     return valores.canonizar(columnas.canonizar(dws.get_all_records(numericise_ignore=["all"])), DOCUMENTS_SHEET)
 
 
+def cambiar_tipo_documentos(pid, drive_ids, tipo) -> int:
+    """v780 · D7 · El tipo de esos documentos de la obra (y con él, quién los ve). Devuelve cuántos cambió; lanza si no se puede."""
+    dws, err = _documents_ws()
+    if err:
+        raise RuntimeError(err)
+    from core import hojas
+    ids = {str(i) for i in drive_ids if str(i or "").strip()}
+    col = _col_letter(DOCUMENTS_HEADERS.index("Type") + 1)
+    with hojas.cerrojo(dws):
+        filas = [i + 2 for i, r in enumerate(_documentos_frescos(dws))
+                 if str(r.get("ProjectID", "")) == str(pid) and str(r.get("DriveID", "")) in ids]
+        if filas:
+            dws.batch_update([{"range": f"{col}{n}", "values": [[str(tipo)]]} for n in filas], value_input_option="RAW")
+            _invalidate()
+    return len(filas)
+
+
 def delete_document_record(pid, drive_id, rev=None) -> tuple:
     """Borra la fila de `drive_id` en la obra. ⚠️ v748 · con `rev` (la letra TAL CUAL está en la hoja, vacía en una fila
     de antes), solo la de esa revisión: «Make current» copia una revisión con el MISMO `DriveID`, y sin la letra se

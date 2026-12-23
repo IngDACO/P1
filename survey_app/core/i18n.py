@@ -32,6 +32,8 @@ no lleva caché de Streamlit (sería más caro que el propio lookup) ni toca la 
 
 Módulo HOJA: solo importa `streamlit`, así que cualquiera puede importarlo sin ciclos.
 """
+import contextlib
+import contextvars
 import logging
 
 import streamlit as st
@@ -43,6 +45,20 @@ IDIOMAS = {"en": "English", "es": "Español"}
 _CLAVE = "_lang"                 # dónde vive el idioma activo en la sesión
 
 
+# v780 · IAS-12: el idioma de un trabajo SIN sesión (el correo de la mañana). De su contexto, no del proceso.
+_AHORA = contextvars.ContextVar("i18n_idioma", default="")
+
+
+@contextlib.contextmanager
+def en(cod):
+    """`with i18n.en("es"):` — `t()` en ese idioma dentro del bloque (uno que no existe, el base)."""
+    ficha = _AHORA.set(str(cod) if str(cod) in IDIOMAS else BASE)
+    try:
+        yield
+    finally:
+        _AHORA.reset(ficha)
+
+
 def idioma() -> str:
     """El idioma activo. Inglés mientras nadie elija otra cosa.
 
@@ -50,6 +66,8 @@ def idioma() -> str:
     por proceso, así que el idioma de una persona se le aplicaría a las demás — es el
     mismo motivo por el que `tenant.como_grupo` vive en la sesión (v379).
     """
+    if _AHORA.get():
+        return _AHORA.get()
     try:
         v = str(st.session_state.get(_CLAVE, "") or "")
         return v if v in IDIOMAS else BASE

@@ -14,6 +14,7 @@ cada uno la suya. La foto, todavía solo el campo; el propietario, ni memoria: v
 import base64
 import io
 import logging
+import uuid
 
 import streamlit as st
 
@@ -54,6 +55,44 @@ def recordar() -> None:
         return                    # v769 · IAS-15: no se da por cargada; se prueba en la pasada siguiente
     st.session_state[_RECORDADA] = True
     st.session_state["chat_history"] = CM.unir(_guardada, st.session_state.get("chat_history"))
+
+
+def apuntar_hechos(hechos) -> None:
+    """Lo que el asistente hizo sin preguntar (To-do), una línea por cambio, dicho por la APP y con su «Undo» (v780 · IAS-10)."""
+    for h in hechos or []:
+        st.session_state.setdefault("chat_history", []).append(
+            {"role": "assistant", "content": "✅ " + literal_md(h["texto"]), "app": "did", "card": "",
+             "undo": dict(h["deshacer"], uid=uuid.uuid4().hex[:8])})
+
+
+def _quitar_lo_hecho(que) -> tuple:
+    """El «Undo» de lo que hizo el asistente en To-do: `(ok, mensaje)`. Lo pulsa la persona, con SUS permisos, como en la lista."""
+    from core import tareas as TA
+    a = _contexto()
+    try:
+        if que.get("que") == "nueva":
+            return TA.borrar(que["id"], que["pid"], a["usuario"], a["rol"] in ("administrator", "owner"))
+        return TA.marcar(que["id"], que["pid"], not que["hecha"], a["usuario"])
+    except Exception as e:
+        logger.warning("chat_ui._quitar_lo_hecho: %r", e)
+        return False, t("That could not be saved. Try again in a minute.")
+
+
+def _deshacer(uid) -> None:
+    """El «Undo» de una línea del historial (en el `on_click`: antes de pintar). Por SU identificador, no por su puesto: el historial
+    gana líneas por delante cuando se carga lo guardado (v771)."""
+    hist = st.session_state.get("chat_history") or []
+    i = next((k for k, m in enumerate(hist) if (m.get("undo") or {}).get("uid") == uid), None)
+    if i is None:
+        return
+    que = hist[i].pop("undo")
+    ok, msg = _quitar_lo_hecho(que)
+    if ok:
+        hist.append({"role": "assistant", "content": "↩️ " + t("Undone: {x}", x=hist[i]["content"].lstrip("✅ ")), "app": "did", "card": ""})
+    else:
+        hist[i]["undo"] = que
+        hist.append({"role": "assistant", "content": "⚠️ " + str(msg), "app": "did", "card": ""})
+    memorizar()
 
 
 def memorizar() -> None:
@@ -240,7 +279,7 @@ def conversacion(rol, grupo) -> None:
     from core import auth as _auth
     if not _auth.sesion_viva():            # ⚠️ v778 · IAS-03: antes de atender nada. La pasada entera expulsa y lo explica
         st.rerun()
-    from core.chat_agent import get_chat_response
+    from core.chat_agent import SinRespuesta, get_chat_response, sin_adornos
     ctx_label = ":material/link: With the current calculation as context." if st.session_state.get("calc_results") else "No active calculation."
     _foco = ("Focused on installing on site and using the app in the field."
              if rol == "field"
@@ -263,7 +302,11 @@ def conversacion(rol, grupo) -> None:
         for msg in st.session_state.setdefault("chat_history", []):
             with st.chat_message(msg["role"],
                                  avatar="🧑‍🔧" if msg["role"] == "user" else "🤖"):
-                st.markdown(msg["content"])
+                # ⚠️ v780 · IAS-02: lo que escribió el asistente (también lo guardado de antes), sin imágenes ni enlaces ajenos
+                st.markdown(sin_adornos(msg["content"]) if msg["role"] == "assistant" else msg["content"])
+                if msg.get("undo"):
+                    st.button(t(":material/undo: Undo"), key="chat_undo_" + msg["undo"]["uid"], type="tertiary", on_click=_deshacer,
+                              args=(msg["undo"]["uid"],))
         tarjetas()
 
     # Input
@@ -272,7 +315,7 @@ def conversacion(rol, grupo) -> None:
     _entrada = st.chat_input(t("Ask your question…"), key="sidebar_chat_input", **opciones_foto(rol))
     prompt, _fotos = leer_entrada(_entrada) if _entrada else ("", [])
     if prompt:
-        _tarjetas_antes = len(pendientes())
+        _tarjetas_antes, _hechos = len(pendientes()), []
         # v641 · En el historial, la marca de la foto: la imagen va solo en esta pregunta
         _dicho = f"📷 {prompt}" if _fotos else prompt
         st.session_state.chat_history.append({"role": "user", "content": _dicho})
@@ -293,11 +336,14 @@ def conversacion(rol, grupo) -> None:
                     nombre       = st.session_state.get("auth", {}).get("nombre", ""),
                     acciones     = pendientes(),
                     fotos        = _fotos,
+                    hechos       = _hechos,
                 )
             st.markdown(_response)
-        st.session_state.chat_history.append({"role": "assistant", "content": _response})
+        apuntar_hechos(_hechos)      # v780 · IAS-10: también si la respuesta falló
+        st.session_state.chat_history.append({"role": "assistant", "content": str(_response),
+                                              **({"error": True} if isinstance(_response, SinRespuesta) else {})})
         memorizar()                  # después de responder: lo que tarde no se hace esperar
-        if len(pendientes()) > _tarjetas_antes:
+        if len(pendientes()) > _tarjetas_antes or _hechos:
             _rerun_panel()               # la tarjeta nueva va debajo de lo que acaba de decir (v707: solo el panel)
 
     # Limpiar

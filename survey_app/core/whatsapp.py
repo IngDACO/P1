@@ -53,7 +53,10 @@ ROLES = ("crew", "office", "builder", "client", "other")
 # Lo que propone el agente (E2). `log`, `todo` y `doc` esperan un Confirm; `question` espera respuesta; `issue` y
 # `commitment` informan (y el compromiso va a «Next 7 days»).
 TIPOS = ("log", "todo", "doc", "issue", "question", "commitment")
-ESPERAN_CONFIRM = ("log", "todo", "doc")
+# v780 · D7 (WHA-14): las fotos de un chat de PERSONA suben «Office only» y las propone el PUENTE (no el agente: no está en
+# `TIPOS`): la cuadrilla no las ve hasta que la oficina lo dice. En un grupo de obra ya las vieron todos.
+FOTO = "photo"
+ESPERAN_CONFIRM = ("log", "todo", "doc", FOTO)
 PENDIENTE, ABIERTA, RESPONDIDA, INFO = "pending", "open", "answered", "info"
 CONFIRMADA, DESCARTADA, VISTA = "confirmed", "dismissed", "seen"
 
@@ -72,22 +75,46 @@ AJUSTES_POR_DEFECTO = {
     "daily_budget_usd": "1.00",
 }
 
+# v780 · lo que el puente deja en `Note` y la campana busca
+NOTA_ATASCO, NOTA_CAIDO, NOTA_SIN_LEER = "upload stuck", "assistant not answering", "could not read"
+
 SIN_SENAL_MIN = 30          # sin noticias del PC (o de la captura) más de esto → alerta en la campana
 CONTEXTO_MIN = 15           # tras hablar de una clave, lo que llega en este rato también se tacha
 OCULTO = "[hidden]"
 
 # ── D4: lo que nunca sale del PC ───────────────────────────────────────────────────────────────
 # ⚠️ «code»/«código» a secas NO: un «fault code 0412» es información de obra. Sí los de ENTRAR (puerta, acceso,
-# alarma, caja de llaves). «clave» solo como la clave de algo («la clave», «clave del wifi», «clave:»), no «punto
-# clave»; y «pass» solo con su valor detrás («pass: X»): «I'll pass by at 1400» no es una contraseña.
-_FUERTE = (r"password|passwd|pwd|contrase(?:ñ|n)a|passcode|pin|token|api[\s_-]?key|secret|otp|"
-           r"(?:access|door|gate|alarm|entry|lockbox|key\s*safe)\s+code|"
-           r"c(?:ó|o)digo\s+(?:de\s+(?:la\s+)?)?(?:acceso|puerta|entrada|alarma)|"
-           r"(?:la|tu|su|mi|una|nueva|the)\s+clave|clave(?=\s*(?:[:=]|es\b|de\b|del\b|wifi\b|acceso\b))")
-_CLAVE = re.compile(r"(?i)(?<![\w])(?:" + _FUERTE + r")(?![\w])")
-# «clave: X», «la clave es X», «password is X», «pass: X»: lo de DESPUÉS del conector, aunque no lleve números.
-_CLAVE_VALOR = re.compile(r"(?i)((?<![\w])(?:" + _FUERTE + r"|pass|clave)(?![\w])\s*(?:[:=]\s*|(?:es|is|was|era)\s+))"
-                          r"(\S+)")
+# alarma, caja de llaves), dichos en los dos órdenes («gate code», «the code for the gate»). «clave» solo como la clave
+# de algo («la clave», «clave del wifi», «clave 4821»), no «punto clave»; y «pass» solo con su valor detrás: «I'll pass
+# by at 1400» no es una contraseña. v780 · WHA-03: los plurales, «pw», «key box», «padlock», «portón»… no se veían.
+_SITIO = (r"(?:access|door|gate|alarm|entry|entrance|building|key\s*(?:box|safe)|lock\s*box|pad\s*lock|lock|keypad|"
+          r"security)")
+_SITIO_ES = r"(?:acceso|puerta|entrada|alarma|port(?:ó|o)n|caja|candado|reja|edificio|seguridad)"
+_FUERTE = (r"pass\s?words?|passwd|pwd|pswd|psw|(?-i:pw)|pass\s?phrases?|pass\s?codes?|contrase(?:ñ|n)as?|tokens?|"
+           r"api[\s_-]?keys?|secrets?|otp|" + _SITIO + r"\s+codes?|"
+           r"(?<!fault\s)(?<!error\s)codes?\s+(?:for|to|of)\s+(?:the\s+)?" + _SITIO + "|"
+           r"c(?:ó|o)digos?\s+(?:de\s+(?:la\s+|las\s+)?|del\s+|para\s+(?:la|el)\s+)?" + _SITIO_ES + "|"
+           r"(?:la|las|tu|tus|su|sus|mi|mis|una|nueva|the)\s+claves?|"
+           r"claves?(?=\s*(?:[:=]|es\b|son\b|de\b|del\b|wifi\b|acceso\b))|"
+           r"(?<!punto\s)(?<!palabra\s)claves?(?=\s+(?=\S*\d)\S{3,})")
+# ⚠️ v780 · WHA-12: un «pin» en obra es un PASADOR («fitted the safety gear pin», «cotter pin 6x50»). Es una clave solo si le
+# siguen sus cifras, si es «pin code/number», si se pregunta por él o si es «mi/tu pin».
+_CIFRAS = r"\d(?:[ -]?\d){2,7}(?!\d)(?!\s*(?:mm|cm|m|x|long|wide|deep|off|short|pcs|kg)\b)"
+_PIN = (r"(?<!split\s)(?<!cotter\s)(?<!gear\s)(?<!dowel\s)(?<!safety\s)(?<!guide\s)(?<!hinge\s)(?<!locking\s)"
+        r"(?:pins?\s+(?:codes?|numbers?)|pins?(?=\s*(?:[:=]|is\b|are\b|es\b|son\b)?\s*[:=]?\s*" + _CIFRAS + r")|"
+        r"(?<=what's\sthe\s)pin|(?<=what’s\sthe\s)pin|(?<=what\sis\sthe\s)pin|(?<=whats\sthe\s)pin|(?<=es\sel\s)pin|"
+        r"(?<=\bmy\s)pin|(?<=\byour\s)pin|(?<=\btu\s)pin|(?<=\bmi\s)pin|(?<=\bwifi\s)pin)")
+_CLAVE = re.compile(r"(?i)(?<![\w])(?:" + _FUERTE + "|" + _PIN + r")(?![\w])")
+# «clave: X», «passwords are: X», «login: X»: TODO lo que sigue en la línea, hasta la coma («password: Casa Azul» dejaba
+# «Azul» a la vista). «la clave es X»: la palabra siguiente, y las que lleven número o mayúscula.
+_NOMBRE = r"(?<![\w])(?:" + _FUERTE + "|" + _PIN + r"|pass|clave|log\s?in|user\s?name)(?![\w])\s*"
+_CLAVE_VALOR = re.compile(r"(?i)(" + _NOMBRE + r"(?:(?:es|is|was|era|son|are)\s*)?[:=][^\S\n]*)"
+                          r"(\S+(?:(?<![,;.])[^\S\n]+\S+)*)")
+_CLAVE_ES = re.compile(r"(?i)(" + _NOMBRE + r"(?:es|is|was|era|son|are)\s+)"
+                       r"(\S+(?:(?<![,;.])[^\S\n]+(?-i:(?=\S*\d|[A-ZÁÉÍÓÚÑ])\S+))*)")
+_PIN_CIFRAS = re.compile(r"(?i)((?<![\w])" + _PIN + r"\s+)(" + _CIFRAS + ")")
+# «Pass Lift2026», «pass 789456»: solo si lo que sigue tiene pinta de clave.
+_PASS = re.compile(r"(?i)((?<![\w])pass\s+)((?!(?:PRJ|JOB|LOC)-|M\d+x|\d+x\d)(?:(?=\S*[A-Za-z])(?=\S*\d)\S{5,}|\d{6,8}(?!\d)))")
 _URL = re.compile(r"(?i)(?:https?://|www\.)\S+")
 _SECRETO = re.compile(r"(?<![\w-])(?:sk-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
                       r"AIza[0-9A-Za-z_-]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|"
@@ -95,36 +122,84 @@ _SECRETO = re.compile(r"(?<![\w-])(?:sk-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{20,}|
 # Una ristra larga de letras Y números (una clave de API sin prefijo conocido). ⚠️ 32, no 24: con 24 se comía códigos
 # largos de obra (planos, pedidos) y, en la 1ª prueba real, el nombre entero de un archivo (`[hidden].jpg`, 01/12).
 _LARGO = re.compile(r"(?<![\w-])(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}(?![\w-])")
-# Con una clave en el mensaje (o justo antes): toda palabra de 4+ caracteres con un número.
-_CON_NUMERO = re.compile(r"(?<!\S)(?=\S*\d)\S{4,}")
+# Con una clave cerca, lo que PARECE una clave: 4-8 cifras solas, o letras y números juntos. ⚠️ v780 · WHA-12: antes caía toda
+# palabra con un número, y un parte se quedaba sin sus cotas («Rails cut [hidden] and [hidden]»).
+_NO_CLAVE = re.compile(r"(?ix)^(?:(?:PRJ|JOB|LOC|EXP|INV|QUO|ORD|PO|TSK|LOG|CAL|DOC|PS|FC)-?\d+ | \d{1,4}[/.-]\d{1,2}(?:[/.-]\d{1,4})?"
+                       r" | \d+(?:[.,:]\d+)?(?:mm|cm|m|kg|kn|nm|v|a|h|hrs?|am|pm|st|nd|rd|th|k|pcs|\$)? | M\d+(?:x\d+)? | \d+x\d+\S*"
+                       r" | (?:L|B|G|LG|UG|Lvl|Level|Lift)\d{1,2} | \$\S+ | \S+\.(?:pdf|dwg|jpe?g|png|xlsx?|docx?))$")
+_MEDIDA = re.compile(r"(?i)(?<![\w])(?:cut|rails?|h[qke]|hsg|hgp|t[gks]w?|bks?|bkg|btf|ceiling|height|width|length|depth|long|wide|size|sizes|"
+                     r"mm|cm|metres?|meters?|kg|levels?|floors?|bolts?|brackets?|landing|sill|shaft|measured?|corte|cortad[oa]s?|"
+                     r"rieles?|altura|ancho|largo|nivel|piso)(?![\w])")
+_ANTES_MEDIDA = re.compile(r"(?i)(?:^|[\s(])(?:cut|rails?|h[qke]|hsg|t[gks]w?|bks?|length|height|width|depth|size|at|from|by|day|dia|"
+                           r"invoice|factura|order|level|floor|nivel|piso|x)\s*[:=]?\s*$")
+_ANTES_CLAVE = re.compile(r"(?i)(?:^|[\s(])(?:is|es|codes?|c(?:ó|o)digo|clave|try|use|usa|prueba|probar|enter|type|marca|pon|it['’]?s|"
+                          r"one|son|are)\s*[:=]?\s*$|[:=]\s*$")
+_PALABRA = re.compile(r"\S+")
+CORTO = 8                   # tras hablar de una clave, un mensaje de hasta 8 palabras es «la respuesta»
 
 
 def menciona_clave(texto) -> bool:
     return bool(_CLAVE.search(str(texto or "")))
 
 
+def _parecen(linea, solo_detras=False) -> str:
+    """La línea con lo que parece una clave tapado. `solo_detras`: solo lo que va tras «is», «code», «try», «:»…"""
+    def _una(m):
+        toda = m.group(0).strip("()[]\"'“”‘’.,;:!?_")
+        w = toda.strip("#*")                # «1234#», como se teclea
+        antes, despues = linea[:m.start()], linea[m.end():]
+        if len(w) < 4 or not any(c.isdigit() for c in w) or OCULTO in m.group(0):
+            return m.group(0)
+        cifras = re.fullmatch(r"\d{4,8}", w)
+        if not cifras and (_NO_CLAVE.match(w) or not any(c.isalpha() for c in w)):
+            return m.group(0)
+        if cifras and re.match(r"\s*(?:mm|cm|m|kg|kn|pcs)\b", despues):
+            return m.group(0)
+        if _ANTES_MEDIDA.search(antes) or (solo_detras and not _ANTES_CLAVE.search(antes)):
+            return m.group(0)
+        return m.group(0).replace(toda, OCULTO)
+    return _PALABRA.sub(_una, linea)
+
+
+def _cerca(texto, contexto) -> str:
+    """Lo que parece una clave en la línea que habla de una (y en las de al lado, si no son medidas); y, si se acaba de hablar
+    de una en el chat (`contexto`), en un mensaje corto o justo detrás de «is», «try», «code»…"""
+    ls = texto.split("\n")
+    con = {i for i, x in enumerate(ls) if menciona_clave(x)}
+    corto = len(texto.split()) <= CORTO and not _MEDIDA.search(texto)
+    out = []
+    for i, x in enumerate(ls):
+        if i in con:
+            x = _parecen(x)
+        elif ({i - 1, i + 1} & con) and not _MEDIDA.search(x):
+            x = _parecen(x)
+        elif contexto:
+            x = _parecen(x, solo_detras=not corto)
+        out.append(x)
+    return "\n".join(out)
+
+
 def tachar(texto, contexto: bool = False) -> str:
-    """El texto con contraseñas, PIN y claves cambiados por «[hidden]» (D4). `contexto`: el mensaje llega justo después
-    de otro que hablaba de una clave (en el piloto: «¿cómo es la clave?» y, aparte, «prueba 789456»).
+    """El texto con contraseñas, PIN y claves cambiados por «[hidden]» (D4), y NADA más: ni cotas, ni fechas, ni códigos de
+    falla. `contexto`: el mensaje llega justo después de otro que hablaba de una clave (en el piloto: «¿cómo es la clave?»
+    y, aparte, «prueba 789456»).
 
     Los enlaces se dejan enteros (un enlace de Drive tiene un identificador largo y es útil en la obra)."""
     s = str(texto or "")
     if not s:
         return s
-    con_clave = contexto or menciona_clave(s)
-    out, pos = [], 0
-    for m in list(_URL.finditer(s)) + [None]:
-        tramo = s[pos:m.start()] if m else s[pos:]
-        tramo = _SECRETO.sub(OCULTO, tramo)
-        tramo = _LARGO.sub(OCULTO, tramo)
-        tramo = _CLAVE_VALOR.sub(lambda x: x.group(1) + OCULTO, tramo)     # exige el conector: siempre
-        if con_clave:
-            tramo = _CON_NUMERO.sub(OCULTO, tramo)
-        out.append(tramo)
-        if m:
-            out.append(m.group(0))
-            pos = m.end()
-    return "".join(out)
+    enlaces = []
+
+    def _guarda(m):
+        enlaces.append(m.group(0))
+        return "\x00%d\x00" % (len(enlaces) - 1)
+    s = _URL.sub(_guarda, s)
+    s = _SECRETO.sub(OCULTO, s)
+    s = _LARGO.sub(OCULTO, s)
+    s = _cerca(s, contexto)
+    for exp in (_CLAVE_VALOR, _CLAVE_ES, _PIN_CIFRAS, _PASS):
+        s = exp.sub(lambda x: x.group(1) + OCULTO, s)
+    return re.sub("\x00(\\d+)\x00", lambda m: enlaces[int(m.group(1))], s)
 
 
 # ── Lo que sube el puente ──────────────────────────────────────────────────────────────────────
@@ -144,15 +219,24 @@ def fila(ev: dict, grupo: str, proyecto: str, contexto: bool = False, archivo: s
             extra = {}
     extra = dict(extra)
     if extra.get("fileName"):
-        extra["fileName"] = tachar(extra["fileName"], contexto)
+        extra["fileName"] = tachar(extra["fileName"])     # v780 · el nombre de un archivo no es «la respuesta» a una clave
     texto = ev.get("text") or ""
     if ev.get("event") in ("message", "edit", "media"):
         texto = tachar(texto, contexto)
     return [str(ev.get("seq", "")), grupo, fecha_local(ev.get("time") or 0, grupo), str(ev.get("chat", "")),
             proyecto or "", str(ev.get("event", "")), str(ev.get("id", "")), str(ev.get("target", "") or ""),
-            str(ev.get("sender", "") or ""), str(ev.get("phone", "") or ""), str(ev.get("kind", "") or ""), texto,
+            str(ev.get("sender", "") or ""), str(ev.get("phone", "") or ""), str(ev.get("kind", "") or ""), cabe(texto),
             str(ev.get("reply_to", "") or ""), archivo or "",
-            json.dumps(extra, ensure_ascii=False) if extra else ""]
+            cabe(json.dumps(extra, ensure_ascii=False)) if extra else ""]
+
+
+TOPE_CELDA = 45000          # una celda de Google admite 50.000 caracteres
+
+
+def cabe(texto) -> str:
+    """v780 · WHA-10: un solo mensaje más largo que una celda hacía que Google rechazara el lote entero, y no volvía a subir nada."""
+    s = str(texto or "")
+    return s if len(s) <= TOPE_CELDA else s[:TOPE_CELDA] + "…"
 
 
 def subir(grupo: str, filas: list) -> None:
@@ -230,7 +314,15 @@ def aviso(grupo=None, ahora=None) -> str:
     if conexion.startswith("closed") and desde is not None and desde < limite:
         return t(":orange[:material/sync_problem:] **WhatsApp**: the capture can't connect since {x}.",
                  x=cuando(desde))
-    if "budget" in str(e.get("Note", "") or "").lower():
+    # v780 · WHA-04/10: lo que se atasca se dice (antes, solo en letra pequeña en Projects → WhatsApp)
+    nota = str(e.get("Note", "") or "").lower()
+    if NOTA_ATASCO in nota:
+        return t(":red[:material/sync_problem:] **WhatsApp**: the messages are not reaching COPEX, and it keeps trying "
+                 "(Projects → WhatsApp).")
+    if NOTA_CAIDO in nota or NOTA_SIN_LEER in nota:
+        return t(":orange[:material/smart_toy:] **WhatsApp**: the assistant could not read some messages "
+                 "(Projects → WhatsApp).")
+    if "budget" in nota:
         return t(":orange[:material/savings:] **WhatsApp**: the assistant stopped reading for today — it reached its "
                  "daily budget (Projects → WhatsApp → Assistant settings).")
     return ""
@@ -353,11 +445,23 @@ def obra_de_chats(grupo=None) -> dict:
             if str(c.get("Kind", "") or "group") in ("group", "test") and str(c.get("ProjectID", "") or "")}
 
 
+def _vigentes(recs) -> dict:
+    """La versión que MANDA de cada propuesta: la última… que haya decidido una persona, si la hay. ⚠️ v780 · WHA-06: el puente
+    escribe versiones nuevas (la obra, una respuesta) copiadas de lo que leyó al empezar su pasada, minutos antes, y tapaba
+    lo que la oficina acababa de confirmar: el parte volvía a «waiting» y otro Confirm era otro parte."""
+    out = {}
+    for r in recs:
+        k = str(r.get("ItemID", "") or "").strip()
+        if k and (str(r.get("DecidedBy", "") or "").strip() or not str((out.get(k) or {}).get("DecidedBy", "") or "").strip()):
+            out[k] = r
+    return out
+
+
 def propuestas(grupo=None) -> list:
-    """La versión VIGENTE de cada propuesta (la última fila de su `ItemID`), de la más nueva a la más vieja.
+    """La versión VIGENTE de cada propuesta (`_vigentes`), de la más nueva a la más vieja.
     v723 · Una sin obra que vino de un chat de obra al que la oficina dio obra DESPUÉS es de esa obra (no se veía en
     ningún sitio: ni en la obra ni en «No job yet»). Se resuelve al leer; se escribe al decidir."""
-    vivas = list(_ultimas(_registros(SHEET_ITEMS, grupo), "ItemID").values())
+    vivas = list(_vigentes(_registros(SHEET_ITEMS, grupo)).values())
     obra_de = obra_de_chats(grupo) if any(not r.get("ProjectID") for r in vivas) else {}
     vivas = [r if r.get("ProjectID") or str(r.get("Chat", "")) not in obra_de
              else dict(r, ProjectID=obra_de[str(r.get("Chat", ""))]) for r in vivas]
@@ -495,7 +599,7 @@ def vigente(item_id, grupo) -> dict:
     with tenant.como_grupo(grupo):
         ws = timeclock.get_sheet(SHEET_ITEMS, tuple(HEADERS_ITEMS))
         recs = hojas.filas_para_id(ws)
-    return _ultimas(recs, "ItemID").get(str(item_id), {})
+    return _vigentes(recs).get(str(item_id), {})
 
 
 def _guardar_tabla(grupo, hoja, cabeceras, clave, filas, quien) -> None:
