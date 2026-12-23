@@ -552,7 +552,7 @@ chk("un día olvidado también se añade a un TRABAJO (la lista los pide)",
     "incluir_internos=True, incluir_trabajos=True" in ast.get_source_segment(_pu, next(
         n for n in _arb.body if isinstance(n, ast.FunctionDef) and n.name == "dia_olvidado_section")))
 chk("el buscador: «Search projects, jobs…» (cabe a 375 px, v707)",
-    'placeholder=t("Search projects, jobs…")' in fuente("core/home_ui.py"))
+    't("Search projects, jobs…"))' in fuente("core/home_ui.py"))
 _oth = {"core/invoices_ui.py": "This client has no projects or jobs", "core/payroll_ui.py": "h on projects and jobs",
         "core/quotes.py": "This project already exists: {p}", "core/invoices.py": "the latest claim of a project",
         "core/contable_ui.py": "per project and job in the accounting"}

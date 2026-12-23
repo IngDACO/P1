@@ -39,8 +39,8 @@ ROTURAS = [
        '        if es_completada(p) or es_cancelada(p):')]),
     ("⚠️ H4 · copiar la semana vuelve a arrastrar las obras cerradas", RO,
      # v726 · re-anclada: ya no hay `if cerradas:` (se llama siempre, también quita los trabajos); se le quitan las cerradas
-     [("        dias = _sin_cerradas(dias, cerradas, tidx)       # v726",
-       "        dias = _sin_cerradas(dias, set(), tidx)       # v726")]),
+     [('    out = _sin_cerradas(origen, cerradas, tidx)\n',
+       '    out = _sin_cerradas(origen, set(), tidx)\n')]),
     ("H4 · _sin_cerradas deja la obra cerrada", RO,
      # v726 · re-anclada: debajo va la condición de los trabajos (JOB-####)
      [("                 if not ((proyecto_de(it[\"asig\"], tidx) or it[\"asig\"]) in cerradas)\n                 and not",

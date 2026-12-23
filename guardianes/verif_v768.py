@@ -615,9 +615,10 @@ try:
 
     # ── Redes estáticas de D3 ──
     _BORRAN = {"auth", "chat_memoria", "credentials", "daily_log", "expenses", "falsecar", "inventory", "library",
-               "manuals", "projects", "rails", "roster", "tareas"}
+               "manuals", "projects", "rails", "tareas"}       # v777 · «roster» ya no borra filas (el catálogo TRB, fuera)
     _borran = {m for m, a in ARBOLES.items() if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                                                    and n.func.attr == "delete_rows" for n in ast.walk(a))}
+                                                    and n.func.attr in ("delete_rows", "borrar_de", "borrar_filas")
+                                                    for n in ast.walk(a))}        # v779 · por tramos (`hojas.borrar_filas`)
     chk("D3 · los módulos que BORRAN filas son los conocidos (uno nuevo: sus escrituras por posición, al cerrojo)",
         _borran == _BORRAN, sorted(_borran ^ _BORRAN))
     _ESC = {"delete_rows", "update_cell", "batch_update", "update_cells", "update"}
@@ -676,7 +677,7 @@ try:
     _mods = _borran | {"stage_progress", "invoices"}
     _pf, _npf = posicionales_fuera(ARBOLES, _mods)
     chk(f"D3 · AST: en las hojas con borrados (+ el avance por etapa y las facturas), las {_npf} escrituras por posición "
-        "van dentro del cerrojo de SU hoja y con su lectura delante", not _pf and _npf >= 60, (_npf, _pf))
+        "van dentro del cerrojo de SU hoja y con su lectura delante", not _pf and _npf >= 55, (_npf, _pf))        # v779 · 57: tres borrados fila a fila son ahora `hojas.borrar_de`
     _sonda = {"s": ast.parse("def malo(w):\n    r = w.get_all_records()\n    w.delete_rows(3)\n"
                              "def malo2(w):\n    with hojas.cerrojo(w):\n        w.update_cell(2, 3, 'x')\n"
                              "def bueno(w):\n    with hojas.cerrojo(w):\n        r = w.get_all_records()\n"

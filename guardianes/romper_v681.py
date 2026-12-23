@@ -18,8 +18,8 @@ RP, CAL, SCA, PU, SU = "core/report.py", "core/calculations.py", "core/survey_ca
 ROTURAS = [
     # ── H1 · el sentido lateral del PDF del cliente
     ("⚠️ Main action vuelve a «right si rl >= 0»", UR,
-     [('dir_lat=_SENT.get(_sentido_lateral(rl), d("right")),',
-       'dir_lat=d("right") if rl >= 0 else d("left"),')]),
+     [('_lat, _frt, _dl, _df = cota(abs(rl), 1), cota(abs(fb), 1), _SENT.get(_sl, "")',
+       '_lat, _frt, _dl, _df = cota(abs(rl), 1), cota(abs(fb), 1), (d("right") if rl >= 0 else d("left"))')]),
     # ── H3 · el optimizador
     ("⚠️ el empuje solo yendo HACIA el muro (paso 2)", OPT,
      [("            if wall_active and 0 <= wall_stop_idx < len(modified):\n",
@@ -43,8 +43,8 @@ ROTURAS = [
      [('        if muro and i + 1 == muro["stop"]:', "        if False:")]),
     ("el último piso del controlador contra el límite normal", INT,
      # v763 · re-anclada: a la centésima (A4); la misma rotura (sin los 70 del controlador)
-     [('c_or = round(float(row.get("OR", 0) or 0) - (lim_or - (70 if _ult and ctrl == "R" else 0)), 2)',
-       'c_or = round(float(row.get("OR", 0) or 0) - lim_or, 2)')]),
+     [(' - LM.efectivo(lim_or, "OR", i, len(filas), p), 2)',
+       ' - lim_or, 2)')]),
     ("«still out of limit» repite las aperturas", INT,
      [("            if c in _MAXIMO:\n                continue\n            if int(_num(por_col.get(c))) <= 0:",
        "            if int(_num(por_col.get(c))) <= 0:")]),

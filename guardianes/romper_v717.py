@@ -40,7 +40,7 @@ ROTURAS = [
      [("                _pf = PS.pendiente_de_firma(pid, grupo, nombre, usuario, dia=dia)\n",
        "                _pf = PS.pendiente_de_firma(pid, grupo, nombre, \"\", dia=dia)\n")]),
     ("la oficina y el almacén piden Pre-Start", TC,
-     [("        if not prj or P.es_interno(prj):\n            return []\n", "        if not prj:\n            return []\n")]),
+     [('    if P.es_interno(prj):\n        return "it is an internal place"\n', '')]),
     ("⚠️ el false car montado no se exige", TC,
      # (v718 · re-anclada: la línea lleva ahora el encargado, `FC.le_toca`)
      [("        if FC.is_configured() and FC.activo(prj, dia) and FC.le_toca(prj, usuario):\n",

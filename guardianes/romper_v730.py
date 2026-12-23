@@ -65,7 +65,7 @@ ROTURAS = [
      [('_prev = [[_celda(x) for x in base[c]] for c',
        '_prev = [[_celda(x) or "0" for x in base[c]] for c')]),
     ("`_lect` no lee la coma decimal («12,5» → nada)", RC,
-     [('        v = v.strip().replace(",", ".")', '        v = v.strip()')]),
+     [('        if not v or not _NUMERO.fullmatch(v):', '        if not v or "," in v:')]),
     ("el cálculo recibe el TEXTO de la celda (con «12,5» revienta)", RC,
      [('compute_case2(lfkk, lfgk, [{k: _lect(r[k]) for k in _R4} for r in rows], subcaso)',
        'compute_case2(lfkk, lfgk, rows, subcaso)')]),

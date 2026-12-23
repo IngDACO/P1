@@ -69,6 +69,13 @@ AYER = "2026-09-22"
 class _WS:
     """Hoja de mentira que se queda con lo escrito y deja borrar por índice."""
 
+    @property
+    def spreadsheet(self):                      # v779 · DAT-09: se borra por tramos, en UNA llamada
+        from libro_falso import LibroFalso
+        return LibroFalso(self)
+    id = 1
+
+
     def __init__(self, filas=None):
         self.filas = [list(f) for f in (filas or [])]
         self.borradas = []
@@ -270,7 +277,8 @@ chk("...borrando de ABAJO ARRIBA", h.borradas == sorted(h.borradas, reverse=True
 # Y que `delete_project` lo LLAME de verdad, no que exista sin usarse (trampa nº2: AST).
 _ap = ast.parse(io.open("core/projects.py", encoding="utf-8").read())
 _del = next((n for n in ast.walk(_ap)
-             if isinstance(n, ast.FunctionDef) and n.name == "delete_project"), None)
+             if isinstance(n, ast.FunctionDef) and n.name == "_de_la_obra"), None)      # v779 · la lista de lo que se va con ella
+_usa_lista = "_de_la_obra()" in ast.unparse(next(n for n in ast.walk(_ap) if isinstance(n, ast.FunctionDef) and n.name == "delete_project"))
 # ⚠️ v615 · AL DÍA CON SU RAZÓN: `tareas` tiene también su `borrar_de_obra`, y `delete_project` lo
 # llama. Mirar «alguna llamada a `.borrar_de_obra`» dejó ESCAPAR en romper_v516 la rotura «los partes
 # huérfanos» (trampa nº2 otra vez: la de las tareas la satisfacía). Se exige la del módulo de PARTES:
@@ -278,9 +286,9 @@ _del = next((n for n in ast.walk(_ap)
 _alias_dl = {(a.asname or a.name) for n in (ast.walk(_del) if _del else [])
              if isinstance(n, ast.ImportFrom) and n.module == "core"
              for a in n.names if a.name == "daily_log"}
-_llama = any(isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "borrar_de_obra"
-             and getattr(c.func.value, "id", "") in _alias_dl
-             for c in ast.walk(_del)) if _del else False
+_llama = _usa_lista and any(isinstance(c, ast.Attribute) and c.attr == "borrar_de_obra"
+                            and getattr(c.value, "id", "") in _alias_dl
+                            for c in ast.walk(_del)) if _del else False
 chk("`delete_project` lo llama (el de los PARTES, no otro `borrar_de_obra`)", bool(_alias_dl) and _llama,
     _alias_dl)
 

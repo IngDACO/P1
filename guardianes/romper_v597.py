@@ -89,8 +89,8 @@ ROTURAS = [
     ("⚠️ el PDF de la plomada vuelve a «Línea» (las claves de `plumb_table`)", PL,
      [('    return [{_d("Line"): f["Línea"],', '    return [{"Línea": f["Línea"],')]),
     ("…o la herramienta vuelve a pasarle `plumb_table` al PDF", PU,
-     [('(d("Template — line positions"), plumb_table_doc(r0))],',
-       '(d("Template — line positions"), plumb_table(r0))],')]),
+     [(' if len(results) > 1 else ""), plumb_table_doc(rr))',
+       ' if len(results) > 1 else ""), plumb_table(rr))')]),
     ("el Survey: las posiciones de la plomada vuelven sin formato", SV,
      [('"X inicial (mm)": tabla.mm1(t("X start (mm)"))', '"X inicial (mm)": st.column_config.Column(t("X start (mm)"))')]),
 ]

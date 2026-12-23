@@ -39,8 +39,8 @@ ROTURAS = [
     # ── los estados, y los falsos rojos ──
     ('⚠️ un certificado SIN vencimiento se cuenta como vencido (falso rojo)',
      "core/handover.py",
-     'if _d and all((_v is not None and _f(_v) and _f(_v) < _d) for _v in mios):',
-     'if _d and all((_v is None or not _f(_v) or _f(_v) < _d) for _v in mios):'),
+     '        v = _f(v) if str(v or "").strip() else None\n',
+     '        v = _f(v) if str(v or "").strip() else _f("2000-01-01")\n'),
     ('commissioning dice OK con actividades abiertas', "core/handover.py",
      '    if len(cerradas) == len(acts):', '    if True:'),
     ('as_built dice OK sin verificacion de plomada', "core/handover.py",
@@ -52,7 +52,7 @@ ROTURAS = [
 
     # ── los cruces ──
     ('⚠️ el cruce del ticket vencido deja de cazar', "core/handover.py",
-     '            if _d and _v and max(_v) < _d:', '            if False:'),
+     '    return [(x, mios[x]) for x in mira if dia and mios[x] is not None and mios[x] < dia], falta\n', '    return [], falta\n'),
     ('⚠️ se cae la guarda del INVITADO (falso rojo a todo el mundo)', "core/handover.py",
      '            if not str(u).strip():' + N + '                continue',
      '            if False:' + N + '                continue'),

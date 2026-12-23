@@ -177,8 +177,10 @@ try:
 except A.Fallo as e:
     chk("…lanza Fallo «sin_clave»", str(e) == "sin_clave")
 chk("la memoria: confirmadas y descartadas, lo más nuevo primero", A.memoria(
-    [{"Status": "confirmed", "Type": "log", "Summary": "a"}, {"Status": "pending", "Type": "todo", "Summary": "b"},
-     {"Status": "dismissed", "Type": "todo", "Summary": "c"}]) == ["- confirmed log: a", "- DISMISSED (not useful) todo: c"])
+    [{"Status": "confirmed", "Type": "log", "Summary": "a", "DecidedBy": "u"}, {"Status": "pending", "Type": "todo", "Summary": "b"},
+     # v780 · solo lo que decidió una persona: ni lo que borró su autor ni las fotos, que las propone el puente
+     {"Status": "dismissed", "Type": "todo", "Summary": "c", "DecidedBy": "u"}, {"Status": "dismissed", "Type": "todo", "Summary": "x"},
+     {"Status": "confirmed", "Type": "photo", "Summary": "y", "DecidedBy": "u"}]) == ["- confirmed log: a", "- DISMISSED (not useful) todo: c"])
 
 
 sec("4. ⚠️ El puente: alta de chats y personas, la obra de cada mensaje, el agente y su tope")

@@ -55,10 +55,10 @@ ROTURAS = [
      [("else checklist_de_tipo(tp)}", "else []}")]),
     # ── programar y el tablero ──
     ("⚠️ reprogramar NO quita lo viejo del tablero (el trabajo saldría dos veces)", JB,
-     [('        R.limpiar_proyecto(job.get("Group"), jid, desde=clock.today(job.get("Group")))\n        if al_tablero',
-       "        if al_tablero")]),
+     [('quitar_desde=hoy if quitar else None)',
+       'quitar_desde=None)')]),
     ("asignado en el tablero, escribe aunque nada cambie", JB,
-     [("    if campos:\n        _guardar(jid, d, campos)\n", "    _guardar(jid, d, campos)\n")]),
+     [('    if campos:\n        _ok = _guardar(jid, d, campos)[0]\n', '    if True:\n        _ok = _guardar(jid, d, campos)[0]\n')]),
     # ── el ciclo ──
     ("⚠️ la oficina cierra uno que no está «Done» (T4)", JB,
      [("return _cambiar(jid, usuario, CERRADO, permitido=(HECHO,))", "return _cambiar(jid, usuario, CERRADO)")]),
@@ -71,9 +71,8 @@ ROTURAS = [
      [('    volver = d.pop("antes", "") or (PROGRAMADO if job.get("StartDate") and cuadrilla(job) else POR_PROGRAMAR)\n',
        "    volver = POR_PROGRAMAR\n")]),
     ("⚠️ cancelar NO lo saca del tablero", JB,
-     [('            R.limpiar_proyecto(job.get("Group"), jid, desde=clock.today(job.get("Group")))\n'
-       "        except Exception as e:\n            logger.warning(\"jobs.cancelar",
-       "            pass\n        except Exception as e:\n            logger.warning(\"jobs.cancelar")]),
+     [('            mal = R.limpiar_proyecto(grupo, jid, desde=hoy) is None\n',
+       '            mal = False\n')]),
     ("⚠️ lo archivado no vuelve (v340)", JU,
      [('            _diferir("restaurar", jid)\n', "            pass\n")]),
     ("restaurar un archivado lo deja en «Closed» aunque estuviera cancelado", JB,
@@ -113,7 +112,7 @@ ROTURAS = [
      [('"Color": J.color_tipo(_tp, _color_proyecto(pid))', '"Color": _color_proyecto(pid)')]),
     # ── el fichaje ──
     ("⚠️ salir de una ENTREGA pide el Pre-Start", TC,
-     [("            if not _J.necesita_prestart(prj):\n                return []\n", "            pass\n")]),
+     [('        if not _J.necesita_prestart(prj):\n            return "this type of job does not need one"\n', '        pass\n')]),
     ("fichar en un trabajo no lo pasa a «In progress»", TC,
      [("            _J.al_fichar(str(proyecto_id), usuario or nombre)", "            pass")]),
     ("fichar en una entrega saca el aviso del Pre-Start", TU,
@@ -143,7 +142,7 @@ ROTURAS = [
     ("T3 · el beneficio no sale del margen de la empresa", JU,
      [("else round(costo * _m / 100.0, 2)", "else 0.0")]),
     ("el precio del catálogo se guarda como «typed»", JU,
-     [('return {"origen": "catalogue", "catalogo_id": el,', 'return {"origen": "typed", "catalogo_id": el,')]),
+     [('                "origen": "catalogue", "catalogo_id": el, "concepto"', '                "origen": "typed", "catalogo_id": el, "concepto"')]),
     ("«Add the usual ones» no siembra", JU,
      [('                     width="stretch"):\n            _diferir("sembrar", "")\n',
        '                     width="stretch"):\n            pass\n')]),

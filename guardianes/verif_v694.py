@@ -457,7 +457,7 @@ _rr = [_sustituir(PSm, is_configured=lambda: True, list_prestarts=lambda pid: [
        _sustituir(TC, es_del_proyecto=lambda r, pid, nom: r.get("Project") == "C6")]
 _as = handover_ui.asistencia("PRJ-47", "G", {"ID": "PRJ-47", "Name": "C6"})
 chk("handover_ui.asistencia: las charlas (sin el invitado) y TODOS los días fichados",
-    _as["prestarts"] == [{"Date": "2026-11-22", "Attendees": ["campo000", "helper 1"]}]
+    _as["prestarts"] == [{"Date": "2026-11-22", "DriveID": "", "Attendees": ["campo000", "helper 1"]}]
     and _as["dias_fichados"] == {"campo000": ["2026-11-20", "2026-11-22"]} and _as["trabajaron"] == {"campo000": "2026-11-22"},
     _as)
 for _x in _rr:

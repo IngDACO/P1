@@ -82,8 +82,8 @@ ROTURAS = [
      + '            _field_activities(pid)',
      '        _SPU.render(pid, grupo, prj, key_prefix="fld")'),
     ('⚠️ borrar una obra deja sus creditos huerfanos', "core/projects.py",
-     '        from core import stage_progress as _SP',
-     '        from core import num as _SP  # rotura'),
+     'return [("Activities", _actividades), ("Progress", _creditos), ',
+     'return [("Activities", _actividades), '),
 ]
 
 # ⚠️ El CONTROL comprueba lo contrario: que un cambio inocuo NO ponga rojo al guardián.

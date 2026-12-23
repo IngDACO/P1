@@ -143,6 +143,7 @@ admin_digest.group_digest = lambda g: {}
 class _WS:
     def append_row(self, fila, **k): LOG.append(("append", fila[0]))
     def update_cell(self, r, c, v): LOG.append(("cell", r, c, v))
+    def batch_update(self, cs, **k): LOG.append(("cells", [c["range"] for c in cs]))       # v778 · la clave y la sesión, en una escritura
 auth._get_login_ws = lambda: (_WS(), None)
 auth._invalidate_login = lambda: None
 auth._find_row = lambda ws, u: ((2, {"User": u}) if any(x["User"] == u for x in US) else (None, None))

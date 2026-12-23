@@ -780,7 +780,7 @@ _r = ausencias.aplicar_al_roster(_aus, quitar=True)
 chk("cancelarla quita solo su día", _r == (True, 1) and sorted(_dias()) == ["jue", "lun", "mar", "vie"], (_r, _dias()))
 _tablero()
 from core import roster_ui                                                    # noqa: E402
-roster_ui._asignar_al_dia("empA", LUN, "ana", {}, "sab", "PRJ-0002", "", "")
+roster_ui._asignar_dias("empA", LUN, "ana", {}, ["sab"], "PRJ-0002", "", "")      # v781 · la de un solo día, sin uso, fuera
 chk("asignar el sábado con la caché vacía no borra la semana", len(_dias()) == 6, _dias())
 roster_ui._asignar_dias("empA", LUN, "ana", {}, ["lun"], "PRJ-0002", "", "")
 chk("…ni para varios días, y se SUMA a lo del lunes", len(_dias()) == 6 and len(_dias()["lun"]["items"]) == 2, _dias())

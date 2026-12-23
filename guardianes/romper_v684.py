@@ -26,7 +26,7 @@ ROTURAS = [
     ("cómo leerlo, sin el muro ni los buffers", CT,
      [("        \"limiting_wall: how_it_is_handled says how the solution clears it; needs_attention false = nothing to check \"\n",
        "        \"\"\n")]),
-    ("⚠️ lo archivado sin la hora", TS, [("usuario=usuario, pdf=pdf_bytes, filename=_arch)", "usuario=usuario, pdf=pdf_bytes, filename=nombre_archivo)")]),
+    ("⚠️ lo archivado sin la hora", TS, [('filename=_arch if _pdf else "")', 'filename=nombre_archivo if _pdf else "")')]),
     ("la hora con otro formato (sin el «_»)", TS, [("_ck.now().strftime(\"_%H%M\")", "_ck.now().strftime(\"%H%M\")")]),
 ]
 

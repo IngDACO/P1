@@ -19,8 +19,8 @@ ROTURAS = [
     ("⚠️ Rieles: el negativo sin aviso en pantalla", RC,
      [("            if _neg:\n                st.warning(t(\":material/warning: A negative value", "            if False:\n                st.warning(t(\":material/warning: A negative value")]),
     # v753 · re-anclada: un paréntesis menos al final de la línea; la misma rotura
-    ("…ni en el PDF", RC, [("it. Check the measurement on site, and the sub-case (above or below the FFL).\")] if _neg else []),",
-                           "it. Check the measurement on site, and the sub-case (above or below the FFL).\")] if False else []),")]),
+    ("…ni en el PDF", RC, [('top. Check the measurement on site, and the sub-case (above or below the FFL).")] if _neg else []),',
+                           'top. Check the measurement on site, and the sub-case (above or below the FFL).")] if False else []),')]),
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("…ni en lo guardado", RC, [("for i, r, _v in _neg)) if _neg else \"\"),",
                                 "for i, r, _v in _neg)) if False else \"\"),")]),

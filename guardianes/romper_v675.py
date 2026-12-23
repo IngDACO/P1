@@ -17,7 +17,7 @@ PU = "core/projects_ui.py"
 
 ROTURAS = [
     ("⚠️ la factura abierta no dice de qué obra es", CT,
-     [('                               "jobs": _obras_de_factura(f)}\n', "                               }\n")]),
+     [('                "jobs": _obras_de_factura(f)}),\n', '                }),\n')]),
     ("las obras de una factura se repiten", CT,
      [("    return list(dict.fromkeys(str(ln.get(\"proyecto_id\", \"\")).strip() for ln in INV.lineas_de(f)",
        "    return list((str(ln.get(\"proyecto_id\", \"\")).strip() for ln in INV.lineas_de(f)")]),

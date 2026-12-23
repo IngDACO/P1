@@ -327,7 +327,10 @@ PU.render_group_hours("G")
         TC.horas_fila(_undia))
     chk("…con lo que 451 min a 48 $/h son $360.80 en todas partes (eran 360.96 en la obra y la nómina)",
         round(TC.horas_fila(_undia) * 48, 2) == 360.80)
-    chk("el coste de la obra (`expenses._horas_de`) usa esas", abs(E._horas_de(_undia) - _x) < 1e-9, E._horas_de(_undia))
+    # v781 · `expenses._horas_de` se quitó (desde v774 no la llamaba nadie): se mira el coste de VERDAD, `labor_breakdown`
+    _lb = sin_comentarios(seg(fuente("core/expenses.py"), "labor_breakdown"))
+    chk("el coste de la obra (`expenses.labor_breakdown`) usa esas: de las marcas, no de las `Hours` guardadas",
+        "timeclock . _row_segmentos ( r )" in _lb and '"Hours"' not in _lb, _lb[-300:])
     _ab = dict(_undia, Status="ABIERTO", **{"Clock Out": ""})
     chk("`horas_fila(abiertas=False)` de una ABIERTA = 0 (como sus `Hours` vacías)",
         TC.horas_fila(_ab, abiertas=False) == 0.0)

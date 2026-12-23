@@ -14,13 +14,8 @@ ROTURAS = [
     # v564 · las dos primeras, con los nombres de AHORA («User»/«Role»/«field»): desde la
     # migración al inglés sus anclas ya no casaban (deuda declarada en check_anclas_roturas).
     ("projects_ui.py",
-     '''        return [u["User"] for u in auth.list_users(grupo)
-                if str(u.get("Role", "")) == "field"]
-    except Exception:
-        return []''',
-     '''        return [u["User"] for u in auth.list_users(grupo)]
-    except Exception:
-        return []''',
+     '        return [u["User"] for u in auth.list_users(grupo)\n                if str(u.get("Role", "")) == "field" and auth.activo(u)]',
+     '        return [u["User"] for u in auth.list_users(grupo)]',
      "⚠️ head installer deja de filtrar por campo (ofreceria administradores)"),
 
     ("projects_ui.py",

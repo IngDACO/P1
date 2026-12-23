@@ -50,8 +50,8 @@ ROTURAS = [
     ("⚠️ el ancla HTML de Maps vuelve sin escapar («<Ground>» tragado)", MP,
      [('    lbl = html.escape(str(label if label is not None else location).strip())\n',
        '    lbl = str(label if label is not None else location).strip()\n')]),
-    ("la URL de un enlace vuelve sin codificar (un «)» lo corta)", MP,
-     [('    return f"[{literal_md(texto)}]({_u})"\n', '    return f"[{literal_md(texto)}]({url})"\n')]),
+    ('la dirección de un mapa vuelve sin escapar («*gate 2*» en cursiva)', MP,
+     [('    return f"[{literal_md(lbl)}]({url})"  ', '    return f"[{lbl}]({url})"  ')]),
     # v745 · re-anclada: `_contactar` se fue con D3; el email va en `acciones_html`, en un <a> cuyo TEXTO es la
     # palabra «Email». La misma rotura: que el texto vuelva a ser la dirección (y el enlace VACÍO delante).
     ("⚠️ el email de la ficha vuelve a un <a> con la dirección de texto (y el enlace VACÍO delante)", CU,

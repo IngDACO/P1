@@ -72,11 +72,13 @@ at.session_state["_PLANO"] = {"hkp": 520}
 at.run()
 chk("sin excepción", not at.exception, [e.value for e in at.exception][:1])
 _c = " | ".join(str(c.value) for c in at.caption)
-chk("el aviso del plano, FIJO («HKP comes from the project's drawing data.»)",
-    "HKP comes from the project's drawing data." in _c)
+# ⚠️ v776 · CADUCADO a propósito (HER-03 de la auditoría): el rótulo era un texto fijo que no miraba el campo; ahora nombra los que COINCIDEN
+# con el plano. Lo afirmado no cambia: sale con el plano puesto y sigue en la pasada siguiente.
+chk("el aviso del plano, FIJO («From the project's drawing: HKP.»)",
+    "From the project's drawing: HKP." in _c)
 at.number_input(key="bc_n").set_value(3).run()
 chk("…y sigue tras cambiar el nº de buffers (en producción se iba)",
-    "HKP comes from the project's drawing data." in " | ".join(str(c.value) for c in at.caption))
+    "From the project's drawing: HKP." in " | ".join(str(c.value) for c in at.caption))
 _btn(at, "bc_calc").click()
 at.run()
 _w = " ".join(str(x.value) for x in at.warning)

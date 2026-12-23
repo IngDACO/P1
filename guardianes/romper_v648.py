@@ -51,11 +51,11 @@ ROTURAS = [
     # ── Qué y cómo ──
     ("⚠️ una llamada al modelo por persona", RE, [("""            por_idioma.setdefault(_i if _i in IDIOMAS else IDIOMAS[0], []).append((n, r))\n""",
                                                   """            por_idioma.setdefault(n, []).append((n, r))\n""")]),
-    ("todos en inglés", RE, [("""        res, _mot = RD.del_dia(grupo, gente[0][1].get("User", ""), idi)""", """        res, _mot = RD.del_dia(grupo, gente[0][1].get("User", ""), "en")""")]),
-    ("⚠️ se marca a quien no le llegó", RE, [("""            if rr.get("email") or rr.get("telegram"):\n""", """            if True:\n""")]),
+    ("todos en inglés", RE, [('    res, _mot = RD.del_dia(grupo, gente[0][1].get("User", ""), idi)', '    res, _mot = RD.del_dia(grupo, gente[0][1].get("User", ""), "en")')]),
+    ("⚠️ se marca a quien no le llegó", RE, [('        if rr.get("email") or rr.get("telegram"):\n', '        if True:\n')]),
     ("⚠️ se marca en otra columna", RE, [("""_col_letter(_COL["LastSent"]), n)""", """_col_letter(_COL["Since"]), n)""")]),
-    ("⚠️ si el modelo falla, se manda igual", RE, [("""        if not res:\n            cuenta["fallos"] += len(gente)\n            continue\n""",
-                                                   """        if not res:\n            res = {"titular": "", "puntos": [], "hora": ""}\n""")]),
+    ("⚠️ si el modelo falla, se manda igual", RE, [('    if not res:\n        cuenta["fallos"] += len(gente)\n        return\n',
+                                                   '    if not res:\n        res = {"titular": "", "puntos": [], "hora": ""}\n')]),
     ("sin decir por qué le llega", RE, [(""": untick it there to stop.\",""", """.\",""")]),
     ("⚠️ abre (y crea) la hoja en una empresa sin nadie", RE, [("""    recs = hojas.registros(SHEET) or []\n""", """    recs = (hojas.registros(SHEET) or []) if _ws() is not None else []\n""")]),
     ("⚠️ sin el ámbito de la empresa", RE, [("""        with tenant.como_grupo(grupo):\n""", """        with tenant.como_grupo(""):\n""")]),
@@ -81,8 +81,8 @@ ROTURAS = [
     ("intentos cada hora en vez de cada 15 min", WF, [("""    - cron: "*/15 20-23 * * *"\n""", """    - cron: "0 20-23 * * *"\n""")]),
     ("⚠️ vuelve a correr todo el día", WF, [("""    - cron: "*/15 0 * * *"\n""", """    - cron: "*/15 0 * * *"\n    - cron: "17 * * * *"\n""")]),
     # v650 · Node 24 y la máquina fijada
-    ("vuelve checkout@v4 (Node 20)", WF, [("""      - uses: actions/checkout@v5\n""", """      - uses: actions/checkout@v4\n""")]),
-    ("vuelve setup-python@v5 (Node 20)", WF, [("""      - uses: actions/setup-python@v6\n""", """      - uses: actions/setup-python@v5\n""")]),
+    ("vuelve checkout@v4 (Node 20)", WF, [("actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09     # v5.1.0", "actions/checkout@v4")]),
+    ("vuelve setup-python@v5 (Node 20)", WF, [("actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1     # v6.3.0", "actions/setup-python@v5")]),
     ("⚠️ la máquina, la que toque", WF, [("""    runs-on: ubuntu-24.04\n""", """    runs-on: ubuntu-latest\n""")]),
     # ── En Home ──
     ("⚠️ el interruptor lo pide para otro", PU, [("""        ok, msg = RE.suscribir(grupo, usuario, idioma, _si)\n""", """        ok, msg = RE.suscribir(grupo, "Admin2x", idioma, _si)\n""")]),

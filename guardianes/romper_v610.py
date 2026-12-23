@@ -94,7 +94,7 @@ ROTURAS = [
        '        ok, _n = MEM.aprender(',
        '    try:\n        from core import agente_memoria as MEM\n        ok, _n = MEM.aprender(')]),
     ("la lectura no recibe la memoria", DLU,
-     [('    mapa, idi, _mem = SP.acreditado(pid), idioma(), _memoria()\n', '    mapa, idi, _mem = SP.acreditado(pid), idioma(), ""\n')]),
+     [('_memoria(falta[0].get("Group"))\n', '""\n')]),
     ("⚠️ el panel le deja al admin olvidar lo de otro grupo", DLU,
      [('                     if _dueno or str(r.get("Group", "")) == str(grupo)}\n', '                     }\n')]),
     ("una regla del admin sale global", DLU,

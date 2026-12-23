@@ -162,12 +162,10 @@ print("\n== (c) `es_interno` es la ÚNICA definición ==")
 _defs = []
 for p in sorted(RAIZ.glob("core/*.py")) + [RAIZ / "app.py"]:
     for n in ast.walk(arbol(p)):
-        if isinstance(n, ast.FunctionDef) and n.name in ("es_interno", "solo_obras",
-                                                         "solo_internas"):
+        if isinstance(n, ast.FunctionDef) and n.name in ("es_interno", "solo_internas"):      # v781 · `solo_obras`, sin uso, fuera
             _defs.append(f"{p.name}:{n.name}")
 chk("definidas una sola vez, y en projects.py",
-    sorted(_defs), ["projects.py:es_interno", "projects.py:solo_internas",
-                    "projects.py:solo_obras"])
+    sorted(_defs), ["projects.py:es_interno", "projects.py:solo_internas"])
 # nadie re-implementa la regla comparando contra la lista a mano
 _copias = []
 for p in sorted(RAIZ.glob("core/*.py")):
@@ -212,7 +210,6 @@ chk("una obra al 0% sigue Planificada", P.derive_estado(0, "", "Installation"),
 chk("archivar sigue mandando sobre el tipo",
     P.derive_estado(0, "Archived", "Office"), "Archived")
 _l = [{"ID": "A", "Type": "Installation"}, {"ID": "B", "Type": "Workshop"}]
-chk("solo_obras", [p["ID"] for p in P.solo_obras(_l)], ["A"])
 chk("solo_internas", [p["ID"] for p in P.solo_internas(_l)], ["B"])
 chk("los tipos de obra y los internos no se solapan",
     sorted(set(P.TIPOS) & set(P.TIPOS_INTERNOS)), [])

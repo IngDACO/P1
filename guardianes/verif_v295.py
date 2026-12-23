@@ -46,38 +46,10 @@ check("3 trabajos -> primero + contador",
                 {"asig": "P3", "ini": T[0], "fin": T[1]}]), "prueba2 +2")
 check("celda vacia", etiqueta([]), "")
 
-# ── 2) usos_de_trabajo / delete_trabajo ──
-print("\n== 2) usos y borrado de trabajos ==")
-ROSTER = [
-    {"Group": "g", "Week": "2026-08-10", "User": "ana",
-     "DataJSON": json.dumps({"lun": {"items": [{"a": "TRB-1", "i": "", "f": ""}]},
-                              "mar": {"items": [{"a": "TRB-1", "i": "", "f": ""},
-                                                {"a": "TRB-2", "i": "", "f": ""}]}})},
-    {"Group": "g", "Week": "2026-08-17", "User": "beto",
-     "DataJSON": json.dumps({"jue": {"items": [{"a": "TRB-1", "i": "", "f": ""}]}})},
-    {"Group": "OTRO", "Week": "2026-08-10", "User": "zzz",     # otro grupo: NO cuenta
-     "DataJSON": json.dumps({"lun": {"items": [{"a": "TRB-9", "i": "", "f": ""}]}})},
-]
-R._roster_records = lambda: ROSTER
-check("TRB-1 usado 3 veces (2 semanas)", R.usos_de_trabajo("g", "TRB-1"), 3)
-check("TRB-2 usado 1 vez",               R.usos_de_trabajo("g", "TRB-2"), 1)
-check("TRB-3 sin usar",                  R.usos_de_trabajo("g", "TRB-3"), 0)
-check("no cuenta el de OTRO grupo",      R.usos_de_trabajo("g", "TRB-9"), 0)
-check("id vacio",                        R.usos_de_trabajo("g", ""), 0)
-
-_BORRADAS = []
-class _WS:
-    def get_all_values(self): return [["ID"], ["TRB-1"], ["TRB-3"]]
-    def delete_rows(self, i): _BORRADAS.append(i)
-R._ws_trab = lambda: _WS()
-
-_r, _m = R.delete_trabajo("g", "TRB-1")
-check("trabajo EN USO no se borra", _r, False)
-check("...y no toca la hoja", len(_BORRADAS), 0)
-print(f"         motivo: {_m}")
-_r, _m = R.delete_trabajo("g", "TRB-3")
-check("trabajo SIN usar si se borra", _r, True)
-check("...borra la fila correcta (3 = TRB-3)", _BORRADAS, [3])
+# ⚠️ v777 · CADUCADO a propósito (PLA-23): el catálogo de trabajos del tablero (TRB) se retiró en v726 y estas funciones no las llamaba nadie;
+# se quitaron. Lo que se sigue afirmando: que no vuelven, y que lo que quedó guardado con un TRB sigue teniendo nombre y color.
+print("\n== 2) sin el catálogo TRB ==")
+check("ni una de las funciones del catálogo viejo", [f for f in ("add_trabajo", "update_trabajo", "set_activo_trabajo", "delete_trabajo", "usos_de_trabajo") if hasattr(R, f)], [])
 
 # ── 3) estructura del modulo ──
 print("\n== 3) estructura ==")

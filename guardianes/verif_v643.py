@@ -104,7 +104,7 @@ from core import daily_log_ui as _DLU                             # noqa: E402
 _DLU.partes_para_la_oficina = lambda g: []
 CO.pendientes = lambda g: [{"ID": "COR-1", "User": "campo000", "Name": "x", "Project": "Bondi", "Field": "Clock In", "OldValue": "07:00", "NewValue": "06:30", "Reason": "forgot", "PayslipCovers": "NOM-3"}]
 AU.excesos_por_decidir = lambda g: [{"id": "AUS-2", "usuario": "u9", "nombre": "Nueve", "dias": [1, 2, 3]}]
-AL._alarmas_visibles = lambda: [{"ID": "AL-1", "Group": "cliente1", "Status": "abierta", "ProjectID": "PRJ-1", "Message": "Door jammed", "CreatedBy": "helper", "Date": "2026-11-02"},
+AL._alarmas_visibles = lambda: [{"ID": "AL-1", "Group": "cliente1", "Status": "abierta", "ProjectID": "PRJ-1", "Type": "problema", "Message": "Door jammed", "CreatedBy": "helper", "Date": "2026-11-02"},
                                 {"ID": "AL-2", "Group": "cliente1", "Status": "resuelta", "ProjectID": "PRJ-1", "Message": "Vieja", "CreatedBy": "x", "Date": "2026-10-01"},
                                 {"ID": "AL-3", "Group": "otro", "Status": "abierta", "ProjectID": "PRJ-9", "Message": "De otra empresa", "CreatedBy": "x", "Date": "2026-11-01"}]
 FC.dias_sin_registro = lambda g, **k: [{"fecha": dt.date(2026, 11, 2), "pid": "PRJ-1", "nombre": "Bondi", "usuarios": ["helper"], "falta": ["prestart"]}]

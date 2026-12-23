@@ -200,7 +200,7 @@ D = {"retrasos": [{"id": "P1", "nombre": "Bondi Junction Tower — Lift 2", "dia
      "campo_sin_contacto": ["u4"], "sobre_presupuesto": [],
      "partes_por_revisar": [{"id": "P2", "nombre": "Ryde Shopping Centre — Lift 3", "autor": "Ana Uno", "dias": 2}]}
 if st.session_state.get("_fk_near"):
-    D["near_miss"] = [{"proyecto": "Ryde Shopping Centre — Lift 3", "fecha": "2026-11-20", "desc": ""}]
+    D["near_miss"] = [{"id": "P2", "proyecto": "Ryde Shopping Centre — Lift 3", "fecha": "2026-11-20", "desc": ""}]
 AD.group_digest = lambda g: D
 AD.nombres_usuarios = lambda: {"u2": "Beto Dos"}
 STAFF = [{"User": "u1", "Name": "Ana Uno", "Role": "field"}, {"User": "u2", "Name": "Beto Dos", "Role": "field"},

@@ -59,6 +59,13 @@ from core import tareas as T                                      # noqa: E402
 FAKE = r'''
 class HojaFalsa:
     """La hoja `Tasks` en memoria, con la forma de gspread que usa `tareas`."""
+
+    @property
+    def spreadsheet(self):                      # v779 · DAT-09: se borra por tramos, en UNA llamada
+        from libro_falso import LibroFalso
+        return LibroFalso(self)
+    id = 1
+
     def __init__(self, cab):
         self.cab, self.filas, self.escrituras = list(cab), [], 0
     def get_all_records(self, **k):
@@ -157,15 +164,15 @@ sec("2. Lo que la rodea")
 chk("⚠️ `Tasks` va en el LOTE (su lector va sin cabeceras: fuera, vacía para siempre)", T.SHEET in H.HOJAS_LECTURA)
 chk("la hoja es del libro del CLIENTE (no global)", T.SHEET.lower() not in __import__("core.timeclock", fromlist=["x"]).SHEETS_GLOBALES)
 _pj = open(os.path.join(RAIZ, "core", "projects.py"), encoding="utf-8").read()
-_dp = next(n for n in ast.walk(ast.parse(_pj)) if isinstance(n, ast.FunctionDef) and n.name == "delete_project")
+_dp = next(n for n in ast.walk(ast.parse(_pj)) if isinstance(n, ast.FunctionDef) and n.name == "_de_la_obra")      # v779 · `delete_project` recorre esa lista (verif_v779)
 # ⚠️ La llamada del módulo de TAREAS (el alias con que se importa `core.tareas`), no «alguna
 # `borrar_de_obra`»: la de los partes la satisfaría igual (el escape que tuvo verif_v516 en esta
 # misma versión, trampa nº2).
 _alias_ta = {(a.asname or a.name) for n in ast.walk(_dp) if isinstance(n, ast.ImportFrom)
              and n.module == "core" for a in n.names if a.name == "tareas"}
 chk("borrar la obra se lleva su lista (`delete_project` → `tareas.borrar_de_obra`)",
-    bool(_alias_ta) and any(isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "borrar_de_obra"
-                            and getattr(c.func.value, "id", "") in _alias_ta for c in ast.walk(_dp)),
+    bool(_alias_ta) and any(isinstance(c, ast.Attribute) and c.attr == "borrar_de_obra"
+                            and getattr(c.value, "id", "") in _alias_ta for c in ast.walk(_dp)),
     _alias_ta)
 _pu = open(os.path.join(RAIZ, "core", "projects_ui.py"), encoding="utf-8").read()
 _apu = ast.parse(_pu)

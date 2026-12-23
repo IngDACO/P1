@@ -83,8 +83,8 @@ _med1 = [dict(f) for f in _llena]
 _med1[3]["FR"] = 0.0
 chk("⚠️ un FR a 0 en el nivel 4: medido a medias", C.celdas_a_cero(_med1, COLS) == [(4, ["FR"])], C.celdas_a_cero(_med1, COLS))
 _am1 = C.aviso_matriz(pd.DataFrame(_med1), COLS)
-chk("⚠️ ...y se dice: «Level 4: FR at 0 — enter it before calculating (WR, WL, FR and FL can't be 0).»",
-    _am1 == ["Level 4: FR at 0 — enter it before calculating (WR, WL, FR and FL can't be 0)."], _am1)
+chk("⚠️ ...y se dice: «Level 4: FR empty or at 0 — enter it before calculating (only OR and OL can be 0).»",      # v775 · SUR-03
+    _am1 == ["Level 4: FR empty or at 0 — enter it before calculating (only OR and OL can be 0)."], _am1)
 _med2 = [dict(f) for f in _med1]
 _med2[0]["WR"] = float("nan")
 _med2[0]["WL"] = 0.0
@@ -92,9 +92,10 @@ _med2[5] = {c: 0.0 for c in COLS}
 chk("varios: WR vacía y WL a 0 en el 1, FR en el 4; el 6 entero sin medir va aparte",
     C.celdas_a_cero(_med2, COLS) == [(1, ["WR", "WL"]), (4, ["FR"])], C.celdas_a_cero(_med2, COLS))
 _am2 = C.aviso_matriz(pd.DataFrame(_med2), COLS)
-chk("...dos avisos: el nivel sin medir y «Measurements at 0 (1: WR, WL · 4: FR)…»",
+# ⚠️ v775 · CADUCADO (SUR-03): una celda VACÍA no es un 0 (en OR/OL tampoco): el aviso dice las dos cosas
+chk("...dos avisos: el nivel sin medir y «Measurements empty or at 0 (1: WR, WL · 4: FR)…»",
     len(_am2) == 2 and _am2[0].startswith("Level 6 has no measurements yet")
-    and _am2[1] == "Measurements at 0 (1: WR, WL · 4: FR): enter them before calculating (WR, WL, FR and FL can't be 0).", _am2)
+    and _am2[1] == "Measurements empty or at 0 (1: WR, WL · 4: FR): enter them before calculating (only OR and OL can be 0).", _am2)
 chk("validate_inputs sigue sin mirar la matriz (los avisos se SUMAN)",
     "def validate_inputs(p: dict) -> list:" in leer("core/calculations.py"))
 
@@ -232,7 +233,7 @@ next(b for b in at.button if b.key == "btn_calc_datos").click()
 at.run()
 E = at.session_state["_E"]
 chk("⚠️ ...y «Calculate» se para con el nivel y la medida, sin optimizar, ni correo, ni interpretaciones",
-    any("Level 4: FR at 0 — enter it before calculating" in e for e in errores(at))
+    any("Level 4: FR empty or at 0 — enter it before calculating" in e for e in errores(at))
     and E["correo"] == 0 and E["user"] == [] and E.get("opt", 0) == 0, (errores(at), E))
 
 at = app("llena")

@@ -107,7 +107,8 @@ SOLO_JOB = {
                             "It has no price yet: set it in the job to invoice it."},
     "core/roster_ui.py": {":material/handyman: Jobs", ":material/add: New job here",
                           "No job types yet (Delivery, Cages, Scaffolding…).",
-                          "That day is already past: plan the job from today on."},
+                          "That day is already past: plan the job from today on.",
+                          "Job {j} created."},                    # v777 · el trabajo creado que no llegó al tablero (PLA-08)
     # v773 · archivar un cliente cuenta también sus TRABAJOS sin acabar (JOB-####)
     "core/clientes.py": {"{n} job(s) not finished"},
     "core/timeclock_ui.py": {":material/badge: This job requires certificates you don't meet: {x}. Tell the office "

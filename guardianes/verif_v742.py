@@ -561,7 +561,7 @@ _wp = io.open(os.path.join(RAIZ, "whatsapp_puente.py"), encoding="utf-8").read()
 _trozo = _wp.split("except SinFiles as e:", 1)[-1][:400]
 chk("…y la pasada la guarda como subida (el chat la enlaza) y la cuenta en `sin_files`",
     "sin_files" in WP.CUENTAS and "except SinFiles as e:" in _wp and 'cuentas["sin_files"] += 1' in _trozo
-    and '= e.fid' in _trozo and "return e.fid" in _trozo, _trozo[:200])
+    and 'fid = e.fid' in _trozo and 'est["subidos"][clave] = fid' in _wp, _trozo[:200])
 
 # ══════════════════════════════════════════════════════════════════════════════
 print("\n%s · %d ok · %d FALLOS" % ("TODO OK" if not FALLOS else "HAY FALLOS", N_OK, len(FALLOS)))

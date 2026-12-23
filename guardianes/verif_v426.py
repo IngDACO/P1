@@ -84,10 +84,7 @@ try:
     chk("la ganancia no se infla", p["ganancia"], 2000.0)
 
     print("\n== y las que ya lo hacían bien siguen igual ==")
-    r = INV.resumen_cliente("g", "C1")
-    chk("resumen del cliente: facturado", r["facturado"], 2000.0)
-    chk("resumen del cliente: cobrado", r["cobrado"], 1000.0)
-    chk("resumen del cliente: cuenta 2 facturas", r["n"], 2)
+    # (v781 · `resumen_cliente` se quitó: no la llamaba ninguna pantalla)
     fp = INV.facturado_por_proyecto("g")
     chk("por proyecto: PRJ-1 no hereda los $500 anulados", fp.get("PRJ-1"), 1000.0)
     chk("por proyecto: PRJ-2", fp.get("PRJ-2"), 1000.0)

@@ -108,11 +108,11 @@ _big = [{"Phrase": "p%03d" % i, "Activity": "Install sills", "Kind": "learned", 
 chk("con tope (lo que cabe en el prompt)", len(MEM.firmes(_big)) == MEM.MAX_LECCIONES)
 _orig_lec = MEM.lecciones
 MEM.lecciones = lambda grupo=None: list(_lec)
-_txt = MEM.para_el_agente()
+_txt = MEM.para_el_agente("cliente1")
 MEM.lecciones = lambda grupo=None: list(reversed(_lec))
-_txt2 = MEM.para_el_agente()
+_txt2 = MEM.para_el_agente("cliente1")
 MEM.lecciones = lambda grupo=None: []
-_vacio = MEM.para_el_agente()
+_vacio = MEM.para_el_agente("cliente1")
 MEM.lecciones = _orig_lec
 chk("el bloque CREW MEMORY con sus tres formas",
     _txt.startswith("CREW MEMORY") and "- «installed motor» → Install motor (machine) (rule set by the office)" in _txt
@@ -281,7 +281,7 @@ def _llamar(api_key, texto, fecha, plan, mapa, previa, respuestas, idioma, memor
 
 AG._llamar = _llamar
 AG.clave_api = lambda: ss.get("_clave", "sk-test")
-MEM.para_el_agente = lambda: "CREW MEMORY — test\n- «zz» → Install sills (confirmed 2×)"
+MEM.para_el_agente = lambda g: "CREW MEMORY — test\n- «zz» → Install sills (confirmed 2×)"
 MEM.aprender = lambda obs, g, u, l: (ss["_aprendido"].append((obs, g, u, l)) or (not ss.get("_mem_falla"), len(obs)))
 MEM.lecciones = lambda grupo=None: [r for r in [
     {"ID": "MEM-1", "Phrase": "propia", "Activity": "Install sills", "Kind": "learned", "Confirmed": 2, "Rejected": 0, "Group": "cliente1", "Updated": "2026-10-27 10:00"},

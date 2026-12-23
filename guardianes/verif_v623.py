@@ -169,7 +169,8 @@ _F = E["filas"]
 PS._records = lambda: _F
 U._projects_for = lambda *a: E["obras"]
 T.open_sessions = lambda *a, **k: {T.TIPO_GENERAL: None, T.TIPO_PROYECTO: None}
-T.proyectos_por_usuario_dia = lambda *a: {}
+# v779 · CAM-06: los asistentes de otro día son los que ficharon ESE día (y ya no uno mismo, que lo está apuntando)
+T.proyectos_por_usuario_dia = lambda g, d=None: {"installer": [{"pid": "PRJ-1"}]} if str(d) == "2026-10-31" else {}
 auth.list_users = lambda **k: [{"User": "installer", "Name": "installer CI 1"}]
 auth.etiqueta_usuarios = lambda u: {"installer": "installer CI 1"}
 def _bajar(d):

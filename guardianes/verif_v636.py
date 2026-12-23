@@ -71,6 +71,13 @@ def funcion(fuente, nombre):
 
 
 class HojaFalsa:
+
+    @property
+    def spreadsheet(self):                      # v779 · DAT-09: se borra por tramos, en UNA llamada
+        from libro_falso import LibroFalso
+        return LibroFalso(self)
+    id = 1
+
     def __init__(self, cab):
         self.cab, self.filas, self.falla = list(cab), [], False
 
@@ -432,7 +439,8 @@ _cuenta.clear()
 chk("⚠️ una obra sin checklists no toca (ni crea) la hoja", FC.borrar_de_obra("PRJ-8") == 0 and _cuenta == [])
 FC._ws, FC._records = (lambda: _W), (lambda: _W.get_all_records())
 _p = leer("core/projects.py")
-chk("`delete_project` lo llama", "_FC.borrar_de_obra(pid)" in funcion(_p, "delete_project"))
+chk("`delete_project` lo llama", "_FC.borrar_de_obra)" in funcion(_p, "_de_la_obra")
+    and "_de_la_obra()" in funcion(_p, "delete_project"))
 chk("⚠️ y el aviso de antes de borrar lo cuenta", '("False car checks", _FC.SHEET, "ProjectID")' in funcion(_p, "datos_asociados"))
 chk("Files: etiqueta, orden, y el campo lo ve", PU._TIPO_LABEL.get("falsecar") == "False car" and "falsecar" in PU._TIPO_ORDER and "falsecar" in PU._CAMPO_VER)
 _g = CA.SYSTEM_PROMPT if hasattr(CA, "SYSTEM_PROMPT") else leer("core/chat_agent.py")

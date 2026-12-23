@@ -60,7 +60,7 @@ ROTURAS = [
     ("las ya hechas se vuelven a bajar (sin caché)", DS,
      [('        out = {i: alm["datos"][i] for i in ids if i in alm["datos"]}\n', '        out = {}\n')]),
     ("una miniatura que falla tumba todas", DS,
-     [('                    logger.warning("drive_store: miniatura no disponible: %s", e)\n                    continue\n',
+     [('                    logger.warning("drive_store: miniatura no disponible: %s", e)\n',
        '                    raise\n')]),
     # ── las cifras y los filtros ──
     ("⚠️ las cifras vuelven a ser mudas", LU,

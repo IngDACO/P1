@@ -42,8 +42,8 @@ ROTURAS = [
           '             for p in proys}'),
          ("    if _prev is not None and _prev != _VACIO and _prev not in idmap:",
           "    if False:"),
-         ('_m = next((i for i, lab in idmap.items() if lab.startswith(_fich + " (")), None)',
-          '_m = next((k for k in idmap if k.startswith(_fich + " (")), None)'),
+         ('        if _fich in idmap:\n            st.session_state["fieldproj_sel"] = _fich\n',
+          '        if _fich in idmap.values():\n            st.session_state["fieldproj_sel"] = _fich\n'),
          ("format_func=lambda i: idmap.get(i, i))", "format_func=lambda i: i)"),
          ("    pid = sel\n", "    pid = idmap[sel]\n"),
      ]),
@@ -64,7 +64,7 @@ ROTURAS = [
      PUI, [("format_func=lambda i: idmap.get(i, i))", "format_func=lambda i: i)")]),
 
     ("el fichaje abierto deja de elegir su obra",
-     PUI, [('lab.startswith(_fich + " (")', 'lab.startswith(_fich + " [")')]),
+     PUI, [('        if _fich in idmap:\n', '        if False:\n')]),
 
     ("una sola obra deja de abrirse sola (v480)",
      PUI, [('if "fieldproj_sel" not in st.session_state and len(idmap) == 1:',

@@ -383,7 +383,7 @@ ck("...y a _filas_etapas", "_filas_etapas" in _llamadas_ui, True)
 # Y que el resultado se USE para frenar el alta, no solo se calcule.
 ck("...y lo pendiente frena la creacion",
    "if _pendientes:" in _ui, True)
-ck("...y sella el plan", "stage_plan=(P.plan_nuevo(" in _ui, True)
+ck("...y sella el plan", "stage_plan=P.plan_nuevo(_tipo," in _ui, True)       # v781
 # ⚠️ Que no quede ningun camino de ALTA llamando al modelo viejo. `ripout=` era como se
 # le pedia la fase de desmontaje a `PHASES`: si sobrevive en un alta, esa obra nace con
 # el cronograma anterior y nadie se entera (es el fallo de v454, tres sitios y uno mal).

@@ -131,7 +131,7 @@ ROTURAS = [
     ("⚠️ el anexo dice Pre-Start", M,
      [("""            "location": "", "etiqueta": d("False car"),\n""", """            "location": "",\n""")]),
     ("⚠️ el anexo reemplaza al original", M,
-     [("""            for _b in (drive_store.download(drive_id), anexo):\n""", """            for _b in (anexo,):\n""")]),
+     [('for _b in (drive_store.download(drive_id) if drive_id else _pdf_de_la_fila(fila, grupo), anexo):', 'for _b in (anexo,):')]),
     ("⚠️ el PDF viejo no se quita", M,
      # v742 · re-anclada: la llamada ahora MIRA su resultado (la forma vieja ya no existe). La misma rotura
      [("""            _okr, _mr = projects.delete_document_record(pid, drive_id)
@@ -169,15 +169,9 @@ ROTURAS = [
     ("⚠️ se mete en los trece", HO,
      [("""    for it in ITEMS + ([ITEM_FALSE_CAR] if ctx.get("false_car") else []):\n""", """    for it in ITEMS + [ITEM_FALSE_CAR]:\n""")]),
     ("⚠️ el Pre-Start no acusa los días sin él", HO,
-     [("""    if n and sin:
-        return PARCIAL, "%d pre-start%s on file, %d day%s worked with none" % (
-            n, "" if n == 1 else "s", sin, "" if sin == 1 else "s")
-""", "")]),
+     [('    if n and sin:\n        return PARCIAL, "%d pre-start', '    if False:\n        return PARCIAL, "%d pre-start')]),
     ("⚠️ el false car no acusa los días sin él", HO,
-     [("""    if n and sin:
-        return PARCIAL, "%d check%s on file, %d day%s worked with none" % (
-            n, "" if n == 1 else "s", sin, "" if sin == 1 else "s")
-""", "")]),
+     [('    if n and sin:\n        return PARCIAL, "%d check', '    if False:\n        return PARCIAL, "%d check')]),
     ("⚠️ acusa de falta sin haberlo montado", HO,
      [("""    return PARCIAL, "The false car is not marked as installed yet"\n""", """    return FALTA, "No check recorded"\n""")]),
     # ── La hoja ──
@@ -188,10 +182,7 @@ ROTURAS = [
         return 0
 """, "")]),
     ("⚠️ borrar la obra los deja huérfanos", "core/projects.py",
-     [("""        from core import falsecar as _FC
-        _FC.borrar_de_obra(pid)
-""", """        pass
-""")]),
+     [('\n            ("False car checks", _FC.borrar_de_obra)]', ']')]),
     ("⚠️ el aviso de antes de borrar no los cuenta", "core/projects.py",
      [("""                                    ("False car checks", _FC.SHEET, "ProjectID"),\n""", "")]),
     ("⚠️ el campo no ve el PDF en Files", PU,

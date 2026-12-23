@@ -142,14 +142,8 @@ _nf = next(n for n in ast.walk(_pu) if isinstance(n, ast.FunctionDef)
 _bs = [n for n in ast.walk(_nf) if isinstance(n, ast.Call)
        and getattr(n.func, "id", "") == "build_schedule"]
 check("build_schedule sigue existiendo en el form", len(_bs) >= 1, True)
-# la llamada que genera las actividades tiene que estar DENTRO de un if sobre _es_inst
-_dentro = 0
-for n in ast.walk(_nf):
-    if isinstance(n, ast.If) and "_es_inst" in ast.dump(n.test):
-        for sub in ast.walk(n):
-            if isinstance(sub, ast.Call) and getattr(sub.func, "id", "") == "build_schedule":
-                _dentro += 1
-check("la generacion del cronograma esta bajo `if _es_inst`", _dentro >= 1, True)
+# v781 · PRA-18 · CADUCADO: desde v726 aquí solo se crean OBRAS y todas llevan cronograma (una entrega es un trabajo): sin rama
+check("todo tipo de obra del alta lleva cronograma (por eso no hay rama)", all(P.genera_cronograma(x) for x in P.TIPOS), True)
 # y el tipo se pasa a create_project
 _cp = next(n for n in ast.walk(_nf) if isinstance(n, ast.Call)
            and getattr(n.func, "attr", "") == "create_project")

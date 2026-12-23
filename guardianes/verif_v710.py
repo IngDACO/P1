@@ -76,12 +76,12 @@ chk("obra nueva: el encabezado sale de `aviso_lectura` (no un «Drawing read» f
     "_niv, _txt = plan_data.aviso_lectura(_plano)" in PU_SRC
     and 'st.success(t(":material/check_circle: Drawing read — it feeds your **5 technical tools**:"))' not in PU_SRC)
 chk("obra nueva: un plano sin nada no deja «datos del plano» vacíos",
-    'if plan_data.calidad(_plano) != "nada":\n                        plan_data.guardar(res, _plano)' in PU_SRC)
+    'if plan_data.calidad(_plano) != "nada":\n                        _okd, _msgd = plan_data.guardar(res, _plano)' in PU_SRC)     # v779 · y se mira si se guardó
 _cp = _fn(PU_SRC, "_cargar_plano")
 _cps = ast.unparse(_cp) if _cp else ""
 chk("se extrajo `_cargar_plano` (no pasar en vacío)", len(_cps) > 500, len(_cps))
 chk("actualizar el plano: solo se GUARDA si se leyó algo", re.search(
-    r"if _cal != 'nada':\s+plan_data\.guardar\(pid, res\)", _cps) is not None)
+    r"if _cal != 'nada':\s+_okd, _msgd = plan_data\.guardar\(pid, res\)|if _cal != 'nada':\s+\(_okd, _msgd\) = plan_data\.guardar\(pid, res\)", _cps) is not None)
 chk("…y los avisos van por `flash` (ningún `st.info`/`st.success` antes del `st.rerun()`)",
     "st.info(" not in _cps and "st.success(" not in _cps and "flash.error(" in _cps and "flash.aviso(" in _cps)
 

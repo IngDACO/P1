@@ -96,7 +96,7 @@ chk("…pidiendo las pestañas por su nombre de HOY (ninguna vieja)",
     {"Expenses", "ToolRuns", "PreStarts", "Alerts"} <= set(_PEDIDAS)
     and not {"Gastos", "Calculos", "Alarmas"} & set(_PEDIDAS), _PEDIDAS)
 _PU_SRC = fuente("core/projects_ui.py")
-_tramo = _PU_SRC.split("_aso = P.datos_asociados(pid)")[1][:1800] if "_aso = P.datos_asociados(pid)" in _PU_SRC else ""
+_tramo = _PU_SRC.split("_aso = P.datos_asociados(pid)")[1][:4200] if "_aso = P.datos_asociados(pid)" in _PU_SRC else ""
 chk("…y la pantalla pinta cada clave con su nombre y su plural (no «documentos», «gastos»)",
     bool(_tramo) and "_ETQ_ASO" in _tramo and "k.lower()" not in _tramo
     and 't("It will be left with no project:")' in _tramo, _tramo[:300])

@@ -74,7 +74,7 @@ ROTURAS = [
      [("  flex: 0 0 max(220px, calc(100vh - 340px)) !important; ", "  ")]),   # v708 · re-anclada (la caja baja 50 px)
     ("el buscador vuelve al texto largo", HO,
      # v727 · re-anclada: «Search projects, jobs…» («jobs» ya son los trabajos)
-     [('placeholder=t("Search projects, jobs…")', 'placeholder=t("Search projects, people, assets, invoices…")')]),
+     [('                          t("Search projects, jobs…"))', '                          t("Search projects, people, assets, invoices…"))')]),
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", CH,

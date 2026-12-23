@@ -387,7 +387,7 @@ _alta = [n for n in ast.walk(ast.parse(_src)) if isinstance(n, ast.If)
 chk("⚠️ creada sin encargado: se AVISA y NO se bloquea (sin `return`, decisión del usuario)",
     len(_alta) == 1 and "flash.aviso" in ast.unparse(_alta[0])
     and not any(isinstance(x, ast.Return) for x in ast.walk(_alta[0])), len(_alta))
-_ia = _src.find("if _es_inst and st.session_state.get(_clave_fc(key)) and not ing")
+_ia = _src.find("if st.session_state.get(_clave_fc(key)) and not ing")
 chk("…y el aviso va DESPUÉS de crearla (`create_project`)", _src.find("ok, res = P.create_project(") < _ia, _ia)
 
 sec("9. «Today» de dos en dos en el teléfono (como la maqueta)")

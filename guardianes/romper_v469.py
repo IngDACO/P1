@@ -50,7 +50,7 @@ ROTURAS = [
     ("estado_cobro mezcla migrado y sin migrar",
      "core/invoices.py", '    return "pendiente"', '    return "pending"', "verif_v463"),
     ("queda una comparacion contra el literal VIEJO (rama muerta)",
-     "core/inventory_ui.py", '_est == "available"', '_est == "disponible"', "verif_v463"),
+     "core/inventory_ui.py", 'if _est == "in use" or str(', 'if _est == "en_uso" or str(', "verif_v463"),
     ("se cae una entrada de valores.LEGADO",
      "core/valores.py", "'En pausa': 'On hold',", "", "verif_v449"),
     # ⚠️ La misma rotura contra `verif_v469`, que hasta ahora afirmaba lo CONTRARIO

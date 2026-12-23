@@ -79,7 +79,8 @@ print("\n== 2. Los dos caminos usan la MISMA actividad genérica ==")
 _qs = (CORE / "quotes.py").read_text(encoding="utf-8")
 _ps = (CORE / "projects_ui.py").read_text(encoding="utf-8")
 chk('"nombre": "Execution"' in _qs, "quotes.py crea la actividad «Execution»")
-chk('"nombre": "Execution"' in _ps, "projects_ui.py crea la MISMA «Execution»")
+# (v781 · PRA-18: el alta a mano ya no la crea: desde v726 solo da de alta obras con cronograma)
+chk('"Execution"' not in _ps, "projects_ui.py ya no crea ninguna «Execution»")
 # ⚠️ Si divergieran, el histórico tendría dos nombres para lo mismo según por dónde se
 # creó la obra — el fallo de los helpers divergentes de v323, aplicado a los datos.
 

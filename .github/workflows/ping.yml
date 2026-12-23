@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths: ['survey_app/**']
 
+permissions: {}          # v780 · no toca nada del repositorio
+
 jobs:
   ping:
     runs-on: ubuntu-latest

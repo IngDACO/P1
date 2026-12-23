@@ -168,8 +168,8 @@ ROTURAS = [
      UI, "if (_mio and not DL.revisado(r)) else", "if (not DL.revisado(r)) else"),
 
     ("el parte vuelve a pintarse en UN parrafo (no se encuentran las lineas citadas)",
-     UI, '    st.markdown(str(r.get("Text", "")).replace("\\n", "  \\n"))',
-     '    st.markdown(str(r.get("Text", "")))'),
+     UI, '    st.markdown(literal_md(str(r.get("Text", ""))).replace("\\n", "  \\n"))',
+     '    st.markdown(literal_md(str(r.get("Text", ""))))'),
 ]
 
 # ⚠️ El CONTROL es un cambio REAL que no puede poner nada rojo (v514).

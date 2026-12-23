@@ -98,19 +98,21 @@ chk("sin excepción", not a.exception, [e.value for e in a.exception][:1])
 _w = " | ".join(str(x.value) for x in a.warning)
 # ⚠️ v753 · CADUCADO (forma): el ascensor se nombra como lo llama el plano («Lift 1B.2», tracker #36/#40) o «Lift N»,
 # en mayúscula como en el resto de la app (decía «lift 2»). Lo afirmado no cambia: el ascensor, el riel y la cifra.
+# ⚠️ v776 · CADUCADO a propósito (HER-04, decidido por el usuario el 23/12): el número del caso 2 es LA MEDIDA QUE DEBE QUEDAR en el riel de
+# arriba, y en negativo es el PENÚLTIMO el que ya pasa del final. Lo que se afirma (el negativo se dice en los tres sitios) no cambia.
 chk("⚠️ el negativo se dice, con su ascensor y su riel: «Lift 2 RF -520.0 mm»",
-    "falls SHORT by that much: there is nothing to cut off it" in _w and "Lift 2 RF -520.0 mm" in _w, _w[:400])
+    "ALREADY passes the design end by that much: no rail goes on top" in _w and "Lift 2 RF -520.0 mm" in _w, _w[:400])
 _nt = a.session_state["_NOTAS"] if "_NOTAS" in a.session_state else []
-chk("…también en el PDF (su nota)", any("falls short by that much" in n for n in _nt), _nt)
+chk("…también en el PDF (su nota)", any("already passes the design end by that much" in n for n in _nt), _nt)
 _btn(a, "save_rc2").click()
 a.run()
 _reg = a.session_state["_REG"] if "_REG" in a.session_state else []
-chk("…y en lo guardado: «Case 2 (above the FFL) · 2 lifts · CHECK: negative cut on Lift 2 RF»",
-    _reg and _reg[-1].get("resumen") == "Case 2 (above the FFL) · 2 lifts · CHECK: negative cut on Lift 2 RF",
+chk("…y en lo guardado: «Case 2 (above the FFL) · 2 lifts · CHECK: negative length on Lift 2 RF»",
+    _reg and _reg[-1].get("resumen") == "Case 2 (above the FFL) · 2 lifts · CHECK: negative length on Lift 2 RF",
     _reg[-1].get("resumen") if _reg else None)
 a = caso2(285.0)                      # sin negativos: nada
-chk("sin negativos, ni aviso ni marca (el control)", "falls SHORT" not in " | ".join(str(x.value) for x in a.warning)
-    and not any("falls short" in n for n in (a.session_state["_NOTAS"] if "_NOTAS" in a.session_state else [])))
+chk("sin negativos, ni aviso ni marca (el control)", "ALREADY passes" not in " | ".join(str(x.value) for x in a.warning)
+    and not any("already passes" in n for n in (a.session_state["_NOTAS"] if "_NOTAS" in a.session_state else [])))
 
 # ══════════════════════════════════════════════════════════════════════════════
 sec("2. Los ficheros del Survey en la obra (H8/H9), el aviso al sustituir y vaciar")

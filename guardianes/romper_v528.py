@@ -87,16 +87,16 @@ ROTURAS = [
      AU, [('        if (_HB.get(clave) or {}).get("hilo") is not None:', "        if False:")]),
 
     ("⚠️ app.py deja de mirar el veredicto (el desplazado ya no sale nunca)",
-     APPF, [('if heartbeat_resultado(_a.get("usuario", ""), _a.get("token", "")) is False:',
-             "if False:")]),
+     'core/auth.py', [('    if heartbeat_resultado(u, tk) is False:\n',
+             '    if False:\n')]),
 
     ("⚠️ app.py expulsa con «aun no se sabe» (None): fuera todos al entrar",
-     APPF, [('if heartbeat_resultado(_a.get("usuario", ""), _a.get("token", "")) is False:',
-             'if not heartbeat_resultado(_a.get("usuario", ""), _a.get("token", "")):')]),
+     'core/auth.py', [('    if heartbeat_resultado(u, tk) is False:\n',
+             '    if not heartbeat_resultado(u, tk):\n')]),
 
     ("app.py vuelve al heartbeat SINCRONO",
-     APPF, [('    heartbeat_en_fondo(_a.get("usuario", ""), _a.get("token", ""))',
-             '    heartbeat(_a.get("usuario", ""), _a.get("token", ""))')]),
+     'core/auth.py', [('        heartbeat_en_fondo(u, tk)\n    return True\n',
+             '        heartbeat(u, tk)\n    return True\n')]),
 
     # ── «Saving…» ────────────────────────────────────────────────────────────
     ("guardar una etapa sin «Saving…»",

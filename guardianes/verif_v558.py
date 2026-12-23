@@ -106,20 +106,19 @@ chk("se localiza el NS", len(_ns) == 1, len(_ns))
 chk("⚠️ el NS va FUERA del form (si no, la fecha estimada no se mueve)",
     _ns and id(_ns[0]) not in _dentro)
 _di = [n for n in ast.walk(_np) if es_llamada(n, "date_input")]
-chk("dos fechas en el alta (inicio y fin manual)", len(_di) == 2, len(_di))
+chk("una fecha en el alta, la de inicio (v781 · PRA-18: el fin sale siempre del cronograma)", len(_di) == 1, len(_di))
 chk("⚠️ las fechas del alta FUERA del form", all(id(n) not in _dentro for n in _di))
 chk("las fechas del alta en DD/MM/YYYY",
     all(isinstance(kw(n, "format"), ast.Constant) and kw(n, "format").value == "DD/MM/YYYY"
         for n in _di))
 _stop = [n for n in ast.walk(_np) if es_llamada(n, "stop")]
 chk("el alta no usa `st.stop()`", not _stop)
-_sched = [n for n in ast.walk(_np) if isinstance(n, ast.Name) and n.id == "sched"]
-_fuera_if = []
-for n in ast.walk(_np):
-    if isinstance(n, ast.If) and "_es_inst" in ast.unparse(n.test):
-        _fuera_if += [id(x) for x in ast.walk(n.body[0])] if False else [id(x) for b in n.body for x in ast.walk(b)]
-chk("⚠️ `sched` solo se usa en la rama de instalación (Delivery reventaba)",
-    _sched and all(id(x) in _fuera_if for x in _sched), len(_sched))
+# v781 · PRA-18: ya no hay ramas por tipo. `sched` se calcula SIEMPRE antes de usarse, no dentro de un `if` (un Delivery reventaba tras escribir)
+_env = next(n for n in ast.walk(_np) if isinstance(n, ast.If) and ast.unparse(n.test) == "enviar")
+_sched = [k for k, n in enumerate(_env.body) if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "sched"]
+_usa = [k for k, n in enumerate(_env.body) if any(isinstance(x, ast.Name) and x.id == "sched" and isinstance(x.ctx, ast.Load) for x in ast.walk(n))]
+chk("⚠️ `sched` se calcula siempre, y antes de usarlo (un alta reventaba después de escribir)",
+    len(_sched) == 1 and _usa and min(_usa) > _sched[0], (_sched, _usa))
 # ── (c) el mapa ──
 LUI = fuente(os.path.join("core", "location_ui.py"))
 _fol = [n for n in ast.walk(ast.parse(LUI)) if isinstance(n, ast.Call)

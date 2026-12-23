@@ -56,7 +56,7 @@ def _una_directa(ctx) -> None:\n""")]),
     ok, r = TA.crear(""", """    prj = _obra(entrada, ctx)
     ok, r = TA.crear(""")]),
     ("marcar deja de reabrir", T,
-     [("""bool(entrada.get("done", True)), ctx["usuario"])\n""", """True, ctx["usuario"])\n""")]),
+     [('bool(entrada.get("done", True))\n', 'True\n')]),
     ("⚠️ el error del motor se pierde", T,
      [("""    ok, r = TA.crear(str(prj.get("ID", "")), ctx["grupo"], entrada.get("text"), ctx["usuario"])
     if not ok:
@@ -210,14 +210,12 @@ def _una_directa(ctx) -> None:\n""")]),
     ("⚠️ la app no le pasa la lista", "core/chat_ui.py",
      [("""                    acciones     = pendientes(),\n""", "")]),
     ("⚠️ la tarjeta nueva tarda un toque en salir", "core/chat_ui.py",
-     [("""        if len(pendientes()) > _tarjetas_antes:
-            _rerun_panel()               # la tarjeta nueva va debajo de lo que acaba de decir (v707: solo el panel)
-""", "")]),
+     [('        if len(pendientes()) > _tarjetas_antes or _hechos:\n', '        if False:\n')]),
     ("limpiar deja las tarjetas", "core/chat_ui.py",
      [("""            olvidar()\n            _rerun_panel()\n""", """            _rerun_panel()\n""")]),
     # ── El agente ──
     ("⚠️ las acciones no llegan a las herramientas", A,
-     [("""                           "acciones": acciones, "pregunta": user_message})\n""", """                           "acciones": [], "pregunta": user_message})\n""")]),
+     [('"acciones": acciones, "pregunta": user_message, "hechos": hechos})\n', '"acciones": [], "pregunta": user_message, "hechos": hechos})\n')]),
     ("⚠️ no dice que no está hecho", A,
      [("""**Confirm**: hasta entonces NO se ha guardado ni enviado nada, y nunca digas que sí.""", """**Confirm**.""")]),
     ("⚠️ puede inventar en el parte", A,

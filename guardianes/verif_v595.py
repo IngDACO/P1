@@ -98,11 +98,13 @@ at = AppTest.from_string(G, default_timeout=300)
 at.session_state["_PLANO"] = {"hq": 14000, "hgp": 85}
 at.run()
 chk("sin excepción", not at.exception, [e.value for e in at.exception][:1])
-chk("el aviso del plano, FIJO («HQ and HGP come from the project's drawing data.»)",
-    "HQ and HGP come from the project's drawing data." in _caps(at))
+# ⚠️ v776 · CADUCADO a propósito (HER-03 de la auditoría): el rótulo era un texto fijo que no miraba el campo; ahora nombra los que COINCIDEN
+# con el plano. Lo afirmado no cambia: sale con el plano puesto y sigue en la pasada siguiente.
+chk("el aviso del plano, FIJO («From the project's drawing: HQ, HGP.»)",
+    "From the project's drawing: HQ, HGP." in _caps(at))
 at.number_input(key="belt_ns").set_value(2).run()
 chk("…y sigue tras cambiar el nº de ascensores (en producción se iba)",
-    "HQ and HGP come from the project's drawing data." in _caps(at))
+    "From the project's drawing: HQ, HGP." in _caps(at))
 _lab = [w.label for w in at.number_input if str(w.key or "").startswith("belt_hgpr_")]
 chk("las casillas «HGPR · Lift 1» / «HGPR · Lift 2» (decían «HGPR lift 1»)",
     _lab == ["HGPR · Lift 1", "HGPR · Lift 2"], _lab)
@@ -130,7 +132,7 @@ _w = " ".join(str(x.value) for x in at0.warning)
 chk("⚠️ sin plano, sin HQ ni HGP (el HGPR medido) tampoco calcula",
     "Fill in before calculating: HQ, HGP." in _w and "belt_res" not in at0.session_state, _w[:200])
 chk("…y sin plano no dice que vienen del plano",
-    "come from the project's drawing data" not in _caps(at0))
+    "From the project's drawing" not in _caps(at0))
 
 print("\n2. Medidos: el cálculo, la posición y las cifras")
 at.number_input(key="belt_hgpr_1").set_value(70.0).run()
@@ -212,8 +214,10 @@ _tit = [k.value for c in _rg for k in c.keywords if k.arg == "titulo_pdf"]
 from core import glosario as _GL                                   # noqa: E402
 
 
+# ⚠️ v776 · CADUCADO (forma, HER-12): el dibujo se rehace dentro de `tool_pdf` con la obra donde se guarda, y lleva las CLAVES del
+# cálculo (`est2["hsg"]`): son datos; sus rótulos los traduce `belting.py`. Se mira todo lo demás.
 def _sin_siglas(c):
-    c2 = ast.Call(func=c.func, args=c.args, keywords=[k for k in c.keywords if k.arg != "siglas"])
+    c2 = ast.Call(func=c.func, args=c.args, keywords=[k for k in c.keywords if k.arg not in ("siglas", "svgs")])
     return _sueltos(c2)
 
 

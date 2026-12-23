@@ -54,6 +54,13 @@ def leer(rel):
 
 FAKE = r'''
 class HojaFalsa:
+
+    @property
+    def spreadsheet(self):                      # v779 · DAT-09: se borra por tramos, en UNA llamada
+        from libro_falso import LibroFalso
+        return LibroFalso(self)
+    id = 1
+
     def __init__(self, cab):
         self.cab, self.filas, self.escrituras = list(cab), [], 0
     def get_all_records(self, **k):

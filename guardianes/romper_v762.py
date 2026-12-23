@@ -106,7 +106,7 @@ ROTURAS = [
     # ── A11 · Belting ──
     ("Belting caso I: HQ en metros pasa sin aviso", BE, [('        if 0 < medida(hq) < 1000:', '        if False:')]),
     ("⚠️ Belting caso II: una tolerancia mayor que el HGP calcula (mínimo negativo)", BE,
-     [('        if medida(tol) > 0 and medida(hgp2) > 0 and medida(tol) >= medida(hgp2):', '        if False:')]),
+     [('        if BL.tolerancia_mal(hgp2, tol): ', '        if False: ')]),
     ("Belting caso II: el PDF sin el aviso de los ascensores en negativo", BE,
      [('        notas=([d("WARNING: {x}", x=_aviso_neg)] if _aviso_neg else []) + [_formula2, _de_e,',
        '        notas=[_formula2, _de_e,')]),

@@ -349,7 +349,7 @@ chk("el campo acepta foto, y solo él (lo decide `opciones_foto`)", '**opciones_
 chk("⚠️ en el historial queda la marca, nunca la imagen", '_dicho = f"📷 {prompt}" if _fotos else prompt' in _a and '{"role": "user", "content": _dicho}' in _a)
 # Tres apariciones: se lee, decide la marca del historial y va a la llamada. Una más sería guardarla.
 chk("⚠️ la foto solo llega a la llamada", "fotos        = _fotos," in _a and _a.count("_fotos") == 3, _a.count("_fotos"))
-chk("guarda después de responder", _a.index('{"role": "assistant", "content": _response}') < _a.index("memorizar()"))
+chk("guarda después de responder", _a.index('{"role": "assistant", "content": str(_response),') < _a.index("memorizar()"))
 # v644 · La oficina también lo dice (sin la foto): se mira la línea del campo entera
 chk("le dice al campo que se guarda y que puede mandar una foto",
     'st.caption(t("Your conversation is kept for 14 days. You can attach a photo."))' in _a and CM.MAX_DIAS == 14)

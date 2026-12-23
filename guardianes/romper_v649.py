@@ -65,8 +65,8 @@ ROTURAS = [
     ("puntos vacíos", RD, [(""" and str(p.get("texto", "")).strip()]""", """]""")]),
     ("un JSON roto tumba Home", RD, [("""    except Exception as e:\n        logger.warning("resumen_dia._de_la_hoja""", """    except ZeroDivisionError as e:\n        logger.warning("resumen_dia._de_la_hoja""")]),
     ("si la hoja falla, no hay resumen", RD, [("""    except Exception as e:\n        logger.warning("resumen_dia._a_la_hoja""", """    except ZeroDivisionError as e:\n        logger.warning("resumen_dia._a_la_hoja""")]),
-    ("⚠️ el envío vuelve a pagar el suyo", REN, [("""        res, _mot = RD.del_dia(grupo, gente[0][1].get("User", ""), idi)""",
-                                                 """        res, _mot = RD.generar(grupo, gente[0][1].get("User", ""), idi)""")]),
+    ("⚠️ el envío vuelve a pagar el suyo", REN, [('    res, _mot = RD.del_dia(grupo, gente[0][1].get("User", ""), idi)',
+                                                 '    res, _mot = RD.generar(grupo, gente[0][1].get("User", ""), idi)')]),
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", RD,

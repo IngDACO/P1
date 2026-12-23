@@ -46,7 +46,8 @@ def chk(q, cond, det=""):
 
 print("1. ⚠️ Los avisos de parámetros, en el idioma base (motor, EJECUTADO)")
 from core.calculations import validate_inputs                    # noqa: E402
-_v = validate_inputs({"BKS": 0, "TKSW": 1, "TS": 1, "TK": 1, "SF1": 1, "SF2": 1, "RAIL": 1,
+# v775 · al día (SUR-01): BS, BT y SG también se exigen; aquí van puestos (los tres avisos son los de siempre)
+_v = validate_inputs({"BKS": 0, "TKSW": 1, "TS": 1, "TK": 1, "SF1": 1, "SF2": 1, "RAIL": 1, "BS": 1, "BT": 1, "SG": 1,
                       "BSR": 0, "FS": 50, "TSW": 100})
 chk("tres avisos, ninguno en español (salía «BKS debe ser > 0 (actual: 0.0)»)",
     len(_v) == 3 and not any(ES.search(x) for x in _v) and _v[0] == "BKS must be greater than 0 (now 0).", _v)
@@ -124,8 +125,9 @@ chk("sin datos: sin excepción", not at.exception, [e.value for e in at.exceptio
 _ex = [str(e.label) for e in list(at.expander) + list(at.status)]
 # ⚠️ v685 · CADUCADO A PROPÓSITO (visto cerrando el ciclo 4): sin datos, la matriz también está sin medir y eso es un
 # aviso más (8 de los parámetros + 1 de la matriz), y el título dice «before calculating», no «in the parameters».
-chk("⚠️ «9 warnings before calculating», con su plural (decía «8 warning(s)»)",
-    any("9 warnings before calculating" in x for x in _ex), [x for x in _ex if "warning" in x])
+# ⚠️ v775 · CADUCADO (SUR-01 de la auditoría): BT, BS, TSW, FS y SG también son obligatorias (13 + la matriz).
+chk("⚠️ «14 warnings before calculating», con su plural (decía «8 warning(s)»)",
+    any("14 warnings before calculating" in x for x in _ex), [x for x in _ex if "warning" in x])
 chk("v685 · …y uno de ellos es la matriz sin medir (la del Survey nuevo: 2 niveles a 0)",
     "2 levels have no measurements yet (1–2)" in _txt(at), "")
 chk("…y los avisos de dentro, en inglés",

@@ -88,7 +88,8 @@ chk("…con el muro: piso 4, no se corta, esquivado (13.0 mm de empuje extra: la
 chk("…los cortes de apertura SIN el muro (11 pisos, ninguno a la derecha del 4)",
     len(s.get("opening_cuts") or []) == 11 and not any(c["floor"] == 4 and c.get("cut_right_side_of_opening_mm")
                                                         for c in s.get("opening_cuts") or []), s.get("opening_cuts"))
-chk("…y la plomada: di + DBP + dd = BSR 1840.0", (s.get("plumb_lines") or {}).get("check") == "di + DBP + dd = BSR 1840.0"
+# v776 · CADUCADO (forma, HER-13): las cotas con los decimales que tengan («1840», y «1985.25» entero), como en las herramientas
+chk("…y la plomada: di + DBP + dd = BSR 1840", (s.get("plumb_lines") or {}).get("check") == "di + DBP + dd = BSR 1840"
     and s["plumb_lines"]["between_plumbs_dbp_mm"] == 1662.0, s.get("plumb_lines"))
 chk("…con la fecha en que se guardó (16/11/2026)", s.get("saved_on") == "16/11/2026", s.get("saved_on"))
 h = out.get("site_tools") or {}
@@ -102,7 +103,9 @@ chk("Buffers, Belting y la Plomada, con sus valores", (h.get("Buffer cutting") o
 chk("el Survey no sale como herramienta (va arriba, recalculado)", "Lift survey" not in h, list(h))
 chk("cómo leerlo: el muro no se corta, y qué es un negativo en cada herramienta",
     # v752 · CADUCADO por D4: el hidráulico también dice «NEVER cut»; se busca la frase DEL MURO
-    "a limiting wall is NEVER cut" in out.get("how_to_read", "") and "falls short" in out.get("how_to_read", "")
+    "a limiting wall is NEVER cut" in out.get("how_to_read", "") 
+    # v776 · CADUCADO (HER-04, decidido): en Rails caso 2 el número es el largo que debe quedar
+    and "NEVER what to take off" in out.get("how_to_read", "") and "already passes the design" in out.get("how_to_read", "")
     # v752 · CADUCADO por #46: un negativo ya no es «HKPR is greater» sino «already below the drawing's value»
     and "already below the drawing's value" in out.get("how_to_read", ""), out.get("how_to_read"))
 chk("⚠️ el campo no la puede pedir aunque la nombre el modelo", _err_c and "Unknown tool" in _txt_c, _txt_c[:120])

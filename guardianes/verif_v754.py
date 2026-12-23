@@ -60,6 +60,7 @@ from core import plan_data as PD                                              # 
 
 _P17 = {k: 100.0 for k in ("TKSW", "BKS", "TKA", "TKS", "TSW", "BGS", "BKF1", "BKF2", "BS", "BT", "BK", "TK", "TS",
                            "SF1", "SF2", "SG", "TG")}
+_P17["BS"] = 332.0      # v775 · CADUCADO (SUR-02): con el riel (16) el ancho tiene que cuadrar, SF1 + BKS + 2·RAIL + SF2, o se avisa
 _FALTA = "RAIL (code T98-7/Z is not in the rail catalogue)"
 PLANO17 = {"params": dict(_P17), "n_params": 17, "n_total": 17, "ns": 10, "rail": "T98-7/Z", "rail_altura": None,
            "modelo": "ES1_R2", "hq": 14045.0, "hgp": 85.0, "hkp": 150.0, "lfkk": 1250.0, "lfgk": 1180.0,

@@ -79,7 +79,7 @@ from core import survey_ui as SU
 SU.init_state()
 SU.render_survey_tab(st.session_state["auth"]["rol"], "cliente1")
 '''
-COMPLETO = {"params": {"BKS": 1600.0, "TKSW": 900.0, "SF1": 150.0, "SF2": 150.0, "BS": 1800.0, "SG": 300.0,
+COMPLETO = {"params": {"BKS": 1600.0, "TKSW": 900.0, "SF1": 150.0, "SF2": 150.0, "BS": 2024.0, "SG": 300.0,
                        "TG": 100.0},
             "ns": 8, "rail": "T75-3/B", "rail_altura": 62.0, "hq": 14045, "hgp": 85, "hkp": 210,
             "lfkk": 1200, "lfgk": 1000, "hsg": 900, "hss2": 300, "hp": 150, "faltan": [], "n_params": 7,
@@ -172,7 +172,7 @@ try:
     chk("…y bajo «Stops (NS)»: «From the project»", ":material/folder: From the project" in textos(at), textos(at)[:300])
     at.number_input(key="ns").set_value(5).run()
     chk("…tecleado otro (5): se queda y ya no dice de dónde salió", at.session_state["ns"] == 5
-        and "From the project" not in textos(at) and "From the drawing" not in textos(at))
+        and ":material/folder: From the project" not in textos(at) and "From the drawing" not in textos(at))
 
     at = AppTest.from_string(GS, default_timeout=180)
     at.session_state["_PLANO"] = COMPLETO

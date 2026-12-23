@@ -231,7 +231,7 @@ SP.de_parte = lambda pid, lid, *a: []
 TA.pendientes = lambda pid: list(ss["_tareas"])
 TA.crear = _crear
 MEM.aprender = lambda obs, grupo, autor, lid: (ss["_aprendido"].append((autor, lid)) or (True, 1))
-MEM.para_el_agente = lambda: ""
+MEM.para_el_agente = lambda g: ""
 MEM.lecciones = lambda grupo=None: []
 MEM.olvidadas = lambda grupo=None: []
 auth.list_users = lambda g=None: [{"User": "campo000", "Name": "Field Test"}, {"User": "Admin2", "Name": "Bobo"},
@@ -351,7 +351,7 @@ _ri = leer("core/operaciones_ui.py")
 _ri = _ri[_ri.index("def indicadores("):_ri.index("def _resumen(")]
 chk("⚠️ Home: el décimo indicador, que lleva a esas obras",
     '{"slug": "partes", "icono": ":material/rate_review:", "etq": t("Logs to review")' in _ri
-    and '"partes": d.get("partes_por_revisar", [])}.get(slug)' in _ri)
+    and '"partes": d.get("partes_por_revisar", []),' in _ri and "}.get(slug)" in _ri)
 from core import admin_digest as _AD2, alerts as _AL, ausencias as _AU, correcciones as _CO, falsecar as _FC, projects as _P   # noqa: E402
 _AU.pendientes = lambda g: []
 _AU.excesos_por_decidir = lambda g: []
@@ -404,7 +404,7 @@ DL.marcar_revisado = lambda lid, quien, propuestas="", oficina="": (ESC.append((
 DLU._plan_de = lambda pid: PLAN
 DLU._apuntar = lambda lecturas, fallos: _leidas.append(dict(lecturas))
 DLU._lectura = lambda r, plan: LECT.get(str(r.get("Text")), {})
-DLU._memoria = lambda: ""
+DLU._memoria = lambda g: ""
 DLU._aprender = lambda reg, por, g, u, lid: ESC.append(("aprende", lid, u))
 DLU._version_app = lambda: "v646"
 AG.clave_api = lambda: "sk-test"

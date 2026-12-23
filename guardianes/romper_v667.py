@@ -46,8 +46,8 @@ ROTURAS = [
        '        st.toast(t("Changes saved.") + (" " + t(":material/send: {n} of the crew notified: {l}.",')]),
     ("los avisos del tablero se vuelven a perder al guardar", PU,
      # v670 · re-anclada (`_guardar_datos_obra`)
-     [('_autoagenda(grupo, pid, [] if cierre else nuevos, _quitados, ctx["f_ini"], ctx["f_fin"], al_flash=True)',
-       '_autoagenda(grupo, pid, [] if cierre else nuevos, _quitados, ctx["f_ini"], ctx["f_fin"])')]),
+     [('ctx["f_ini"], ctx["f_fin"], al_flash=True)',
+       'ctx["f_ini"], ctx["f_fin"])')]),
     # ── H41 ──
     ("el buscador enseña activos y facturas también al campo", H,
      [('    if _rol() == "administrator":\n        try:\n            from core import inventory as INV',

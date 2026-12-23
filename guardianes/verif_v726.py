@@ -192,7 +192,8 @@ P.list_projects = _lp
 P.get_project = lambda pid: dict(FILAS.get(str(pid), {}))
 P.create_project = _cp
 P.update_project = _up
-R.anadir_trabajo = lambda *a, **k: TABLERO.append(a) or {"anadidas": 1}
+QUITA = []
+R.anadir_trabajo = lambda *a, **k: QUITA.append(k.get("quitar_desde")) or TABLERO.append(a) or {"anadidas": 1}
 R.limpiar_proyecto = lambda *a, **k: LIMPIO.append((a, k))
 
 chk("validar: un tipo de OTRA empresa no vale", J.valida("G", "JT-0009", "x") == J.t("Choose the type of job."))
@@ -238,7 +239,9 @@ chk("crear dentro de una obra de otra empresa: NO", not ok)
 ok, _m = J.programar(j2, "ofi", "2026-12-07", "2026-12-08", "07:00", "15:00", ["carl"])
 chk("programar uno «To schedule» con día y cuadrilla → «Scheduled»", ok and J.estado(FILAS[j2]) == J.PROGRAMADO)
 chk("…quita lo suyo del tablero desde HOY y lo vuelve a poner con lo nuevo",
-    LIMPIO and LIMPIO[-1][0][:2] == ("G", j2) and LIMPIO[-1][1].get("desde") == HOY
+    # ⚠️ v777 · al día (PLA-08): quitar y poner van en la MISMA escritura (`quitar_desde`); eran dos y, si fallaba la segunda, el
+    # trabajo desaparecía del tablero
+    not LIMPIO and QUITA[-1] == HOY
     and TABLERO[-1] == ("G", j2, ["carl"], "2026-12-07", "2026-12-08", "07:00", "15:00"), (LIMPIO[-1:], TABLERO[-1:]))
 ok, _m = J.programar(j2, "ofi", "", "", "", "", [])
 chk("…y sin día ni nadie, vuelve a «To schedule»", ok and J.estado(FILAS[j2]) == J.POR_PROGRAMAR)

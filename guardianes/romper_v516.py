@@ -87,12 +87,12 @@ ROTURAS = [
 
     ("borrar la obra deja los partes HUERFANOS (el fallo de v514)",
      "core/projects.py",
-     "        from core import daily_log as _DL\n        _DL.borrar_de_obra(pid)",
-     "        pass"),
+     '("Daily logs", _DL.borrar_de_obra), ',
+     ''),
 
     ("borrar de una obra va de ARRIBA ABAJO y se lleva filas de otra",
-     "core/daily_log.py", "for fila in sorted(filas, reverse=True):",
-     "for fila in sorted(filas):"),
+     'core/hojas.py', 'for a, b in reversed(tramos)]})',
+     'for a, b in tramos]})'),
 
     ("la lista se ordena por el DIA reportado, no por cuando se escribio",
      "core/daily_log.py",

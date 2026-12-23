@@ -31,7 +31,7 @@ ROTURAS = [
        '                             "HKPR (mm)": [0.0] * n})\n')]),
     ("el aviso del plano vuelve a ser de UNA pasada (o desaparece)", BU,
 # v752 · CADUCADO por D2/D4/#47 del tracker (re-anclada a la forma nueva; la misma rotura)
-     [('        if _plano.get("hgp" if _cw else "hkp"):\n', "        if False:\n")]),
+     [('        plan_ui.procedencia(_plano, {"hgp": "bc_hgp"} if _cw else {"hkp": "bc_hkp"}, _prj, "bc", "bc_pdf_name")', '        pass')]),
     ("«To check» deja de llevar a la tabla", BU,
      [('           ("rev", t("To check"), str(_n_warn), "cpx_bc_tabla")]\n',
        '           ("rev", t("To check"), str(_n_warn), "cpx_bc_nada")]\n')]),

@@ -70,7 +70,7 @@ ROTURAS = [
     ("⚠️ el expediente de entrega manda también las revisiones viejas", HP,
      [("        docs = P.documentos_vigentes(pid) or []", "        docs = P.list_documents(pid) or []")]),
     ("la entrega busca lo que acredita en todas las revisiones", HU,
-     [("        for d in (P.documentos_vigentes(pid) or []):", "        for d in (P.list_documents(pid) or []):")]),
+     [('        _vig = P.documentos_vigentes(pid) or [] ', '        _vig = P.list_documents(pid) or [] ')]),
     # ── la pantalla ──
     ("⚠️ el campo ve un documento si ALGUNA revisión es de lo suyo (no la vigente)", PU,
      [('              if ver_tipos is None or str(g["actual"].get("Type", "")) in ver_tipos]',

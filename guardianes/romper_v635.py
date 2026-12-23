@@ -85,7 +85,7 @@ ROTURAS = [
     ("⚠️ borrar la obra deja los comentarios", M,
      [("    _borrar_comentarios_de_obra(pid)\n    return n\n", "    return n\n")]),
     ("⚠️ borrar se lleva los de otras obras", M,
-     [("""        filas = [i + 2 for i, c in enumerate(_frescos(wc)) if str(c.get("ProjectID", "")) == str(pid)]\n""", """        filas = [i + 2 for i, c in enumerate(_frescos(wc))]\n""")]),
+     [('    n = hojas.borrar_de(wc, "ProjectID", pid)  ', '    n = hojas.borrar_filas(wc, range(2, 2 + len(_frescos(wc))))  ')]),
     ("⚠️ borrar una obra sin comentarios crea la hoja", M,
      [("""        if not any(str(c.get("ProjectID", "")) == str(pid) for c in _registros_com()):
             return 0

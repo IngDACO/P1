@@ -39,7 +39,7 @@ ROTURAS = [
      [('        _ir("proyectos", "📊 Proyectos", _cart_pending={"filtro": "🔴 Retraso"})\n',
        '        _ir("proyectos", "📊 Proyectos")\n')]),
     ("v558 · «Overdue» abre la cartera sin ESAS obras", HO,
-     [('_cart_pending={"solo": {"motivo": etq, "ids": [str(x.get("id", "")) for x in _lst]}})',
+     [('_cart_pending={"solo": {"motivo": etq, "ids": list(dict.fromkeys(str(x.get("id", "")) for x in _lst))}})',
        '_cart_pending={"solo": {"motivo": etq, "ids": []}})')]),
     ("v561 · la credencial del resumen, con el login (sin el nombre)", HO,
      [("for c, _n in zip(_c, PU._nombres_de([c[\"usuario\"] for c in _c], grupo)))",

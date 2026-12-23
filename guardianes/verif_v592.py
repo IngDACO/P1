@@ -95,14 +95,16 @@ at.session_state["_PLANO"] = {"params": {"BKS": 1772}, "faltan": []}
 at.run()
 chk("sin excepción", not at.exception, [e.value for e in at.exception][:1])
 _cap = " | ".join(str(c.value) for c in at.caption)
+# ⚠️ v776 · CADUCADO a propósito (HER-03 de la auditoría): el rótulo era un texto fijo que no miraba el campo; ahora nombra los que COINCIDEN
+# con el plano. Lo afirmado no cambia: sale con el plano puesto y sigue en la pasada siguiente.
 chk("⚠️ el aviso del plano de la obra, FIJO (salía «8 value(s)…» una pasada)",
-    "The drawing fields come from the project's drawing data" in _cap and "value(s)" not in _cap)
+    "From the project's drawing: BKS" in _cap and "value(s)" not in _cap)
 next(b for b in at.button if b.key == "plb_calc").click()
 at.run()
 chk("calcula sin excepción", not at.exception, [e.value for e in at.exception][:1])
 at.run()
 chk("…y el aviso del plano sigue en la pasada siguiente",
-    "The drawing fields come from the project's drawing data" in " | ".join(str(c.value) for c in at.caption))
+    "From the project's drawing: BKS" in " | ".join(str(c.value) for c in at.caption))
 _k = sorted(b.key for b in at.button if str(b.key or "").startswith("cpxkpi_plb_"))
 chk("⚠️ las cinco cifras de la plantilla son BOTONES (eran HTML)",
     _k == ["cpxkpi_plb_d1", "cpxkpi_plb_d2", "cpxkpi_plb_dbp", "cpxkpi_plb_dbpw", "cpxkpi_plb_rw"], _k)

@@ -45,7 +45,7 @@ ROTURAS = [
     ("⚠️ «Previous/Next» se apilan otra vez", U,
      [("        st.markdown(_CSS_NAV, unsafe_allow_html=True)\n", "")]),
     ("⚠️ el zoom desaparece", U,
-     [("    if _bytes and _es_imagen(it):\n        _foto(lid, _bytes)\n", """    if _bytes and _es_imagen(it):\n        st.image(_bytes, width="stretch")\n""")]),
+     [('            _foto(lid, _bytes)\n        except', '            st.image(_bytes, width="stretch")\n        except')]),
     ("⚠️ 2× no amplía", U,
      [("""unsafe_allow_html=True)\n    with st.container(key="lib_foto"):\n""", """unsafe_allow_html=True) if False else None\n    with st.container(key="lib_foto"):\n""")]),
     ("⚠️ el zoom no llega al 300 %", U,

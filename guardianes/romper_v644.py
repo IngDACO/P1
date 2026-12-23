@@ -146,7 +146,7 @@ ROTURAS = [
      [("""    _campo = [u for u in auth.list_users(g) if str(u.get("Role", "")).lower() == "field"]\n""",
        """    _campo = list(auth.list_users(g))\n""")]),
     ("⚠️ get_team sin el personal de campo", T,
-     [(""""field_staff": sorted(auth.etiqueta_usuarios(_campo).values(), key=str.lower)[:MAX_LISTA * 2],""", """""")]),
+     [('            **_lista("field_staff", sorted(auth.etiqueta_usuarios(_campo).values(), key=str.lower), tope=MAX_LISTA * 2),\n', '')]),
     ("asignar sin decir que se llame con sus palabras", T,
      [("""with the person as they said it""", """with the exact name""")]),
     # ── El tablero, desde hoy (v644) ──

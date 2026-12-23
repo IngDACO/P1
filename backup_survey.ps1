@@ -10,7 +10,10 @@ param(
     [switch]$SinTanda
 )
 
-$rclone  = "C:\Users\diego\AppData\Local\Microsoft\WinGet\Packages\Rclone.Rclone_Microsoft.Winget.Source_8wekyb3d8bbwe\rclone-v1.74.1-windows-amd64\rclone.exe"
+# v780 · WHA-16: la carpeta de rclone lleva su VERSION: tras un `winget upgrade` la ruta escrita a mano no existia, PowerShell daba un
+# error que no paraba nada y `$LASTEXITCODE` seguia siendo el 0 del programa anterior: "Drive OK" sin haber copiado.
+$rclone = Get-ChildItem "C:\Users\diego\AppData\Local\Microsoft\WinGet\Packages\Rclone.Rclone_*\rclone-*\rclone.exe" -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
 # ⚠️ El repo sale de DONDE ESTA ESTE FICHERO, no de una ruta escrita a mano: el script
 # vive dentro de P1 desde el 20/09/2026 (antes estaba suelto en el home, sin historial,
 # y un arreglo suyo no dejaba rastro en ningun sitio). Asi no puede apuntar a otro arbol.
@@ -59,34 +62,39 @@ if ($changes) {
         exit 1
     }
 
-    git push origin main
-    if ($LASTEXITCODE -ne 0) { Write-Host "Error en git push" -ForegroundColor Red; exit 1 }
-
-    # Y se comprueba que el commit ESTA en el remoto. Un push sin nada que subir
-    # tambien devuelve 0, asi que el codigo de salida del push por si solo no
-    # distingue "subido" de "no habia nada" — que es como v504 dijo OK sin subir nada.
-    $local = (git rev-parse HEAD).Trim()
-    $remoto = (git rev-parse "@{u}").Trim()
-    if ($local -ne $remoto) {
-        Write-Host "  El commit $($local.Substring(0,7)) NO esta en el remoto" -ForegroundColor Red
-        exit 1
-    }
-    Write-Host "  GitHub OK ($($local.Substring(0,7))) -- Streamlit redeploy iniciado" -ForegroundColor Green
 } else {
     Write-Host "  Sin cambios que commitear" -ForegroundColor Yellow
 }
 
+# v780 · WHA-16: se empuja SIEMPRE que HEAD no este en el remoto, no solo tras un commit. Con el push de antes caido, el segundo intento no
+# encontraba nada que commitear, decia "Todo listo!" y el commit seguia sin subir: no se habia desplegado nada.
+# Y se comprueba que el commit ESTA en el remoto: un push sin nada que subir tambien devuelve 0, asi que su codigo de salida por si solo
+# no distingue "subido" de "no habia nada" — que es como v504 dijo OK sin subir nada.
+$local = (git rev-parse HEAD).Trim()
+if ($local -ne (git rev-parse "@{u}").Trim()) {
+    git push origin main
+    if ($LASTEXITCODE -ne 0) { Write-Host "Error en git push: NO se ha desplegado nada. Repite el mismo comando." -ForegroundColor Red; exit 1 }
+}
+if ($local -ne (git rev-parse "@{u}").Trim()) {
+    Write-Host "  El commit $($local.Substring(0,7)) NO esta en el remoto" -ForegroundColor Red
+    exit 1
+}
+Write-Host "  GitHub OK ($($local.Substring(0,7))) -- Streamlit redeploy iniciado" -ForegroundColor Green
+
 # 2. Crear ZIP
 Write-Host ""
 Write-Host "[ 2/3 ] Creando ZIP..." -ForegroundColor Cyan
-$pyFiles = Get-ChildItem -Path $src -Recurse -Filter "*.py" | Select-Object -ExpandProperty FullName
-Compress-Archive -Path $pyFiles -DestinationPath $zipPath -Force
+# v780 · WHA-16: con `Compress-Archive` los ficheros quedaban sueltos, sin carpetas (dos `__init__.py` con el mismo nombre) y sin
+# requirements, config ni static: no se podia restaurar. `git archive` guarda el arbol del commit, tal como se desplego.
+git archive --format=zip -o $zipPath HEAD survey_app
+if ($LASTEXITCODE -ne 0) { Write-Host "Error creando el ZIP (el despliegue SI esta hecho)" -ForegroundColor Red; exit 1 }
 $size = [math]::Round((Get-Item $zipPath).Length / 1KB, 1)
 Write-Host "  $zipName ($size KB)" -ForegroundColor Green
 
 # 3. Subir a Drive
 Write-Host ""
 Write-Host "[ 3/3 ] Subiendo a Google Drive..." -ForegroundColor Cyan
+if (-not $rclone) { Write-Host "No encuentro rclone: el ZIP NO ha ido a Drive (el despliegue SI esta hecho)" -ForegroundColor Red; exit 1 }
 & $rclone mkdir --drive-root-folder-id $driveRoot "gdrive:$subFolder"
 & $rclone copy $zipPath --drive-root-folder-id $driveRoot "gdrive:$subFolder"
 if ($LASTEXITCODE -ne 0) { Write-Host "Error subiendo a Drive" -ForegroundColor Red; exit 1 }
@@ -96,6 +104,11 @@ Write-Host "  Drive OK -- $subFolder" -ForegroundColor Green
 # «COPEX copia» corre `copia_copex.ps1` oculta y deja su registro en C:\CopeX\copias. No espera: tarda minutos.
 $t = Get-ScheduledTask -TaskPath "\COPEX\" -TaskName "COPEX copia" -ErrorAction SilentlyContinue
 if ($t) { Start-ScheduledTask -TaskPath "\COPEX\" -TaskName "COPEX copia"; Write-Host "  Copia COPEX lanzada (C:\CopeX\copias)" -ForegroundColor Green }
+# v780 · WHA-16: si la copia de cada noche falla, solo quedaba en un registro que nadie abre. La ultima BUENA, a la vista en cada despliegue
+$buena = Get-Item "C:\CopeX\copias\ultima_buena.txt" -ErrorAction SilentlyContinue
+if (-not $buena) { Write-Host "  AVISO: no consta ninguna copia completa todavia (C:\CopeX\copias)" -ForegroundColor Yellow }
+elseif ($buena.LastWriteTime -lt (Get-Date).AddDays(-3)) { Write-Host "  AVISO: la ultima copia COMPLETA es del $($buena.LastWriteTime.ToString('dd/MM/yyyy HH:mm')): mira C:\CopeX\copias" -ForegroundColor Red }
+else { Write-Host "  Ultima copia completa: $($buena.LastWriteTime.ToString('dd/MM/yyyy HH:mm'))" -ForegroundColor Green }
 
 # Resumen
 Write-Host ""

@@ -49,7 +49,7 @@ ROTURAS = [
        "            elif a in LOGISTICAS:\n                prop.append(a)\n"
        "            elif a in CONTRAPARTIDA:\n                prop.extend(CONTRAPARTIDA[a])\n")]),
     ("«got delayed» / «pushed back» vuelven a acreditarse", VO,
-     [('    r"|delayed|pushed\\s+back|postponed)\\b", re.I)', '    r")\\b", re.I)')]),
+     [('    r"|delayed|pushed\\s+back|postponed|cancell?ed)\\b"\n', '    r"|cancell?ed)\\b"\n')]),
     ("«Set tools up» deja de proponer Set Up", VO,
      [('    "set up tools": [("install", 1), ("ripout", 0)],\n', "")]),
     ("entra «started rip out» (casaría con «started ripping out»)", VO,

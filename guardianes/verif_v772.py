@@ -211,7 +211,7 @@ soy("ana", "field")
 _ok, _lid = DL.crear(pid, "empA", "Installed the landing door panels on levels 5 and 6", "ana")
 _seg = [{"orden": 7, "actividad": _PUE, "termino": "landing door panels", "pruebas": ["Installed the landing door panels on levels 5 and 6"]}]
 CT._seguras, CT._queda_algo = (lambda *a: list(_seg)), (lambda *a: False)
-DLU._lectura, DLU._apuntar, DLU._memoria, DLU._aprender = (lambda r, plan: {"modelo": "m", "prompt": 1}), (lambda *a: None), (lambda: ""), (lambda *a: None)
+DLU._lectura, DLU._apuntar, DLU._memoria, DLU._aprender = (lambda r, plan: {"modelo": "m", "prompt": 1}), (lambda *a: None), (lambda g: ""), (lambda *a: None)
 AG.clave_api, AG.disponible, AG.leer = (lambda: "k"), (lambda k: True), (lambda *a, **k: ({"modelo": "m"}, ""))
 _ctx = {"usuario": "ana", "grupo": "empA", "nombre": "Ana", "rol": "field", "acciones": []}
 _dice = CT._ofrecer_credito(_lid, P.get_project(pid), "Installed the landing door panels on levels 5 and 6", None, _ctx)

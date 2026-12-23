@@ -79,11 +79,13 @@ at.session_state["_PLANO"] = {"lfkk": 1150, "lfgk": 980}
 at.run()
 chk("sin excepción", not at.exception, [e.value for e in at.exception][:1])
 _c = " | ".join(str(c.value) for c in at.caption)
+# ⚠️ v776 · CADUCADO a propósito (HER-03 de la auditoría): el rótulo era un texto fijo que no miraba el campo; ahora nombra los que COINCIDEN
+# con el plano. Lo afirmado no cambia: sale con el plano puesto y sigue en la pasada siguiente.
 chk("el aviso del plano, FIJO (salía «taken from the project drawing» una pasada)",
-    "LFKK and LFGK come from the project's drawing data." in _c)
+    "From the project's drawing: LFKK, LFGK." in _c)
 at.number_input(key="rc_n").set_value(2).run()
 chk("…y sigue tras tocar otro campo",
-    "LFKK and LFGK come from the project's drawing data." in " | ".join(str(c.value) for c in at.caption))
+    "From the project's drawing: LFKK, LFGK." in " | ".join(str(c.value) for c in at.caption))
 _btn(at, "rc_calc1").click()
 at.run()
 _w = " ".join(str(x.value) for x in at.warning)

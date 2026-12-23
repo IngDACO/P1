@@ -82,7 +82,7 @@ ROTURAS = [
      [('               if str(p.get("ID", "")).strip() and str(p.get("Status", "")) not in _CERRADAS]\n',
        '               if str(p.get("ID", "")).strip()]\n')]),
     ("…o deja elegir una devolución pasada", IU,
-     [('    _kw = {"min_value": clock.today()} if desde_hoy else {}\n', "    _kw = {}\n")]),
+     [('"min_value": clock.today() if desde_hoy else min(', '"min_value": min(')]),
     ("…o el responsable por su usuario", IU,
      [('format_func=lambda u: u if u == "—" else _nom.get(u, u))', "format_func=str)")]),
     ("⚠️ el traslado a una obra vuelve a texto libre", IU,

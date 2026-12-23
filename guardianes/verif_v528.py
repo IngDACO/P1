@@ -486,19 +486,23 @@ sec("9. app.py: el veredicto en CADA pasada, el heartbeat cada 50 s")
 _app = _fuente("app.py")
 _tapp = ast.parse(_app)
 _ifs = [n for n in _tapp.body if isinstance(n, ast.If)]
-_veredicto = [n for n in _ifs if "heartbeat_resultado" in ast.unparse(n.test)]
-_throttle = [n for n in _ifs if "_hb_last" in ast.unparse(n.test)]
+# v778 · IAS-03: la regla (el veredicto y el throttle) se mudó a `auth.sesion_viva`, que usa también el panel del asistente
+_fsv = next(n for n in ast.parse(_fuente("core/auth.py")).body if isinstance(n, ast.FunctionDef) and n.name == "sesion_viva")
+_ifv = [n for n in _fsv.body if isinstance(n, ast.If)]
+_veredicto = [n for n in _ifv if "heartbeat_resultado" in ast.unparse(n.test)]
+_throttle = [n for n in _ifv if "_hb_last" in ast.unparse(n)]
+_sale = [n for n in _ifs if "sesion_viva(entrada=True)" in ast.unparse(n.test)]
 chk("⚠️ el veredicto se mira a nivel de módulo, FUERA del throttle (en cada pasada)",
-    len(_veredicto) == 1 and len(_throttle) == 1
-    and "heartbeat_resultado" not in ast.unparse(_throttle[0]), (len(_veredicto), len(_throttle)))
+    len(_sale) == 1 and len(_veredicto) == 1 and len(_throttle) == 1
+    and "heartbeat_resultado" not in ast.unparse(_throttle[0]), (len(_sale), len(_veredicto), len(_throttle)))
 chk("...y va ANTES del throttle",
     _veredicto and _throttle and _veredicto[0].lineno < _throttle[0].lineno)
 _v = ast.unparse(_veredicto[0]) if _veredicto else ""
 chk("...expulsa solo con un False explícito (None = aún no se sabe)", " is False" in _v, _v)
 chk("...y expulsa de verdad: quita la sesión y corta la pasada",
-    "session_state.pop('auth'" in _v and "st.stop()" in _v, _v)
+    _sale and "session_state.pop('auth'" in ast.unparse(_sale[0]) and "st.stop()" in ast.unparse(_sale[0]) and "return False" in _v, _v)
 _t = ast.unparse(_throttle[0]) if _throttle else ""
-chk("el throttle de 50 s LANZA el de fondo", "heartbeat_en_fondo(" in _t and "> 50" in _t, _t)
+chk("el throttle de 50 s LANZA el de fondo", "heartbeat_en_fondo(" in _t and "> HB_CADA_S" in _t and "HB_CADA_S = 50" in _fuente("core/auth.py"), _t)
 chk("⚠️ y en app.py no queda ningún heartbeat SÍNCRONO",
     not any(isinstance(n, ast.Call) and getattr(n.func, "id", "") == "heartbeat"
             for n in ast.walk(_tapp)))

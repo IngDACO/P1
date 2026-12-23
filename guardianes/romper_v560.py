@@ -96,8 +96,8 @@ ROTURAS = [
        "        \".st-key-cpxtop [data-testid='stColumn']:nth-child(4){flex:0 0 64px !important;\"\n"
        "        \"min-width:64px !important;}\"\n", "")]),
     ("⚠️ «Refresh» vuelve a solo borrar la lectura", PU,
-     [("            RD.del_dia(grupo, _u, _id, rehacer=True)\n",
-       "            RD._almacen()[\"datos\"].pop(RD._clave(grupo, _id), None)\n")]),
+     [('            _nuevo, _mot = RD.del_dia(grupo, _u, _id, rehacer=True)\n',
+       '            _nuevo, _mot = RD._almacen()["datos"].pop(RD._clave(grupo, _id), True), ""\n')]),
     ("«Refresh» redacta con los datos de antes (caché)", PU,
      [("                admin_digest.group_digest.clear()     # los hechos, de ahora\n",
        "                pass\n")]),

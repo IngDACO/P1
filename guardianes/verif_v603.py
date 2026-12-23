@@ -49,11 +49,7 @@ print("1. Los enlaces: el texto TAL CUAL (markdown y HTML)")
 from core import maps                                            # noqa: E402
 chk("`literal_md` escapa lo que el markdown interpreta («*», «_», «[», «<», «$»…)",
     maps.literal_md("a*b_c[d]<e>$f") == r"a\*b\_c\[d\]\<e\>\$f", maps.literal_md("a*b_c[d]<e>$f"))
-_em = maps.enlace_md("zz_prueba+obra*1@ex-ample.com.au", "mailto:zz_prueba+obra*1@ex-ample.com.au")
-chk("`enlace_md`: la etiqueta escapada y la URL entera (el email difícil que el autoenlace partía)",
-    _em == r"[zz\_prueba\+obra\*1@ex\-ample.com.au](mailto:zz_prueba+obra*1@ex-ample.com.au)", _em)
-chk("…y lo que cortaría el enlace, codificado («)», espacio)",
-    maps.enlace_md("x", "mailto:a)b c@d.co") == "[x](mailto:a%29b%20c@d.co)", maps.enlace_md("x", "mailto:a)b c@d.co"))
+# (v781 · `enlace_md` se quitó: no la llamaba ninguna pantalla)
 _md = maps.maps_link_md("12 Smith St *gate 2*")
 chk("⚠️ `maps_link_md`: «*gate 2*» ya no sale en cursiva (se escapa la dirección)",
     _md.startswith(r"[12 Smith St \*gate 2\*](https://www.google.com/maps/search/"), _md)
@@ -128,13 +124,13 @@ _r = notify.notify_assignment("campo000", {"Name": "Smith & Sons <Rear>", "Clien
 _tg = next((x[2] for x in _env if x[0] == "tg"), "")
 _ml = next((x[2] for x in _env if x[0] == "email"), "")
 chk("⚠️ la asignación: el nombre, el cliente y la dirección ESCAPADOS (Telegram rechaza «<»/«&» sueltos)",
-    "<b>Smith &amp; Sons &lt;Rear&gt;</b>" in _tg and "A &amp; B" in _tg and ">Shop 3 &lt;Ground&gt; &amp; 4</a>" in _tg, _tg)
+    "<b>Smith &amp; Sons ‹Rear›</b>" in _tg and "A &amp; B" in _tg and ">Shop 3 ‹Ground› &amp; 4</a>" in _tg, _tg)      # v778 · IAS-18: lo ajeno, sin «<»
 chk("…con los enlaces vivos (Maps e inducción)",
     '<a href="https://www.google.com/maps/search/?api=1&amp;query=Shop' in _tg
     and '<a href="https://ind.example/?id=1&amp;x=2">' in _tg, _tg)
-chk("…y el correo, el MISMO cuerpo escapado (con <br>)", "Smith &amp; Sons &lt;Rear&gt;" in _ml and "<br>" in _ml, _ml[:200])
+chk("…y el correo, el MISMO cuerpo escapado (con <br>)", "Smith &amp; Sons ‹Rear›" in _ml and "<br>" in _ml, _ml[:200])
 chk("…el asunto del correo, en TEXTO (no HTML): sin «&amp;»",
-    next((x[1] for x in _env if x[0] == "email"), "").endswith("Smith & Sons <Rear>"), [x[1] for x in _env])
+    next((x[1] for x in _env if x[0] == "email"), "").endswith("Smith & Sons ‹Rear›"), [x[1] for x in _env])
 _en = fuente("core/email_notify.py")
 chk("el correo interno del Survey escapa la obra y el instalador",
     "{_html.escape(proyecto or '(not specified)')}" in _en and "{_html.escape(ingeniero or '(not specified)')}" in _en)

@@ -72,7 +72,7 @@ R._roster_records = lambda: FILAS
 R._trab_records = lambda: []
 R.is_configured = lambda: True
 R._ws_roster = lambda: None
-def _gp(grupo, lunes, usuario, dias, solo=None, visto=None):            # v769 · `solo`: los días que cambian (HOR-04)
+def _gp(grupo, lunes, usuario, dias, solo=None, visto=None, saltados=None):            # v769 · `solo`: los días que cambian (HOR-04)
     st.session_state.setdefault("_ESCRITURAS", []).append((usuario, sorted(dias)))
     return True, "ok"
 R.guardar_persona = _gp

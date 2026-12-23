@@ -8,7 +8,10 @@
 # ⚠️ NUNCA a la nube: TODO whatsapp\local (la llave de la sesión y, desde el 23/12/2026, los mensajes SIN tachar: la base
 # live.sqlite, sus fotos y sus resúmenes; decisión D1 del usuario), secrets.toml, node_modules. El original, en este PC.
 
-$rclone = "C:\Users\diego\AppData\Local\Microsoft\WinGet\Packages\Rclone.Rclone_Microsoft.Winget.Source_8wekyb3d8bbwe\rclone-v1.74.1-windows-amd64\rclone.exe"
+# v780 · WHA-16: la carpeta de rclone lleva su VERSION: tras un `winget upgrade` la ruta escrita a mano no existia, PowerShell daba un
+# error que no paraba nada y `$LASTEXITCODE` seguia siendo el 0 del programa anterior: "Drive OK" sin haber copiado.
+$rclone = Get-ChildItem "C:\Users\diego\AppData\Local\Microsoft\WinGet\Packages\Rclone.Rclone_*\rclone-*\rclone.exe" -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
 $nube   = "gdrive:COPEX Copia"
 $local  = "C:\CopeX_copia_drive"
 $fallos = 0
@@ -28,11 +31,17 @@ if (-not $conf) {
     Write-Host "No rclone config found (APPDATA or the Claude package): nothing can go to Drive" -ForegroundColor Red
     Stop-Transcript | Out-Null; exit 1
 }
+if (-not $rclone) {
+    Write-Host "No encuentro rclone.exe: nada puede ir a Drive" -ForegroundColor Red
+    Stop-Transcript | Out-Null; exit 1
+}
 $env:RCLONE_CONFIG = $conf
 Write-Host "rclone config: $conf"
 function Paso($nombre, [scriptblock]$cmd) {
     Write-Host "[ $nombre ]" -ForegroundColor Cyan
-    & $cmd
+    # v780 · WHA-16: el codigo de ESTE paso. Si el programa no arranca, `$LASTEXITCODE` sigue siendo el del paso anterior
+    $global:LASTEXITCODE = 1
+    try { & $cmd } catch { Write-Host "  $_" -ForegroundColor Red; $global:LASTEXITCODE = 1 }
     if ($LASTEXITCODE -ne 0) { Write-Host "  FALLO ($LASTEXITCODE)" -ForegroundColor Red; $script:fallos++ }
     else { Write-Host "  OK" -ForegroundColor Green }
 }
@@ -48,7 +57,12 @@ Paso "WhatsApp ($wa) -> Drive" { & $rclone copy $wa "$nube/CopeX/whatsapp" `
 Paso "P1 -> Drive" { & $rclone copy "C:\Users\diego\P1" "$nube/P1" `
     --filter "- /.git/**" --filter "- __pycache__/**" --filter "- secrets.toml" }
 $bundle = Join-Path $env:TEMP "P1_historia.bundle"
-git -C "C:\Users\diego\P1" bundle create $bundle --all 2>$null
+# v780 · WHA-16: borrando antes el de otra noche: si no se podia crear, se subia aquel y decia "OK"
+Paso "historia git (bundle)" {
+    Remove-Item $bundle -Force -ErrorAction SilentlyContinue
+    git -C "C:\Users\diego\P1" bundle create --quiet $bundle --all
+    if (-not (Test-Path $bundle)) { $global:LASTEXITCODE = 1 }
+}
 Paso "historia git -> Drive" { & $rclone copyto $bundle "$nube/P1_historia.bundle" }
 Paso "memoria -> Drive" { & $rclone copy "C:\Users\diego\.claude\projects\C--Users-diego\memory" "$nube/memoria" }
 
@@ -62,4 +76,5 @@ Paso "hojas de Google -> local (xlsx, por ID)" { & py -3.12 (Join-Path $PSScript
 
 if ($fallos) { Write-Host "Copia con $fallos fallo(s)" -ForegroundColor Red; Stop-Transcript | Out-Null; exit 1 }
 Write-Host "Copia completa: Drive ($nube) y local ($local)" -ForegroundColor Green
+Get-Date -Format "yyyy-MM-dd HH:mm" | Set-Content (Join-Path $logs "ultima_buena.txt")      # la mira backup_survey.ps1 en cada despliegue
 Stop-Transcript | Out-Null

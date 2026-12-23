@@ -301,7 +301,7 @@ chk("…y entonces sí avanza", WP.leer_estado(carp2)["seq"] == 9)
 sec("4a. Una sola pasada a la vez (01/12: una a mano y la programada subieron los mismos 3 eventos)")
 carp3 = carpeta_de_prueba(CHATS)
 _lock = os.path.join(carp3, "local", "puente.lock")
-open(_lock, "w").write("1")
+open(_lock, "w").write(str(os.getpid()))        # v780 · de un proceso que SIGUE en marcha (el de uno muerto ya no estorba)
 subidas.clear()
 marcas.clear()
 OFI3 = OficinaFalsa()
@@ -309,8 +309,11 @@ c6 = WP.correr(carp3, oficina=OFI3, subir=_subir, marcar=lambda g, v: marcas.app
 chk("⚠️ con otra pasada en curso, esta no sube NADA (ni la señal) y lo dice", c6["ocupado"] == 1 and subidas == []
     and marcas == [] and WP.leer_estado(carp3)["seq"] == 0, (c6, len(subidas)))
 os.utime(_lock, (os.path.getmtime(_lock) - 700, os.path.getmtime(_lock) - 700))
+c6b = WP.correr(carp3, oficina=OFI3, subir=_subir, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
+chk("⚠️ v780 · una pasada LARGA (12 min) que sigue trabajando no deja entrar a otra a la vez", c6b["ocupado"] == 1 and subidas == [], c6b)
+os.utime(_lock, (os.path.getmtime(_lock) - 3600, os.path.getmtime(_lock) - 3600))
 c7 = WP.correr(carp3, oficina=OFI3, subir=_subir, marcar=lambda g, v: marcas.append((g, v)), archivo=_archivo)
-chk("un cerrojo de más de 10 min (una pasada colgada, un corte de luz) se quita y la pasada sigue",
+chk("un cerrojo de más de una hora (una pasada colgada) se quita y la pasada sigue",
     c7["ocupado"] == 0 and c7["filas"] == 8, c7)
 chk("al acabar una pasada no queda cerrojo", not os.path.exists(_lock))
 

@@ -59,7 +59,7 @@ ROTURAS = [
      [('            st.caption(t("The cut goes on the 1st rail (the bottom one, first installed). "\n',
        '            (t("The cut goes on the 1st rail (the bottom one, first installed). "\n')]),
     ("⚠️ el aviso del plano vuelve a ser de UNA pasada (o desaparece)", RU,
-     [('        if _plano.get("lfkk") or _plano.get("lfgk"):\n', "        if False:\n")]),
+     [('        plan_ui.procedencia(_plano, _mapa, _prj, "rc", "rc_pdf_name")', '        pass')]),
     ("las cifras dejan de llevar al diagrama", RU,
      [('                st.session_state["_bajar_cpx_rc_dibujo"] = True\n', "")]),
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura

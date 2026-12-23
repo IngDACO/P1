@@ -53,7 +53,7 @@ ROTURAS = [
     ("las cifras de la plantilla dejan de llevar al dibujo", PL,
      [('                st.session_state["_bajar_cpx_plb_dibujo"] = True\n', "")]),
     ("⚠️ el aviso del plano vuelve a ser de UNA pasada (o desaparece)", PL,
-     [('        if _plano.get("params"):\n', "        if False:\n")]),
+     [('        plan_ui.procedencia(_plano, _mapa, _prj, "plb", "plb_pdf_name", medidos=True)', '        pass')]),
     ("el aviso de leer un PDF vuelve a `st.success` (antes del `st.rerun()`)", PL,
      [('                flash.exito(t(":material/check_circle: From the drawing: **{x}**. Fill in "\n',
        '                st.success(t(":material/check_circle: From the drawing: **{x}**. Fill in "\n')]),

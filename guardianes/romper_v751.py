@@ -102,7 +102,7 @@ ROTURAS = [
      [('                st.session_state["cfg_omega_side"] = st.session_state["_sv_cw_pdf"]["cw_lado"]\n',
        '                pass\n')]),
     ("empezar de cero no olvida el lado del PDF subido a mano", SU,
-     [('               "_sv_cw_pdf"):', '               ):')]),
+     [('"_sv_cw_pdf", "_sv_pdf_det",', '"_sv_pdf_det",')]),
     ("el PDF subido a mano en Plumb no pone el lado", PB,
      [('                st.session_state["plb_omega"] = st.session_state["_plb_cw_pdf"]["cw_lado"]\n',
        '                pass\n')]),

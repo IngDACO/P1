@@ -561,7 +561,7 @@ NU.render("G", FILAS, {}, EQ)
     at.run()
     at = clic(at, "opsn_jobs_programar_JOB-3_ok")
     chk("…Schedule → `jobs.programar(id, quien, día, '', su franja, cuadrilla)`",
-        ll(at, "programar") == [(("JOB-3", "adm", "2026-12-10", "", "07:00", "15:00", ["u3"]), {})], ll(at, "programar"))
+        ll(at, "programar") == [(("JOB-3", "adm", "2026-12-10", "", "07:00", "15:00", ["u3"]), {"avisos": []})], ll(at, "programar"))
 
     # WhatsApp y preguntas
     at = nuevo(**{NU.ABIERTA: "whatsapp"})

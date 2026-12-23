@@ -20,17 +20,17 @@ TOPE_S = 600
 ROTURAS = [
     ("⚠️ vuelve el aviso de UNA pasada (atado a lo que se acaba de rellenar: el fallo de v590)", SU,
      # (v751 · re-anclada: #32 del tracker, `aplicar` recibe también las paradas de la obra; la misma rotura)
-     [('            plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv)\n',
-       '            _n_sv = plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv)\n'),
-      ('            if _plano_sv.get("params"):\n', "            if _n_sv:\n")]),
+     [('            plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv, prj=_prj_sv)\n',
+       '            _n_sv = plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv, prj=_prj_sv)\n'),
+      ('            plan_ui.procedencia(_plano_sv, {k: v for k, v in _mapa_sv.items() if k != "ns"}, _prj_sv, "sv", medidos=True)\n', '            if _n_sv:\n                plan_ui.procedencia(_plano_sv, {k: v for k, v in _mapa_sv.items() if k != "ns"}, _prj_sv, "sv", medidos=True)\n')]),
     ("el aviso deja de pintarse", SU,
-     [('            if _plano_sv.get("params"):\n', "            if False:\n")]),
-    ("…o sale también sin plano", SU,
-     [('            if _plano_sv.get("params"):\n', "            if True:\n")]),
+     [('            plan_ui.procedencia(_plano_sv, {k: v for k, v in _mapa_sv.items() if k != "ns"}, _prj_sv, "sv", medidos=True)\n', '            pass\n')]),
+    ("…o sale también sin plano", 'core/plan_ui.py',
+     [('    if bien and not mal:\n', '    if not mal:\n')]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", SU,
-           [('            plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv)\n',
-             '            plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv)   # (control)\n')])
+           [('            plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv, prj=_prj_sv)\n',
+             '            plan_ui.aplicar({**(_plano_sv or {}), "ns": _ns_sv or None}, _mapa_sv, neutros=_neutro_sv, prj=_prj_sv)   # (control)\n')])
 
 
 def corre():

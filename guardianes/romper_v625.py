@@ -74,11 +74,8 @@ ROTURAS = [
     ("⚠️ Plomada no baja", PB, [('        st.session_state["_bajar_cpx_plb_res"] = True         # v625 · al resultado, solo si lo hay\n', "")]),
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ Plomada baja aunque no calcule", PB,
-     [('    if st.button(t(":material/straighten: Calculate plumb lines"), type="primary", width="stretch",\n'
-       '                 key="plb_calc") and _se_puede(bks, rail, tksw, lt, bs, bsr_list, _lifts):\n',
-       '    if st.button(t(":material/straighten: Calculate plumb lines"), type="primary", width="stretch",\n'
-       '                 key="plb_calc"):\n        st.session_state["_bajar_cpx_plb_res"] = True\n'
-       '    if _se_puede(bks, rail, tksw, lt, bs, bsr_list, _lifts) and False:\n')]),
+     [('    if st.button(t(":material/straighten: Calculate plumb lines"), type="primary", width="stretch",\n                 key="plb_calc") and _se_puede(bks, rail, tksw, lt, bs, bsr_list, _lifts, sg, tg):\n',
+       '    if st.button(t(":material/straighten: Calculate plumb lines"), type="primary", width="stretch",\n                 key="plb_calc"):\n        st.session_state["_bajar_cpx_plb_res"] = True\n    if _se_puede(bks, rail, tksw, lt, bs, bsr_list, _lifts, sg, tg) and False:\n')]),
     # v753 · re-anclada: los nombres del plano (#36/#40) cambiaron la forma; la misma rotura
     ("⚠️ Rieles caso 1 no baja", RC,
      [('                    "n2500": int(n2500), "n5000": int(n5000), "n": int(n), "nombres": list(_lifts),\n'

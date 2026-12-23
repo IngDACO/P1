@@ -91,7 +91,7 @@ ROTURAS = [
      [('    return _segmentos_dia(ci, fin, _z)\n\n\ndef _segmentos_como_antes',
        '    segs = _segmentos_dia(ci, fin, _z)\n    if len(segs) == 1:\n        h = _num(r.get("Hours"))\n        return [(segs[0][0], h)] if h > 0 else []\n    return segs\n\n\ndef _segmentos_como_antes')]),
     ("⚠️ el coste de la obra con las `Hours` guardadas", EX,
-     [("    return timeclock.horas_fila(r)\n", "    return _num(r.get(\"Hours\"))\n")]),
+     [("        segs = timeclock._row_segmentos(r)\n", "        segs = [(str(r.get(\"Date\"))[:10], P._num(r.get(\"Hours\")))]\n")]),
     ("las horas de la obra con las `Hours` guardadas", PJ,
      [("        total += timeclock.horas_fila(r, abiertas=False)", "        total += _num(r.get(\"Hours\"))")]),
     ("las horas de la cartera con las `Hours` guardadas", PJ,

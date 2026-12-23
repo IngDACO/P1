@@ -41,7 +41,7 @@ check("ya no queda el padding-left viejo", "padding-left:11px" not in src)
 print("\n== 2) planificar VARIOS dias de una ==")
 GUARDADO = {}
 # ⚠️ v769 · al día (HOR-04): `solo` = los días que cambian; los demás salen de la fila FRESCA (lo prueba verif_v769)
-R.guardar_persona = lambda g, l, u, sem, solo=None, visto=None: (GUARDADO.update({u: sem}), (True, "ok"))[1]
+R.guardar_persona = lambda g, l, u, sem, solo=None, visto=None, saltados=None: (GUARDADO.update({u: sem}), (True, "ok"))[1]
 DATOS = {"ana": {"lun": {"items": [{"a": "OFF", "i": "", "f": ""}], "nota": ""}}}
 _items = [{"asig": "PRJ-1", "ini": "07:00", "fin": "15:30"}]
 
@@ -110,30 +110,9 @@ FILAS = [
      "ProjectID": "", "Active": "SI"},
 ]
 R._trab_records = lambda: FILAS
-ROSTER = [{"Group": "g", "Week": "2026-08-10", "User": "ana",
-           "DataJSON": json.dumps({"mar": {"items": [{"a": "TRB-1", "i": "", "f": ""}]},
-                                    "mie": {"items": [{"a": "TRB-1", "i": "", "f": ""}]}})}]
-R._roster_records = lambda: ROSTER
-_UPD = []
-def _upd(tid, cambios):
-    _UPD.append((tid, cambios))
-    for f in FILAS:
-        if f["ID"] == tid:
-            f.update({k: str(v) for k, v in cambios.items()})
-    return True, "Trabajo actualizado."
-R.update_trabajo = _upd
-_BORRADAS = []
-class _WS:
-    def get_all_values(self): return [["ID"]] + [[f["ID"]] for f in FILAS]
-    def delete_rows(self, i): _BORRADAS.append(i)
-R._ws_trab = lambda: _WS()
-
-check("TRB-1 esta en 2 dias", R.usos_de_trabajo("g", "TRB-1"), 2)
-_r, _m = R.delete_trabajo("g", "TRB-1")
-check("EN USO: se elimina igual (ya no lo impide)", _r, True)
-print(f"         {_m}")
-check("...marcandolo, NO borrando la fila", _BORRADAS, [])
-check("...con estado ELIMINADO", _UPD, [("TRB-1", {"Active": R.ELIMINADO})])
+# ⚠️ v777 · CADUCADO a propósito (PLA-23): el catálogo de trabajos del tablero (TRB) se retiró en v726 y estas funciones no las llamaba nadie;
+# se quitaron. Lo que se sigue afirmando: que no vuelven, y que lo que quedó guardado con un TRB sigue teniendo nombre y color.
+FILAS[0]["Active"] = R.ELIMINADO        # como quedaron los que se eliminaron con el catálogo vivo
 
 # LO CRITICO: el historico sigue resolviendo
 import core.projects as P
@@ -150,9 +129,6 @@ check("fuera del desplegable de asignar",
 check("recuperable si hace falta",
       [r["ID"] for r in R.list_trabajos("g", incluir_inactivos=True, incluir_eliminados=True)],
       ["TRB-1", "TRB-2"])
-
-_r, _m = R.delete_trabajo("g", "TRB-2")   # sin usar
-check("SIN usar: se borra la fila de verdad", _r and _BORRADAS == [3], True)
 
 print("\n== 4) compila e importa ==")
 import py_compile, importlib
@@ -176,13 +152,13 @@ _fn = next(n for n in _a.body if isinstance(n, ast.FunctionDef)
 check("la firma ya no tiene `toda_semana`",
       [p.arg for p in _fn.args.args],
       # v771 · + `visto`: el día que enseñaba el editor (si ya es otro, no se escribe encima: PLA-02)
-      ["grupo", "lunes", "usuario", "datos", "dias_destino", "items", "nota", "visto"])
+      ["grupo", "lunes", "usuario", "datos", "dias_destino", "items", "nota", "visto", "saltados"])        # v777 · + los días que se quedaron como estaban (PLA-05)
 _llamadas = [n for n in ast.walk(_a) if isinstance(n, ast.Call)
              and isinstance(n.func, ast.Name) and n.func.id == "_guardar_celda"]
 check("1 sola llamada", len(_llamadas), 1)
 check("...con 7 argumentos posicionales", len(_llamadas[0].args), 7)
 check("...y sin keyword `toda_semana`",
-      [k.arg for k in _llamadas[0].keywords], ["visto"])
+      [k.arg for k in _llamadas[0].keywords], ["visto", "saltados"])
 
 print("\n" + ("TODO OK" if ok else "HAY FALLOS"))
 sys.exit(0 if ok else 1)

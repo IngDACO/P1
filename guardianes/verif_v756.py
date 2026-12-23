@@ -108,8 +108,8 @@ try:
 finally:
     pass
 chk("el correo/Telegram de vencimiento sigue a 30 días (el nivel bajo no manda mensajes)",
-    "def notify_expiring(grupo, days=DIAS_AVISO)" in fuente("core/credentials.py")
-    and "_cred.notify_expiring(_g)" in fuente("app.py"))
+    "def notify_expiring(grupo, days=DIAS_AVISO, en_fondo=False)" in fuente("core/credentials.py")
+    and "_cred.notify_expiring(_g, en_fondo=True)" in fuente("app.py"))
 chk("…y lleva a Planning → Workers (decía «→ Users → Credentials»)",
     "Planning → Workers → their record → Credentials" in fuente("core/credentials.py"))
 

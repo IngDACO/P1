@@ -94,7 +94,8 @@ _gd = funcion("core/projects_ui.py", "_guardar_datos_obra")
 chk("H11 · «Save changes» lo dice por flash (con a quién avisó) y el tablero también; sin el toast que se perdía",
     # v756 · al día: «field user(s)» → «of the crew» (#24 del tracker)
     'flash.exito(t("Changes saved.") + (" " + t(":material/send: {n} of the crew notified: {l}.",' in _gd
-    and '_autoagenda(grupo, pid, [] if cierre else nuevos, _quitados, ctx["f_ini"], ctx["f_fin"], al_flash=True)' in _gd
+    # v777 · al día (PRA-16): una obra que ya estaba parada tampoco se planifica
+    and '_autoagenda(grupo, pid, [] if cierre or _sigue_parada else nuevos, _quitados, ctx["f_ini"], ctx["f_fin"], al_flash=True)' in _gd
     and 'st.toast(t("Changes saved.")' not in _gd and "_avisados.append(un)" in _gd
     and "_guardar_datos_obra(pid, grupo, prj, _campos, _ctx)" in _dp)
 

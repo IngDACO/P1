@@ -884,7 +884,7 @@ _i_xero = _app.find("_xui.procesar_retorno(_ROL, _GRUPO)")
 # ⚠️ v528 · El heartbeat corre en segundo plano y lo que puede EXPULSAR (y cortar la pasada
 # con `st.stop`) es la lectura de su resultado: el ancla es esa, no la vieja
 # `if not heartbeat(`, que ya no existe — con ella `find` daba -1 y esto salía rojo.
-_i_hb = _app.find("heartbeat_resultado(")
+_i_hb = _app.find("if not sesion_viva(entrada=True):")      # v778 · la regla vive en `auth.sesion_viva`
 ck("app.py procesa la vuelta DESPUÉS del login y ANTES del heartbeat",
    0 < _i_login < _i_xero < _i_hb, True)
 _arb_cu = ast.parse(_fuente("core/contable_ui.py"))

@@ -29,7 +29,7 @@ ROTURAS = [
     ("el tope pasa de lo que admite la celda", M,
      [("""MAX_JSON = 40000          # una celda de Sheets admite 50000 caracteres\n""", """MAX_JSON = 60000          # una celda de Sheets admite 50000 caracteres\n""")]),
     ("⚠️ pasa la basura", M,
-     [("""           if isinstance(m, dict) and m.get("role") in ("user", "assistant") and str(m.get("content") or "").strip()]\n""", """           if isinstance(m, dict) and "role" in m and "content" in m]\n""")]),
+     [('m.get("role") in ("user", "assistant") and str(m.get("content") or "").strip()\n', '"role" in m and "content" in m\n')]),
     # ── Cada uno lo suyo ──
     ("⚠️ la memoria no mira el grupo", M,
      [("""        if str(r.get("User", "")).strip() == str(usuario).strip() and str(r.get("Group", "")).strip() == str(grupo).strip():\n""", """        if str(r.get("User", "")).strip() == str(usuario).strip():\n""")]),

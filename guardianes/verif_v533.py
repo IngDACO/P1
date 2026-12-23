@@ -167,7 +167,7 @@ finally:
 # ── app.py: olvida al expulsar ──
 _tapp = ast.parse(_fuente("app.py"))
 _exp = [n for n in _tapp.body if isinstance(n, ast.If)
-        and "heartbeat_resultado" in ast.unparse(n.test)]
+        and "sesion_viva(entrada=True)" in ast.unparse(n.test)]        # v778 · la regla, en `auth.sesion_viva`
 _cuerpo = [ast.unparse(x) for x in (_exp[0].body if _exp else [])]
 _i_olv = next((i for i, x in enumerate(_cuerpo) if x.startswith("heartbeat_olvidar(")), None)
 _i_pop = next((i for i, x in enumerate(_cuerpo) if "session_state.pop('auth'" in x), None)

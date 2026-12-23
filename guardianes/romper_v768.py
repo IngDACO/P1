@@ -187,9 +187,8 @@ ROTURAS = [
        '        f = get_factura(fid)\n        if estado_cobro(f) == "anulada":\n'
        '            return False, t("A voided invoice has no payments to remove.")')]),
     ("⚠️ D3: los avisos de credenciales se sellan por la fila de cuando se leyó", CR,
-     [('                _filas = [i + 2 for i, _r in enumerate(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])))\n'
-       '                          if str(_r.get("ID", "")) in _ids]',
-       '                _filas = [i + 2 for i, _r in enumerate(recs) if str(_r.get("ID", "")) in _ids]')]),
+     [('            _filas = [i + 2 for i, _r in enumerate(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])))\n                      if str(_r.get("ID", "")) in ids]',
+       '            _filas = [i + 2 for i, _r in enumerate(_records()) if str(_r.get("ID", "")) in ids]')]),
     ("⚠️ AAL05: la misma tarea dos veces a la vez (sin el cerrojo)", TA,
      [("        with hojas.cerrojo(w):                # v768 · D3 (AAL05): la comprobación de «ya está» y el alta, juntas "
        "(`hojas.cerrojo`)\n            recs = _frescos(w)\n            if any(str(r.get(\"ProjectID\", \"\")) == str(pid)",

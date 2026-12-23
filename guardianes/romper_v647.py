@@ -48,14 +48,14 @@ ROTURAS = [
     ("sin el idioma en la clave", RD, [("""    return (str(grupo), clock.today(grupo).isoformat(), str(idioma))\n""", """    return (str(grupo), clock.today(grupo).isoformat(), "")\n""")]),
     # v649 · re-anclada: entre la memoria y los fallos va ahora la hoja (`_de_la_hoja`)
     ("⚠️ se prepara cada vez", RD, [("""    if not rehacer and k in a["datos"]:\n        return a["datos"][k], ""\n    if not rehacer:\n        _h = _de_la_hoja""", """    if not rehacer:\n        _h = _de_la_hoja"""),
-                                   ("""        if not rehacer and k in a["datos"]:\n            return a["datos"][k], ""\n        res, mot = generar""", """        res, mot = generar""")]),
+                                   ('        if not rehacer and k in a["datos"]:\n            return a["datos"][k], ""\n        _f = a', '        _f = a')]),
     ("lo de otros días se acumula", RD, [("""            for _v in [x for x in a["datos"] if x[1] != k[1]]:      # lo de otros días, fuera: no crece sin fin\n                a["datos"].pop(_v, None)\n""", "")]),
     ("⚠️ un fallo se reintenta en cada recarga", RD, [("""    if not rehacer and _f and time.time() - _f[0] < ESPERA_FALLO:\n        return None, _f[1]\n""", "")]),
     ("⚠️ un fallo no se recuerda", RD, [("""            a["fallos"][k] = (time.time(), mot)\n""", """            pass\n""")]),
     ("sin espera tras un fallo", RD, [("""ESPERA_FALLO = 600 """, """ESPERA_FALLO = 0 """)]),
-    ("lo que se manda, sin titular", RD, [("""    return [x for x in [res.get("titular", "")] + ["• " + p["texto"] """, """    return [x for x in ["• " + p["texto"] """)]),
+    ("lo que se manda, sin titular", RD, [('    return [ajeno(x) for x in [res.get("titular", "")] + ["• " + p["texto"] ', '    return [ajeno(x) for x in ["• " + p["texto"] ')]),
     # ── La pantalla ──
-    ("⚠️ «Refresh» no rehace", PU, [("""            RD.del_dia(grupo, _u, _id, rehacer=True)\n""", """            RD.del_dia(grupo, _u, _id)\n""")]),
+    ("⚠️ «Refresh» no rehace", PU, [('            _nuevo, _mot = RD.del_dia(grupo, _u, _id, rehacer=True)\n', '            _nuevo, _mot = RD.del_dia(grupo, _u, _id)\n')]),
     ("«Refresh» con los datos de antes", PU, [("""                admin_digest.group_digest.clear()     # los hechos, de ahora\n""", """                pass\n""")]),
     ("⚠️ «Open the job» no abre la obra", PU, [("""                st.session_state["_admin_open_proj"] = p["obra"]\n""", """                pass\n""")]),
     ("otro destino deja abierta una obra de antes", PU, [("""                st.session_state.pop("_admin_open_proj", None)\n            _ir_a(*RD.DESTINOS[p["ir"]])""",

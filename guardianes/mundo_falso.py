@@ -58,7 +58,7 @@ class Hoja:
     def __init__(self, libro, title, cab, filas=()):
         self.spreadsheet, self.title, self.cab = libro, title, list(cab)
         self.filas = [[str(x) for x in f] for f in filas]
-        self.id, self.mu = 1, threading.RLock()
+        self.id, self.mu = 1000 + len(libro.h), threading.RLock()        # v779 · uno por pestaña (`deleteDimension` va por él)
 
     col_count = 200
 
@@ -137,6 +137,10 @@ class Hoja:
                     self.filas.append([str(x) for x in f])
         self._escribe("append", _f)
 
+    def quita(self, tramos):
+        """v779 · `spreadsheet.batch_update` con `deleteDimension`: varios tramos en UNA escritura, en el orden dado."""
+        self._escribe("delete", lambda: [self.filas.__delitem__(slice(a - 1, b - 1)) for a, b in tramos])
+
     def delete_rows(self, i, j=None, *a, **k):
         def _f():
             del self.filas[i - 2:(j or i) - 1]
@@ -181,6 +185,14 @@ class Libro:
                 v = [list(h.cab)] + [list(f) for f in h.filas]
             out.append({"range": "'%s'!A1:ZZ9" % h.title, "values": v[:1] if a1 == "1:1" else v})
         return {"valueRanges": out}
+
+    def batch_update(self, body, *a, **k):
+        por = {}
+        for r in body["requests"]:
+            d = r["deleteDimension"]["range"]
+            por.setdefault(d["sheetId"], []).append((d["startIndex"], d["endIndex"]))
+        for sid, tramos in por.items():
+            next(h for h in self.h.values() if h.id == sid).quita(tramos)
 
     def values_batch_update(self, body=None, *a, **k):
         for d in (body or {}).get("data", []):

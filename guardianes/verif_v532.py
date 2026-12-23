@@ -115,9 +115,10 @@ chk("los 19 dibujos van por `incrustar.dibujo` (los 2 cronómetros, desde v717, 
 # (v622 · uno más: recargar una página vieja tras restaurar la sesión con la cookie, `auth_ui`)
 # (v629 · uno más: una foto ampliada de Library arranca centrada, `library_ui._foto`, solo con 2× y 3×)
 # (v667 · uno más: plegar el menú lateral en el móvil al cambiar de sección, `home_ui._plegar_menu_movil`)
-chk("⚠️ los 9 scripts de página van por `incrustar.script` (cabecera PWA, «atrás», cookie, "
+# (v778 · uno más: «Sign out» borra la cookie, `session_cookie.clear`: se recargaba la página y volvía a entrar)
+chk("⚠️ los 10 scripts de página van por `incrustar.script` (cabecera PWA, «atrás», cookie, "
     "ir a la ficha del Panel, ir a la herramienta del Resumen, volver arriba, recargar, centrar el zoom, plegar el menú)",
-    _scr == {"app.py": 1, "core/home_ui.py": 2, "core/session_cookie.py": 1, "core/library_ui.py": 1,
+    _scr == {"app.py": 1, "core/home_ui.py": 2, "core/session_cookie.py": 2, "core/library_ui.py": 1,
              "core/roster_ui.py": 1, "core/projects_ui.py": 2, "core/auth_ui.py": 1}, _scr)
 for f in _scr:
     _s = io.open(os.path.join(RAIZ, f), encoding="utf-8").read()

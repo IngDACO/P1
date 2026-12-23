@@ -91,7 +91,8 @@ chk("_sin_cerradas: quita lo de la obra cerrada y deja lo demás (y el día que 
     "lun" not in _sc and [i["a"] for i in _sc["mar"]["items"]] == ["PRJ-1"] and [i["a"] for i in _sc["mie"]["items"]] == ["PRJ-1"], _sc)
 _esc = []
 _d = [_sustituir(R, get_semana=lambda g, l: json.loads(json.dumps(_SEM)), trabajos_idx=lambda g: {},
-                 guardar_persona=lambda g, l, u, dias: (_esc.append((u, dias)), (True, "ok"))[1])]
+                 # v777 · al día (PLA-06): la copia va sobre lo que hay AHORA en la semana de destino (aquí, nada)
+                 cambiar_persona=lambda g, l, u, cambia: (_esc.append((u, cambia({}))), (True, "ok"))[1])]
 try:
     _ok, _msg = R.copiar_semana("G", date(2026, 11, 9), date(2026, 11, 16), cerradas={"PRJ-C", "PRJ-X"})
 finally:

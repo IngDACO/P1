@@ -207,7 +207,7 @@ chk("el Survey cuenta el NS neutro (2) como vacío UNA vez por obra (si no, quie
     "_neutro_sv = {'ns': 2} if st.session_state.get('_sv_ns_obra') != _pid_sv else None" in _tsv
     # v751 · CADUCADO por #32 del tracker: `aplicar` recibe también las paradas de la OBRA (si el plano no las trae);
     # el principio es el mismo: el neutro, UNA vez por obra
-    and "plan_ui.aplicar({**(_plano_sv or {}), 'ns': _ns_sv or None}, _mapa_sv, neutros=_neutro_sv)" in _tsv
+    and "plan_ui.aplicar({**(_plano_sv or {}), 'ns': _ns_sv or None}, _mapa_sv, neutros=_neutro_sv, prj=_prj_sv)" in _tsv      # v776 · y la obra: de dónde salió cada valor
     and "st.session_state['_sv_ns_obra'] = _pid_sv" in _tsv)
 # v542 · «Empezar de cero» se mudó a `_limpiar_survey` (la usan el botón, el cambio de obra y
 # el guardado en un proyecto): se mira ahí.

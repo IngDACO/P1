@@ -147,8 +147,10 @@ _cuenta = sum(1 for a in _re["activities"] if a["nombre"] in _NOM_RIP)
 sec("4. Los TRES caminos deciden igual (el fallo de v454)")
 _src_ui = io.open("core/projects_ui.py", encoding="utf-8").read()
 _src_q = io.open("core/quotes.py", encoding="utf-8").read()
-(ok if "P.genera_cronograma(_tipo)" in _src_ui else fallo)(
-    "el alta a mano delega en el helper")
+# v781 · PRA-18: el alta a mano ya no pregunta: sus tres tipos llevan cronograma, según el MISMO helper
+from core import projects as _P470  # noqa: E402
+(ok if all(_P470.genera_cronograma(x) for x in _P470.TIPOS) and "t(\":material/category: Project type\"), P.TIPOS," in _src_ui else fallo)(
+    "el alta a mano solo ofrece tipos con cronograma (lo dice el helper)")
 (ok if "P.genera_cronograma(tipo)" in _src_q else fallo)(
     "aceptar una cotizacion delega en el helper")
 # ⚠️ v512: antes se exigia `ripout=P.con_ripout(...)`, que es como se le pedia la fase

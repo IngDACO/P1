@@ -81,7 +81,7 @@ _av = HS.por_aviso_comprobado()
 chk("los avisos que se dejan fuera del barrido siguen saliendo por `notify_user` (los 9)",
     len(_av) == 9 and all(_av.values()), _av)
 _nu = next(n for n in ast.walk(ast.parse(src("core/notify.py")))
-           if isinstance(n, ast.FunctionDef) and n.name == "notify_user")
+           if isinstance(n, ast.FunctionDef) and n.name == "enviar_a")          # v778 · `notify_user` pasa por ella
 chk("...y `notify_user` escapa el texto con `html_seguro` (v603)",
     any(isinstance(c, ast.Call) and getattr(c.func, "id", "") == "html_seguro" for c in ast.walk(_nu)))
 

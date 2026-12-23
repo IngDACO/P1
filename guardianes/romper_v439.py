@@ -45,8 +45,8 @@ ROTURAS = [
     # ⚠️ Va en notify.py: `route_ui` NO tiene ni una llamada a logger, así que apuntar
     # ahí era una rotura sobre código que no existe — no probaba nada (v438).
     ("se envuelve un mensaje de LOG en _d()", "core/notify.py",
-     'logger.warning("telegram getUpdates: %s", e)',
-     'logger.warning(_d("telegram getUpdates: %s"), e)'),
+     'logger.warning("telegram getUpdates: %s", sin_token(e))',
+     'logger.warning(_d("telegram getUpdates: %s"), sin_token(e))'),
 
     ("el motor deja de importarse a nivel de módulo", "core/route_ui.py",
      "from core.i18n import t", "# from core.i18n import t"),

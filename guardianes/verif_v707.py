@@ -179,7 +179,7 @@ chk("la burbuja: fija, abajo a la derecha, por encima de la insignia", ".st-key-
 chk("⚠️ la caja de la conversación: se fija la BASE de su envoltorio (`flex: 0 0 440px` mandaba)",
     '[data-testid="stLayoutWrapper"]:has(> .st-key-cpx_chat_hist)' in C and "flex: 0 0 max(220px, calc(100vh - 340px)) !important" in C)   # v708 · al día: la caja baja 50 px (margen abajo del panel)
 # ⚠️ CADUCADO por v727 (a propósito): «jobs» ya son los trabajos (JOB-####); sigue corto (22 caracteres, como antes)
-chk("el buscador, corto: «Search projects, jobs…»", 'placeholder=t("Search projects, jobs…")' in leer("core/home_ui.py"))
+chk("el buscador, corto: «Search projects, jobs…»", 't("Search projects, jobs…"))' in leer("core/home_ui.py"))
 
 print()
 print("TODO OK" if not FALLOS else f"{len(FALLOS)} FALLO(S): {FALLOS}")

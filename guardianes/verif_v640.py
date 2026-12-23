@@ -350,7 +350,7 @@ chk("⚠️ dice lo que no puede hacer", "NO puedes fichar, firmar, enviar el Pr
 _a = _conv()
 chk("⚠️ la app atiende antes de pintar el historial", _a.index("atender()") < _a.index("# Historial") < _a.index("tarjetas()") < _a.index('st.chat_input('))
 chk("le pasa la lista de la sesión", "acciones     = pendientes()," in _a)
-chk("⚠️ una tarjeta nueva se pinta enseguida", "if len(pendientes()) > _tarjetas_antes:\n            _rerun_panel()" in _a)
+chk("⚠️ una tarjeta nueva se pinta enseguida", "if len(pendientes()) > _tarjetas_antes or _hechos:\n            _rerun_panel()" in _a)      # v780 · y lo que hizo solo
 chk("limpiar la conversación se lleva las tarjetas", "olvidar()" in _a)
 
 sec("8. ⚠️ Las tarjetas, con clics")

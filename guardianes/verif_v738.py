@@ -102,8 +102,9 @@ for _q in ("Set the CW striker at:", "Lift 1: 422.0 mm", "car sill 12 above", "L
     chk("el dibujo dice «%s»" % _q, _q in _txt, _txt[:160])
 _r6 = BL.compute_caso2(2300, 400, 1125, 250, 0, 140, [("Level", 0)] * 6)
 _t6 = " ".join("".join(t.itertext()) for t in ET.fromstring(BL.caso2_svg(_r6, 2300, 400, 1125, 250, 160000)).iter())
-chk("con 6 ascensores: 3 en el cuadro y «+3 more — see the table» (no pisa el corte del recorrido)",
-    "Lift 3:" in _t6 and "Lift 4:" not in _t6 and "+3 more — see the table" in _t6, _t6[:200])
+# v776 · CADUCADO (HER-14): con 4 líneas el cuadro tapaba «CW striker»: caben 3 (2 ascensores y el «+N»)
+chk("con 6 ascensores: 2 en el cuadro y «+4 more — see the table» (no pisa el corte del recorrido ni «CW striker»)",
+    "Lift 2:" in _t6 and "Lift 3:" not in _t6 and "+4 more — see the table" in _t6, _t6[:200])
 # ⚠️ v763 · Al día con su razón: HQ en metros con 3 decimales, como ya lo dice la pantalla (`belting_ui`, «.3f»)
 chk("sin tolerancia no hay línea «HGP −…»; E a mano (sin tramo) lo dice", "HGP −" not in _t6
     and "by hand: HQ 160.000 m, over the 150 m of the table" in _t6, _t6[-200:])
@@ -267,8 +268,10 @@ _i1 = next((i for i, m in enumerate(_md) if "1 · Measure first" in m), None)
 _i2 = next((i for i, m in enumerate(_md) if "2 · Data" in m), None)
 chk("⚠️ lo medido, LO PRIMERO (decisión 2): «1 · Measure first» antes de «2 · Data»",
     _i1 is not None and _i2 is not None and _i1 < _i2, (_i1, _i2))
-chk("el plano lo dice con lo del caso II («HSG, HSS2, HP, HGP and HQ come from…»)",
-    "HSG, HSS2, HP, HGP and HQ come from the project's drawing data." in _txt(at.caption), _txt(at.caption)[:300])
+# ⚠️ v776 · CADUCADO a propósito (HER-03 de la auditoría): el rótulo era un texto fijo que no miraba el campo; ahora nombra los que COINCIDEN
+# con el plano. Lo afirmado no cambia: sale con el plano puesto y sigue en la pasada siguiente.
+chk("el plano lo dice con lo del caso II («From the project's drawing: HQ, HGP, HSG, HSS2, HP…»)",
+    "From the project's drawing: HQ, HGP, HSG, HSS2, HP, HGP −." in _txt(at.caption), _txt(at.caption)[:300])
 chk("los datos del plano, puestos (HSG 2300, HSS2 400, HP 1125, HGP 250, −30, HQ 101325)",
     [at.number_input(key=k).value for k in ("belt_hsg", "belt_hss2", "belt_hp", "belt_hgp", "belt_hgptol", "belt_hq")]
     == [2300.0, 400.0, 1125.0, 250.0, 30.0, 101325.0])
@@ -365,7 +368,7 @@ ap.session_state["_PLANO"] = {"hq": 18940, "hgp": 85}          # un plano leído
 ap.run()
 ap.button_group(key="belt_caso").set_value("Case II").run()
 chk("un plano leído antes de v738: lo dice y cómo arreglarlo", "read before Case II existed" in _txt(ap.caption)
-    and "HQ and HGP come from the project's drawing data." in _txt(ap.caption), _txt(ap.caption)[:300])
+    and "From the project's drawing: HQ, HGP." in _txt(ap.caption), _txt(ap.caption)[:300])
 ap.session_state["_PDF"] = "plano_c2.pdf"
 ap.session_state["_EX"] = {"HQ": 101325.0, "HGP": 250.0, "HGP_TOL": 30.0, "HSG": 2300.0, "HSS2": 400.0, "HP": 1125.0}
 ap.run()

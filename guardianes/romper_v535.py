@@ -59,7 +59,7 @@ ROTURAS = [
            "    st.session_state[_VISTA + h] = (n, obra, obra)")]),
 
     ("⚠️ `aplicar` no hace caso del aviso: el plano de la obra nueva no pisa lo de la anterior",
-     PLA, [("        if vacio or forzar:", "        if vacio:")]),
+     PLA, [('        if vacio or forzar or _otro:', '        if vacio or _otro:')]),
 
     ("`aplicar` no consume el aviso (otra herramienta lo heredaria)",
      PLA, [("    forzar = bool(st.session_state.pop(_FORZAR, False))",
@@ -72,7 +72,7 @@ ROTURAS = [
      PLA, [("            vacio = True\n", "            pass\n")]),
 
     ("el Survey deja de pasar el NS neutro a `aplicar`",
-     SV, [(", neutros=_neutro_sv)", ")")]),
+     SV, [(', neutros=_neutro_sv, prj=_prj_sv)', ', prj=_prj_sv)')]),
 
     ("el NS neutro cuenta SIEMPRE (quien pone 2 a mano lo ve volver al del plano)",
      SV, [("_neutro_sv = ({\"ns\": 2} if st.session_state.get(\"_sv_ns_obra\") != _pid_sv",

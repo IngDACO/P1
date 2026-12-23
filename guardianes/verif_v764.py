@@ -258,8 +258,8 @@ st.text_area("Nota", key="nota_x")
             txt = ast.unparse(dueno) if dueno else ""
             if dueno is not None and ast.unparse(dueno.test) == "not render_login()":
                 continue
-            if 'st.session_state.pop("auth", None)' in txt.replace("'", '"') and "heartbeat_resultado" in ast.unparse(
-                    dueno.test):
+            if 'st.session_state.pop("auth", None)' in txt.replace("'", '"') and "sesion_viva(entrada=True)" in ast.unparse(
+                    dueno.test):                    # v778 · la regla de la expulsión vive en `auth.sesion_viva`
                 continue
             if "al_parar(_estado_vivo.CONTACTO)" in txt:
                 continue

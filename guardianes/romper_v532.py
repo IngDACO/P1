@@ -64,8 +64,8 @@ ROTURAS = [
      INC, [("                     height=1)", "                     height=0)")]),
 
     ("⚠️ la cookie deja de ir por el recuadro (`window.parent` seria otro documento)",
-     COO, [('        incrustar.script("<script>try{window.parent.document.cookie="',
-            '        st.html("<script>try{window.parent.document.cookie="')]),
+     COO, [('        incrustar.script("<script>try{window.parent.document.cookie="\n                         + json.dumps(cookie_str)',
+            '        st.html("<script>try{window.parent.document.cookie="\n                         + json.dumps(cookie_str)')]),
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo",

@@ -104,10 +104,10 @@ ROTURAS = [
      [("""    _campo = [u for u in auth.list_users(g) if str(u.get("Role", "")).lower() == "field"]\n""",
        """    _campo = list(auth.list_users(g))\n""")]),
     ("⚠️ las listas sin tope", T,
-     [("""                                     for c in CR.expiring(g)[:MAX_LISTA]]}\n""", """                                     for c in CR.expiring(g)]}\n""")]),
+     [('nombre: [f(x) if f else x for x in xs[:tope or MAX_LISTA]]}', 'nombre: [f(x) if f else x for x in xs]}')]),
     ("⚠️ las correcciones sin decir si ya se pagaron", T,
      # ⚠️ v666 · re-anclada: la nómina se mira AHORA (`correcciones.nomina_de`)
-     [("""                                  "already_on_payslip": CO.nomina_de(r, g),\n""", "")]),
+     [('            "already_on_payslip": CO.nomina_de(r, g),\n', '')]),
     ("la bandeja sin días sin registro", T,
      [("""    _dias = FC.dias_sin_registro(g)\n""", """    _dias = []\n""")]),
     ("⚠️ el periodo no es este mes", T,
@@ -167,7 +167,7 @@ ROTURAS = [
      [("""        messages.append({"role": "user", "content": resultados + [{"type": "text", "text": _idioma_tras_datos(ctx.get("pregunta", ""), ctx.get("rol", ""))}]})\n""",
        """        messages.append({"role": "user", "content": [{"type": "text", "text": _idioma_tras_datos(ctx.get("pregunta", ""), ctx.get("rol", ""))}] + resultados})\n""")]),
     ("⚠️ el recordatorio sin citar la pregunta", A,
-     [("""                           "acciones": acciones, "pregunta": user_message})\n""", """                           "acciones": acciones})\n""")]),
+     [('"acciones": acciones, "pregunta": user_message, "hechos": hechos})\n', '"acciones": acciones, "hechos": hechos})\n')]),
     ("⚠️ la pregunta se cuela entera", A,
      # ⚠️ v666 · re-anclada: la pregunta se recorta UNA vez (`_q`) para las dos formas del recordatorio
      [("""    _q = str(pregunta)[:200]""", """    _q = str(pregunta)""")]),

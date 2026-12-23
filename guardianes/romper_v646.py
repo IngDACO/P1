@@ -61,7 +61,7 @@ ROTURAS = [
     ("⚠️ lo pendiente, sin «Add to To-do»", U, [("""                if todo:\n                    _boton_tarea(""", """                if False:\n                    _boton_tarea(""")]),
     ("la tarea lleva la cabecera «Pending:»", U, [(""""", tx, flags=re.I).strip()\n""", """"", "", flags=re.I).strip() or tx\n""")]),
     # v695 · re-anclada: se compara por el PRINCIPIO (la tarea lleva detrás la fecha del parte, H16 del ciclo 6)
-    ("⚠️ se ofrece dos veces", U, [("""    if any(TA.normaliza(r.get("Text")).startswith(TA.normaliza(tx)) for r in TA.pendientes(pid)):\n""", """    if False:\n""")]),
+    ("⚠️ se ofrece dos veces", U, [('    if any(TA.normaliza(_DEL_PARTE.sub("", str(r.get("Text", "")))) == TA.normaliza(tx) for r in TA.pendientes(pid)):\n', '    if False:\n')]),
     ("⚠️ apunta en una obra ajena", U, [("""    if not pet or pet.get("pid") not in mias:\n""", """    if not pet:\n""")]),
     # v695 · re-anclada: el texto va ahora en `_tx` (con la fecha del parte, H16 del ciclo 6)
     ("⚠️ apunta con otro autor", U, [("""        ok, r = TA.crear(pet["pid"], grupo, _tx, usuario)\n""", """        ok, r = TA.crear(pet["pid"], grupo, _tx, "x")\n""")]),
@@ -97,7 +97,7 @@ ROTURAS = [
     ("la IA no los ve", AD, [("""    if d.get("partes_por_revisar"):\n        L.append(""", """    if False:\n        L.append(""")]),
     # v713 · re-ancladas al resumen del Home «Operations» (`operaciones_ui`); la rotura es la misma
     ("⚠️ Home sin el indicador", "core/operaciones_ui.py", [("""{"slug": "partes", "icono": ":material/rate_review:",""", """{"slug": "partes2", "icono": ":material/rate_review:",""")]),
-    ("Home no lleva a esas obras", "core/operaciones_ui.py", [(""""alarmas": d["alarmas"], "partes": d.get("partes_por_revisar", [])}.get(slug)""", """"alarmas": d["alarmas"]}.get(slug)""")]),
+    ("Home no lleva a esas obras", "core/operaciones_ui.py", [('"alarmas": d["alarmas"], "partes": d.get("partes_por_revisar", []),\n', '"alarmas": d["alarmas"],\n')]),
     ("⚠️ el Management assistant no los ve", T, [("""        "daily_logs_waiting_review": {"count": len(_partes),""", """        "daily_logs": {"count": len(_partes),""")]),
     ("con el login, no el nombre", T, [(""""author": nom.get(str(r.get("Author", "")), r.get("Author", "")),""", """"author": r.get("Author", ""),""")]),
     # ── Acreditar desde el chat ──

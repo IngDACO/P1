@@ -44,13 +44,11 @@ ROTURAS = [
     # duración sale de `custom_rows=_filas_etapas(…, ns, …)`, así que la vista previa
     # seguía al NS. Rota de verdad = la vista previa deja de leer el NS (las dos cosas).
     ("⚠️ la fecha estimada deja de seguir al NS", PU,
-     [("                _sch_prev = build_schedule(int(ns), f_ini, {},\n"
-       "                                           custom_rows=_filas_etapas(_tipo, ns, key))\n",
-       "                _sch_prev = build_schedule(2, f_ini, {},\n"
-       "                                           custom_rows=_filas_etapas(_tipo, 2, key))\n")]),
-    ("⚠️ un Delivery vuelve a leer `sched` (revienta tras escribir)", PU,
-     [('            _fin = _fin_d.strftime("%Y-%m-%d") if _fin_d else ""\n',
-       '            _fin = sched.get("fecha_fin").strftime("%Y-%m-%d")\n')]),
+     [('            _sch_prev = build_schedule(int(ns), f_ini, {},\n                                       custom_rows=_filas_etapas(_tipo, ns, key))\n',
+       '            _sch_prev = build_schedule(2, f_ini, {},\n                                       custom_rows=_filas_etapas(_tipo, 2, key))\n')]),
+    ("⚠️ `sched` solo para un tipo de obra (los demás revientan tras escribir)", PU,
+     [('            sched = build_schedule(int(ns), f_ini, {},\n',
+       '            if _tipo == P.TIPO_INSTALACION:\n             sched = build_schedule(int(ns), f_ini, {},\n')]),
     ("tras crear ya no se abre la obra nueva", PU,
      [('                st.session_state["_admin_open_proj"] = str(res)\n',
        '                pass\n')]),
@@ -60,10 +58,8 @@ ROTURAS = [
      [('            flash.exito((t(":material/check_circle: Project **{p}** created',
        '            st.success((t(":material/check_circle: Project **{p}** created')]),
     ("el alta vuelve a `st.stop()`", PU,
-     [("                    # cortaba también todo lo que la pantalla pinta después.\n"
-       "                    return\n",
-       "                    # cortaba también todo lo que la pantalla pinta después.\n"
-       "                    st.stop()\n")]),
+     [('                # cortaba también todo lo que la pantalla pinta después.\n                return\n',
+       '                # cortaba también todo lo que la pantalla pinta después.\n                st.stop()\n')]),
     ("la fecha de inicio vuelve al ISO", PU,
      [('key=f"np_ini_{key}",\n                              format="DD/MM/YYYY")',
        'key=f"np_ini_{key}",\n                              format="YYYY/MM/DD")')]),
@@ -98,7 +94,7 @@ ROTURAS = [
      [('        _ir("proyectos", "📊 Proyectos", _cart_pending={"filtro": "🔴 Retraso"})\n',
        '        _ir("proyectos", "📊 Proyectos")\n')]),
     ("el Home deja de pasar las obras del indicador", "core/operaciones_ui.py",
-     [('_cart_pending={"solo": {"motivo": etq, "ids": [str(x.get("id", "")) for x in _lst]}})',
+     [('_cart_pending={"solo": {"motivo": etq, "ids": list(dict.fromkeys(str(x.get("id", "")) for x in _lst))}})',
        '_cart_pending={"solo": {"motivo": etq, "ids": []}})')]),
     ("⚠️ «Invoice» sin fichas vuelve a ser un callejón", IU,
      [('                st.session_state["_cli_open"] = C._norm(_cli_obra)\n', '')]),

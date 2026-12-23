@@ -318,9 +318,11 @@ _dp = next((n for n in ast.walk(_tp) if isinstance(n, ast.FunctionDef)
 assert _dp is not None, "no existe delete_project"
 _sdp = ast.unparse(_dp)
 ck("⚠️ borrar una obra se lleva sus creditos de etapa",
-   "stage_progress" in _sdp and "delete_rows" in _sdp, True)
-ck("...sin impedir el borrado si eso falla (try/except)",
-   any(isinstance(n, ast.Try) for n in ast.walk(_dp)), True)
+   "Progress" in P.SE_BORRAN and "_de_la_obra()" in _sdp and "stage_progress" in ast.unparse(next(
+       n for n in ast.walk(_tp) if isinstance(n, ast.FunctionDef) and n.name == "_de_la_obra")), True)
+# v779 · PRB-08: si algo suyo no se puede borrar, la obra NO se borra (quedaba a medias y decía «deleted»)
+ck("...y si eso falla, la obra se queda y se dice (try/except con «NOT deleted»)",
+   any(isinstance(n, ast.Try) for n in ast.walk(_dp)) and "NOT deleted" in _sdp, True)
 
 print("\n" + "=" * 70)
 if _M[0] is not None:
