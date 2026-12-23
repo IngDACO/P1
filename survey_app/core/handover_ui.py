@@ -18,6 +18,7 @@ from core import handover as H
 from core import projects as P
 from core.fallos import LecturaFallida
 from core.i18n import t
+from core.maps import literal_md
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ def asistencia(pid, grupo, prj, estricto=False) -> dict:
                     _a = json.loads(r.get("Attendees", "") or "[]") or []
                 except Exception:
                     _a = []
-                prestarts.append({"Date": r.get("Date", ""),
+                prestarts.append({"Date": r.get("Date", ""), "DriveID": str(r.get("DriveID", "") or "").strip(),
                                   "Attendees": [str(x.get("usuario", "") or "").strip()
                                                 for x in _a if isinstance(x, dict)
                                                 and str(x.get("usuario", "") or "").strip()]})
@@ -76,6 +77,15 @@ def _sin_dato(e, estricto) -> None:
     logger.warning("handover_ui: una fuente del expediente: %s", e)
 
 
+def _con_plomada(pid) -> bool:
+    try:
+        from core import toolruns as TR
+        return any(str(r.get("Tool", "")) == "plomada" for r in TR.list_for(pid))
+    except Exception as e:
+        logger.warning("handover_ui: los cálculos de %s: %s", pid, e)
+        return False
+
+
 def contexto(pid, grupo, prj, estricto=False) -> dict:
     """Los hechos de la obra, reunidos de lo que ya está cacheado.
 
@@ -102,7 +112,7 @@ def contexto(pid, grupo, prj, estricto=False) -> dict:
     try:
         from core import falsecar as FC
         false_car = FC.tiene(prj)
-        checks_fc = FC.de_obra(pid) if false_car else []
+        checks_fc = [dict(r) for r in FC.de_obra(pid)] if false_car else []
         _dias = FC.dias_sin_registro(grupo, dias=None, pid=pid)
         sin_ps = [x["fecha"] for x in _dias if "prestart" in x["falta"]]
         sin_fc = [x["fecha"] for x in _dias if "falsecar" in x["falta"]]
@@ -120,14 +130,19 @@ def contexto(pid, grupo, prj, estricto=False) -> dict:
             for c in (CR.list_group(grupo) or []):
                 _u = str(c.get("User", "") or "").strip()
                 if _u:
-                    creds.setdefault(_u, []).append(c.get("ExpiryDate", ""))
+                    creds.setdefault(_u, []).append((str(c.get("Type", "") or "").strip(), c.get("ExpiryDate", "")))     # v779 · PRB-06
     except Exception as e:
         _sin_dato(e, estricto)
 
     # Documentos subidos contra un ítem del expediente
     docs = {}
     try:
-        for d in (P.documentos_vigentes(pid) or []):       # v748 · la revisión vigente (D2a)
+        _vig = P.documentos_vigentes(pid) or []            # v748 · la revisión vigente (D2a)
+        # v779 · PRB-05: un registro cuenta con su PDF si ese PDF está en Files (no basta con la fila)
+        _en_files = {str(d.get("DriveID", "") or "").strip() for d in _vig}
+        for x in prestarts + checks_fc:
+            x["PDF"] = str(x.get("DriveID", "") or "").strip() in _en_files - {""}
+        for d in _vig:
             _it = str(d.get("HandoverItem", "") or "").strip()
             if _it:
                 docs[_it] = str(d.get("Name", "") or "")
@@ -146,7 +161,9 @@ def contexto(pid, grupo, prj, estricto=False) -> dict:
     return {
         "params": _p, "matrix": _mx,
         # La plomada se calcula del survey: si hay `LengthTemplate`, se midió.
-        "plumb_ok": bool(P._num(_p.get("LengthTemplate"))),
+        # v779 · PRB-05: o si hay un cálculo de Plumb line guardado en la obra (el índice decía «no plumb verification» con él dentro)
+        "plumb_ok": bool(P._num(_p.get("LengthTemplate"))) or _con_plomada(pid),
+        "certs_req": [x.strip() for x in str(prj.get("RequiredCerts", "") or "").split(";") if x.strip()],
         "acts": acts, "prestarts": prestarts, "sin_prestart": sin_ps,
         "false_car": false_car, "checks_fc": checks_fc, "sin_falsecar": sin_fc,
         "trabajaron": trabajaron, "dias_fichados": _as["dias_fichados"],      # v694 · H25
@@ -254,6 +271,9 @@ def _descarga(clave, key, calcular):
     if p.get("fuera"):
         st.warning(t(":material/warning: Not included (they could not be downloaded): {l}",
                      l=", ".join(p["fuera"][:8]) + (" …" if len(p["fuera"]) > 8 else "")))
+    if p.get("resto"):                      # v779 · PRB-05: lo de Files que no va, dicho (un certificado subido sin su requisito…)
+        st.caption(t(":material/folder_off: In Files and not in the package: {l}. To include one, upload it against its item above.",
+                     l=", ".join(literal_md(x) for x in p["resto"][:12]) + (" …" if len(p["resto"]) > 12 else "")))
 
 
 def boton_paquete(pid, grupo, prj, key_prefix="ho"):

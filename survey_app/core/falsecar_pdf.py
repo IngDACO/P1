@@ -15,6 +15,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from core import falsecar as FC
 from core.i18n import d
 from core.num import dmy
+from core.pdf_texto import persona_pdf
 from core.prestart_pdf import W, _celda_firma, _esc, _styles
 
 _MARCA = ParagraphStyle("FCMarca", fontName="Helvetica-Oblique", fontSize=10, leading=12)
@@ -48,6 +49,8 @@ def generate_pdf(data: dict) -> bytes:
           Paragraph(d(FC.TITULO), _TIT), Spacer(1, 3),
           Paragraph(d(FC.SUBTITULO), _SUB),
           Paragraph(d("Project: ") + " · ".join(_obra), _OBRA), Spacer(1, 8)]
+    if data.get("rehecho"):                 # v779 · CAM-04: rehecho desde la hoja, y se dice
+        el += [Paragraph(_esc(data["rehecho"]), _OBRA), Spacer(1, 8)]
 
     _res = data.get("resultados") or {}
     filas = [[Paragraph(x, _CENT) for x in ("No.", "Inspection items", "Inspection results", "Remarks")]]
@@ -67,7 +70,7 @@ def generate_pdf(data: dict) -> bytes:
     el += [tab, Spacer(1, 12)]
 
     pie = Table([[Paragraph("Name of person conducting daily check", _PIE),
-                  Paragraph(_esc(data.get("nombre", "")), _PIE)],
+                  Paragraph(persona_pdf(data.get("nombre", ""), data.get("usuario")), _PIE)],
                  [Paragraph("Signature", _PIE),
                   _celda_firma({"sig": data.get("firma"), "initial": data.get("iniciales", "")}, st,
                                ancho=60 * mm, alto=18 * mm)],

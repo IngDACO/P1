@@ -15,6 +15,7 @@ Los archivos quedan PRIVADOS en el Drive del dueño; las descargas pasan por la 
 """
 import json
 import logging
+import time
 
 import requests
 import streamlit as st
@@ -247,6 +248,9 @@ def _hacer_miniatura(datos: bytes, lado: int) -> bytes:
         return out.getvalue()
 
 
+_MINIATURA_REINTENTO_S = 15 * 60
+
+
 def miniaturas(file_ids, lado: int = 360) -> dict:
     """v604 · {fileId: bytes de la miniatura} — las que falten, bajadas EN PARALELO.
 
@@ -259,7 +263,14 @@ def miniaturas(file_ids, lado: int = 360) -> dict:
     ids = [str(i) for i in dict.fromkeys(file_ids) if str(i or "").strip()]
     with alm["cerrojo"]:
         out = {i: alm["datos"][i] for i in ids if i in alm["datos"]}
-    faltan = [i for i in ids if i not in out]
+        # ⚠️ v779 · XER-09: el fallo también se recuerda (un rato). Un HEIC o un PDF archivado como «Photo», de hasta 50 MB, se volvía a
+        # bajar entero en CADA pasada de cada persona
+        _ya = time.monotonic()
+        _mal = alm.setdefault("fallidas", {})
+        for i in [i for i, tt in _mal.items() if _ya - tt > _MINIATURA_REINTENTO_S]:
+            _mal.pop(i, None)
+        _mal = set(_mal)
+    faltan = [i for i in ids if i not in out and i not in _mal]
     if faltan:
         _h = _headers()          # ⚠️ en el hilo de la pasada: los de abajo no tocan Streamlit
 
@@ -269,11 +280,13 @@ def miniaturas(file_ids, lado: int = 360) -> dict:
             return fid, _hacer_miniatura(r.content, lado)
 
         with ThreadPoolExecutor(max_workers=min(8, len(faltan))) as ex:
-            for fut in [ex.submit(_una, f) for f in faltan]:
+            for _f, fut in [(f, ex.submit(_una, f)) for f in faltan]:
                 try:
                     fid, mini = fut.result()
                 except Exception as e:
                     logger.warning("drive_store: miniatura no disponible: %s", e)
+                    with alm["cerrojo"]:
+                        alm["fallidas"][_f] = time.monotonic()
                     continue
                 out[fid] = mini
                 with alm["cerrojo"]:

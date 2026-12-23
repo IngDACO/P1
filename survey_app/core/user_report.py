@@ -48,7 +48,7 @@ C_MUTED    = colors.HexColor("#7fa8d4")
 _LOGO = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "icon-512.png")
 
 
-from core.pdf_texto import esc_pdf       # v653 · el texto de la hoja, escapado
+from core.pdf_texto import dibuja, esc_pdf       # v653 · el texto de la hoja, escapado
 from core.num import cota                  # v763 · A4: las cotas con los decimales que tienen (hasta 2)
 
 
@@ -188,7 +188,7 @@ class _NumeradoCanvas(_canvas.Canvas):
         self.setFont("Helvetica", 7.5)
         self.setFillColor(colors.HexColor("#8a94a6"))
         izq = " · ".join(x for x in (self.meta.get("proyecto"), self.meta.get("informe")) if x)
-        self.drawString(20 * mm, 7.5 * mm, izq[:90])
+        dibuja(self, 20 * mm, 7.5 * mm, izq[:90])                # v779 · CAM-08
         self.drawRightString(w - 20 * mm, 7.5 * mm, d("Page {a} of {b}", a=pagina, b=total))
         self.restoreState()
 
@@ -239,12 +239,12 @@ def _portada(canv, doc, meta):
         canv.drawString(22 * mm, yy, l1.upper())
         canv.drawString(w / 2 + 6 * mm, yy, l2.upper())
         canv.setFont("Helvetica-Bold", 10.5); canv.setFillColor(C_WHITE)
-        canv.drawString(22 * mm, yy - 6 * mm, str(v1)[:38])
-        canv.drawString(w / 2 + 6 * mm, yy - 6 * mm, str(v2)[:24])
+        dibuja(canv, 22 * mm, yy - 6 * mm, str(v1)[:38])
+        dibuja(canv, w / 2 + 6 * mm, yy - 6 * mm, str(v2)[:24])
         yy -= 15 * mm
 
     canv.setFont("Helvetica", 7.5); canv.setFillColor(C_MUTED)
-    canv.drawString(20 * mm, 22 * mm, d("Prepared by: {x}", x=meta.get("ingeniero") or "—"))
+    dibuja(canv, 20 * mm, 22 * mm, d("Prepared by: {x}", x=meta.get("ingeniero") or "—"))
     canv.drawString(20 * mm, 17 * mm, "COPEX · Elevator Survey Analyzer")
     canv.restoreState()
 

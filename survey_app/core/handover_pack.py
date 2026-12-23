@@ -23,6 +23,7 @@ import zipfile
 
 from core import handover as H
 from core.i18n import d
+from core.num import num
 from core.pdf_texto import esc_pdf
 from core.fallos import LecturaFallida
 
@@ -30,7 +31,8 @@ logger = logging.getLogger(__name__)
 
 # Documentos de la obra que evidencian un requisito por su TIPO (los de terceros van por `HandoverItem`)
 POR_TIPO = {"prestart": "risk", "falsecar": "false_car", "informe_cliente": "check_sheets",
-            "matriz_survey": "as_built"}
+            "matriz_survey": "as_built",
+            "calculo": "check_sheets"}       # v779 · PRB-05: los de Rails, Buffers y Belting; el de Plumb line va a (f)
 # Un paquete enorme no cabe en la memoria del Cloud: a partir de aquí se para y se dice qué quedó fuera
 LIMITE_BYTES = 150 * 1024 * 1024
 
@@ -39,7 +41,9 @@ def seguro(nombre, tope=110) -> str:
     """Un nombre que vale como carpeta o fichero en Windows y dentro del ZIP (sin «/:*?"<>|», ni espacios al borde)."""
     s = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", str(nombre or "")).strip().strip(".")
     s = re.sub(r"\s+", " ", s)
-    return (s[:tope].rstrip() or "file")
+    # ⚠️ v779 · PRB-16: se recorta la RAÍZ. Un nombre de control documental de más de 110 letras perdía el «.pdf» y no se abría
+    e = _ext(s)
+    return ((s[:-len(e)] if e else s)[:tope - len(e)].rstrip() + e) or "file"
 
 
 def carpeta(it) -> str:
@@ -51,14 +55,14 @@ def _ext(nombre) -> str:
     return m.group(0) if m else ""
 
 
-def ficheros_de(filas, docs, creds, trabajaron, nombres=None) -> dict:
+def ficheros_de(filas, docs, creds, trabajaron, nombres=None, calculos=None) -> dict:
     """`{clave del requisito: [{"nombre", "drive"}]}`: QUÉ va en cada carpeta. Sin red, sin Sheets.
 
     - un documento adjuntado contra un requisito (`HandoverItem`) va a ese requisito;
     - uno sin requisito, por su tipo (`POR_TIPO`: Pre-Start → j, false car → FC, informe del cliente → a, matriz → f);
     - las credenciales con archivo de quien TRABAJÓ en la obra (`trabajaron`, de los fichajes) → l.
     Solo requisitos que la obra tiene (`filas`: el false car, si lo lleva), solo lo que tiene archivo en Drive, y un
-    nombre repetido dentro de la misma carpeta sale con « (2)».
+    nombre repetido dentro de la misma carpeta sale con « (2)». `calculos` = {DriveID: herramienta} (`toolruns`).
     """
     claves = {f["clave"] for f in filas}
     nombres = nombres or {}
@@ -78,6 +82,8 @@ def ficheros_de(filas, docs, creds, trabajaron, nombres=None) -> dict:
 
     for doc in docs or []:
         clave = str(doc.get("HandoverItem", "") or "").strip() or POR_TIPO.get(str(doc.get("Type", "")).strip(), "")
+        if (calculos or {}).get(str(doc.get("DriveID", "") or "").strip()) == "plomada" and not str(doc.get("HandoverItem", "") or "").strip():
+            clave = "as_built"
         if clave:
             _poner(clave, doc.get("Name", ""), doc.get("DriveID", ""))
     quien = {str(u).strip().lower() for u in (trabajaron or {})}
@@ -90,6 +96,21 @@ def ficheros_de(filas, docs, creds, trabajaron, nombres=None) -> dict:
                                 (" - exp %s" % _venc) if _venc else "", _ext(c.get("File", "")))
         _poner("installer_certs", _nom, c.get("DriveID", ""))
     return out
+
+
+def no_van(docs, plan) -> list:
+    """Lo que hay en Files y NO va en el paquete, por su nombre; las fotos, contadas (v779 · PRB-05: un certificado subido sin decir a qué
+    requisito responde ni iba en el ZIP ni salía en ningún sitio)."""
+    van = {x["drive"] for v in plan.values() for x in v}
+    fuera = [doc for doc in docs or [] if str(doc.get("DriveID", "") or "").strip() and str(doc["DriveID"]).strip() not in van]
+    fotos = sum(1 for doc in fuera if str(doc.get("Type", "")) == "foto")
+    out = [str(doc.get("Name", "") or doc.get("Type", "")) for doc in fuera if str(doc.get("Type", "")) != "foto"]
+    return out + ([d("{n} site photo(s)", n=fotos)] if fotos else [])
+
+
+def _calculos(pid) -> dict:
+    from core import toolruns as TR
+    return {str(r.get("DriveID", "") or "").strip(): str(r.get("Tool", "")) for r in TR.list_for(pid) if str(r.get("DriveID", "") or "").strip()}
 
 
 # ═════════════════════════════════════════════════════════════════
@@ -170,11 +191,19 @@ def nota_credenciales(trabajaron, creds, nombres=None) -> str:
             "the credential files that are in the app.", n=len(quien))
     if sin:
         txt += " " + d("No credential file in the app for: {l}.", l=", ".join(sin))
+    # v779 · PRB-05: y de quien tiene alguna con archivo, las que no lo tienen
+    algunas = {}
+    for c in creds or []:
+        u = str(c.get("User", "") or "").strip()
+        if u.lower() in con and u.lower() in {x.lower() for x in quien} and not str(c.get("DriveID", "") or "").strip():
+            algunas.setdefault(nombres.get(u, u), []).append(str(c.get("Type", "") or "credential"))
+    if algunas:
+        txt += " " + d("Recorded with no file: {l}.", l="; ".join("%s (%s)" % (q, ", ".join(sorted(v))) for q, v in sorted(algunas.items())))
     return txt
 
 
 def indice_obra(prj, filas, res, malos, acts, incluidos, fuera, empresa, preparado, fecha,
-                nota_l="") -> bytes:
+                nota_l="", resto=()) -> bytes:
     """El índice de UNA obra: cabecera, el resumen, los requisitos con lo que va en el paquete, lo que no cuadra, las
     fechas reales de las actividades (el requisito c) y el aviso de que no es un certificado."""
     from reportlab.lib.pagesizes import A4
@@ -233,12 +262,15 @@ def indice_obra(prj, filas, res, malos, acts, incluidos, fuera, empresa, prepara
     if fuera:
         h.append(P_(d("Not included"), "h"))
         h.append(P_(d("Could not be added to this package (download them from the app): {l}", l=", ".join(fuera))))
+    if resto:                                             # v779 · PRB-05
+        h.append(P_(d("Files of this project that are not in the package"), "h"))
+        h.append(P_(", ".join(_corto(x) for x in resto), "c"))
     _acts = [a for a in (acts or []) if str(a.get("Name", "") or "").strip()]
     if _acts:
         h.append(P_(d("Commissioning records (c) — real dates per activity"), "h"))
         _ta = [[P_("#", "c"), P_(d("Activity"), "c"), P_(d("Progress"), "c"), P_(d("Actual start"), "c"),
                 P_(d("Actual finish"), "c")]]
-        for a in sorted(_acts, key=lambda x: float(str(x.get("Order", 0) or 0).replace(",", ".") or 0)):
+        for a in sorted(_acts, key=lambda x: num(x.get("Order"))):          # v779 · PRB-16: un «1a» tecleado en la hoja impedía sacarlo
             _ta.append([P_(str(a.get("Order", "")), "c"), P_(a.get("Name", ""), "c"),
                         P_("%s%%" % str(a.get("Progress", "") or 0), "c"),
                         P_(_fecha(a.get("ActualStartDate")) or "—", "c"),
@@ -339,7 +371,8 @@ def _meter_obra(z, pid, grupo, prj, preparado, fecha, bajar, prefijo="", acumula
     except Exception as e:
         logger.warning("handover_pack: credenciales de %s: %s", grupo, e)
     _quien = H.quienes_trabajaron(ctx)               # v767 · BGL04: los mismos que comprueba (l)
-    plan = ficheros_de(filas, docs, creds, _quien, ctx.get("nombres") or {})
+    plan = ficheros_de(filas, docs, creds, _quien, ctx.get("nombres") or {}, _calculos(pid))
+    resto = no_van(docs, plan)
     incluidos, fuera, n = {}, [], 0
     por_clave = {f["clave"]: f for f in filas}
     for f in filas:                                 # en el orden del índice
@@ -362,10 +395,10 @@ def _meter_obra(z, pid, grupo, prj, preparado, fecha, bajar, prefijo="", acumula
             n += 1
     pdf = indice_obra(prj, filas, res, malos, ctx.get("acts") or [], incluidos, fuera,
                       _empresa(grupo), preparado, fecha,
-                      nota_l=nota_credenciales(_quien, creds, ctx.get("nombres") or {}))
+                      nota_l=nota_credenciales(_quien, creds, ctx.get("nombres") or {}), resto=resto)
     z.writestr("%s00 Index %s.pdf" % (prefijo, seguro(pid)), pdf)
     _orden = sorted(filas, key=lambda x: (x["letra"] == "FC", x["letra"]))
-    return {"res": res, "n": n, "fuera": fuera, "incluidos": incluidos, "bytes": acumulado,
+    return {"res": res, "n": n, "fuera": fuera, "resto": resto, "incluidos": incluidos, "bytes": acumulado,
             "faltan": [f["letra"] for f in _orden if f["estado"] == H.FALTA],
             "parciales": [f["letra"] for f in _orden if f["estado"] == H.PARCIAL]}
 
@@ -387,13 +420,14 @@ def huella_obra(pid, grupo, prj=None) -> str:
     from core import credentials as CR
     if CR.is_configured():
         creds = CR.list_group(grupo) or []
-    plan = ficheros_de(filas, docs, creds, H.quienes_trabajaron(ctx), ctx.get("nombres") or {})    # v767
+    plan = ficheros_de(filas, docs, creds, H.quienes_trabajaron(ctx), ctx.get("nombres") or {}, _calculos(pid))    # v767
     acts = [[a.get(k) for k in ("Order", "Name", "Progress", "ActualStartDate", "ActualEndDate")]
             for a in (ctx.get("acts") or [])]
     cab = [prj.get(k) for k in ("ID", "Name", "Client", "Location", "NS", "Status", "StartDate", "EndDateEst")]
     return preparado.huella(cab, [[f["clave"], f["estado"], f["detalle"]] for f in filas],
                             [str(m.get("texto", m) if isinstance(m, dict) else m) for m in H.incoherencias(ctx)],
-                            plan, acts, clock.today(grupo).isoformat(), _empresa(grupo))
+                            plan, acts, clock.today(grupo).isoformat(), _empresa(grupo), no_van(docs, plan),
+                            nota_credenciales(H.quienes_trabajaron(ctx), creds, ctx.get("nombres") or {}))
 
 
 def huella_agrupacion(ag, grupo, proys) -> str:
@@ -414,7 +448,7 @@ def paquete_obra(pid, grupo, prj=None, preparado="", bajar=None) -> dict:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         r = _meter_obra(z, pid, grupo, prj, preparado, hoy.strftime("%d/%m/%Y"), bajar or _bajar_drive)
     return {"zip": buf.getvalue(), "nombre": "Handover %s %s.zip" % (seguro(pid), hoy.isoformat()),
-            "n": r["n"], "fuera": r["fuera"], "res": r["res"]}
+            "n": r["n"], "fuera": r["fuera"], "resto": r["resto"], "res": r["res"]}
 
 
 def paquete_agrupacion(ag, grupo, preparado="", bajar=None, proys=None) -> dict:

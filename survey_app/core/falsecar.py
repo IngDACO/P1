@@ -462,6 +462,31 @@ def submit(data: dict) -> dict:
     return res
 
 
+def _pdf_de_la_fila(fila, grupo) -> bytes:
+    """El documento de un check desde su fila (v779 · CAM-04, como el Pre-Start)."""
+    from core import falsecar_pdf, projects
+    from core.prestart import _lista, firmas_de_hoja, texto_rehecho
+    pid = str(fila.get("ProjectID", ""))
+    f1 = (firmas_de_hoja(_lista(fila.get("Signers"), [])) or [{"name": "", "initial": "", "hora": ""}])
+    return falsecar_pdf.generate_pdf({
+        "id": str(fila.get("ID", "")), "grupo": str(fila.get("Group", "") or grupo), "proyecto_id": pid,
+        "proyecto_nombre": str((projects.get_project(pid) or {}).get("Name", "") or pid),
+        "fecha": _parse_date(fila.get("Date")) or str(fila.get("Date", "")), "hora": str(fila.get("Time", "")),
+        "resultados": _lista(fila.get("ResultsJSON"), {}), "nombre": ", ".join(x["name"] for x in f1), "iniciales": f1[0]["initial"],
+        "firma": None, "rehecho": texto_rehecho()})
+
+
+def archivar(cid, grupo, usuario="", pdf=None) -> dict:
+    """«File it again» del false car (`prestart.archivar_fila`)."""
+    from core.prestart import archivar_fila
+    w = _ws()
+    if w is None:
+        return {"ok": False, "error": t("Could not open the false car sheet."), "drive_id": "", "sin_files": False, "rehecho": False}
+    r = archivar_fila(w, HEADERS, cid, "falsecar", usuario, lambda fila: _pdf_de_la_fila(fila, grupo), pdf)
+    _invalidate()
+    return r
+
+
 def _msg_fallos(fallos, resultados) -> str:
     _txt = " · ".join("%d (%s)" % (n, str((resultados.get(k) or {}).get("nota", "")).strip())
                       for k, n in _NUMERO.items() if n in fallos)
@@ -530,11 +555,12 @@ def firmar(cid: str, grupo: str, nombre: str, iniciales: str = "", firma_png=Non
                 "sub": d("These people arrived after this daily check and signed it on arrival."),
                 "nota": d("This addendum does not modify the original checklist: it is attached to "
                           "it. Each signature keeps the time it was taken."),
-                "firmas": [{"name": nombre, "initial": iniciales, "sig": firma_png, "hora": hora}]})
-            if drive_id and drive_store.is_available():
+                "firmas": [{"name": nombre, "usuario": usuario, "initial": iniciales, "sig": firma_png, "hora": hora}]})
+            if drive_store.is_available():         # ⚠️ v779 · CAM-04: sin original, se rehace (no se archivaba NUNCA más)
                 from pypdf import PdfReader, PdfWriter
                 wr = PdfWriter()
-                for _b in (drive_store.download(drive_id), anexo):
+                res["rehecho"] = not drive_id
+                for _b in (drive_store.download(drive_id) if drive_id else _pdf_de_la_fila(fila, grupo), anexo):
                     for p in PdfReader(io.BytesIO(_b)).pages:
                         wr.add_page(p)
                 out = io.BytesIO()
@@ -595,11 +621,7 @@ def borrar_de_obra(pid) -> int:
     if w is None:
         return 0
     from core import hojas
-    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-        filas = [i + 2 for i, r in enumerate(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])))
-                 if str(r.get("ProjectID", "")).strip() == str(pid)]
-        for f in sorted(filas, reverse=True):         # de abajo arriba: borrar desplaza lo de debajo
-            w.delete_rows(f)
-    if filas:
+    n = hojas.borrar_de(w, "ProjectID", pid)                # v779 · DAT-09: de una vez
+    if n:
         _invalidate()
-    return len(filas)
+    return n

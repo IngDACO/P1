@@ -15,6 +15,7 @@ from core import prestart as PS
 from core import projects as P
 from core import maps
 from core import clock
+from core import flash
 from core import theme
 from core.maps import literal_md
 
@@ -102,9 +103,12 @@ def _firma_png(res, fondo="#ffffff"):
         return None
 
 
-def _cuadrilla(prj, pid, grupo) -> list:
-    """Quién puede firmar esta charla: los ASIGNADOS al proyecto + los que han FICHADO
-    HOY en esa obra. Devuelve `[{usuario, nombre, etiqueta, ficho}]` (v418).
+def _cuadrilla(prj, pid, grupo, dia=None) -> list:
+    """Quién puede firmar esta charla: los ASIGNADOS al proyecto + los que FICHARON
+    ese día (`dia`; hoy por defecto) en esa obra. Devuelve `[{usuario, nombre, etiqueta, ficho}]` (v418).
+
+    ⚠️ v779 · CAM-06: miraba siempre HOY. Al ponerse al día con el 20/11 salían marcados los que ficharon esta mañana, y quienes
+    trabajaron el 20/11 ni se ofrecían: el documento de seguridad de un día, con los asistentes de otro.
 
     Decisión del usuario: la unión de las dos, no solo una. Los asignados son el plan y
     los fichados son la realidad — quien echa una mano sin estar asignado aparece igual,
@@ -117,7 +121,7 @@ def _cuadrilla(prj, pid, grupo) -> list:
     asignados = [u.strip() for u in str(prj.get("FieldAssigned", "") or "").split(";")
                  if u.strip()]
     try:
-        _hoy = timeclock.proyectos_por_usuario_dia(grupo, clock.today(grupo)) or {}
+        _hoy = timeclock.proyectos_por_usuario_dia(grupo, dia or clock.today(grupo)) or {}
     except Exception as e:                                        # noqa: BLE001
         logger.warning("prestart: no se pudo mirar quién fichó hoy: %s", e)
         _hoy = {}
@@ -155,7 +159,7 @@ def _clave_firma(a) -> str:
     return "".join(c if c.isalnum() else "_" for c in base)[:28]
 
 
-def _asistentes_con_firma(yo: str, yo_usuario: str, cuadrilla: list, kp: str, requeridos=()) -> list:
+def _asistentes_con_firma(yo: str, yo_usuario: str, cuadrilla: list, kp: str, requeridos=(), es_hoy: bool = True) -> list:
     """Asistentes con su firma DIBUJADA (v383), elegidos de la CUADRILLA (v418).
 
     ⚠️ Antes el nombre se TECLEABA uno a uno. Con la cuadrilla del proyecto delante,
@@ -173,12 +177,13 @@ def _asistentes_con_firma(yo: str, yo_usuario: str, cuadrilla: list, kp: str, re
     por_etq = {a["etiqueta"]: a for a in cuadrilla}
     # Por defecto, quien HA FICHADO hoy aquí (están, seguro) y uno mismo.
     _def = [a["etiqueta"] for a in cuadrilla
-            if a["ficho"] or (yo_usuario and a["usuario"] == yo_usuario)]
+            if a["ficho"] or (es_hoy and yo_usuario and a["usuario"] == yo_usuario)]
     if cuadrilla:
         sel = st.multiselect(
             t("Who is attending the talk?"), list(por_etq.keys()), default=_def,
             key=f"ps_asist_sel_{kp}",
-            help=t("This lists the people assigned to the site and those who clocked in there today."))
+            help=t("This lists the people assigned to the site and those who clocked in there today.") if es_hoy else
+            t("This lists the people assigned to the site and those who clocked in there that day."))
     else:
         sel = []
         st.caption(t(":material/info: This site has nobody assigned or clocked in today; add below whoever attends."))
@@ -214,7 +219,7 @@ def _asistentes_con_firma(yo: str, yo_usuario: str, cuadrilla: list, kp: str, re
         c1, c2 = st.columns([1, 2])
         with c1:
             st.markdown(f"**{literal_md(nom)}**")
-            st.caption(t("clocked in here today") if a["ficho"] else
+            st.caption((t("clocked in here today") if es_hoy else t("clocked in here that day")) if a["ficho"] else
                        (t("from the crew") if a["usuario"] else t("added by hand")))
             # v694 · H4 del ciclo 6: lo que exige la obra y esta persona no cumple, junto a su firma
             if requeridos and a["usuario"]:
@@ -361,6 +366,9 @@ def _bloque_firmar(info: dict, grupo: str, nombre: str, usuario: str):
                         flash.aviso(t("Signed. Your signature was added to {i}, but the new PDF did not reach the "
                                       "project Files (the previous one stays there). Tell your administrator.",
                                       i=info.get("id", "")))
+                    elif r.get("archivado") and r.get("rehecho"):          # v779 · CAM-04
+                        flash.exito(t("Signed. {i} had no PDF filed: it was rebuilt from the record, with your signature "
+                                      "sheet behind it.", i=info.get("id", "")))
                     elif r.get("archivado"):
                         flash.exito(t("Signed. Your signature was added to {i} as an annex sheet, "
                                       "without touching the original.", i=info.get("id", "")))
@@ -386,7 +394,31 @@ def _boton_pdf(d, clave, etiqueta=None):
                        key=clave, on_click="ignore")
 
 
-def _resultado(r):
+def _sin_pdf(d, clave, modulo, grupo, pdf=None) -> None:
+    """v779 · CAM-04 · Un registro de seguridad cuyo PDF no está archivado: se DICE, y se puede archivar. Con el original todavía en la
+    sesión (`pdf`), quien lo hizo; sin él, la oficina lo rehace con lo que consta en la hoja (y el papel lo dice)."""
+    if str(d.get("drive_id") or "").strip():
+        return
+    _a = st.session_state.get("auth", {})
+    _ofi = _a.get("rol", "") in ("administrator", "owner")
+    st.caption(t(":orange[:material/warning:] **No PDF filed for this record.**")
+               + ("" if pdf or _ofi else " " + t("Tell the office: they can file it.")))
+    if not (pdf or _ofi):
+        return
+    if st.button(t(":material/cloud_upload: File it again") if pdf else t(":material/restore_page: Rebuild the PDF from the record and file it"),
+                 key=f"archivar_{clave}"):
+        with st.spinner(t("Generating the PDF and filing it…")):
+            r = modulo.archivar(d["id"], grupo, _a.get("usuario", ""), pdf=pdf)
+        if not r["ok"]:
+            st.error(r["error"])
+            return
+        d["drive_id"] = r["drive_id"]            # el resultado de esta sesión, al día
+        flash.exito(t("The PDF of {i} is filed in the project documents.", i=d["id"]) + (
+            " " + t("It was rebuilt from the record: the drawn signatures were only in the original, and the document says so.") if r["rehecho"] else ""))
+        st.rerun()
+
+
+def _resultado(r, grupo=""):
     """Lo que dejó el último «Generate». v623 · Vive en la sesión: era un aviso de una pasada, y el
     primer toque —incluida la descarga— se lo llevaba."""
     st.success(t(":material/check_circle: Pre-Start **{i}** saved as `{f}`.", i=r["id"], f=r["filename"]))
@@ -397,6 +429,7 @@ def _resultado(r):
         st.caption(t(":material/attach_file: Filed in the project documents."))
     else:
         st.caption(t(":orange[:material/warning:] It was not filed to Drive (check the connection); the record was saved."))
+        _sin_pdf(r, f"ps_{r['id']}", PS, grupo, pdf=r.get("pdf"))
     # ⚠️ Se usa lo que devuelve `submit`, no una segunda cuenta a partir de
     #    s1/s3: si divergieran, la pantalla diría una cosa y la alarma otra.
     _no = r.get("checks_no") or []
@@ -437,6 +470,7 @@ def _tarjeta_hecho(pid, grupo, consta, nombre="", usuario=""):
                        + (f" · {t('Attendees')}: " + ", ".join(literal_md(a) for a in d.get("asistentes", []))
                           if d.get("asistentes") else ""))
             _boton_pdf(d, f"ps_hoy_pdf_{pid}", t(":material/download: Download PDF"))
+            _sin_pdf(d, f"ps_hoy_{pid}", PS, grupo)
     # v770 · CAM-05: consta, pero su hoja no llegó al PDF (falló Drive): vuelve a firmar y se repone, sin salir dos veces
     if d and consta and PS.firma_sin_hoja(d.get("asistentes_crudos"), nombre, usuario):
         st.warning(t(":material/draw: Your signature is on record, but its sheet did not reach the PDF: sign once more to add "
@@ -623,7 +657,7 @@ def render_prestart_tab():
     if _r and _r.get("dia") != hoy.isoformat():
         _r = None
     if _r:
-        _resultado(_r)
+        _resultado(_r, pgrupo)
 
     # ⚠️ v623 · Si la charla de hoy ya está y constas (o no se pudo mirar), lo que toca es decirlo y
     # enseñar su PDF. El formulario solo aparece si hubo de verdad una segunda charla (v407).
@@ -716,8 +750,10 @@ def render_prestart_tab():
     st.markdown(t("**5. Attendees**"))
     from core import credentials as _CR0
     attendees = _asistentes_con_firma(nombre or usuario, usuario,
-                                  _cuadrilla(prj, pid, pgrupo), kp,
-                                  requeridos=_CR0.requeridos_de(prj))       # v694 · H4
+                                  _cuadrilla(prj, pid, pgrupo, f_fecha),
+                                  # v779 · CAM-06: con otro día elegido, otra lista (y otras firmas): son otros
+                                  kp if f_fecha == hoy else f"{kp}_{f_fecha.isoformat()}",
+                                  requeridos=_CR0.requeridos_de(prj), es_hoy=f_fecha == hoy)       # v694 · H4
 
     st.markdown("---")
     # Qué falta por responder. v623 · Por SECCIÓN: con las frases enteras, en el móvil eran 211 px
@@ -833,6 +869,7 @@ def _historial(pid):
             if str(d["gen_notes"]).strip():
                 st.caption(t(":material/description: General notes: ") + literal_md(d["gen_notes"]))
             _boton_pdf(d, f"ps_hdl_{d['id']}")
+            _sin_pdf(d, f"ps_h_{d['id']}", PS, str((P.get_project(pid) or {}).get("Group", "")))
     if len(_lista) > len(_vis):
         if st.button(t("Show the {n} older ones", n=len(_lista) - len(_vis)), key=f"ps_hist_mas_{pid}"):
             st.session_state[_tk] = True

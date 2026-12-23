@@ -146,13 +146,23 @@ def _ev_as_built(ctx):
     return PARCIAL, "Matrix present, no plumb verification"
 
 
+def _sin_pdf(filas) -> str:
+    """«, 2 with no PDF filed» de los registros cuyo documento no está (v779 · PRB-05). Solo si se sabe (`PDF` en la fila): el paquete
+    lleva los PDF, y el índice decía «3 pre-starts on file» con uno dentro."""
+    n = sum(1 for f in filas or [] if isinstance(f, dict) and f.get("PDF") is False)
+    return ", %d with no PDF filed" % n if n else ""
+
+
 def _ev_risk(ctx):
     n = len(ctx.get("prestarts") or [])
+    _pdf = _sin_pdf(ctx.get("prestarts"))
+    if n and _pdf and not (ctx.get("sin_prestart") or []):
+        return PARCIAL, "%d pre-start%s on file%s" % (n, "" if n == 1 else "s", _pdf)
     # v636 · Tenerlos no basta: un día trabajado sin el suyo es lo que pediría un inspector.
     sin = len(ctx.get("sin_prestart") or [])
     if n and sin:
-        return PARCIAL, "%d pre-start%s on file, %d day%s worked with none" % (
-            n, "" if n == 1 else "s", sin, "" if sin == 1 else "s")
+        return PARCIAL, "%d pre-start%s on file%s, %d day%s worked with none" % (
+            n, "" if n == 1 else "s", _pdf, sin, "" if sin == 1 else "s")
     if n:
         return OK, "%d pre-start%s on file" % (n, "" if n == 1 else "s")
     return FALTA, "No pre-start recorded for this project"
@@ -160,9 +170,12 @@ def _ev_risk(ctx):
 
 def _ev_false_car(ctx):
     n, sin = len(ctx.get("checks_fc") or []), len(ctx.get("sin_falsecar") or [])
+    _pdf = _sin_pdf(ctx.get("checks_fc"))
     if n and sin:
-        return PARCIAL, "%d check%s on file, %d day%s worked with none" % (
-            n, "" if n == 1 else "s", sin, "" if sin == 1 else "s")
+        return PARCIAL, "%d check%s on file%s, %d day%s worked with none" % (
+            n, "" if n == 1 else "s", _pdf, sin, "" if sin == 1 else "s")
+    if n and _pdf:
+        return PARCIAL, "%d check%s on file%s" % (n, "" if n == 1 else "s", _pdf)
     if n:
         return OK, "%d check%s on file" % (n, "" if n == 1 else "s")
     if sin:
@@ -181,6 +194,30 @@ def quienes_trabajaron(ctx) -> dict:
     return trabajaron
 
 
+def _por_tipo(creds) -> dict:
+    """`{tipo: vencimiento | None (no caduca)}` con el mejor de cada tipo. Cada credencial, `(tipo, vencimiento)` o solo el vencimiento."""
+    out = {}
+    for c in creds or []:
+        tipo, v = (str(c[0] or "").strip(), c[1]) if isinstance(c, (tuple, list)) else ("", c)
+        v = _f(v) if str(v or "").strip() else None
+        if tipo not in out or v is None or (out[tipo] is not None and v > out[tipo]):
+            out[tipo] = v
+    return out
+
+
+def _incumple(ctx, u, dia) -> tuple:
+    """([(tipo, cuándo venció)], [tipos exigidos que no tiene]) de esa persona ESE día.
+
+    ⚠️ v779 · PRB-06: por TIPO. Bastaba con que tuviera CUALQUIER otro vigente: con Working at Heights vencido y una White card, que no
+    caduca, el expediente decía «1 worker with a valid certificate» en verde. Si la obra exige certificados (`certs_req`), esos; si
+    no, cada uno de los que tiene registrados."""
+    mios = _por_tipo((ctx.get("credenciales") or {}).get(u))
+    req = [str(x).strip() for x in ctx.get("certs_req") or [] if str(x).strip()]
+    falta = [x for x in req if x not in mios] if any(mios) else []           # sin el tipo apuntado no se puede afirmar que falte
+    mira = [x for x in req if x in mios] if req and any(mios) else list(mios)
+    return [(x, mios[x]) for x in mira if dia and mios[x] is not None and mios[x] < dia], falta
+
+
 def _ev_installer_certs(ctx):
     """⚠️ No basta con que la persona TENGA un certificado: tiene que estar vigente el
     día que trabajó. Un ticket que venció a mitad de obra es exactamente lo que una
@@ -188,23 +225,28 @@ def _ev_installer_certs(ctx):
     trabajaron = quienes_trabajaron(ctx)                # v767 · la misma lista que adjunta el paquete
     if not trabajaron:
         return FALTA, "Nobody recorded as having worked on this project"
-    creds = ctx.get("credenciales") or {}         # {login: [fecha de vencimiento|None]}
-    sin, vencidos = [], []
+    creds = ctx.get("credenciales") or {}         # {login: [(tipo, vencimiento | None)]}
+    sin, vencidos, faltan = [], [], []
     for u, ultimo in trabajaron.items():
         mios = creds.get(u) or []
         if not mios:
             sin.append(u)
             continue
-        _d = _f(ultimo)
-        if _d and all((_v is not None and _f(_v) and _f(_v) < _d) for _v in mios):
-            vencidos.append(u)
-    if sin or vencidos:
+        _venc, _falta = _incumple(ctx, u, _f(ultimo))
+        if _venc:
+            _q = ", ".join("%s %s" % (tp, f.strftime("%d/%m/%Y")) for tp, f in _venc if tp)
+            vencidos.append(_nom(ctx, u) + (" (%s)" % _q if _q else ""))
+        if _falta:
+            faltan.append("%s (%s)" % (_nom(ctx, u), ", ".join(_falta)))
+    if sin or vencidos or faltan:
         _p = []
         if sin:
             _p.append("no certificate: %s" % ", ".join(sorted(_nom(ctx, u) for u in sin)))
         if vencidos:
             _p.append("expired before their last day: %s"
-                      % ", ".join(sorted(_nom(ctx, u) for u in vencidos)))
+                      % ", ".join(sorted(vencidos)))
+        if faltan:
+            _p.append("required here and not on file: %s" % ", ".join(sorted(faltan)))
         return (FALTA if sin else PARCIAL), " · ".join(_p)
     return OK, "%d worker%s with a valid certificate" % (
         len(trabajaron), "" if len(trabajaron) == 1 else "s")
@@ -316,12 +358,11 @@ def incoherencias(ctx) -> list:
             # mundo. Se dice explícitamente en vez de depender de la casualidad.
             if not str(u).strip():
                 continue
-            _v = [_f(x) for x in (creds.get(u) or []) if _f(x)]
-            if _d and _v and max(_v) < _d:
+            for _tp, _fv in _incumple(ctx, u, _d)[0]:             # v779 · PRB-06: cada tipo por sí solo, y dicho
                 out.append({"tipo": "cert_vencido",
-                            "texto": "%s signed the pre-start of %s, but their certificate "
-                                     "expired on %s" % (_nom(ctx, u), _d.strftime("%d/%m/%Y"),
-                                                        max(_v).strftime("%d/%m/%Y"))})
+                            "texto": "%s signed the pre-start of %s, but their %scertificate "
+                                     "expired on %s" % (_nom(ctx, u), _d.strftime("%d/%m/%Y"), (_tp + " ") if _tp else "",
+                                                        _fv.strftime("%d/%m/%Y"))})
 
     # 1b) v694 · H25: firmó la charla SIN ningún certificado registrado (el cruce 1 solo veía los vencidos). Una vez
     # por persona, con su primera charla.
@@ -330,7 +371,7 @@ def incoherencias(ctx) -> list:
         _d = _f(p.get("Date"))
         for u in (p.get("Attendees") or []):
             u = str(u).strip()
-            if u and _d and not [x for x in (creds.get(u) or []) if x is not None] and u not in _sin_cert:
+            if u and _d and not [x for x in (creds.get(u) or []) if (x[1] if isinstance(x, (tuple, list)) else x) is not None] and u not in _sin_cert:
                 _sin_cert[u] = _d
     for u, _d in sorted(_sin_cert.items(), key=lambda x: x[1]):
         out.append({"tipo": "sin_certificado",

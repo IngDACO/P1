@@ -48,7 +48,7 @@ C_BLACK    = colors.black
 W = 170 * mm
 
 
-from core.pdf_texto import esc_pdf       # v653 · el texto de la hoja, escapado
+from core.pdf_texto import esc_pdf, svg_letras       # v653 · el texto de la hoja, escapado
 
 
 def _styles():
@@ -145,7 +145,7 @@ def _svg_flowable(svg_str, max_width):
     """Convierte un SVG (string) en un flowable Drawing escalado al ancho dado."""
     try:
         from svglib.svglib import svg2rlg
-        drawing = svg2rlg(io.BytesIO(svg_str.encode("utf-8")))
+        drawing = svg2rlg(io.BytesIO(svg_letras(svg_str).encode("utf-8")))          # v779 · CAM-08: el nombre de la obra en el dibujo
         if drawing is None or drawing.width <= 0:
             return None
         sc = max_width / drawing.width

@@ -434,27 +434,12 @@ def borrar_de_obra(pid) -> int:
     ensucia el libro para siempre. Es literalmente el fallo que v514 encontró con los
     créditos de etapa, y se escribe aquí para no volver a encontrarlo.
     """
+    # v779 · PRB-08/DAT-09: de una vez, y si no se puede LANZA: la obra no se borra dejando restos
     w = _ws()
     if w is None:
         return 0
     from core import hojas
-    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-        try:
-            recs = columnas.canonizar(
-                w.get_all_records(numericise_ignore=["all"]))
-        except Exception as e:
-            logger.warning("daily_log.borrar_de_obra(%s): %s", pid, e)
-            return 0
-        # ⚠️ De abajo arriba: borrar por índice desplaza todo lo que va debajo.
-        filas = [i + 2 for i, r in enumerate(recs)
-                 if str(r.get("ProjectID", "")) == str(pid)]
-        n = 0
-        for fila in sorted(filas, reverse=True):
-            try:
-                w.delete_rows(fila)
-                n += 1
-            except Exception as e:
-                logger.warning("daily_log.borrar_de_obra(%s) fila %s: %s", pid, fila, e)
+    n = hojas.borrar_de(w, "ProjectID", pid)
     if n:
         _invalidate()
     return n

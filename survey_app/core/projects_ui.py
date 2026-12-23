@@ -590,7 +590,8 @@ def _cargar_plano(pid: str):
     """
     with st.expander(t(":material/upload: Upload / update the project drawing"), key=f"exp_planoup_{pid}"):
         st.caption(t("Upload the PDF and its data is extracted so the tools can use it without asking for the drawing again. It takes about 1 min."))
-        _pdf = st.file_uploader(t("Drawing PDF"), type=["pdf"], key=f"planoup_{pid}")
+        _gp = int(st.session_state.get(f"_planoup_gen_{pid}", 0))        # v779 · PRA-07: tras un fallo, la caja nace vacía
+        _pdf = st.file_uploader(t("Drawing PDF"), type=["pdf"], key=f"planoup_{pid}" + (f"_{_gp}" if _gp else ""))
         _idk = f"planoup_id_{pid}"
         if _pdf is not None and st.session_state.get(_idk) != plan_store.huella(_pdf):     # v761 · A2
             _barra = st.progress(0.0, text=t("Reading the drawing…"))
@@ -607,7 +608,14 @@ def _cargar_plano(pid: str):
                 _sin_drive = False
                 if _cal != "nada":
                     # 1) Datos → PlanoJSON (lo que leen las herramientas)
-                    plan_data.guardar(pid, res)
+                    # ⚠️ v779 · PRA-07: mirando si se guardó. Salía «it feeds your 5 technical tools» y las herramientas seguían
+                    # pidiendo el PDF; y como ya constaba como leído, subirlo otra vez no hacía nada
+                    _okd, _msgd = plan_data.guardar(pid, res)
+                    if not _okd:
+                        flash.error(t("The drawing was read, but its data could NOT be saved: {e} Upload it again.", e=_msgd))
+                        st.session_state.pop(_idk, None)
+                        st.session_state[f"_planoup_gen_{pid}"] = int(st.session_state.get(f"_planoup_gen_{pid}", 0)) + 1
+                        st.rerun()
                     # 2) El PDF a Drive + registro como documento (best-effort)
                     try:
                         if drive_store.is_configured():
@@ -790,7 +798,7 @@ def _plano_section(pid: str, prj: dict):
     _cargar_plano(pid)
 
 
-def _galeria_fotos(fotos, pid, por_pagina=6):
+def _galeria_fotos(fotos, pid, por_pagina=6, puede_borrar=False):
     """Miniaturas de las fotos de obra.
 
     El campo **solo puede subir fotos**: son la unica ventana del admin a la obra
@@ -824,6 +832,23 @@ def _galeria_fotos(fotos, pid, por_pagina=6):
                 if _b is not None:
                     st.download_button(":material/download:", data=_b, file_name=pie or f"{did}.jpg",
                                        key=f"fdl_{pid}_{did}", width="stretch")
+                # v779 · PRB-14: la oficina la borra (con pregunta, como un documento). Una foto repetida, de otra obra o con algo que no
+                # debía salir se quedaba para siempre a la vista de toda la cuadrilla
+                if puede_borrar and did:
+                    _kc = f"_arch_conf_{pid}"
+                    if st.session_state.get(_kc) != did:
+                        if st.button(t(":material/delete: Delete"), key=f"fdel_{pid}_{did}", width="stretch", type="tertiary"):
+                            st.session_state[_kc] = did
+                            st.rerun()
+                    else:
+                        st.caption(t("Delete this photo? It cannot be undone."))
+                        if st.button(t("Yes, delete it"), key=f"fdel_si_{pid}_{did}", width="stretch", type="primary"):
+                            st.session_state[f"_arch_borrar_{pid}"] = {"did": did, "nombre": pie, "rev": str(d.get("Rev", "") or "").strip()}
+                            st.session_state.pop(_kc, None)
+                            st.rerun()
+                        if st.button(t("Cancel"), key=f"fdel_no_{pid}_{did}", width="stretch"):
+                            st.session_state.pop(_kc, None)
+                            st.rerun()
     if len(fotos) > n_ver:
         if st.button(f"See {min(por_pagina, len(fotos) - n_ver)} more "
                      f"({len(fotos) - n_ver} left)", key=f"masfotos_{pid}"):
@@ -1054,7 +1079,7 @@ def _archivos_section(pid: str):
     # ── Galería de fotos (solo las que pasan el filtro; sigue siendo lazy) ──
     fotos = [e["doc"] for e in vis if e["tipo"] == "foto"]
     if fotos:
-        _galeria_fotos(fotos, pid)
+        _galeria_fotos(fotos, pid, puede_borrar=_oficina)
         st.markdown("")
 
     # ── Tabla del resto: CLICABLE — tocar una fila muestra su descarga ──
@@ -1806,7 +1831,10 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
                     # v710 · un plano del que no se leyó nada no deja «datos del plano» vacíos en la obra (el PDF
                     # sí se archiva: es suyo)
                     if plan_data.calidad(_plano) != "nada":
-                        plan_data.guardar(res, _plano)
+                        _okd, _msgd = plan_data.guardar(res, _plano)
+                        if not _okd:                                    # v779 · PRA-07
+                            _plano = None                               # («…and the drawing data loaded» no es verdad)
+                            raise RuntimeError(_msgd)
                 except Exception as e:
                     flash.aviso(t("The project was created, but the drawing data was "
                                   "not saved: {e}", e=e))
@@ -4549,10 +4577,25 @@ def _detalle_proyecto(pid: str, grupo: str = None):
         if st.session_state.get("auth", {}).get("rol") == "owner":
             with st.expander(t(":material/delete_forever: Delete permanently (irreversible)"), key=f"exp_del_{pid}"):
                 _aso = P.datos_asociados(pid)
-                _hay = {k: v for k, v in _aso.items() if v}
+                _hay = {k: v for k, v in _aso.items() if v and k not in P.SE_BORRAN}
+                _van = {k: v for k, v in _aso.items() if v and k in P.SE_BORRAN}
                 # v615 · lo que se va CON la obra, entero: también sus partes (v516), el avance
                 # acreditado (v514) y su lista de pendientes (v615); antes decía «y sus actividades».
-                st.warning(t("The project will be deleted together with its activities and their progress, its daily logs and its to-do list. **This cannot be undone.** Almost always what you want is to archive it."))
+                # ⚠️ v779 · PRB-08: y sus checks del false car (registros de seguridad FIRMADOS), que salían en la lista de «NOT deleted»
+                st.warning(t("The project will be deleted together with its activities and their progress, its daily logs, its to-do list, its false car checks and its days on the board. **This cannot be undone.** Almost always what you want is to archive it."))
+                _ETQ_VAN = {"Activities": (t("activity"), t("activities")), "Daily logs": (t("daily log"), t("daily logs")),
+                            "To-do tasks": (t("to-do task"), t("to-do tasks")), "False car checks": (t("false car check"), t("false car checks")),
+                            "Days on the board": (t("day on the board"), t("days on the board"))}
+                if _van:
+                    st.markdown(t("It will be deleted with it:") + " " + " · ".join(
+                        f"**{v}** " + _ETQ_VAN.get(k, (k, k))[0 if v == 1 else 1] for k, v in _van.items()))
+                try:
+                    _ab = lista_abierta(pid, grupo, prj)
+                except Exception as e:
+                    logger.warning("borrar %s: lista_abierta: %s", pid, e)
+                    _ab = []
+                if _ab:
+                    st.warning(t("**Still open on this project:**") + "\n\n" + "\n".join(f"- {x}" for x in _ab))
                 if _hay:
                     # v590 · las claves son de la app («Expenses»…); se pinta su nombre con
                     # su plural (antes salían «documentos», «gastos» en la pantalla en inglés).
@@ -4562,8 +4605,13 @@ def _detalle_proyecto(pid: str, grupo: str = None):
                         "Calculations": (t("calculation"), t("calculations")),
                         "Pre-Starts":   (t("pre-start"), t("pre-starts")),
                         "Alerts":       (t("alert"), t("alerts")),
-                        "Activities":   (t("activity"), t("activities")),
                         "Time entries": (t("time entry"), t("time entries")),
+                        "Purchase orders": (t("purchase order"), t("purchase orders")),
+                        "Progress claims": (t("progress claim"), t("progress claims")),
+                        "Variations":   (t("variation"), t("variations")),
+                        "Invoices":     (t("invoice"), t("invoices")),
+                        "Quotes":       (t("quote"), t("quotes")),
+                        "Jobs":         (t("job of this project"), t("jobs of this project")),
                     }
                     st.markdown(t("It will be left with no project:") + " "
                                 + " · ".join(f"**{v}** "
@@ -5457,15 +5505,16 @@ def render_field_projects(usuario: str, grupo: str):
         try:
             _au = st.session_state.get("auth", {}) or {}
             _ses = timeclock.open_sessions(_au.get("nombre", ""), grupo, usuario)
-            _fich = str((_ses.get(timeclock.TIPO_PROYECTO)
-                         or _ses.get(timeclock.TIPO_GENERAL)
-                         or {}).get("proyecto", "")).strip()
+            # ⚠️ v779 · PRB-04: por el ID del fichaje (lo trae). Por el principio del nombre, con «Tower (East)» y «Tower» se abría la
+            # otra, y con dos ascensores llamados igual, siempre la primera: el parte y los recibos iban a otra obra. Un fichaje de
+            # antes de tener ID, por el nombre y solo si es de UNA (`plan_ui.obra_del_fichaje`)
+            from core import plan_ui
+            _fich = str((plan_ui.obra_del_fichaje(_ses.get(timeclock.TIPO_PROYECTO) or _ses.get(timeclock.TIPO_GENERAL) or {},
+                                                  proys) or {}).get("ID", ""))
         except Exception:
             pass
-        if _fich:
-            _m = next((i for i, lab in idmap.items() if lab.startswith(_fich + " (")), None)
-            if _m:
-                st.session_state["fieldproj_sel"] = _m
+        if _fich in idmap:
+            st.session_state["fieldproj_sel"] = _fich
         # v480 · Si solo tiene UNA obra asignada, se abre sola. MEDIDO en el movil: el
         # desplegable era un toque para elegir de una lista de uno, y hasta elegir la
         # pantalla no enseñaba nada. ⚠️ No es «el primero de la lista» que evitó v139:
@@ -6731,9 +6780,19 @@ def render_pnl(grupo: str):
         _ir_a("proyectos", "📊 Proyectos")
 
     def _obras_botones(lista, pref, sec):
-        for _pid, _nom in lista[:8]:
+        for _pid, _nom in _primeras(lista, pref):
             if st.button(f":material/open_in_new: {_nom}", key=f"{pref}_{_pid}", type="tertiary"):
                 _ir_obra(_pid, sec)
+
+    def _primeras(lista, pref):
+        """Las 8 primeras y, si hay más, el botón que las enseña (v779 · PRB-17: la cifra sumaba 12 obras y salían 8)."""
+        _k = f"_pnl_todas_{pref}"
+        if len(lista) > 8 and not st.session_state.get(_k):
+            if st.button(t("Show all {n}", n=len(lista)), key=f"pnltodas_{pref}"):
+                st.session_state[_k] = True
+                st.rerun()
+            return lista[:8]
+        return lista
 
     def _det_venc():
         st.caption(t("{x} in invoices past their due date.").replace("{x}", T.dinero(_dt["vencido"])))
@@ -6748,7 +6807,7 @@ def render_pnl(grupo: str):
             st.caption(t("Everything worked has been invoiced."))
         else:
             st.caption(t("Work done and not invoiced yet. Tap a project or a job to prepare its invoice:"))
-            for _pid, _nom, _v in _sf[:8]:
+            for _pid, _nom, _v in _primeras(_sf, "pnlfac"):
                 if st.button(_rot_sinfac(_pid, _nom, _v, grupo), key=f"pnlfac_{_pid}", type="tertiary"):
                     _ir_a_facturar(_pid, grupo)
                     st.rerun()
@@ -6759,7 +6818,7 @@ def render_pnl(grupo: str):
         if _sfr:                                     # v773 · COB-04: se pide liberándola, no con una factura
             st.caption(t("Retention the clients hold: {x}. It is released in the project (Costs → Progress claims), not "
                          "invoiced:", x=T.dinero(sum(v for _p, _n, v in _sfr), 0)))
-            for _pid, _nom, _v in _sfr[:8]:
+            for _pid, _nom, _v in _primeras(_sfr, "pnlret"):
                 if st.button(f":material/lock: {_nom} · {T.dinero_justo(_v)}", key=f"pnlret_{_pid}", type="tertiary"):
                     _ir_obra(_pid, "💰 Costos")
         # ⚠️ v669 · el contrato que queda por delante NO es trabajo hecho (ciclo 2, H22): se dice aparte, y
@@ -6767,7 +6826,7 @@ def render_pnl(grupo: str):
         if _sfc:
             st.caption(t("Contract still ahead, not earned yet: {x} on {n} project(s) or job(s). Invoicing it now would be "
                          "in advance (a deposit):", x=T.dinero(sum(v for _p, _n, v in _sfc), 0), n=len(_sfc)))
-            for _pid, _nom, _v in _sfc[:8]:
+            for _pid, _nom, _v in _primeras(_sfc, "pnlcon"):
                 if st.button(f":material/schedule: {_nom_trabajo(_pid, _nom) if P.es_trabajo(_pid) else _nom} · "
                              f"{T.dinero_justo(_v)}", key=f"pnlcon_{_pid}", type="tertiary"):
                     _ir_a_facturar(_pid, grupo)
@@ -7637,6 +7696,11 @@ def render_group_expenses(grupo: str):
         if st.button(t(":material/add_circle: New project"), key="ge_vacio_nueva",
                      type="primary"):
             _ir_a("proyectos", "📊 Proyectos")
+        # v779 · PRB-17: borrada la única obra, sus compras quedaban sin obra y esta pantalla no lo decía
+        _sueltas = [c for c in ge.get("compras_grupo") or []]
+        if _sueltas:
+            st.warning(t(":material/receipt_long: {n} purchase(s) point to no project ({x}). Create the project they belong to and assign "
+                         "them here.", n=len(_sueltas), x=T.dinero(sum(P._num(c.get("Amount")) for c in _sueltas))))
         return
 
     # ⚠️ v310: UNA sola definición de gasto del grupo. `filas` ya incluye los

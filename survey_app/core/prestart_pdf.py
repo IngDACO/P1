@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 from core import maps
 from core import clock
 from core.num import dmy
+from core.pdf_texto import esc_pdf, persona_pdf
 
 C_BLACK = colors.black
 C_BAND  = colors.HexColor("#d9d9d9")     # banda gris de sección (como el template)
@@ -34,7 +35,7 @@ W = 180 * mm
 
 
 def _esc(s) -> str:
-    return (str(s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+    return esc_pdf(s or "")                     # v779 · CAM-08: con las letras que el PDF sabe escribir
 
 
 def _styles():
@@ -115,7 +116,9 @@ def _band(title, st, sub=""):
 def _notebox(text, st, holgura=26):
     """Recuadro con borde para las notas (como los espacios en blanco del template)."""
     p = Paragraph(_esc(text).replace("\n", "<br/>") or "&nbsp;", st["PSBody"])
-    t = Table([[p]], colWidths=[W])
+    # ⚠️ v779 · CAM-09: `splitInRow`: una celda no se partía entre páginas, y pegar un SWMS de 55 líneas impedía REGISTRAR la charla
+    # (y abrir la alarma del near miss) con «Flowable <Table@0x1B8E…> tallest row 765»
+    t = Table([[p]], colWidths=[W], splitInRow=1)
     t.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 0.6, C_BLACK),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -172,7 +175,7 @@ def generate_anexo_firmas_pdf(info: dict) -> bytes:
               Paragraph("<b>Signature</b>", st["PSQ"]),
               Paragraph(f"<b>{d('Time')}</b>", st["PSQ"])]]
     for a in (info.get("firmas") or []):
-        filas.append([Paragraph(_esc(a.get("name", "")), st["PSBody"]),
+        filas.append([Paragraph(persona_pdf(a.get("name", ""), a.get("usuario")), st["PSBody"]),
                       Paragraph(_esc(a.get("initial", "")), st["PSQ"]),
                       _celda_firma(a, st),
                       Paragraph(_esc(a.get("hora", "")), st["PSQ"])])
@@ -211,6 +214,8 @@ def generate_prestart_pdf(data: dict) -> bytes:
         [_esc(data.get("id"))] if data.get("id") else [])
     if _sub:
         story += [Paragraph(" · ".join(_sub), st["PSProj"])]
+    if data.get("rehecho"):                 # v779 · CAM-04: se dice en el propio papel
+        story += [_sp(4), Paragraph(_esc(data["rehecho"]), st["PSBody"])]
     story += [_sp(8)]
 
     # ── Fila: Date · Time · Location · Facilitated by (bordeada, como el template) ──
@@ -310,7 +315,7 @@ def generate_prestart_pdf(data: dict) -> bytes:
         row = []
         for j in range(3):
             a = g[j] if j < len(g) else {}
-            row += [Paragraph(_esc(a.get("name", "")) or "&nbsp;", st["PSQ"]),
+            row += [Paragraph(persona_pdf(a.get("name", ""), a.get("usuario")) or "&nbsp;", st["PSQ"]),
                     _celda_firma(a, st)]
         rows.append(row)
     # ⚠️ v383: la columna de firma medía 9% del ancho —dimensionada para DOS

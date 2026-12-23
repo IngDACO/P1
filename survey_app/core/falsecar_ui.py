@@ -9,7 +9,7 @@ import logging
 
 import streamlit as st
 
-from core import clock, edicion, falsecar as FC, flash
+from core import clock, edicion, falsecar as FC, flash, projects as P
 from core.i18n import t
 from core.maps import literal_md
 from core.num import dmy
@@ -59,6 +59,8 @@ def _tarjeta_hecho(d, pid, firmado) -> None:
         if d["fallos"]:
             _no_usar(d["fallos"])
         _boton_pdf(d, f"fc_hoy_pdf_{pid}", t(":material/download: Download PDF"))
+        from core.prestart_ui import _sin_pdf                              # v779 · CAM-04
+        _sin_pdf(d, f"fc_hoy_{pid}", FC, str((P.get_project(pid) or {}).get("Group", "")))
 
 
 def _reponer_firma(d, pid, grupo, nombre, usuario) -> None:
@@ -102,6 +104,9 @@ def _bloque_firmar(d, pid, grupo, nombre, usuario) -> None:
                         flash.aviso(t("Signed. Your signature was added to {i}, but the new PDF did not reach the "
                                       "project Files (the previous one stays there). Tell your administrator.",
                                       i=d["id"]))
+                    elif r.get("archivado") and r.get("rehecho"):          # v779 · CAM-04
+                        flash.exito(t("Signed. {i} had no PDF filed: it was rebuilt from the record, with your signature "
+                                      "sheet behind it.", i=d["id"]))
                     elif r.get("archivado"):
                         flash.exito(t("Signed. Your signature was added to {i} as an annex sheet, "
                                       "without touching the original.", i=d["id"]))
@@ -111,11 +116,13 @@ def _bloque_firmar(d, pid, grupo, nombre, usuario) -> None:
                     st.rerun()
 
 
-def _resultado(r) -> None:
+def _resultado(r, grupo="") -> None:
     """Lo que dejó el último envío. Vive en la sesión, como el Pre-Start (v623)."""
     st.success(t(":material/check_circle: Checklist **{i}** saved as `{f}`.", i=r["id"], f=r["filename"]))
     if not r.get("drive_id"):
         st.caption(t(":orange[:material/warning:] It was not filed to Drive (check the connection); the record was saved."))
+        from core.prestart_ui import _sin_pdf
+        _sin_pdf(r, f"fc_{r['id']}", FC, grupo, pdf=r.get("pdf"))
     elif r.get("sin_files"):                                    # v742 · en Drive, sin su línea en Files
         st.caption(t(":orange[:material/warning:] The PDF is in Drive and on this record, but it did not reach the project "
                      "Files. Tell your administrator."))
@@ -213,6 +220,8 @@ def _historial(pid) -> None:
                 st.markdown(f"`{_e}` **{p['n']}.** " + literal_md(p["texto"]).replace("\n", " ")
                             + (f"  \n_{literal_md(p['nota'])}_" if p["nota"] else ""))
             _boton_pdf(d, f"fc_hdl_{d['id']}")
+            from core.prestart_ui import _sin_pdf
+            _sin_pdf(d, f"fc_h_{d['id']}", FC, str((P.get_project(pid) or {}).get("Group", "")))
     if len(prev) > _MAX_HIST and not st.session_state.get(_tk):
         if st.button(t("Show the {n} older ones", n=len(prev) - _MAX_HIST), key=f"fc_hist_mas_{pid}"):
             st.session_state[_tk] = True
@@ -267,7 +276,7 @@ def render(prj, grupo, rol, usuario, nombre, dia_pedido=None) -> None:
     if _r and (_r.get("dia") != hoy.isoformat() or _r.get("fecha") != dia.isoformat()):
         _r = None
     if _r:
-        _resultado(_r)
+        _resultado(_r, grupo)
 
     d = FC.del_dia(pid, dia)
     if d:

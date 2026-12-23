@@ -589,6 +589,35 @@ def escribir(partes) -> None:
                  for w, lote in partes for x in lote]})
 
 
+def borrar_filas(w, filas) -> int:
+    """Borra esas filas (número de la hoja, desde 1) en UNA llamada, las que sean. Lanza si Google falla: no se borra ninguna.
+
+    ⚠️ v779 · DAT-09: `delete_rows` fila a fila: borrar una instalación terminada eran 159 escrituras seguidas contra un techo de 60
+    por minuto. Se quedaba a medias, decía «Project deleted.» y tenía la hoja cogida mientras tanto."""
+    fs = sorted({int(f) for f in filas or ()})
+    if not fs:
+        return 0
+    tramos = []
+    for f in fs:
+        if tramos and f == tramos[-1][1] + 1:
+            tramos[-1][1] = f
+        else:
+            tramos.append([f, f])
+    from core import sin_cortes
+    sin_cortes.marcar()
+    w.spreadsheet.batch_update({"requests": [{"deleteDimension": {"range": {               # de abajo arriba: borrar mueve lo de debajo
+        "sheetId": w.id, "dimension": "ROWS", "startIndex": a - 1, "endIndex": b}}} for a, b in reversed(tramos)]})
+    return len(fs)
+
+
+def borrar_de(w, columna, valor) -> int:
+    """Borra las filas cuya `columna` vale `valor`, con la hoja leída fresca y bajo su cerrojo. Lanza si no se pudo."""
+    from core import columnas
+    with cerrojo(w):
+        recs = columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+        return borrar_filas(w, [i + 2 for i, r in enumerate(recs) if str(r.get(columna, "")).strip() == str(valor).strip()])
+
+
 # ── IDs que NO se reciclan (v427) ────────────────────────────────────────────
 _RE_ID = None
 

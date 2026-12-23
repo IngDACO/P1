@@ -512,20 +512,7 @@ def _borrar_comentarios_de_obra(pid) -> int:
         logger.warning("tareas._borrar_comentarios_de_obra(%s): %s", pid, e)
         return 0
     from core import hojas
-    with hojas.cerrojo(wc):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-        try:
-            filas = [i + 2 for i, c in enumerate(_frescos(wc)) if str(c.get("ProjectID", "")) == str(pid)]
-        except Exception as e:
-            logger.warning("tareas._borrar_comentarios_de_obra(%s): %s", pid, e)
-            return 0
-        n = 0
-        for fila in sorted(filas, reverse=True):      # de abajo arriba, como `borrar_de_obra`
-            try:
-                wc.delete_rows(fila)
-                n += 1
-            except Exception as e:
-                logger.warning("tareas._borrar_comentarios_de_obra(%s): %s", pid, e)
-                break
+    n = hojas.borrar_de(wc, "ProjectID", pid)             # v779 · PRB-08/DAT-09: de una vez; si no se puede, lanza
     if n:
         _invalidate_com()
     return n
@@ -540,22 +527,7 @@ def borrar_de_obra(pid) -> int:
     if w is None:
         return 0
     from core import hojas
-    with hojas.cerrojo(w):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-        try:
-            recs = _frescos(w)
-        except Exception as e:
-            logger.warning("tareas.borrar_de_obra(%s): %s", pid, e)
-            return 0
-        # ⚠️ De abajo arriba: borrar por índice desplaza todo lo que va debajo.
-        filas = [i + 2 for i, r in enumerate(recs) if str(r.get("ProjectID", "")) == str(pid)]
-        n = 0
-        for fila in sorted(filas, reverse=True):
-            try:
-                w.delete_rows(fila)
-                n += 1
-            except Exception as e:
-                logger.warning("tareas.borrar_de_obra(%s): %s", pid, e)
-                break
+    n = hojas.borrar_de(w, "ProjectID", pid)              # v779 · DAT-09: de una vez; si no se puede, lanza
     if n:
         _invalidate()
     _borrar_comentarios_de_obra(pid)

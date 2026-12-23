@@ -545,12 +545,14 @@ def _next_project_id(pws, prefijo: str = "PRJ-") -> str:
     # ⚠️ v768 · A16 (Codex AFL05/AJL05/AKL05/ALL05): sin la lectura FRESCA no hay ID (`hojas.SinIDs`): ni el «0001»
     # sin hoja o sin leer (salía un ID que YA existe), ni la caché de v581, que puede ir atrasada.
     for r in hojas.filas_para_id(pws, PROJECTS_SHEET):
-        pid = str(r.get("ID", ""))
-        if pid.startswith(prefijo):
-            try:
-                mx = max(mx, int(pid.split("-")[1]))
-            except Exception:
-                pass
+        # ⚠️ v779 · PRB-09: también el `ParentID` de los TRABAJOS, que viven en esta misma hoja (la que `siguiente_id_libre` excluye):
+        # borrada la obra, su ID se volvía a dar y la nueva nacía con el andamio de la otra y sus $1,000 de coste
+        for pid in (str(r.get("ID", "")), str(r.get("ParentID", "") or "")):
+            if pid.startswith(prefijo):
+                try:
+                    mx = max(mx, int(pid.split("-")[1]))
+                except Exception:
+                    pass
     # ⚠️ v768 · A16: sin un `except` que dé el ID de respaldo: `siguientes_ids_libres` ya tiene su propia red,
     # y un `max + 1` dado desde un `except` se saltaba la reserva de v654 (lo vigila verif_v768).
     from core import hojas
@@ -1087,6 +1089,7 @@ def datos_asociados(pid: str) -> dict:
     # en el libro de cliente1). Medido en PRJ-0026: «0 cálculos» con CAL-0001 en ToolRuns.
     from core import expenses as _EX, toolruns as _TR, prestart as _PS, alerts as _AL
     from core import falsecar as _FC
+    from core import claims as _CL, daily_log as _DL, orders as _OR, tareas as _TA
     with tenant.como_grupo(_g or tenant.grupo_sesion()):
         try:
             out["Documents"] = len(list_documents(pid))
@@ -1098,7 +1101,12 @@ def datos_asociados(pid: str) -> dict:
                                     ("Calculations", _TR.SHEET, "ProjectID"),
                                     ("Pre-Starts", _PS.SHEET, "ProjectID"),
                                     ("False car checks", _FC.SHEET, "ProjectID"),
-                                    ("Alerts", _AL.ALERTS_SHEET, "ProjectID")):
+                                    ("Alerts", _AL.ALERTS_SHEET, "ProjectID"),
+                                    # v779 · PRB-08: lo que faltaba. Una orden de $5,000 se quedaba apuntando a nada
+                                    ("Daily logs", _DL.SHEET, "ProjectID"), ("To-do tasks", _TA.SHEET, "ProjectID"),
+                                    ("Purchase orders", _OR.SHEET, "ProjectID"),
+                                    ("Progress claims", _CL.RECLAMACIONES, "ProjectID"), ("Variations", _CL.VARIACIONES, "ProjectID"),
+                                    ("Jobs", PROJECTS_SHEET, "ParentID")):
             try:
                 out[etiqueta] = sum(1 for r in _records(hoja)
                                     if str(r.get(col, "")) == str(pid))
@@ -1111,6 +1119,10 @@ def datos_asociados(pid: str) -> dict:
             nom = nombre_de_respaldo(pid, _prj.get("Name", ""), _g)        # v767 · AIL04
             out["Time entries"] = sum(1 for r in _fichaje_records()
                                       if timeclock.es_del_proyecto(r, pid, nom))
+            from core import invoices as _IN, quotes as _QU, roster as _RO
+            out["Invoices"] = sum(1 for f in _records(_IN.FACTURAS_SHEET) if str(pid) in str(f.get("LinesJSON", "")))
+            out["Quotes"] = sum(1 for q in _records(_QU.SHEET) if str(q.get("ProjectID", "")) == str(pid))
+            out["Days on the board"] = sum(_RO.dias_desde(_g, pid, date.min).values())
         except LecturaFallida:                 # v769 · «no se pudo leer» no es «no hay»
             raise
         except Exception:
@@ -1279,70 +1291,74 @@ def renombrar_cliente(grupo, cid, viejo, nuevo) -> tuple:
     return len(_toca) - _jobs, _jobs
 
 
+def _de_la_obra() -> list:
+    """`[(qué es, cómo se borra lo de una obra)]`: lo que se va CON ella, cada cosa en su hoja (v514, v516, v615, v636)."""
+    from core import daily_log as _DL, falsecar as _FC, hojas, stage_progress as _SP, tareas as _TA
+
+    def _actividades(pid):
+        aws, err = _activities_ws()
+        if err:
+            raise LecturaFallida(ACTIVITIES_SHEET)
+        return hojas.borrar_de(aws, "ProjectID", pid)
+
+    def _creditos(pid):
+        w = _SP._ws()
+        n = hojas.borrar_de(w, "ProjectID", pid) if w is not None else 0
+        _SP._invalidate()
+        return n
+    return [("Activities", _actividades), ("Progress", _creditos), ("Daily logs", _DL.borrar_de_obra), ("To-do tasks", _TA.borrar_de_obra),
+            ("False car checks", _FC.borrar_de_obra)]
+
+
+# Lo que se BORRA con la obra; lo demás de `datos_asociados` se queda, sin obra (v779 · PRB-08)
+SE_BORRAN = ("Activities", "Progress", "Daily logs", "To-do tasks", "False car checks", "Days on the board")
+
+
 def delete_project(pid: str) -> tuple:
+    """Borra la obra y lo suyo (`SE_BORRAN`). La fila de la OBRA, la última.
+
+    ⚠️ v779 · PRB-08/DAT-09: iba la PRIMERA, y detrás decenas de borrados de una fila: si Google cortaba, la pantalla reventaba,
+    quedaban restos y el reintento decía «Project not found.». Ahora cada hoja es una llamada y, si una falla, la obra sigue ahí y se
+    puede repetir. Y queda apuntado quién la borró y cuándo: no hay otra cosa en la app que no tenga vuelta."""
     pws, err = _projects_ws()
     if err:
         return False, err
     from core import hojas
-    with hojas.cerrojo(pws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-        row = _find_row(pws, "ID", pid)
-        if row is None:
+    if _find_row(pws, "ID", pid) is None:
+        return False, t("Project not found.")
+    prj = get_project(pid) or {}
+    cuenta = {}
+    for que, borra in _de_la_obra():
+        try:
+            cuenta[que] = borra(pid)
+        except Exception as e:
+            logger.warning("projects.delete_project(%s): %s: %s", pid, que, e)
+            _invalidate()
+            return False, t("The project was NOT deleted: something of it could not be removed ({x}). Press Delete again in a minute: it "
+                            "goes on from there.", x=t(que))
+    try:
+        from core import roster as _R
+        if _R.is_configured() and _R.limpiar_proyecto(prj.get("Group"), pid) is None:
+            raise _R.SinTablero()
+    except Exception as e:
+        logger.warning("projects.delete_project(%s): el tablero: %r", pid, e)
+        return False, t("The project was NOT deleted: something of it could not be removed ({x}). Press Delete again in a minute: it "
+                        "goes on from there.", x=t("Days on the board"))
+    try:
+        if hojas.borrar_de(pws, "ID", pid) == 0:
             return False, t("Project not found.")
-        pws.delete_rows(row)
-    # borrar sus actividades
-    aws, err2 = _activities_ws()
-    if not err2:
-        from core import hojas
-        with hojas.cerrojo(aws):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-            recs = valores.canonizar(columnas.canonizar(aws.get_all_records(numericise_ignore=["all"])), PROJECTS_SHEET)
-            for i in range(len(recs) - 1, -1, -1):
-                if str(recs[i].get("ProjectID", "")) == str(pid):
-                    aws.delete_rows(i + 2)
-    # v514: y sus créditos por actividad, que viven en OTRA hoja.
-    # ⚠️ Sin esto quedaban filas huérfanas apuntando a una obra que ya no existe: no
-    # dan error, pero ensucian el libro para siempre y reaparecerían pegadas a una obra
-    # nueva si algún día se reutilizara un ID. Lo destapó el ejercicio contra la hoja
-    # real, donde hubo que borrarlas a mano para que la foto final cuadrara.
-    try:
-        from core import stage_progress as _SP
-        _spw = _SP._ws()
-        if _spw is not None:
-            from core import hojas
-            with hojas.cerrojo(_spw):                # v768 · D3: la lectura que encuentra la fila y la escritura, juntas (`hojas.cerrojo`)
-                _cr = valores.canonizar(columnas.canonizar(
-                    _spw.get_all_records(numericise_ignore=["all"])), _SP.SHEET)
-                for i in range(len(_cr) - 1, -1, -1):
-                    if str(_cr[i].get("ProjectID", "")) == str(pid):
-                        _spw.delete_rows(i + 2)
-            _SP._invalidate()
     except Exception as e:
-        # No impide borrar la obra: dejar un proyecto a medio borrar sería peor que
-        # dejar unos créditos sueltos. Pero se dice, que si no nadie los encuentra.
-        logger.warning("projects.delete_project(%s): no se pudieron borrar los "
-                       "creditos de etapa: %s", pid, e)
-    # v516: y sus partes diarios, que viven en OTRA hoja. Mismo fallo que el de arriba,
-    # escrito de antemano esta vez en vez de encontrarlo contra la hoja real.
-    try:
-        from core import daily_log as _DL
-        _DL.borrar_de_obra(pid)
-    except Exception as e:
-        logger.warning("projects.delete_project(%s): no se pudieron borrar los "
-                       "partes diarios: %s", pid, e)
-    # v615: y su lista de pendientes, que vive en OTRA hoja (la misma regla, escrita de antemano).
-    try:
-        from core import tareas as _TA
-        _TA.borrar_de_obra(pid)
-    except Exception as e:
-        logger.warning("projects.delete_project(%s): no se pudo borrar la lista de "
-                       "pendientes: %s", pid, e)
-    # v636: y sus checklists del false car, que también viven en OTRA hoja.
-    try:
-        from core import falsecar as _FC
-        _FC.borrar_de_obra(pid)
-    except Exception as e:
-        logger.warning("projects.delete_project(%s): no se pudieron borrar los checklists "
-                       "del false car: %s", pid, e)
+        logger.warning("projects.delete_project(%s): su fila: %s", pid, e)
+        return False, t("The project was NOT deleted: something of it could not be removed ({x}). Press Delete again in a minute: it "
+                        "goes on from there.", x=t("the project itself"))
     _invalidate()
+    try:
+        from core import auditoria
+        auditoria.registrar("proyecto", pid, {"Name": [str(prj.get("Name", "")), ""], "Client": [str(prj.get("Client", "")), ""],
+                                              "Deleted with it": ["", " · ".join(f"{k}: {v}" for k, v in cuenta.items() if v)]},
+                            grupo=str(prj.get("Group", "")), accion="borrar")
+    except Exception as e:
+        logger.warning("projects.delete_project(%s): no se pudo apuntar en la auditoría: %s", pid, e)
     return True, t("Project deleted.")
 
 
@@ -1925,7 +1941,7 @@ def grouping_curve(gid: str, grupo: str = None) -> dict:
         ps = project_schedule(str(p.get("ID", "")))
         if not ps:
             continue
-        peso = _num(p.get("WeightInGrouping")) or 1.0
+        peso = _num(p.get("WeightInGrouping"), 1.0)          # v779 · PRB-17: un peso 0 es 0, como en el avance de la tarjeta
         series.append({"peso": peso, "inicio": ps["sched"]["start_date"],
                        "plan": ps["sched"]["scurve"], "real": ps["real"],
                        "hoy": ps["today_day"], "cal": ps["sched"].get("cal")})       # v698 · su calendario

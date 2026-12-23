@@ -74,7 +74,9 @@ def _linea(r, puede_borrar, key_prefix, extra=None) -> None:
     # ⚠️ v523 · Con sus saltos de línea: en Markdown un salto simple se come y el parte
     # salía en un solo párrafo, y la tarjeta de abajo cita LÍNEAS como prueba — quien
     # confirma tiene que poder encontrar «Installed header» en lo que escribió.
-    st.markdown(str(r.get("Text", "")).replace("\n", "  \n"))
+    # ⚠️ v779 · CAM-14: TAL CUAL lo escribió: «Paid $50 for bolts and $20 for clips» salía con un trozo en fórmula, y «# 3 buffers done»
+    # como un título enorme. La cita de la tarjeta dejaba de coincidir con lo escrito, que es lo que sirve para confirmar
+    st.markdown(literal_md(str(r.get("Text", ""))).replace("\n", "  \n"))
     if puede_borrar:
         # ⚠️ v772 · CAM-07: se pregunta. Un toque sin querer en el móvil borraba doscientas palabras sin vuelta atrás
         _kb = f"_dl_borrar_{key_prefix}"
@@ -311,12 +313,12 @@ def _pintar(p, k, titulo=True, todo=None, oficina=False, plantas=None) -> dict:
                          if oficina else t(":material/pending: Pending in your log — not credited ({n})",
                                            n=len(p["pendientes"])), key="%s_exp_pend" % k):
             for _ip, x in enumerate(p["pendientes"]):
-                st.caption("  ·  ".join("“%s”" % y for y in x["pruebas"]) or x["termino"])
+                st.caption("  ·  ".join("“%s”" % literal_md(y) for y in x["pruebas"]) or literal_md(x["termino"]))
                 if todo:
                     _boton_tarea(x, todo, "%s_td%d" % (k, _ip))         # v646
     for x in p["retiradas"]:
         st.caption(":material/help: %s  \n%s" % (t(x["motivo"]), "  ·  ".join(
-            "“%s”" % y for y in x["pruebas"])))
+            "“%s”" % literal_md(y) for y in x["pruebas"])))
     if p["fuera"]:
         st.caption(t(":material/block: Mentioned, but not in this project's plan: {x}",
                      x=", ".join(sorted({f["actividad"] for f in p["fuera"]}))))
@@ -331,13 +333,20 @@ def _pintar(p, k, titulo=True, todo=None, oficina=False, plantas=None) -> dict:
 # v646 · «Add to To-do»: lo PENDIENTE del parte, a la lista de la obra con un toque
 # ═════════════════════════════════════════════════════════════════
 _TAREA = "_dl_tarea"            # lo que pidió «Add to To-do», atendido arriba (trampa 37)
+_COLETILLA = 34                 # lo que se añade detrás: « (from the log of 22/12/2026)», con holgura
+_DEL_PARTE = re.compile(r"\s*\([^()]*\d{2}/\d{2}/\d{4}\)\s*$")      # la coletilla, en el idioma en que se guardara
 
 
 def _tarea_de(x) -> str:
     """El texto de la tarea: las palabras del parte, sin la cabecera «Pending:» delante."""
     tx = str(((x.get("pruebas") or [""])[0]) or x.get("termino") or "").strip()
     tx = re.sub(r"^\s*(?:pendings?|issues?|to ?do)\s*[:\-–]\s*", "", tx, flags=re.I).strip()
-    return tx[:1].upper() + tx[1:]          # v695 · H16: con mayúscula («we will re-gap…» salía tal cual)
+    tx = tx[:1].upper() + tx[1:]            # v695 · H16: con mayúscula («we will re-gap…» salía tal cual)
+    # ⚠️ v779 · CAM-12: con sitio para « (from the log of …)»: de 172 letras en adelante el tope de la lista la rechazaba SIEMPRE, y la
+    # persona no puede acortarla (el botón no deja editar)
+    from core import tareas as TA
+    _cabe = TA.MAX_TEXTO - _COLETILLA
+    return tx if len(tx) <= _cabe else tx[:_cabe - 1].rstrip() + "…"
 
 
 def _boton_tarea(x, todo, kb) -> None:
@@ -348,7 +357,8 @@ def _boton_tarea(x, todo, kb) -> None:
         return
     from core import tareas as TA
     # v695 · H16: la tarea guardada lleva detrás la fecha del parte → se compara por el PRINCIPIO
-    if any(TA.normaliza(r.get("Text")).startswith(TA.normaliza(tx)) for r in TA.pendientes(pid)):
+    # v779 · CAM-12: quitada esa fecha, el texto ENTERO: «Bolts» ya constaba si la lista tenía «Bolts for the pit ladder»
+    if any(TA.normaliza(_DEL_PARTE.sub("", str(r.get("Text", "")))) == TA.normaliza(tx) for r in TA.pendientes(pid)):
         st.caption(t(":material/check: In the project's To-do."))
         return
     st.button(t(":material/add_task: Add to To-do"), key=kb, type="tertiary", on_click=_pedir_tarea,

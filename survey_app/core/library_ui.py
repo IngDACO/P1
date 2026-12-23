@@ -17,6 +17,7 @@ es; 9,1 s al abrir y 4-6 s por página; en el móvil una foto por fila (los docu
 px); los filtros se perdían al abrir una pieza; el alta repetía. Ver HISTORIAL v604.
 """
 import html as _h
+import logging
 
 import pandas as pd
 import streamlit as st
@@ -29,6 +30,8 @@ from core import tabla
 from core import theme as T
 from core.i18n import t, etiqueta as _etq
 from core.num import dmy
+
+logger = logging.getLogger(__name__)
 
 _POR_PAGINA = 12         # ⚠️ cada miniatura es una descarga de Drive (v147) — reducida desde v604
 
@@ -174,12 +177,17 @@ def _titulo(it, pags) -> str:
     return "%s (%d/%d)" % (base, nm[0], nm[1]) if nm else base
 
 
+_MIME_IMAGEN = {"image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp", "image/gif", "image/bmp"}
+
+
 def _es_imagen(it) -> bool:
     """⚠️ v604 · por el ARCHIVO, no por el tipo: los 218 «manual»/«diagram»/«other» de la
     biblioteca son JPEG (páginas fotografiadas) y se abrían sin imagen, solo con «Download»."""
-    if str(it.get("MimeType", "")).lower().startswith("image/"):
+    # ⚠️ v779 · XER-09: solo las que el visor sabe abrir. Con «image/…» a secas, un HEIC del iPhone (o un .dwg, que algún navegador manda
+    # como image/vnd.dwg) rompía la ficha para todos, y «Remove», que va detrás, no llegaba a salir
+    if str(it.get("MimeType", "")).lower() in _MIME_IMAGEN:
         return True
-    return str(it.get("FileName", "")).lower().endswith(_EXT_IMAGEN)
+    return str(it.get("FileName", "")).lower().endswith(_EXT_IMAGEN) and not str(it.get("MimeType", "")).lower().startswith("image/hei")
 
 
 # ── acciones (en `on_click`: corren ANTES de la pasada, v561) ─────────────────
@@ -570,7 +578,13 @@ def _detalle(lid):
     else:
         st.caption(t("This entry has no attached file — it is a note."))
     if _bytes and _es_imagen(it):
-        _foto(lid, _bytes)
+        try:
+            _foto(lid, _bytes)
+        except Exception as e:                       # v779 · XER-09: un archivo que no es lo que dice no corta la ficha
+            logger.warning("library_ui: la imagen de %s no se puede pintar: %s", lid, type(e).__name__)
+            st.caption(t(":material/broken_image: This image cannot be shown here: download it."))
+    elif _bytes and str(it.get("MimeType", "")).lower().startswith("image/"):
+        st.caption(t(":material/broken_image: This image cannot be shown here: download it."))
     if str(it.get("Notes", "")).strip():
         # v604 · TAL CUAL (la nota la escribió una persona; el markdown la reinterpretaba)
         st.markdown(maps.literal_md(str(it.get("Notes", "")).strip()).replace("\n", "  \n"))

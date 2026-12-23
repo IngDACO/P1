@@ -391,6 +391,92 @@ def pendiente_de_firma(pid, grupo: str = "", persona: str = "", usuario: str = "
             "act_notes": str(d.get("act_notes", "") or ""), "gen_notes": str(d.get("gen_notes", "") or "")}
 
 
+def texto_rehecho() -> str:
+    """Lo que dice de sí mismo un documento rehecho desde la hoja (v779 · CAM-04)."""
+    from core.i18n import d
+    return d("This document was rebuilt from the record on {f}: the original PDF could not be filed that day. The answers, the "
+             "times and the names are the ones recorded; the drawn signatures were only in the original.", f=clock.now().strftime("%d/%m/%Y %H:%M"))
+
+
+def _lista(txt, vacio):
+    try:
+        v = json.loads(txt or "")
+        return v if isinstance(v, type(vacio)) else vacio
+    except Exception:
+        return vacio
+
+
+def firmas_de_hoja(asist) -> list:
+    """Los que constan en la hoja, para un documento rehecho: quien dibujó su firma lleva «signed», no un hueco."""
+    from core.i18n import d
+    return [{"name": str(a.get("name", "")), "usuario": str(a.get("usuario", "")), "hora": str(a.get("hora", "") or ""),
+             "initial": " · ".join(x for x in (str(a.get("initial", "") or ""), d("signed") if a.get("firmado") else "") if x)}
+            for a in asist or [] if isinstance(a, dict)]
+
+
+def _pdf_de_la_fila(fila, grupo) -> bytes:
+    """El documento de un Pre-Start desde su fila (v779 · CAM-04)."""
+    from core import prestart_pdf, projects
+    pid = str(fila.get("ProjectID", ""))
+    return prestart_pdf.generate_prestart_pdf({
+        "id": str(fila.get("ID", "")), "grupo": str(fila.get("Group", "") or grupo), "proyecto_id": pid,
+        "proyecto_nombre": str((projects.get_project(pid) or {}).get("Name", "") or pid),
+        "fecha": _parse_date(fila.get("Date")) or str(fila.get("Date", "")), "hora": str(fila.get("Time", "")),
+        "location": str(fila.get("Location", "")), "facilitador": str(fila.get("FacilitatedBy", "")),
+        "activities_notes": str(fila.get("ActivityNotes", "")), "near_miss": str(fila.get("NearMiss", "")),
+        "near_miss_desc": str(fila.get("NearMissDesc", "")), "s1": _lista(fila.get("S1JSON"), {}), "s3": _lista(fila.get("S3JSON"), {}),
+        "general_notes": str(fila.get("GeneralNotes", "")), "attendees": firmas_de_hoja(_lista(fila.get("Attendees"), [])),
+        "rehecho": texto_rehecho()})
+
+
+def archivar_fila(w, cabeceras, doc_id, tipo, usuario, rehacer, pdf=None) -> dict:
+    """Archiva el PDF de un registro de seguridad que se quedó SIN archivar, y lo apunta en su fila. `{ok, error, drive_id, sin_files, rehecho}`.
+    `pdf` = el original, si todavía se tiene (la sesión de quien lo hizo); sin él, `rehacer(fila)` lo hace con los datos de la hoja.
+
+    ⚠️ v779 · CAM-04: con Drive caído a las 7:00 el Pre-Start quedaba registrado y su documento no existía en ningún sitio, para
+    siempre: no había forma de volver a archivarlo, y el expediente lo contaba («3 pre-starts on file»). Lo usa también el false car."""
+    from core import drive_store, hojas, projects
+    res = {"ok": False, "error": "", "drive_id": "", "sin_files": False, "rehecho": pdf is None}
+    try:
+        if not drive_store.is_available():
+            res["error"] = t("Drive is not connected right now: try again later.")
+            return res
+        with hojas.turno(w, ("firma", str(doc_id))):
+            fila = next((r for r in columnas.canonizar(w.get_all_records(numericise_ignore=["all"]))
+                         if str(r.get("ID", "")).strip() == str(doc_id)), None)
+            if fila is None:
+                res["error"] = t("That record was not found.")
+                return res
+            if str(fila.get("DriveID", "") or "").strip():
+                return dict(res, ok=True, drive_id=str(fila["DriveID"]), rehecho=False)
+            pid = str(fila.get("ProjectID", ""))
+            fname = str(fila.get("File", "")) or f"{doc_id}.pdf"
+            did = drive_store.upload(pid, fname, pdf or rehacer(fila), "application/pdf")
+            _ok, _m = projects.add_document(pid, fname, tipo, did, usuario)
+            if not _ok:
+                logger.warning("prestart.archivar_fila: %s está en Drive pero no en Files: %s", did, _m)
+            with hojas.cerrojo(w):
+                idx = next(i for i, r in enumerate(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])))
+                           if str(r.get("ID", "")).strip() == str(doc_id))
+                w.batch_update([{"range": f"{_col_letter(cabeceras.index('DriveID') + 1)}{idx + 2}", "values": [[did]]}],
+                               value_input_option="RAW")
+        return dict(res, ok=True, drive_id=did, sin_files=not _ok)
+    except Exception as e:                                        # noqa: BLE001
+        logger.warning("prestart.archivar_fila(%s): %s", doc_id, e)
+        res["error"] = t("The PDF could not be filed: try again in a moment.")
+        return res
+
+
+def archivar(ps_id, grupo, usuario="", pdf=None) -> dict:
+    """«File it again»: ver `archivar_fila`."""
+    w = _ws()
+    if w is None:
+        return {"ok": False, "error": t("Could not open the pre-starts sheet."), "drive_id": "", "sin_files": False, "rehecho": False}
+    r = archivar_fila(w, HEADERS, ps_id, "prestart", usuario, lambda fila: _pdf_de_la_fila(fila, grupo), pdf)
+    _invalidate()
+    return r
+
+
 def firmar(ps_id: str, grupo: str, nombre: str, iniciales: str = "",
            firma_png=None, usuario: str = "") -> dict:
     """Añade la firma de quien llegó después AL Pre-Start ya emitido (v403).
@@ -440,11 +526,14 @@ def firmar(ps_id: str, grupo: str, nombre: str, iniciales: str = "",
                 "marca": grupo, "ps_id": ps_id, "fecha": str(fila.get("Date", "")),
                 "proyecto": str(fila.get("ProjectID", "")),
                 "location": str(fila.get("Location", "")),
-                "firmas": [{"name": nombre, "initial": iniciales,
+                "firmas": [{"name": nombre, "usuario": usuario, "initial": iniciales,
                             "sig": firma_png, "hora": hora}]})
-            if drive_id and drive_store.is_available():
+            if drive_store.is_available():
+                # ⚠️ v779 · CAM-04: sin original archivado, el documento se rehace con los datos de la fila y la hoja de firma va detrás.
+                # Se subía la hoja SOLA, con el nombre del original, y se decía «added as an annex, without touching the original»
                 from pypdf import PdfReader, PdfWriter
-                orig = drive_store.download(drive_id)
+                orig = drive_store.download(drive_id) if drive_id else _pdf_de_la_fila(fila, grupo)
+                res["rehecho"] = not drive_id
                 wr = PdfWriter()
                 for p in PdfReader(io.BytesIO(orig)).pages:
                     wr.add_page(p)
