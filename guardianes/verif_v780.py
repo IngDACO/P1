@@ -620,6 +620,23 @@ if os.name == "nt":
     open(_fp, "w", encoding="utf-8-sig").write(_ps)
     _o = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", _fp], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120).stdout
     chk("⚠️ …un paso cuyo programa no arranca es un FALLO (salía «OK» con el código del paso anterior)", "FALLOS=2" in _o, _o[-400:])
+    # v789 · la copia que lanza el despliegue, con el Programador de tareas de mentira: nada de esto toca la tarea de verdad
+    _fn = re.search(r"(?s)function Start-CopiaCopex.*?\n}\n", _bk).group(0)
+    _ps = """function Get-ScheduledTask { param($TaskPath, $TaskName) if ($script:hay) { [pscustomobject]@{State=$script:estado; Settings=[pscustomobject]@{MultipleInstances=$script:modo}} } }
+function Set-ScheduledTask { param($InputObject) if ($script:cae) { throw "sin permiso" }; $script:modo = $InputObject.Settings.MultipleInstances }
+function Start-ScheduledTask { param($TaskPath, $TaskName) $script:n++ }
+""" + _fn + """
+foreach ($c in @(@($true,'Ready','IgnoreNew',$false), @($true,'Running','IgnoreNew',$false), @($true,'Running','Queue',$true), @($true,'Running','IgnoreNew',$true), @($false,'','',$false))) {
+    $hay,$estado,$modo,$cae = $c; $n = 0
+    Write-Host "CASO"; Start-CopiaCopex; Write-Host "modo=$modo n=$n" }
+"""
+    open(_fp, "w", encoding="utf-8-sig").write(_ps)
+    _o = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", _fp], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120).stdout
+    _k = _o.split("CASO")[1:]
+    chk("v789 · la copia que sigue a un despliegue arranca y lo dice", len(_k) == 5 and "lanzada" in _k[0] and "modo=Queue n=1" in _k[0], _o[-900:])
+    chk("⚠️ …con otra en marcha se pone EN COLA (se ignoraba y decía «lanzada»)", len(_k) == 5 and all("en cola" in x and "lanzada" not in x and "modo=Queue n=1" in x for x in _k[1:3]), _o[-900:])
+    chk("⚠️ …y si no se puede o no hay tarea, lo dice", len(_k) == 5 and "no se ha podido lanzar" in _k[3] and "n=0" in _k[3] and "NO se copia sola" in _k[4] and "lanzada" not in _k[3] + _k[4], _o[-900:])
+    chk("…y el despliegue la llama, después de subir", _bk.index("git push origin main") < _bk.index("\nStart-CopiaCopex\n"))
 _wf, _pg = fuente(".github/workflows/resumen_manana.yml", REPO), fuente(".github/workflows/ping.yml", REPO)
 chk("⚠️ WHA-20 · el trabajo con todos los secretos instala versiones con huella y acciones por su commit", "--require-hashes --only-binary :all: -r .github/requisitos_manana.txt" in _wf
     and len(re.findall(r"uses: actions/[\w-]+@[0-9a-f]{40}\b", _wf)) == 2 == _wf.count("uses: ") and re.search(r"(?m)^permissions: \{\}", _pg) is not None)

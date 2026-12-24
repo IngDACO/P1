@@ -102,8 +102,23 @@ Write-Host "  Drive OK -- $subFolder" -ForegroundColor Green
 
 # v728 · tras cada despliegue, la copia de TODO lo de COPEX (Drive y local, regla del 06/12/2026): la tarea
 # «COPEX copia» corre `copia_copex.ps1` oculta y deja su registro en C:\CopeX\copias. No espera: tarda minutos.
-$t = Get-ScheduledTask -TaskPath "\COPEX\" -TaskName "COPEX copia" -ErrorAction SilentlyContinue
-if ($t) { Start-ScheduledTask -TaskPath "\COPEX\" -TaskName "COPEX copia"; Write-Host "  Copia COPEX lanzada (C:\CopeX\copias)" -ForegroundColor Green }
+# v789 · la v788 se desplego con la copia de las 02:30 en marcha: la tarea estaba en «si ya hay una, ignora la nueva», no arranco y aqui
+# decia «lanzada». Ahora se pone EN COLA (empieza al acabar la otra) y se dice lo que ha pasado de verdad.
+function Start-CopiaCopex {
+    $t = Get-ScheduledTask -TaskPath "\COPEX\" -TaskName "COPEX copia" -ErrorAction SilentlyContinue
+    if (-not $t) { Write-Host "  AVISO: no existe la tarea COPEX copia: esta version NO se copia sola" -ForegroundColor Red; return }
+    try {
+        if ("$($t.Settings.MultipleInstances)" -ne "Queue") {
+            $t.Settings.MultipleInstances = "Queue"
+            Set-ScheduledTask -InputObject $t -ErrorAction Stop | Out-Null
+        }
+        $ocupada = "$($t.State)" -in "Running", "Queued"
+        Start-ScheduledTask -TaskPath "\COPEX\" -TaskName "COPEX copia" -ErrorAction Stop
+    } catch { Write-Host "  AVISO: la copia COPEX no se ha podido lanzar: $_" -ForegroundColor Red; return }
+    if ($ocupada) { Write-Host "  Copia COPEX en cola: hay otra en marcha y esta empieza cuando acabe (C:\CopeX\copias)" -ForegroundColor Green }
+    else { Write-Host "  Copia COPEX lanzada (C:\CopeX\copias)" -ForegroundColor Green }
+}
+Start-CopiaCopex
 # v780 · WHA-16: si la copia de cada noche falla, solo quedaba en un registro que nadie abre. La ultima BUENA, a la vista en cada despliegue
 $buena = Get-Item "C:\CopeX\copias\ultima_buena.txt" -ErrorAction SilentlyContinue
 if (-not $buena) { Write-Host "  AVISO: no consta ninguna copia completa todavia (C:\CopeX\copias)" -ForegroundColor Yellow }

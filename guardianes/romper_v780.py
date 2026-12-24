@@ -21,6 +21,7 @@ W, WP, AG, WU, V = "core/whatsapp.py", "whatsapp_puente.py", "core/whatsapp_agen
 CA, CU, CT, ME, RD = "core/chat_agent.py", "core/chat_ui.py", "core/chat_tools.py", "core/agente_memoria.py", "core/resumen_dia.py"
 RE, P, PU, EX, CO = "core/resumen_envio.py", "core/projects.py", "core/projects_ui.py", "../exportar_hojas.py", "../copia_copex.ps1"
 YM = "../.github/workflows/resumen_manana.yml"
+BK = "../backup_survey.ps1"
 _RED = os.environ.get("COPEX_RED", "")
 INTENTOS = []        # lo que el arnés paró en la ÚLTIMA pasada («host MÉTODO»), para decir QUÉ rotura abre el camino
 
@@ -203,6 +204,15 @@ ROTURAS = [
        '    try { & $cmd }'),
       ('; $global:LASTEXITCODE = 1 }\n    if ($LAST',
        ' }\n    if ($LAST')]),
+    ('⚠️ v789 · la copia del despliegue se ignora si hay otra en marcha', BK,
+     [('            $t.Settings.MultipleInstances = "Queue"\n', '')]),
+    ('⚠️ v789 · dice «lanzada» estando en cola', BK,
+     [('    if ($ocupada) {', '    if ($false) {')]),
+    ('⚠️ v789 · la tarea que no existe, callada', BK,
+     [('    if (-not $t) { Write-Host "  AVISO: no existe la tarea COPEX copia: esta version NO se copia sola" -ForegroundColor Red; return }',
+       '    if (-not $t) { return }')]),
+    ('v789 · el despliegue no lanza la copia', BK,
+     [('}\nStart-CopiaCopex\n', '}\n')]),
     ('WHA-20 · sin huellas', YM,
      [('pip install -q --require-hashes --only-binary :all: -r .github/requisitos_manana.txt',
        'pip install -q -r survey_app/requirements.txt')]),
