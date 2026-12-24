@@ -17,6 +17,9 @@ Recorrido en producción (09/10/2026) con 3 solicitudes de prueba. Lo arreglado 
   8. El saldo dice cómo queda TRAS la solicitud, y «se pasa del saldo» mira eso.
   + aislamiento: la acción busca la ausencia SOLO en el grupo (`AU.get` es global).
 
+⚠️ v785 · La pantalla se rehízo (parte 7 del repaso visual): una línea por solicitud, las cifras y el calendario del equipo en vez de las
+tarjetas y «Next 7 days». Lo de v555 sigue: cada afirmación de abajo mira lo mismo en su sitio nuevo.
+
 AppTest con datos inventados; ninguna hoja se toca (resolver/cancelar/roster/avisos
 sustituidos y apuntados). «Hoy» = viernes 09/10/2026.
 """
@@ -51,12 +54,13 @@ print("0. Estático: los botones de las tarjetas solo APUNTAN (el fantasma no lo
 # se afirma sobre el código: ni la tarjeta ni la fila hacen nada lento, y `_ejecutar`
 # solo se llama desde la acción diferida, antes de pintar la lista.
 import ast                                                          # noqa: E402
+import re                                                           # noqa: E402
 import io                                                           # noqa: E402
 _src = io.open(os.path.join("core", "ausencias_ui.py"), encoding="utf-8").read()
 _fns = {n.name: n for n in ast.walk(ast.parse(_src)) if isinstance(n, ast.FunctionDef)}
 _LENTO = {"resolver", "cancelar", "aplicar_al_roster", "_ejecutar", "notify_user",
-          "_avisar_persona", "_avisar_persona_cancelada"}
-for _f in ("_tarjeta_pendiente", "_fila_con_cancelar", "_kpis_bandeja", "render_bandeja"):
+          "_avisar_persona", "_avisar_persona_cancelada", "_mover_fechas", "cambiar_fechas", "registrar_varias", "alta_varias"}
+for _f in ("_tarjeta_pendiente", "_fila_con_cancelar", "_cambiar_fechas", "_por_aprobar", "_bajas_recientes", "_tocada", "_pantalla", "render_bandeja"):
     _n = _fns.get(_f)
     _ll = sorted({(c.func.attr if isinstance(c.func, ast.Attribute) else getattr(c.func, "id", ""))
                   for c in ast.walk(_n) if isinstance(c, ast.Call)} & _LENTO) if _n else ["(no existe)"]
@@ -68,14 +72,14 @@ chk("`_ejecutar` solo se llama desde `_accion_pendiente`", _quien_llama == ["_ac
     _quien_llama)
 _rb = ast.unparse(_fns["render_bandeja"]) if "render_bandeja" in _fns else ""
 chk("…y la acción se ejecuta ANTES de pintar la lista",
-    0 <= _rb.find("_accion_pendiente(") < _rb.find("_tarjeta_pendiente(") if _rb else False)
+    0 <= _rb.find("_accion_pendiente(") < _rb.find("_pantalla(") if _rb else False)
 
 from streamlit.testing.v1 import AppTest                             # noqa: E402
 
 GUION = r'''
 import datetime as dt
 import streamlit as st
-from core import ausencias as AU, ausencias_ui as AUI, clock, notify
+from core import auth, ausencias as AU, ausencias_ui as AUI, ausencias_equipo_ui as AE, clock, dias_empresa as DE, notify
 
 HOY = dt.date(2026, 10, 9)
 if not hasattr(clock, "_v555_today"):
@@ -119,6 +123,11 @@ AU.choques = lambda g, u, d0, d1: ([{"fecha": dt.date(2026, 10, 13), "dia": "mar
                                      "etiqueta": "Torre", "proyecto_id": "PRJ-1"}] if u == "carl" else [])
 AU.sustitutos = lambda *a, **k: [{"nombre": "Gil", "cumple": True}]
 notify.notify_user = lambda u, subj, lines: LOG.append(("aviso", u, subj, " ".join(lines)))
+DE.list_group = lambda *a, **k: []
+_US = [{"User": u, "Name": u.title(), "Role": "field", "Active": "SI", "Group": "G"} for u in ("ana", "beto", "carl", "dani", "eva", "fede")]
+auth.list_users = lambda *a, **k: _US
+auth.get_user = lambda u: next((x for x in _US if x["User"] == u), None)
+st.session_state["_BAR"] = [(b["quien"], b["dia"]) for b in AE.datos_calendario("G", dt.date(2026, 10, 5), 14)["barras"]]
 AUI.render_bandeja("G")
 '''
 
@@ -165,36 +174,36 @@ chk("⚠️ lo pendiente, del más PRÓXIMO al más lejano (13/10, 19/10, 22/10,
     _ord == ["auspend_AUS-3", "auspend_AUS-1", "auspend_AUS-2", "auspend_AUS-8"], _ord)
 chk("la de otra empresa (AUS-6) no sale", "auspend_AUS-6" not in _ord and "Zed" not in texto(at))
 _t = texto(at)
-chk("fechas dd/mm/aaaa: «13/10/2026 → 14/10/2026»", "13/10/2026 → 14/10/2026" in _t)
-chk("un solo día, sin flecha: «22/10/2026 ·»", "22/10/2026 ·" in _t and "22/10/2026 → 22/10/2026" not in _t)
+chk("fechas con su día y sin ISO: «Tue 13/10 → Wed 14/10»", "Tue 13/10 → Wed 14/10" in _t)
+chk("un solo día, sin flecha: «Thu 22/10 · 1 day»", "Thu 22/10 · 1 day" in _t and "Thu 22/10 → Thu 22/10" not in _t)
 chk("ya no queda la fecha ISO en las tarjetas", "2026-10-19" not in _t)
-chk("⚠️ el saldo dice cómo queda: Ana «19 of 20 … → 17 after this request»",
-    "They have **19** of 20 days of annual leave this year → **17** after this request." in _t, _t[:400])
+chk("⚠️ el saldo dice cómo queda: Ana «19 days left → 17 after this»", "19 days left → 17 after this" in _t, _t[-1500:])
 chk("⚠️ «se pasa del saldo» mira lo que queda TRAS la solicitud (Fede: 20 − 25)",
-    any("→ **-5** after this request" in e.value and "over the balance" in e.value for e in at.error),
-    [e.value for e in at.error])
-chk("las fechas de «Who could cover it» también en dd/mm/aaaa", "**13/10/2026** · Torre" in _t)
-
-print("\n2. Tarjetas activas")
-for k in ("pend", "today", "week"):
-    chk("la tarjeta %s es un botón" % k, b(at, "cpxkpi_aus_%s" % k) is not None)
-chk("Pending = 4 (sin la de otra empresa)", "\n\n4\n\n" in b(at, "cpxkpi_aus_pend").label,
-    b(at, "cpxkpi_aus_pend").label)
-b(at, "cpxkpi_aus_today").click()
-at.run()
-chk("«Away today» abre la lista: Ana (hoy, 09/10/2026)",
-    "**Ana** — **Annual leave** · 09/10/2026" in texto(at))
-b(at, "cpxkpi_aus_week").click()
+    re.search(r"<small class='x'>[^<]*→ -5 after this[^<]*over the balance", _t) is not None, _t[-1500:])
+chk("a qué obra deja sin gente, sin abrir nada", "On the board those days: Torre" in _t)
+b(at, "ausdet_AUS-3").click()
 at.run()
 _t = texto(at)
-# ⚠️ La línea de Eva sale TAMBIÉN en el histórico: abierta, 2 veces; cerrada, 1
-_EVA = "**Eva** — **Annual leave** · 12/10/2026"
-chk("«Next 7 days» abre la suya (Eva, 12/10): la línea sale 2 veces (lista + histórico)",
-    _t.count(_EVA) == 2, _t.count(_EVA))
-b(at, "cpxkpi_aus_week").click()
+chk("«Who could cover it», al abrir el detalle, con la fecha en dd/mm/aaaa y con quién", "Who could cover it" in _t and "**13/10/2026** · Torre" in _t and "Gil" in _t, _t[-1500:])
+
+print("\n2. Cifras activas, y los próximos días en el calendario")
+for k in ("wait", "today", "crew", "holiday", "shutdown"):
+    chk("la cifra %s es un botón" % k, b(at, "absk_%s" % k) is not None)
+chk("«to approve» = 4 (sin la de otra empresa)", str(b(at, "absk_wait").label).startswith("4\n\n"), b(at, "absk_wait").label)
+chk("«away today» = 1 y «crew available» = 5 de 6", str(b(at, "absk_today").label).startswith("1\n\n")
+    and str(b(at, "absk_crew").label).startswith("5 of 6\n\n"), (b(at, "absk_today").label, b(at, "absk_crew").label))
+_ANA = "**Ana** · Annual leave · Fri 09/10"
+chk("cerrada, la lista de hoy no está", _ANA not in texto(at))
+b(at, "absk_today").click()
 at.run()
-chk("…y otro toque la cierra (1 vez: solo el histórico)", texto(at).count(_EVA) == 1,
-    texto(at).count(_EVA))
+chk("«away today» abre la lista: Ana (hoy, 09/10)", _ANA in texto(at), texto(at)[-900:])
+b(at, "absk_today").click()
+at.run()
+chk("…y otro toque la cierra", _ANA not in texto(at))
+# v785 · «Next 7 days» es ahora el calendario del equipo: Eva (12/10), la baja de Dani y lo que espera, cada uno en su día
+_bar = set(at.session_state["_BAR"])
+chk("el calendario lleva a Eva el lunes 12/10, a Dani de baja y a Carl, que espera", {("eva", "2026-10-12"), ("dani", "2026-10-08"), ("carl", "2026-10-13")} <= _bar
+    and not any(q == "zed" for q, _d in _bar), sorted(_bar))
 
 print("\n3. Aprobar y rechazar, DIFERIDOS")
 at.text_input(key="ausnota_AUS-3").input("PRUEBA nota")
@@ -226,7 +235,7 @@ chk("…y la tarjeta se va", "auspend_AUS-2" not in bloques(at, "auspend_"))
 print("\n4. La baja por enfermedad llega al admin, y lo aprobado se puede deshacer")
 _t = texto(at)
 chk("⚠️ sección «Sick leave recorded» con la baja de Dani",
-    "#### :material/sick: Sick leave recorded" in _t and "**Dani** — **Sick leave**" in _t)
+    "Sick leave recorded" in _t and "<b>Dani</b> · Sick leave · Wed 07/10 → Thu 08/10" in _t, _t[-1500:])
 chk("…con «Cancel»", b(at, "auscx_baja_AUS-4") is not None)
 b(at, "auscx_baja_AUS-4").click()
 at.run()

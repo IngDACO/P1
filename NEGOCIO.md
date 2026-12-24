@@ -73,6 +73,13 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   céntimo) y rellena el alta o la renovación; la persona lo comprueba y guarda.
 - **Ausencias**: el equipo pide vacaciones o día libre y avisa de bajas; al aprobar se escribe solo
   en el planificador y se paga en la nómina.
+  Desde v785 la oficina ve un **calendario del equipo** (personas × días, con cuánta gente queda disponible cada día) y
+  puede **cerrar la empresa** unos días o dar un día libre a varias personas o a todos, también repetido (un RDO cada dos
+  semanas). Antes de confirmar la app dice a quién no le alcanzan las vacaciones, qué obras se mueven y qué asignaciones
+  del tablero se liberan. Los **festivos oficiales de NSW** (2026 y 2027) se cargan con un botón; no gastan vacaciones, no
+  cuentan como día de obra en los plazos y se pagan solos, salvo a quien esté marcado como *casual*. Los días de vacaciones
+  y de baja al año pueden ser distintos para cada persona. ⚠️ Solo NSW, y las reglas de cada award (los 28 días de aviso de
+  un cierre) se recuerdan, no se comprueban.
 - **Fichaje de dos relojes** (jornada + proyecto) con corrección de olvidos revisada por el admin.
 
 **Dinero**
@@ -175,7 +182,7 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
 > ejemplo, que la capa con IA «aún no existe». Es la trampa que el propio guardián avisa (mide la
 > forma, no el fondo), y esta vez la cometió el chat técnico.
 
-Desplegado en Streamlit Cloud, funcional y en uso con datos reales. **v782**: 161 módulos, ~95.000
+Desplegado en Streamlit Cloud, funcional y en uso con datos reales. **v785**: 166 módulos, ~98.000
 líneas y una **suite de ~390 guardianes en verde** que se corre entera antes de cada despliegue,
 más una batería que rompe a propósito cada versión para probar que su guardián la caza. Backend en
 Google Sheets + Drive. Desde v768 (22/12/2026), varias personas a la vez no se pisan: todo cambio o borrado
@@ -505,4 +512,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 23/12/2026 (v532-v782).*
+*Última puesta al día del estado de hecho: 24/12/2026 (v532-v785).*

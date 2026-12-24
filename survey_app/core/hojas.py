@@ -247,6 +247,8 @@ HOJAS_LECTURA = (
     "WhatsAppChats", "WhatsAppPeople", "WhatsAppAgent", "WhatsAppItems",
     # v726: los TIPOS de trabajo (Delivery, Cages, Scaffolding…; `jobs.list_tipos`), lector SIN cabeceras: la misma regla.
     "JobTypes",
+    # v785: los festivos y los cierres de la empresa (`dias_empresa`), lector SIN cabeceras: la misma regla.
+    "CompanyDays",
 )
 
 

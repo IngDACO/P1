@@ -40,11 +40,12 @@ ROTURAS = [
     # parece cobertura y no prueba nada—, y como las `romper_*` NO estan en la suite
     # (modifican el arbol, v455), se pudren en silencio. De ahi sale `check_anclas_roturas`.
     ("el alta deja de armar el plan con el catalogo",
-     "core/projects_ui.py", 'sched = build_schedule(int(ns), f_ini, {},\n                                   custom_rows=_filas_etapas(_tipo, ns, key))',
-     'sched = build_schedule(int(ns), f_ini, {})'),
+     "core/projects_ui.py", '            sched = build_schedule(int(ns), f_ini, {}, custom_rows=_filas_etapas(_tipo, ns, key),\n'     # v785 · re-anclada
+     '                                   cal=dias_empresa.calendario(grupo, f_ini))',
+     '            sched = build_schedule(int(ns), f_ini, {}, cal=dias_empresa.calendario(grupo, f_ini))'),
     ("la cotizacion deja de armarlo",
-     "core/quotes.py", "sch = S.build_schedule(int(_num(ns)), ini, {}, custom_rows=_filas)",
-     "sch = S.build_schedule(int(_num(ns)), ini, {})"),
+     "core/quotes.py", "sch = S.build_schedule(int(_num(ns)), ini, {}, custom_rows=_filas,",      # v785 · re-anclada (lleva además el calendario)
+     "sch = S.build_schedule(int(_num(ns)), ini, {},"),
     ("genera_cronograma se cierra al «Ripout» a secas (la decision de v512)",
      "core/projects.py",
      'return str(tipo) in (TIPO_INSTALACION, TIPO_RIPOUT_INST, TIPO_RIPOUT)',

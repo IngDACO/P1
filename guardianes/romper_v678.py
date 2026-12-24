@@ -87,7 +87,8 @@ ROTURAS = [
        "        except ZeroDivisionError as e:\n            logger.warning(\"chat_tools._quien_cubre: %r\", e)\n            return out")]),
     # ── H6 ──
     ("⚠️ H6 · Assign vuelve a un solo día", RU,
-     [("        _dsel_l = (list(dias) if _toda else", "        _dsel_l = (list(dias)[:1] if _toda else")]),
+     # v785 · re-anclada: «la semana entera» son sus días de trabajo. La misma rotura
+     [("        _dsel_l = ([d for d in dias if not", "        _dsel_l = ([d for d in list(dias)[:1] if not")]),
     ("H6 · libre = libre solo el primer día", RU,
      [("            _dias_choque = [d for d in _dsel_l\n", "            _dias_choque = [d for d in _dsel_l[:1]\n")]),
     ("⚠️ H6 · asignar varios días pisa una ausencia", RU,

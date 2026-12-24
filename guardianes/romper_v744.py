@@ -71,16 +71,16 @@ ROTURAS = [
     ("al enviar no se quita el filtro que la taparía",
      AU, [('                st.session_state.pop("_aus_mia_filtro", None)       # …y que se vea', "                pass")]),
     ("la bandeja de la oficina sin el ID",
-     AU, [("        st.markdown(f\"`{aid}` · **{r.get('Name')}** — \" + _linea(r))",
-           "        st.markdown(f\"**{r.get('Name')}** — \" + _linea(r))")]),
+     # v785 · re-anclada: una línea por solicitud, el ID en la segunda
+     AU, [('pie = [(" · ".join(x for x in (aid, str(r.get("Reason", "")).strip()) if x), "")]',
+           'pie = [(str(r.get("Reason", "")).strip(), "")]')]),
     # ── B7 · rechazar con confirmación ──
     ("⚠️ Absences: «Reject» vuelve a ser un toque (S05–S08)",
-     AU, [('                st.session_state["_aus_rechazar"] = aid\n',
-           '                st.session_state["_aus_accion"] = {"aid": aid, "aprobar": False, "nota": nota}\n')]),
+     AU, [('            ss["_aus_rechazar"] = aid\n',                 # v785 · re-anclada
+           '            ss["_aus_accion"] = {"aid": aid, "aprobar": False, "nota": nota}\n')]),
     ("Absences: Approve no quita una pregunta de rechazo a medias",
-     AU, [('            st.session_state.pop("_aus_rechazar", None)\n            st.session_state["_aus_accion"] = '
-           '{"aid": aid, "aprobar": True',
-           '            st.session_state["_aus_accion"] = {"aid": aid, "aprobar": True')]),
+     AU, [('            ss.pop("_aus_rechazar", None)\n            ss["_aus_accion"] = {"aid": aid, "aprobar": True',      # v785 · re-anclada
+           '            ss["_aus_accion"] = {"aid": aid, "aprobar": True')]),
     ("⚠️ el Home: «Reject» vuelve a ser un toque",
      NU, [('            st.session_state["_nec_rechazar"] = _aid\n            st.rerun()',
            '            _pedir(a="ausencia", id=_aid, aprobar=False, nota=nota)')]),

@@ -174,8 +174,9 @@ print("\n[3] conceptos (earnings rates)")
 ck("`conceptos` es una función", callable(getattr(contable, "conceptos", None)), True)
 _c = contable.conceptos()
 ck("ordinarias va primera", _c[0], contable.ORDINARIAS)
+# v785 · y los dos que pone la empresa: el día que paga ella y el festivo (`TIPOS_EMPRESA`)
 ck("se derivan de ausencias.TIPOS y solo los PAGADOS", sorted(_c[1:]),
-   sorted(k for k, v in AU.TIPOS.items() if v.get("pagado")))
+   sorted(k for k, v in {**AU.TIPOS, **AU.TIPOS_EMPRESA}.items() if v.get("pagado")))
 ck("el día libre (no pagado) queda fuera", AU.LIBRE in _c, False)
 _m = contable.mapa(G)
 ck("hay nombre para cada concepto",
@@ -269,7 +270,8 @@ print("\n[6] el identificador de nómina")
 # de las históricas y que lo nuevo vaya después, nunca en medio
 # v757 · al día: y detrás, «Trade» (el oficio de la persona, D7 del tracker), también al final
 ck("la columna va al final (detrás, solo lo nuevo: SuperFund, v671; Trade, v757; RateHistory, v774)",
-   auth.LOGIN_HEADERS[auth.LOGIN_HEADERS.index("PayrollID"):], ["PayrollID", "SuperFund", "Trade", "RateHistory"])
+   auth.LOGIN_HEADERS[auth.LOGIN_HEADERS.index("PayrollID"):], ["PayrollID", "SuperFund", "Trade", "RateHistory",
+                                                                "CasualHistory", "AnnualLeaveDays", "SickLeaveDays", "LeftOn"])      # v785 · D3 y D4 de Absences
 # ⚠️ Y lo que de verdad protege la regla: que NADA se cuele antes de las históricas.
 # Comprobar solo el último elemento dejaba pasar una columna insertada en medio, que
 # es justo el fallo de v363 — las filas se escriben por POSICIÓN.
@@ -278,7 +280,8 @@ _HIST = ["User", "Password", "Role", "Name", "Active", "Group", "SessionToken",
 ck("las columnas históricas siguen en su orden y al principio",
    auth.LOGIN_HEADERS[:len(_HIST)], _HIST)
 # v671 · y detrás de PayrollID, SuperFund (H25 del ciclo 2)
-ck("...y lo nuevo va DESPUÉS", auth.LOGIN_HEADERS[len(_HIST):], ["PayrollID", "SuperFund", "Trade", "RateHistory"])
+ck("...y lo nuevo va DESPUÉS", auth.LOGIN_HEADERS[len(_HIST):], ["PayrollID", "SuperFund", "Trade", "RateHistory",
+                                                                 "CasualHistory", "AnnualLeaveDays", "SickLeaveDays", "LeftOn"])
 ck("sin duplicados en la cabecera",
    len(auth.LOGIN_HEADERS), len(set(auth.LOGIN_HEADERS)))
 # ⚠️ `_COL` se DERIVA desde v433: si volviera a escribirse a mano, la escritura

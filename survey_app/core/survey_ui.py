@@ -45,6 +45,7 @@ from core                 import toolruns
 from core                 import plan_ui
 from core                 import plan_store
 from core                 import plan_data     # v751 · la regla de lo leído (#28) y las paradas (#32)
+from core import dias_empresa               # v785 · festivos y cierres: el plan no los cuenta
 from core.auth import can_reports
 from core import clock
 from core import tabla
@@ -1090,7 +1091,7 @@ def render_survey_tab(_ROL, _GRUPO):
         # en común, medido). El survey mide un hueco para instalar, así que el tipo es
         # `Installation`: si además hay desmontaje se decide al COTIZAR, que es donde vive
         # esa pregunta desde v512 y donde el catálogo sabe preguntarla.
-        _auto = build_schedule(_c["ns"], clock.today())
+        _auto = build_schedule(_c["ns"], clock.today(), cal=dias_empresa.calendario(_GRUPO, clock.today()))
         st.session_state.calc_results["schedule"] = _auto
         st.session_state["sched_rows"] = [
             {"Actividad": a["nombre"], "Duración (d)": int(a["duracion"]), "Peso (%)": a["peso"]}
@@ -1711,7 +1712,8 @@ def render_survey_tab(_ROL, _GRUPO):
                            "duracion": r.get("Duración (d)", 1),
                            "peso":     r.get("Peso (%)", 1)}
                           for r in st.session_state["sched_rows"]]
-                sched = build_schedule(int(st.session_state.ns), start, {}, custom_rows=custom)
+                sched = build_schedule(int(st.session_state.ns), start, {}, custom_rows=custom,
+                                       cal=dias_empresa.calendario(_GRUPO, start))
                 st.session_state.calc_results["schedule"] = sched
 
                 m1, m2, m3 = st.columns(3)

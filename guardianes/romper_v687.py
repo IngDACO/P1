@@ -38,9 +38,9 @@ ROTURAS = [
     ("My absences sin el arrastre", AUI,
      [("                                  on_change=_hasta_no_antes, args=(f\"aus_desde_{_g}\", f\"aus_hasta_{_g}\"))",
        "                                  )")]),
-    ("el formulario de la oficina sin el arrastre", AUI,
-     [("                              on_change=_hasta_no_antes, args=(f\"aus_of_d_{_g}\", f\"aus_of_h_{_g}\"))",
-       "                              )")]),
+    # v785 · re-anclada: el de la oficina es la ventana «Add time off»
+    ("el formulario de la oficina sin el arrastre", "core/dias_empresa_ui.py",
+     [(", on_change=_hasta_no_antes,\n                      args=(f\"aus_alta_d_{g}\", f\"aus_alta_h_{g}\"))", ")")]),
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", AUI,

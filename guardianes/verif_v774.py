@@ -52,6 +52,7 @@ from core import (auth, ausencias as AU, ausencias_ui as AUU, auth_ui, chat_tool
                   prestart_ui, projects as P, quotes as Q, tarifas as TF, timeclock as TC)
 _AVISOS = []
 notify.notify_user = lambda u, s, ls=None, *a, **k: _AVISOS.append((u, s, " ".join(ls or []))) or []
+notify.enviar_a = lambda rec, u, s, ls=None, *a, **k: _AVISOS.append((u, s, " ".join(ls or []))) or {}      # v785 · los días libres avisan por aquí
 monta()                                                                       # antes de nada: `clock` lee la zona de «Groups»
 HOY = clock.today("empA")
 L1 = HOY - timedelta(days=HOY.weekday() + 14)                                 # el lunes de hace dos semanas
@@ -337,7 +338,8 @@ limpia_caches()
 chk("…y la hace", {x["User"] for x in PR.list_nominas("empA")} == {"ana", "bob"} and PR.sin_colilla("empA") == [], textos(at)[:300])
 
 # GAS-07 / HOR-06
-ok, m = AUU.registrar_oficina("empA", "ana", "Ana", AU.ENFERMEDAD, D(4), D(4), "", False, "ofia")
+# v785 · la oficina registra con `registrar_varias` (una persona o muchas)
+ok, m = AUU.registrar_varias("empA", [{"usuario": "ana", "nombre": "Ana", "tipo": AU.ENFERMEDAD, "desde": D(4), "hasta": D(4), "motivo": ""}], "ofia")
 _ida = hoja("Absences")[-1]["ID"]
 _nid = next(x["ID"] for x in PR.list_nominas("empA") if x["User"] == "ana")
 limpia_caches()
@@ -434,7 +436,7 @@ limpia_caches()
 _r2 = AU.solicitar("empA", "ana", "Ana", AU.VACACIONES, *_veinte(5))
 chk("⚠️ HOR-05 · 20 días del año que viene gastan los del año que viene: la segunda petición de 20 no pasa", _r1[0] and len(AU.dias_del_rango(*_veinte(2))) == 20 and not _r2[0]
     and "you have 0 available" in _r2[1] and f"01/01/{_an}" in _r2[1], (_r1, _r2))
-_GA = "import streamlit as st\nfrom core import ausencias_ui as U, ausencias as AU\nU._tarjeta_pendiente('empA', AU.list_group('empA')[0], 'ofia')"
+_GA = "import streamlit as st\nfrom core import ausencias_ui as U, ausencias as AU, ausencias_equipo_ui as AE\nU._tarjeta_pendiente('empA', AU.list_group('empA')[0], AE)"      # v785
 at = pant(_GA)
 chk("la tarjeta de la oficina mira el saldo de ese año, y dice cuál", f"(leave year 01/01/{_an}" in textos(at) and "go over the balance" not in textos(at), textos(at))
 mundo()

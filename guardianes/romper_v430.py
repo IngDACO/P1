@@ -69,9 +69,9 @@ CASOS = [
 
     ("lo pagado se recuenta por su cuenta (12 días de saldo, 8 pagados)",
      "core/ausencias.py",
-     "        _d = [d for d in dias_del_rango(r.get(\"From\"), r.get(\"To\"),\n"   # v575 ·
-     "                                        incluye_findes(r))",
-     "        _d = [d for d in dias_del_rango(r.get(\"From\"), r.get(\"To\"))"),
+     # v785 · re-anclada: los días de una ausencia salen de `dias_de` (sin los festivos); la misma rotura
+     "        _d = [d for d in dias_de(r) if d0 <= d <= d1 and d not in _no]",
+     "        _d = [d for d in dias_del_rango(r.get(\"From\"), r.get(\"To\")) if d0 <= d <= d1 and d not in _no]"),
 
     ("el selectbox vuelve a pintar `:material/` (saldria literal en pantalla)",
      "core/ausencias_ui.py",
@@ -99,8 +99,9 @@ CASOS = [
 
     ("v433: dias_usados vuelve a contar la ausencia entera en su anio de inicio",
      "core/ausencias.py",
-     "        tot += sum(1 for d in dias_del_rango(r.get(\"From\"), r.get(\"To\"),",     # v575 ·
-     "        tot += 0 * sum(1 for d in dias_del_rango(r.get(\"From\"), r.get(\"To\"),"),
+     # v785 · re-anclada: `dias_de` (la misma rotura)
+     "        tot += sum(1 for d in dias_de(r) if d0 <= d <= d1 and d not in _no)",
+     "        tot += 0 * sum(1 for d in dias_de(r) if d0 <= d <= d1 and d not in _no)"),
 
     ("v433: el saldo deja de ir por aniversario",
      "core/ausencias.py",

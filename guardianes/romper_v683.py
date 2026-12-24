@@ -33,8 +33,8 @@ ROTURAS = [
      [("cuándo vuelven) y lo que dieron el Survey y las herramientas técnicas de una obra. Ya ",
        "cuándo vuelven). Ya ")]),
     ("⚠️ F1: el fin de semana vuelve a abrir en ese día", RT,
-     [("            if not obras_de_mi_dia(usuario, grupo, _hoy):\n                _ini = _R.semana_de_trabajo(_hoy)",
-       "            if False:\n                _ini = _R.semana_de_trabajo(_hoy)")]),
+     [("            if not obras_de_mi_dia(usuario, grupo, _hoy):\n                _ini = dias_empresa.siguiente_laborable(grupo, _hoy)",      # v785 · re-anclada
+       "            if False:\n                _ini = dias_empresa.siguiente_laborable(grupo, _hoy)")]),
     ("F1: salta al lunes aunque el sábado tenga obra", RT,
      [("            if not obras_de_mi_dia(usuario, grupo, _hoy):\n", "            if True:\n")]),
     ("⚠️ F2: el día de vacaciones vuelve a «Nothing is planned»", RT, [("            if _fuera:\n", "            if False:\n")]),

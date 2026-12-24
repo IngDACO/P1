@@ -512,8 +512,9 @@ def hora_hhmm(texto, defecto_h=6):
         return time(defecto_h, 0)
 
 
-def horas_de_obra(desde, hasta, aj) -> float:
-    """Horas entre `desde` y `hasta` que caen DENTRO del horario de obra (E4: la noche no cuenta)."""
+def horas_de_obra(desde, hasta, aj, libres=()) -> float:
+    """Horas entre `desde` y `hasta` que caen DENTRO del horario de obra (E4: la noche no cuenta). `libres` (v785): los festivos y
+    cierres de la empresa, que tampoco."""
     if not desde or not hasta or hasta <= desde:
         return 0.0
     # v723 · validado como HORA: «25:00» pasaba el `int()` y reventaba al construir la fecha, fuera del try
@@ -524,7 +525,7 @@ def horas_de_obra(desde, hasta, aj) -> float:
         ini = datetime(dia.year, dia.month, dia.day, h0, m0, tzinfo=desde.tzinfo)
         fin = datetime(dia.year, dia.month, dia.day, h1, m1, tzinfo=desde.tzinfo)
         a, b = max(ini, desde), min(fin, hasta)
-        if b > a:
+        if b > a and dia not in libres:
             total += (b - a).total_seconds() / 3600
         dia += timedelta(days=1)
     return total
@@ -540,11 +541,12 @@ def sin_respuesta(grupo=None, ahora=None) -> list:
     zona = clock._zone(grupo)
     ahora = (ahora or datetime.now(timezone.utc)).astimezone(zona)
     lim = num(aj.get("answer_hours"), 2.0)
-    out = []
+    from core import dias_empresa
+    out, _libres = [], dias_empresa.no_laborables(grupo)
     for r in propuestas(grupo):
         if r.get("Type") != "question" or r.get("Status") != ABIERTA:
             continue
-        h = horas_de_obra(_a_local(r.get("MessageDate"), zona), ahora, aj)
+        h = horas_de_obra(_a_local(r.get("MessageDate"), zona), ahora, aj, _libres)
         if h >= lim:
             out.append(dict(r, horas=round(h, 1)))
     return out

@@ -1115,7 +1115,9 @@ def aceptar_y_crear_proyecto(cid, nombre="", tipo="Installation", fecha_inicio=N
         # 14 etapas (18 con desmontaje) y su avance ya no se teclea: se calcula desde
         # las actividades de abajo.
         _filas = S.filas_de_etapas(tipo, int(_num(ns)), condicionales)
-        sch = S.build_schedule(int(_num(ns)), ini, {}, custom_rows=_filas)
+        from core import dias_empresa
+        sch = S.build_schedule(int(_num(ns)), ini, {}, custom_rows=_filas,
+                               cal=dias_empresa.calendario(str(c.get("Group", "")), ini))      # v785 · sin festivos ni cierres
         acts, fin = sch["activities"], sch["fecha_fin"].isoformat()
         plan_json = P.plan_nuevo(tipo, condicionales)
     else:

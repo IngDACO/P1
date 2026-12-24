@@ -78,7 +78,8 @@ ROTURAS = [
     ("una ausencia de varios días sale repetida", CT,
      [('_por_id = {str(r.get("ID", "")): r for d in dias', '_por_id = {str(r.get("ID", "")) + str(d): r for d in dias')]),
     ("sin lo que a la semana le falta", CT,
-     [('"absent": _aus, "the_week_on_the_board": _hueco,', '"absent": _aus, "the_week_on_the_board": {},')]),
+     [('"company_days_off": _dias_empresa(g), "the_week_on_the_board": _hueco,',      # v785 · re-anclada
+       '"company_days_off": _dias_empresa(g), "the_week_on_the_board": {},')]),
     ("el rango no tiene tope", CT,
      [("(hasta - dia).days > 6:", "(hasta - dia).days > 60:")]),
     # ── H34 ──

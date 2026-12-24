@@ -62,7 +62,11 @@ CAMPOS_CLAVE = {
     # importe, pero equivocarlo paga a otra persona. Si un campo mueve dinero entra
     # aquí en el MISMO lote en que se crea — la regla que v344, v352 y v373
     # aprendieron descubriendo campos de dinero sin rastro.
-    "HourlyRate", "Role", "Group", "Active", "StartedOn", "PayrollID",
+    # ⚠️ v785 · el oficio (`Trade`, v757) decide lo que se le cobra al cliente por esa persona y NO estaba: `set_trade` llamaba a
+    # `registrar` y `diff` lo tiraba en silencio. Quinta vez del mismo hueco. Y con él, lo que nace en v785: si es casual (cobra o no
+    # los festivos), sus días de vacaciones y de baja al año, y su último día.
+    "HourlyRate", "Role", "Group", "Active", "StartedOn", "PayrollID", "Trade", "CasualHistory", "AnnualLeaveDays", "SickLeaveDays",
+    "LeftOn",
     # factura / nómina  (el cobro y el pago se siguen por `Estado` + `Cobrado`)
     "Total", "Collected", "TaxPct", "Net", "Base",
     # catálogo (v352): el precio de lo que vendes mueve dinero tanto como el margen.

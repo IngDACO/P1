@@ -29,7 +29,7 @@ ROTURAS = [
      [('    if d is None and clock.today().weekday() >= 5 and lunes == R.semana_de_trabajo():',
        '    if False:')]),
     ("H3 · la ruta del día en domingo vuelve a hoy", RT,
-     [("                        _ini = _R.semana_de_trabajo(_hoy)\n", "                        pass\n")]),
+     [("                        _ini = dias_empresa.siguiente_laborable(grupo, _hoy)\n", "                        pass\n")]),      # v785 · re-anclada
     # ── H4 ──
     ("⚠️ H4 · una obra terminada no cuenta como cerrada", PR,
      [('        if es_completada(p) or es_cancelada(p) or str(p.get("Status", "")) == "Archived":',
@@ -78,14 +78,14 @@ ROTURAS = [
        '.replace("{c}", t("in {n} days", n=_faltan0))')]),
     # ── H15 ──
     ("⚠️ H15 · la ausencia vuelve a marcar el fin de semana vacío", AU,
-     [("                elif d.weekday() >= 5 and not incluye_findes(a) and not [", "                elif False and not [")]),
+     # v785 · re-anclada: la regla de la marca es `marca_dia`, la misma para una persona y para muchas
+     [("    if d.weekday() >= 5 and not incluye_findes(a) and not [", "    if False and not [")]),
     # v677 · re-anclada: la regla se mudó a `celda_con_trabajo` (la nota de una ausencia también abría). La misma rotura
     ("H15 · una celda de ausencia vuelve a abrir el fin de semana", RO,
      [('    if any(i["asig"] not in ESTADOS for i in n["items"]):\n        return True',
        '    if n["items"]:\n        return True')]),
     ("H15 · una ausencia con fines de semana deja de marcarlos", AU,
-     [("                elif d.weekday() >= 5 and not incluye_findes(a) and not [",
-       "                elif d.weekday() >= 5 and not [")]),
+     [("    if d.weekday() >= 5 and not incluye_findes(a) and not [", "    if d.weekday() >= 5 and not [")]),      # v785 · re-anclada
 ]
 
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", RO,

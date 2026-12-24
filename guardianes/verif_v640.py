@@ -106,7 +106,7 @@ AU.get = lambda aid: {"ID": aid}
 _aus = {"problema": "", "exceso": 0}
 AU.problema_solicitud = lambda *a, **k: _aus["problema"]
 AU.exceso = lambda g, u, tipo, n: _aus["exceso"]
-AU.dias_del_rango = lambda d, h, f=False: ["x"] * 2
+AU.dias_del_rango = lambda *a, **k: ["x"] * 2      # v785 · con `grupo`, no cuenta los festivos
 
 
 def nctx(**k):

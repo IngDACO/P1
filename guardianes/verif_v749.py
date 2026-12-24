@@ -157,6 +157,7 @@ EXENTOS = {
     ("jobs_ui.py", 'f"jobe_obra_{jid}"'): "ídem, en la ficha del trabajo",
     ("survey_ui.py", 'f"sol_activa_{_n_calc}"'): "las opciones son índices y la clave lleva `_n_calc`: cada cálculo "
                                                  "nuevo es una clave nueva",
+    ("dias_empresa_ui.py", 'f"aus_alta_type_{g}"'): "v785 · los tipos de ausencia y su nombre son fijos del código: ningún dato los cambia",
 }
 
 

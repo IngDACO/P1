@@ -82,7 +82,9 @@ _YA = {"login", "prestarts", "roster", "sheet1", "library", "librarymodels",
        "whatsappchats", "whatsapppeople", "whatsappagent", "whatsappitems",
        # ⚠️ v726 · los TIPOS de trabajo (Delivery, Cages, Scaffolding…): nace en inglés el 02/12/2026 y nunca tuvo
        # nombre español (las columnas nuevas de Projects, ParentID y JobJSON, también)
-       "jobtypes"}
+       "jobtypes",
+       # ⚠️ v785 · los días en que la empresa no trabaja: nace en inglés el 24/12/2026 y nunca tuvo nombre español
+       "companydays"}
 huerfanas = [k for k, v in consts.items()
              if v.lower() not in LEGADO and v.lower() not in _YA]
 if huerfanas:

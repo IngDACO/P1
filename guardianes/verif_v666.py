@@ -166,10 +166,12 @@ chk("el alta, si el tablero no pudo llenar nada, dice que la obra se queda sin n
 # ═══════════════════════════════════════════════════════════════════════════════════════════
 print("4. H37 · «Who could cover it»")
 _au = fuente("core/ausencias_ui.py")
+# v785 · va dentro del detalle de la solicitud, sin desplegable propio (`_quien_cubre`): el recuento, el mismo
 chk("cuenta los DÍAS distintos, y las asignaciones aparte cuando no coinciden",
     '_nd = len({c["fecha"] for c in ch})' in _au
     and 't("Who could cover it ({n} day(s))").replace("{n}", str(_nd)) if _nd == len(ch)' in _au
-    and 't("Who could cover it ({d} day(s) · {n} assignments)")' in _au and "with st.expander(_tit_c," in _au)
+    and 't("Who could cover it ({d} day(s) · {n} assignments)")' in _au
+    and "_quien_cubre(" in funcion("core/ausencias_ui.py", "_tarjeta_pendiente"))
 
 # ═══════════════════════════════════════════════════════════════════════════════════════════
 print("5. H31 · La nómina que cubre un día, AHORA")

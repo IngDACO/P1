@@ -1879,6 +1879,7 @@ def _ficha_usuario(u, grupo, owner=False, sel_key="gp_fichasel"):
                     st.rerun()
                 else:
                     st.error(msg)
+        _condiciones(u, sel, grupo, k)
         if owner:   # el propietario también reasigna rol y grupo (v184)
             _gopts = [""] + [g["Group"] for g in auth.list_groups()]
             _rc, _gc = st.columns(2)
@@ -2018,6 +2019,38 @@ def _tarifa_persona(u, sel, grupo, k):
     if len(_tr) > 1:
         st.caption(t("Rates so far: {l}", l=" · ".join(
             (T_dinero(r) if d is None else t("{r} from {d}", r=T_dinero(r), d=d.strftime("%d/%m/%Y"))) for d, r in _tr)))
+
+
+def _condiciones(u, sel, grupo, k) -> None:
+    """Sus días de vacaciones y de baja al año, y si es casual y DESDE CUÁNDO (v785 · D3 y D4 de Absences). Lo de antes de ese
+    día no cambia: una colilla vieja con un festivo dentro sigue como se pagó."""
+    from core import ausencias as _AU, condiciones as _CD
+    _hoy = clock.today(grupo)
+    _def = {x: float(_AU.TIPOS[x]["dias_anio"]) for x in (_AU.VACACIONES, _AU.ENFERMEDAD)}
+    _v0, _e0 = (_CD.dias_al_anio(u, x, _def[x]) for x in (_AU.VACACIONES, _AU.ENFERMEDAD))
+    _c0 = _CD.es_casual(u, _hoy)
+    with st.container(border=True, key=f"{k}_cond"):
+        st.markdown(t(":material/beach_access: **Leave and public holidays**"))
+        c1, c2 = st.columns(2)
+        # la clave lleva LO GUARDADO (v600): tras guardar, la caja sigue al dato
+        _v = c1.number_input(t("Annual leave days per year"), min_value=0.0, max_value=366.0, step=1.0, value=_v0,
+                             key=f"{k}_vac_{_v0:g}", format="%g", help=t("The company's normal is {n}.", n=f"{_def[_AU.VACACIONES]:g}"))
+        _e = c2.number_input(t("Sick leave days per year"), min_value=0.0, max_value=366.0, step=1.0, value=_e0,
+                             key=f"{k}_sick_{_e0:g}", format="%g", help=t("The company's normal is {n}.", n=f"{_def[_AU.ENFERMEDAD]:g}"))
+        _c = st.checkbox(t("Casual"), value=_c0, key=f"{k}_cas_{_c0}",
+                         help=t("A casual is not paid the public holidays they do not work, nor the days the company closes and pays."))
+        _desde = _hoy
+        if _c != _c0:
+            _desde = st.date_input(t("Valid from"), value=_hoy, key=f"{k}_casdesde", format="DD/MM/YYYY",
+                                   help=t("Payslips with public holidays before that day stay as they were."))
+        # lo que coincide con lo normal de la empresa no se escribe: si un día cambia lo normal, le sigue
+        _g = lambda n, x: None if abs(n - _def[x]) < 0.005 else float(n)      # noqa: E731
+        if st.button(t("Save leave and holidays"), key=f"{k}_savecond", width="stretch",
+                     disabled=(_v, _e, _c) == (_v0, _e0, _c0) or _desde is None):
+            ok, msg = auth.set_condiciones(sel, _c, _desde, _g(_v, _AU.VACACIONES), _g(_e, _AU.ENFERMEDAD))
+            (flash.exito if ok else st.error)(msg)
+            if ok:
+                st.rerun()
 
 
 def T_dinero(v) -> str:

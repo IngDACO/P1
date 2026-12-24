@@ -41,6 +41,7 @@ from core import tabla
 from core import baseline as _BL          # v501: la línea base (módulo HOJA)
 from core import incrustar
 from core import csv_seguro          # v654 · el CSV, sin fórmulas
+from core import dias_empresa        # v785 · festivos y cierres: el plan de una obra no los cuenta
 
 logger = logging.getLogger(__name__)
 
@@ -1675,10 +1676,10 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
         # La fecha de FIN no se teclea: sale del NS + las actividades estándar de
         # instalación (`build_schedule`), cuyas duraciones escalan con el NS. Preview:
         try:
-            _sch_prev = build_schedule(int(ns), f_ini, {},
-                                       custom_rows=_filas_etapas(_tipo, ns, key))
-            # v698 · D1: días de trabajo, de lunes a viernes
-            st.caption(t(":material/event_available: Estimated finish: **{f}** ({n} working days, Monday to Friday) — from the NS and the standard activities.",
+            _sch_prev = build_schedule(int(ns), f_ini, {}, custom_rows=_filas_etapas(_tipo, ns, key),
+                                       cal=dias_empresa.calendario(grupo, f_ini))
+            # v698 · D1: días de trabajo, de lunes a viernes; v785: sin festivos ni cierres de la empresa
+            st.caption(t(":material/event_available: Estimated finish: **{f}** ({n} working days: Monday to Friday, without public holidays or company closures) — from the NS and the standard activities.",
                          f=_sch_prev["fecha_fin"].strftime("%d/%m/%Y"),
                          n=_sch_prev["total_dias"]))
         except Exception as e:
@@ -1788,8 +1789,8 @@ def _nuevo_proyecto_form(grupo: str, key: str = "nuevo"):
                 # v558 · `return`, no `st.stop()`: este corta solo el alta, aquél
                 # cortaba también todo lo que la pantalla pinta después.
                 return
-            sched = build_schedule(int(ns), f_ini, {},
-                                   custom_rows=_filas_etapas(_tipo, ns, key))
+            sched = build_schedule(int(ns), f_ini, {}, custom_rows=_filas_etapas(_tipo, ns, key),
+                                   cal=dias_empresa.calendario(grupo, f_ini))      # v785 · como se enseñó arriba
             _fin_d = sched.get("fecha_fin")
             _acts = sched.get("activities", [])
             _fin = _fin_d.strftime("%Y-%m-%d") if _fin_d else ""
@@ -2030,7 +2031,7 @@ def avisos_asignacion(usuarios, grupo=None, exclude_pid=None, certs_req=None,
                             continue          # no cruza las fechas de la obra
                     elif _d1 < _hoy:
                         continue              # sin fechas de obra: solo lo que no pasó
-                    _t = _AU.TIPOS.get(str(a.get("Type", "")), {})
+                    _t = _AU.cfg_tipo(a.get("Type", ""))
                     fuera.append(f"**{_nm.get(u, u)}**: {_t.get('nombre', a.get('Type'))} "
                                  f"from {_fmt_fecha(a.get('From'))} to {_fmt_fecha(a.get('To'))}"
                                  + ("" if str(a.get("Status")) == _AU.APROBADA
@@ -8141,12 +8142,9 @@ def jornadas_largas_section(grupo: str):
             st.rerun()
 
 
-def _ultimo_laborable(hoy):
-    """El último día laborable ANTES de hoy (el viernes, un lunes): el día olvidado más probable."""
-    d = hoy - timedelta(days=1)
-    while d.weekday() >= 5:
-        d -= timedelta(days=1)
-    return d
+def _ultimo_laborable(hoy, grupo=None):
+    """El último día laborable ANTES de hoy (el viernes, un lunes; v785: ni festivo ni cierre): el día olvidado más probable."""
+    return dias_empresa.anterior_laborable(grupo, hoy - timedelta(days=1))
 
 
 def dia_olvidado_section(grupo: str):
@@ -8189,7 +8187,7 @@ def dia_olvidado_section(grupo: str):
                               vacio=t("— pick the project or job —"))
         _hoy = clock.today(grupo)
         d1, d2, d3 = st.columns(3)
-        _dia = d1.date_input(t("Day"), value=_ultimo_laborable(_hoy), max_value=_hoy, key=f"gh_dia_d_{_g}",
+        _dia = d1.date_input(t("Day"), value=_ultimo_laborable(_hoy, grupo), max_value=_hoy, key=f"gh_dia_d_{_g}",
                              format="DD/MM/YYYY")
         _hi = d2.time_input(t("Start"), value=_to_time_ini(_R.TURNO_DEFAULT[0]), key=f"gh_dia_i_{_g}", step=900)
         _hf = d3.time_input(t("End"), value=_to_time_ini(_R.TURNO_DEFAULT[1]), key=f"gh_dia_f_{_g}", step=900)

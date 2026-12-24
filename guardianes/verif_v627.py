@@ -67,6 +67,8 @@ def _src(rel):
 
 HOY = datetime.date(2026, 11, 4)            # un miércoles
 clock.today = lambda *a: HOY
+from core import dias_empresa as _DE                                            # noqa: E402
+_DE.list_group = lambda *a, **k: []      # v785 · sin festivos: las cuentas de aquí son de lunes a viernes, los tenga cargados cliente1 o no
 clock.now = lambda *a: datetime.datetime(2026, 11, 4, 7, 0)
 AU.periodo_saldo = lambda g, u, ref=None: {"desde": datetime.date(2026, 1, 1), "hasta": datetime.date(2026, 12, 31),
                                            "origen": "natural", "ingreso": None}

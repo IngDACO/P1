@@ -64,7 +64,7 @@ AJENO = dict(SERV, ID="CAT-00010", Group="otra")
 # ─────────────────────────────────────────────────────────────────────────────
 print("1. D7 · el precio de venta en el catálogo")
 chk("`SellRate` va al FINAL de Catalogue (detrás de QtyRule) y `Trade` al final de Login",
-    CAT.HEADERS[-2:] == ["QtyRule", "SellRate"] and auth.LOGIN_HEADERS[-3:] == ["SuperFund", "Trade", "RateHistory"])     # v774 · y la tarifa con su fecha
+    CAT.HEADERS[-2:] == ["QtyRule", "SellRate"] and auth.LOGIN_HEADERS[-7:-4] == ["SuperFund", "Trade", "RateHistory"])     # v785 · detrás, las condiciones de cada persona     # v774 · y la tarifa con su fecha
 chk("un servicio con precio de venta: horas × precio × cantidad; sin él, 0; un producto nunca",
     CAT.tarifa_venta(SERV) == 95 and CAT.precio_venta_de(SERV, 2) == 1520 and CAT.tarifa_venta(SERV_SIN) == 0
     and CAT.precio_venta_de(SERV_SIN, 2) == 0 and CAT.tarifa_venta(PROD) == 0)

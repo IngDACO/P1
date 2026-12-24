@@ -162,9 +162,15 @@ def barrido(fuentes):
                 ll = llamadas_a(fn.name)
                 # v770: …y los helpers a los que solo llama un callback (`whatsapp_ui._apuntado`, de `_hacer`): corre antes de pintar
 
-                def _bien(cc, pp):
+                # v785: …y el helper de un helper (`dias_empresa_ui.aplicar_apuntado`, de `ausencias_ui._ejecutar`): se sigue la cadena hasta el rerun
+                def _bien(cc, pp, visto=()):
                     _ok, _fn = _tras(cc, pp)
-                    return _ok or (_fn is not None and _fn.name in callbacks)
+                    if _ok or _fn is None:
+                        return _ok
+                    if _fn.name in callbacks:
+                        return True
+                    _mas = llamadas_a(_fn.name) if _fn.name not in visto else []
+                    return bool(_mas) and all(_bien(c2, p2, (*visto, _fn.name)) for c2, p2 in _mas)
                 if ll and all(_bien(cc, pp) for cc, pp in ll):
                     continue
             malos.setdefault((os.path.basename(p), fn.name if fn else "<módulo>"), []).append(c.lineno)
@@ -205,11 +211,24 @@ def llama():
         st.rerun()
 def cb():
     flash.exito("cb")
+def nieto():
+    flash.exito("n")
+def hijo():
+    nieto()
+def abuela():
+    hijo()
+    st.rerun()
+def nieto_malo():
+    flash.exito("n")
+def hijo_malo():
+    nieto_malo()
+def abuela_mala():
+    hijo_malo()
 st.radio("r", [1], on_change=cb)
 '''}
 _m = barrido(_CASOS)
 chk("la sonda VE los casos malos (rerun bajo OTRO botón, o bajo lo que una tabla devuelve "
-    "DESPUÉS) y solo esos", sorted(_m) == [("m.py", "diferida"), ("m.py", "diferida_sel")], _m)
+    "DESPUÉS) y solo esos", sorted(_m) == [("m.py", "diferida"), ("m.py", "diferida_sel"), ("m.py", "nieto_malo")], _m)
 
 _FUENTES = {p: io.open(p, encoding="utf-8").read() for p in sorted(glob.glob(os.path.join("core", "*.py")))}
 _FUENTES["app.py"] = io.open("app.py", encoding="utf-8").read()

@@ -44,11 +44,11 @@ ROTURAS = [
     # duración sale de `custom_rows=_filas_etapas(…, ns, …)`, así que la vista previa
     # seguía al NS. Rota de verdad = la vista previa deja de leer el NS (las dos cosas).
     ("⚠️ la fecha estimada deja de seguir al NS", PU,
-     [('            _sch_prev = build_schedule(int(ns), f_ini, {},\n                                       custom_rows=_filas_etapas(_tipo, ns, key))\n',
-       '            _sch_prev = build_schedule(2, f_ini, {},\n                                       custom_rows=_filas_etapas(_tipo, 2, key))\n')]),
+     [('            _sch_prev = build_schedule(int(ns), f_ini, {}, custom_rows=_filas_etapas(_tipo, ns, key),\n',      # v785 · re-anclada
+       '            _sch_prev = build_schedule(2, f_ini, {}, custom_rows=_filas_etapas(_tipo, 2, key),\n')]),
     ("⚠️ `sched` solo para un tipo de obra (los demás revientan tras escribir)", PU,
-     [('            sched = build_schedule(int(ns), f_ini, {},\n',
-       '            if _tipo == P.TIPO_INSTALACION:\n             sched = build_schedule(int(ns), f_ini, {},\n')]),
+     [('            sched = build_schedule(int(ns), f_ini, {}, custom_rows=_filas_etapas(_tipo, ns, key),\n',      # v785 · re-anclada
+       '            if _tipo == P.TIPO_INSTALACION:\n             sched = build_schedule(int(ns), f_ini, {}, custom_rows=_filas_etapas(_tipo, ns, key),\n')]),
     ("tras crear ya no se abre la obra nueva", PU,
      [('                st.session_state["_admin_open_proj"] = str(res)\n',
        '                pass\n')]),

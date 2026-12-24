@@ -26,9 +26,9 @@ ROTURAS = [
     ("⚠️⚠️ el motor tampoco deja registrar una baja sin saldo", M,
      [('    if _mal and cfg["aprobacion"]:\n        return t("You are asking for {n}', '    if _mal:\n        return t("You are asking for {n}')]),
     ("⚠️ vuelve a escribirse el exceso, que se desincroniza", M,
-     # v677 · re-anclada: «CreatedBy» puede ser la oficina (`por_oficina`, H2 del ciclo 3). La misma rotura
-     [('            "", str(por_oficina or usuario), hoy,\n',
-       '            (f"Over the balance by {_ex}" if _ex else ""), str(por_oficina or usuario), hoy,\n')]),
+     # v785 · re-anclada: `solicitar` vuelve a ser solo la del campo (la oficina, `alta_varias`). La misma rotura
+     [('                "", str(usuario), hoy,\n',
+       '                (f"Over the balance by {_ex}" if _ex else ""), str(usuario), hoy,\n')]),
     ("lo que no tiene tope excede", M,
      [('        x["exceso"] = 0 if x["ilimitado"] else max(0, int(x["dias"] - max(x["disponibles"], 0)))\n',
        '        x["exceso"] = max(0, int(x["dias"] - max(x["disponibles"], 0)))\n')]),
@@ -43,7 +43,7 @@ ROTURAS = [
      [('    return _e == APROBADA and bool(d0) and d0 > (hoy or clock.today(r.get("Group")))\n',
        '    return _e == APROBADA and bool(d0) and d0 >= (hoy or clock.today(r.get("Group")))\n')]),
     ("una pendiente pasada ya no se puede retirar", M,
-     [('    _e = str(r.get("Status", ""))\n    if _e == PENDIENTE:\n        return True\n', '    _e = str(r.get("Status", ""))\n')]),
+     [('    if _e == PENDIENTE:\n        return True\n    d0 = _parse_date(r.get("From"))\n', '    d0 = _parse_date(r.get("From"))\n')]),      # v785 · re-anclada
     ("⚠️ la bandeja deja de identificarse como oficina", U,
      [('        ok, msg = AU.cancelar(aid, quien, gestor=True)\n', '        ok, msg = AU.cancelar(aid, quien)\n')]),
     # ── My absences ──

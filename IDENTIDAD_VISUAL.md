@@ -177,6 +177,7 @@ SVG van aparte (escala de dibujo técnico, para el PDF).
 | «Before you leave this site» | Timeclock (v717) | Fondo `FONDO_SUAVE`: cada documento que falta con su icono (`AMBAR`) y su botón-verbo («Do it», «Sign»), y debajo el candado en `AMBAR_TXT`. Todo hecho: una línea verde. |
 | Tarjeta de lista + Call · Email · Map | Contacts (`clientes_ui`, v745) | Una lista que se usa desde el móvil: cuando su CAJA mide ≤ 640 px (`@container`, nunca la pantalla), tarjetas en lugar de la tabla — el nombre (botón terciario, 16 px, 700, ≥ 36 px de alto) abre la ficha; debajo, la persona, una línea de chips y cifras en gris, y las acciones; 15 y «Show all (n)». Call · Email · Map (`clientes_ui.acciones_html`): píldoras de 40 px de alto, la primera en `AZUL` lleno; cada una solo si hay dato, y el texto es la PALABRA (un email como texto de un `<a>` deja un enlace vacío, v603). Las mismas, bajo el nombre de la ficha. |
 | Bloque de marca | menú lateral, login | Ver § 1. |
+| `ausencias_equipo_ui.grafica` | Planning → Absences | Calendario del equipo (v785): personas × días, 26 px por persona, la gente disponible en la primera fila (en rojo si baja del 70 %). El fondo es de la empresa (fin de semana gris, festivo azul claro, cierre lila); las barras, de cada uno: vacaciones `AZUL`, baja `ROJO`, día libre gris, día de la empresa morado, sin aprobar `AMBAR`. Se toca una barra y su ficha sale debajo; las demás se apagan. En el móvil, 2 semanas de entrada. |
 
 ## 7. Texto y formato
 

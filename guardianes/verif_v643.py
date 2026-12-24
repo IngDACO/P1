@@ -222,7 +222,7 @@ chk("⚠️ otro día: lo planificado de ese día, y nadie «fichado ahora»", x
 x, m = ej("get_team", {"date": "mañana"})
 chk("fecha ilegible", m and "YYYY-MM-DD" in x, x)
 x, m = ej("get_inbox")
-chk("ausencias por aprobar, con su ID", x["absences_to_approve"][0] == {"id": "AUS-1", "who": "Helper One", "type": "Day off", "from": "10/11/2026", "to": "11/11/2026", "days": "2", "reason": "Family"}, x["absences_to_approve"])
+chk("ausencias por aprobar, con su ID", x["absences_to_approve"][0] == {"id": "AUS-1", "who": "Helper One", "type": "Day off", "from": "10/11/2026", "to": "11/11/2026", "days": 2, "reason": "Family"}, x["absences_to_approve"])
 _tf = x["time_fixes_to_review"][0]
 chk("correcciones, con antes y después", _tf["id"] == "COR-1" and _tf["was"] == "07:00" and _tf["now"] == "06:30", _tf)
 chk("⚠️ y si ya entró en una nómina", _tf["already_on_payslip"] == "NOM-3", _tf)

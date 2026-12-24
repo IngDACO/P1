@@ -36,6 +36,9 @@ import streamlit as st
 
 from core import clock, timeclock
 from core import columnas
+from core import condiciones as _CD       # v785 · casual, días al año y último día de cada persona
+from core import dias_empresa as DE       # v785 · festivos y cierres
+from core import pasada
 from core import valores
 from core.num import dmy, parse_date as _parse_date
 
@@ -58,7 +61,9 @@ HEADERS = ["ID", "Group", "User", "Name", "Type", "From", "To", "Days",
            # v633 · Qué decide la oficina sobre los días de baja que pasan del saldo (`paid` |
            # `unpaid`; vacío = sin decidir, y no se pagan). Solo la DECISIÓN: cuáles son esos
            # días se deriva, como el saldo (`sobre_saldo`).
-           "OverBalancePay"]
+           "OverBalancePay",
+           # v785 · El cierre de la empresa del que nace (CDY-####, `dias_empresa`), o vacío. Es lo que permite deshacerlo entero.
+           "CompanyDay"]
 
 _COL = {h: i + 1 for i, h in enumerate(HEADERS)}
 
@@ -97,6 +102,24 @@ TIPOS = {
                  "emoji": "📅"},
 }
 
+# ── Lo que no pide nadie (v785) ──────────────────────────────────
+# ⚠️ Aparte de `TIPOS` a propósito: los selectores, los saldos y los asistentes recorren `TIPOS`, y nadie pide un festivo.
+# EMPRESA: un día que la empresa cierra y PAGA ella (D2): 8 h, sin tocar el saldo. FESTIVO: no tiene fila en la hoja, sale de
+# `dias_empresa` (D3).
+EMPRESA, FESTIVO = "company", "holiday"
+TIPOS_EMPRESA = {
+    EMPRESA: {"nombre": "Company day off", "estado_roster": "OFF", "aprobacion": True, "pagado": True, "dias_anio": 0,
+              "emoji": "🏢"},
+    FESTIVO: {"nombre": "Public holiday", "estado_roster": "OFF", "aprobacion": True, "pagado": True, "dias_anio": 0,
+              "emoji": "🎉"},
+}
+
+
+def cfg_tipo(tipo) -> dict:
+    """La configuración de un tipo, lo pida la persona o lo ponga la empresa."""
+    return TIPOS.get(str(tipo)) or TIPOS_EMPRESA.get(str(tipo)) or {}
+
+
 def nombre_tipo(tipo) -> str:
     """El nombre visible de un tipo de ausencia, en el idioma de la PANTALLA.
 
@@ -108,7 +131,7 @@ def nombre_tipo(tipo) -> str:
     ⚠️ En los CORREOS no se usa: un aviso que sale de la empresa va en el idioma
     base, pase lo que pase (regla v436).
     """
-    return t(str(TIPOS.get(str(tipo), {}).get("nombre", tipo)))
+    return t(str(cfg_tipo(tipo).get("nombre", tipo)))
 
 
 # Horas que vale un día de ausencia PAGADA en la nómina. Se usa solo para eso.
@@ -157,19 +180,23 @@ def _invalidate():
 
 
 # ── Utilidades de fechas ─────────────────────────────────────────
-def dias_del_rango(desde, hasta, incluir_findes: bool = False) -> list:
+def dias_del_rango(desde, hasta, incluir_findes: bool = False, grupo=None) -> list:
     """Los días naturales de un rango, de lunes a viernes salvo que se pidan todos.
 
     ⚠️ Por defecto NO cuenta sábado ni domingo: descontar del saldo un fin de semana
     que nadie iba a trabajar es cobrarle a alguien días que no gasta. El tablero sí
     admite fin de semana desde v390, así que se puede pedir con `incluir_findes`.
+
+    ⚠️ v785 · Con `grupo`, tampoco sus FESTIVOS: unas vacaciones del 21/12 al 01/01 gastaban 10 días y son 7. Todo lo que cuenta
+    días para el saldo o para la nómina lo pasa; sin él son los días del calendario (el tablero los necesita todos).
     """
     d0, d1 = _parse_date(desde), _parse_date(hasta)
     if not d0 or not d1 or d1 < d0:
         return []
+    _fest = DE.festivos(grupo) if grupo else {}
     out, d = [], d0
     while d <= d1:
-        if incluir_findes or d.weekday() < 5:
+        if (incluir_findes or d.weekday() < 5) and d not in _fest:
             out.append(d)
         d += timedelta(days=1)
     return out
@@ -181,6 +208,21 @@ def incluye_findes(r: dict) -> bool:
     Una fila anterior a la columna devuelve False, que es lo que hacía entonces.
     """
     return str(r.get("IncludesWeekends", "")).strip().upper() in ("SI", "SÍ", "TRUE", "1")
+
+
+def dias_de(r: dict) -> list:
+    """Los días que gasta esa ausencia HOY (v785): los de su rango sin los festivos de la empresa. La columna `Days` es la foto del
+    momento en que se pidió, y al cargar los festivos dejaba de ser verdad."""
+    return dias_del_rango(r.get("From"), r.get("To"), incluye_findes(r), grupo=r.get("Group"))
+
+
+def dias_anio(grupo, usuario, tipo) -> float:
+    """Los días al año de esa persona para ese tipo (v785 · D4): los suyos si la oficina los puso, o los de fábrica."""
+    base = float(TIPOS.get(str(tipo), {}).get("dias_anio", 0) or 0)
+    if base <= 0:
+        return base                       # un tipo sin tope no lo gana por persona
+    from core import auth
+    return _CD.dias_al_anio(auth.get_user(usuario), tipo, base)
 
 
 def _solapan(a0, a1, b0, b1) -> bool:
@@ -283,9 +325,9 @@ def sobre_saldo(grupo, usuario, tipo) -> dict:
     hasta agotarlo, periodo a periodo. Guardar «10 de más» se desincroniza: cancelar otra baja
     devuelve días y esos 10 seguirían sin pagarse. Solo se guarda la DECISIÓN de la oficina."""
     cfg = TIPOS.get(tipo, {})
-    tope = float(cfg.get("dias_anio", 0) or 0)
-    if tope <= 0 or cfg.get("aprobacion", True):
+    if float(cfg.get("dias_anio", 0) or 0) <= 0 or cfg.get("aprobacion", True):
         return {}
+    tope = dias_anio(grupo, usuario, tipo)          # v785 · D4: el de esa persona (con 0, todo pasa del saldo)
     filas = sorted((r for r in _records() if str(r.get("Group", "")) == str(grupo)
                     and str(r.get("User", "")) == str(usuario)
                     and str(r.get("Type", "")) == str(tipo)
@@ -293,7 +335,7 @@ def sobre_saldo(grupo, usuario, tipo) -> dict:
                    key=lambda r: (str(r.get("From", "")), str(r.get("ID", ""))))
     gastados, p, out = {}, None, {}
     for r in filas:
-        for d in dias_del_rango(r.get("From"), r.get("To"), incluye_findes(r)):
+        for d in dias_de(r):
             if p is None or not p["desde"] <= d <= p["hasta"]:
                 p = periodo_saldo(grupo, usuario, d)
             if gastados.get(p["desde"], 0) < tope:
@@ -374,9 +416,7 @@ def dias_usados(grupo, usuario, tipo, desde=None, hasta=None, estado=APROBADA) -
         # los MISMOS días que se pidieron (con o sin fin de semana), recortados al
         # periodo — la misma regla que usa el pago (`horas_pagadas_grupo`)
         _no = _fuera.get(str(r.get("ID", "")), ())
-        tot += sum(1 for d in dias_del_rango(r.get("From"), r.get("To"),
-                                             incluye_findes(r))
-                   if d0 <= d <= d1 and d not in _no)
+        tot += sum(1 for d in dias_de(r) if d0 <= d <= d1 and d not in _no)
     return round(float(tot), 1)
 
 
@@ -387,28 +427,32 @@ def saldo(grupo, usuario, tipo, ref=None) -> dict:
     v627 · `restantes` sigue siendo lo que de verdad queda; `disponibles` descuenta además lo
     que espera decisión: con 20 días se podían pedir 20 y otros 20 en otras fechas, y el saldo
     seguía diciendo 20 (las pendientes no bajan `restantes`, ver `dias_usados`)."""
-    cfg = TIPOS.get(tipo, {})
-    asignados = float(cfg.get("dias_anio", 0) or 0)
+    asignados = dias_anio(grupo, usuario, tipo)     # v785 · D4: cada persona, los suyos
     p = periodo_saldo(grupo, usuario, ref)
     usados = dias_usados(grupo, usuario, tipo, p["desde"], p["hasta"])
     pend = dias_usados(grupo, usuario, tipo, p["desde"], p["hasta"], estado=PENDIENTE)
     return {"asignados": asignados, "usados": usados,
             "restantes": round(asignados - usados, 1), "pendientes": pend,
             "disponibles": round(asignados - usados - pend, 1),
-            "ilimitado": asignados <= 0, "periodo": p}
+            # ⚠️ v785 · «sin tope» es del TIPO (el día libre): 0 días de una persona son 0, no infinitos
+            "ilimitado": float(TIPOS.get(str(tipo), {}).get("dias_anio", 0) or 0) <= 0, "periodo": p}
 
 
-def por_periodo(grupo, usuario, tipo, fechas) -> list:
+def por_periodo(grupo, usuario, tipo, fechas, devueltos=()) -> list:
     """`[{**saldo, dias, exceso}]`: lo que esas FECHAS gastan en cada año de vacaciones que tocan, en orden.
 
     ⚠️ v774 · HOR-05: el saldo se miraba siempre en el año de HOY. El 01/12, con 20 días libres, tres peticiones de 20 días del
-    año que viene pasaban las tres (60 días de 20), y al revés: gastados los de este, se negaban los del que viene."""
+    año que viene pasaban las tres (60 días de 20), y al revés: gastados los de este, se negaban los del que viene.
+    v785 · `devueltos`: días que hoy cuentan como gastados y se van a soltar (los de antes, al cambiar unas fechas)."""
     out = []
     for d in sorted(_parse_date(x) for x in fechas or []):
         if not out or not out[-1]["periodo"]["desde"] <= d <= out[-1]["periodo"]["hasta"]:
             out.append({**saldo(grupo, usuario, tipo, ref=d), "dias": 0})
         out[-1]["dias"] += 1
     for x in out:
+        _dev = sum(1 for d in devueltos if x["periodo"]["desde"] <= d <= x["periodo"]["hasta"])
+        if _dev:
+            x["disponibles"], x["restantes"] = round(x["disponibles"] + _dev, 1), round(x["restantes"] + _dev, 1)
         x["exceso"] = 0 if x["ilimitado"] else max(0, int(x["dias"] - max(x["disponibles"], 0)))
     return out
 
@@ -515,6 +559,9 @@ def horas_pagadas_dia(grupo, desde, hasta) -> dict:
     ⚠️ v633 · Un día de baja que pasa del saldo no está aquí hasta que la oficina diga que se paga
     (`sin_pagar`). Nómina, parte de horas y Xero salen de esta función: con este filtro basta.
     Quien solo tiene esos días no aparece, y así no se le emite una colilla de $0.
+
+    ⚠️ v785 · Y los FESTIVOS de la empresa (D3): 8 h de lunes a viernes a quien está en plantilla ese día, tiene tarifa y no es
+    casual, lo pidiera o no. Quien estaba de vacaciones cobra el festivo como festivo, sin gastar un día.
     """
     d0, d1 = _parse_date(desde), _parse_date(hasta)
     if not d0 or not d1:
@@ -532,30 +579,12 @@ def horas_pagadas_dia(grupo, desde, hasta) -> dict:
         logger.warning("ausencias: no se pudieron leer las horas fichadas: %s", e)
         fichadas = {}
     out, _fuera = {}, {}
-    for r in _records():
-        if (str(r.get("Group", "")) != str(grupo)
-                or str(r.get("Status", "")) != APROBADA):
-            continue
-        tipo = str(r.get("Type", ""))
-        if not TIPOS.get(tipo, {}).get("pagado"):
-            continue
-        # ⚠️ Los MISMOS días que se descontaron del saldo, no un recuento propio:
-        # si el rango se pidió con fin de semana, `Dias` los cuenta y la paga
-        # también. Lo contrario le quitaba 12 días de saldo pagándole 8.
-        clave = str(r.get("User", ""))
-        if (clave, tipo) not in _fuera:
-            _fuera[(clave, tipo)] = sin_pagar(grupo, clave, tipo)
-        _no = _fuera[(clave, tipo)].get(str(r.get("ID", "")), ())
-        _d = [d for d in dias_del_rango(r.get("From"), r.get("To"),
-                                        incluye_findes(r))
-              if d0 <= d <= d1 and d not in _no]
-        if not _d:
-            continue
-        e = out.setdefault(clave, {"nombre": str(r.get("Name") or clave),
-                                   "dias": {}, "por_tipo": {},
-                                   "dias_contados": 0.0, "recortados": []})
+
+    def _apunta(clave, nombre, tipo, dias):
+        """Un día vale UNA jornada: lo que falta hasta 8 h de lo que además fichó."""
+        e = out.setdefault(clave, {"nombre": nombre, "dias": {}, "por_tipo": {}, "dias_contados": 0.0, "recortados": []})
         _suyas = fichadas.get(clave, {})
-        for d in _d:
+        for d in dias:
             _ya = float(_suyas.get(d, 0.0) or 0.0)
             _pag = max(0.0, HORAS_DIA - _ya)
             # ⚠️ Se guarda incluso el 0: ese día EXISTE como ausencia concedida, y el
@@ -565,9 +594,56 @@ def horas_pagadas_dia(grupo, desde, hasta) -> dict:
             if _ya > 0:
                 e["recortados"].append({"fecha": d, "fichadas": round(_ya, 2),
                                         "pagadas": round(_pag, 2), "tipo": tipo})
-        e["por_tipo"][tipo] = e["por_tipo"].get(tipo, 0) + len(_d)
-        e["dias_contados"] += len(_d)
+        e["por_tipo"][tipo] = e["por_tipo"].get(tipo, 0) + len(dias)
+        e["dias_contados"] += len(dias)
+
+    _fest = {d for d in DE.festivos(grupo) if d0 <= d <= d1}
+    _fest_finde = {}                       # quien estaba de vacaciones TRABAJANDO fines de semana: su festivo del sábado también
+    for r in _records():
+        if (str(r.get("Group", "")) != str(grupo)
+                or str(r.get("Status", "")) != APROBADA):
+            continue
+        tipo = str(r.get("Type", ""))
+        if not cfg_tipo(tipo).get("pagado"):
+            continue
+        if _fest and incluye_findes(r):
+            _a, _b = _parse_date(r.get("From")), _parse_date(r.get("To"))
+            _fest_finde.setdefault(str(r.get("User", "")), set()).update(
+                d for d in _fest if d.weekday() >= 5 and _a and _b and _a <= d <= _b)
+        # ⚠️ Los MISMOS días que se descontaron del saldo, no un recuento propio:
+        # si el rango se pidió con fin de semana, `Dias` los cuenta y la paga
+        # también. Lo contrario le quitaba 12 días de saldo pagándole 8.
+        clave = str(r.get("User", ""))
+        if (clave, tipo) not in _fuera:
+            _fuera[(clave, tipo)] = sin_pagar(grupo, clave, tipo)
+        _no = _fuera[(clave, tipo)].get(str(r.get("ID", "")), ())
+        _d = [d for d in dias_de(r) if d0 <= d <= d1 and d not in _no]
+        if _d:
+            _apunta(clave, str(r.get("Name") or clave), tipo, _d)
+    if _fest:
+        for u in con_festivo(grupo):
+            clave = u["usuario"]
+            _d = [d for d in sorted(_fest) if (d.weekday() < 5 or d in _fest_finde.get(clave, ())) and cobra_festivo(u, d)]
+            if _d:
+                _apunta(clave, u["nombre"], FESTIVO, _d)
     return out
+
+
+def con_festivo(grupo) -> list:
+    """`[{usuario, nombre, ficha, activo, tarifas}]` de la empresa, para preguntar por cada festivo (`cobra_festivo`)."""
+    def _calcula():
+        from core import auth, tarifas as _TF
+        return [{"usuario": str(u.get("User", "")), "nombre": str(u.get("Name") or u.get("User", "")), "ficha": u,
+                 "activo": auth.activo(u), "tarifas": _TF.leer(u.get("RateHistory"), u.get("HourlyRate"))}
+                for u in auth.list_users(grupo) if str(u.get("Role", "")) != "owner" and u.get("User")]
+    return pasada.memo(("con_festivo", str(grupo)), _calcula)
+
+
+def cobra_festivo(u, d) -> bool:
+    """¿Se le paga ese festivo? (v785 · D3): en plantilla ese día, con tarifa y no casual. Sin tarifa no está en la nómina de la
+    app, y nombrarlo en cada periodo con un festivo sería ruido."""
+    from core import tarifas as _TF
+    return _CD.en_plantilla(u["ficha"], d, u["activo"]) and not _CD.es_casual(u["ficha"], d) and _TF.en(u["tarifas"], d) > 0
 
 
 def etiqueta_ausencias(por_tipo: dict) -> str:
@@ -584,7 +660,7 @@ def etiqueta_ausencias(por_tipo: dict) -> str:
     de la función, y eso no lo ve ni `compileall` ni el import.
     """
     return " · ".join(
-        f"{TIPOS.get(_tp, {}).get('nombre', _tp)} ({int(n)} d)"
+        f"{cfg_tipo(_tp).get('nombre', _tp)} ({int(n)} d)"
         for _tp, n in sorted((por_tipo or {}).items()))
 
 
@@ -633,6 +709,27 @@ def choques(grupo, usuario, desde, hasta) -> list:
     return out
 
 
+def marca_dia(celdas: dict, d, a: dict, quitar: bool = False) -> bool:
+    """Pone (o retira) la ausencia `a` en el día `d` de una semana del tablero. True si tocó la celda. UNA regla: la usan la de una
+    persona (`aplicar_al_roster`) y la de muchas a la vez (`roster.poner_ausencias`, v785)."""
+    from core import roster as R
+    dia, aid = R.DIAS_TODOS[d.weekday()], str(a.get("ID", ""))
+    _c = R._norm_cell(celdas.get(dia, {}))
+    if quitar:
+        # solo se retira lo que puso ESTA ausencia (por su ID en la nota)
+        if aid and aid in str(_c.get("nota", "")):
+            celdas.pop(dia, None)
+            return True
+        return False
+    if d.weekday() >= 5 and not incluye_findes(a) and not [it for it in _c["items"] if it["asig"] not in R.ESTADOS]:
+        # ⚠️ v676 · el fin de semana, solo si la ausencia lo incluye o ese día tenía trabajo (que se
+        # libera): marcarlo siempre llenaba sábado y domingo de «Leave» y abría sus columnas (H15 del ciclo 3)
+        return False
+    cfg = cfg_tipo(a.get("Type", ""))
+    celdas[dia] = {"asig": cfg.get("estado_roster", "OFF"), "nota": f"{cfg.get('nombre', a.get('Type', ''))} · {aid}"}
+    return True
+
+
 def aplicar_al_roster(a: dict, quitar: bool = False) -> tuple:
     """Escribe (o retira) la ausencia en el planificador. Devuelve (ok, n_dias|error).
 
@@ -649,9 +746,6 @@ def aplicar_al_roster(a: dict, quitar: bool = False) -> tuple:
     Una escritura por SEMANA (`guardar_persona` escribe la fila entera), no por día.
     """
     from core import roster as R
-    tipo = str(a.get("Type", ""))
-    cfg = TIPOS.get(tipo, {})
-    estado = cfg.get("estado_roster", "OFF")
     usuario = str(a.get("User", ""))
     grupo = str(a.get("Group", ""))
     # Se recorren TODOS los días del rango, fin de semana incluido (para QUITAR lo que puso, aunque sea de antes de
@@ -659,7 +753,6 @@ def aplicar_al_roster(a: dict, quitar: bool = False) -> tuple:
     dias = dias_del_rango(a.get("From"), a.get("To"), incluir_findes=True)
     if not dias:
         return False, t("The range has no days.")
-    nota = f"{cfg.get('nombre', tipo)} · {a.get('ID', '')}"
     n = 0
     for lunes in sorted({R.lunes_de(d) for d in dias}):
         try:
@@ -668,23 +761,8 @@ def aplicar_al_roster(a: dict, quitar: bool = False) -> tuple:
             def _cambia(celdas, _lun=lunes, _n=_de_esta):
                 # ⚠️ v769 · HOR-04: `celdas` es la fila de la HOJA, leída bajo el cerrojo; antes salía de la caché
                 for d in dias:
-                    if R.lunes_de(d) != _lun:
-                        continue
-                    dia = R.DIAS_TODOS[d.weekday()]
-                    if quitar:
-                        # solo se retira lo que puso ESTA ausencia (por su ID en la nota)
-                        _c = R._norm_cell(celdas.get(dia, {}))
-                        if str(a.get("ID", "")) in str(_c.get("nota", "")):
-                            celdas.pop(dia, None)
-                            _n.append(dia)
-                    elif d.weekday() >= 5 and not incluye_findes(a) and not [
-                            it for it in R._norm_cell(celdas.get(dia, {}))["items"] if it["asig"] not in R.ESTADOS]:
-                        # ⚠️ v676 · el fin de semana, solo si la ausencia lo incluye o ese día tenía trabajo (que se
-                        # libera): marcarlo siempre llenaba sábado y domingo de «Leave» y abría sus columnas (H15 del ciclo 3)
-                        continue
-                    else:
-                        celdas[dia] = {"asig": estado, "nota": nota}
-                        _n.append(dia)
+                    if R.lunes_de(d) == _lun and marca_dia(celdas, d, a, quitar):
+                        _n.append(d)
                 return celdas
 
             ok, msg = R.cambiar_persona(grupo, lunes, usuario, _cambia)
@@ -774,19 +852,19 @@ def _next_id(recs) -> str:
     return hojas.siguiente_id_libre("AUS-", mx, propia=SHEET)
 
 
-def msg_solape(grupo, usuario, desde, hasta, recs=None) -> str:
+def msg_solape(grupo, usuario, desde, hasta, recs=None, excluir=None) -> str:
     """Por qué esas fechas pisan otra ausencia VIGENTE de esa persona, o "" (v677, H12 del ciclo 3). Aparte para que la
     vista previa de «My absences» lo diga ANTES de enviar: prometía «17 left after this» y el motor la paraba."""
-    _sol = solapadas(grupo, usuario, desde, hasta, recs=recs)
+    _sol = solapadas(grupo, usuario, desde, hasta, excluir=excluir, recs=recs)
     if not _sol:
         return ""
     _r = _sol[0]
     return (f"{t('There is already an absence overlapping those dates')}: "
-            f"{_r.get('ID')} ({TIPOS.get(str(_r.get('Type')), {}).get('nombre', _r.get('Type'))}, "
+            f"{_r.get('ID')} ({cfg_tipo(_r.get('Type')).get('nombre', _r.get('Type'))}, "
             f"{dmy(_r.get('From'))} → {dmy(_r.get('To'))}, {t(str(_r.get('Status')))}).")
 
 
-def problema_solicitud(grupo, usuario, tipo, desde, hasta, incluir_findes=False) -> str:
+def problema_solicitud(grupo, usuario, tipo, desde, hasta, incluir_findes=False, excluir=None) -> str:
     """Por qué no se puede registrar esa ausencia, o "". v640 · Aparte de `solicitar` y sin escribir
     nada: el asistente lo pregunta ANTES de ofrecer la tarjeta, y así no hay dos listas de reglas."""
     if tipo not in TIPOS:
@@ -801,11 +879,13 @@ def problema_solicitud(grupo, usuario, tipo, desde, hasta, incluir_findes=False)
         return t("The dates could not be read.")
     if _d1 < _d0:
         return t("The end date cannot be earlier than the start date.")
-    dias = dias_del_rango(desde, hasta, incluir_findes)
+    dias = dias_del_rango(desde, hasta, incluir_findes, grupo=grupo)
     if not dias:
+        if dias_del_rango(desde, hasta, incluir_findes):      # v785 · días de diario, pero todos festivos
+            return t("Those days are public holidays already: nobody has to ask for them.")
         return t("That range only covers the weekend. If those days are "
                         "worked, tick «include weekends».")
-    _sol = msg_solape(grupo, usuario, desde, hasta)
+    _sol = msg_solape(grupo, usuario, desde, hasta, excluir=excluir)
     if _sol:
         return _sol
 
@@ -813,7 +893,9 @@ def problema_solicitud(grupo, usuario, tipo, desde, hasta, incluir_findes=False)
     # ⚠️ v627 · Lo que se PIDE no pasa del saldo, aquí y no solo en la pantalla. La enfermedad no
     # se pide: se registra siempre —quien está enfermo está enfermo, y el tablero tiene que
     # decirlo— y lo que pasa del saldo lo decide la oficina (`decidir_exceso`).
-    _mal = next((x for x in por_periodo(grupo, usuario, tipo, dias) if x["exceso"]), None)
+    # v785 · `excluir` = la ausencia a la que se le cambian las fechas: sus días de antes vuelven al saldo
+    _suyos = dias_de(get(excluir)) if excluir else []
+    _mal = next((x for x in por_periodo(grupo, usuario, tipo, dias, devueltos=_suyos) if x["exceso"]), None)
     if _mal and cfg["aprobacion"]:
         return t("You are asking for {n} and you have {m} available (what is waiting for "
                         "approval counts).", n=_mal["dias"], m=f"{max(_mal['disponibles'], 0):.0f}") + anio_txt(_mal["periodo"], grupo)
@@ -821,15 +903,14 @@ def problema_solicitud(grupo, usuario, tipo, desde, hasta, incluir_findes=False)
 
 
 def solicitar(grupo, usuario, nombre, tipo, desde, hasta, motivo="",
-              incluir_findes=False, por_oficina="") -> tuple:
+              incluir_findes=False) -> tuple:
     """Crea la solicitud. Devuelve (ok, id|error).
 
     ⚠️ La enfermedad nace **aprobada**: no se pide permiso para estar enfermo (ver el
     docstring del módulo). El administrador la ve igual y puede rechazarla después si
     hace falta, pero mientras tanto el tablero YA dice la verdad.
 
-    `por_oficina` = el login de quien la registra EN NOMBRE de la persona (v677, H2 del ciclo 3: una baja avisada
-    por teléfono). Nace aprobada por esa persona, con las MISMAS reglas (`problema_solicitud`), y queda quién la creó.
+    v785 · Es la del CAMPO: la oficina registra en nombre de una o de varias personas con `alta_varias`.
     """
     if tipo not in TIPOS:
         return False, f"{t('Unknown absence type')}: {tipo}"
@@ -840,9 +921,9 @@ def solicitar(grupo, usuario, nombre, tipo, desde, hasta, motivo="",
     if _err:
         return False, _err
     _d0, _d1 = _parse_date(desde), _parse_date(hasta)
-    dias = dias_del_rango(desde, hasta, incluir_findes)
+    dias = dias_del_rango(desde, hasta, incluir_findes, grupo=grupo)
     cfg = TIPOS[tipo]
-    estado = PENDIENTE if (cfg["aprobacion"] and not por_oficina) else APROBADA
+    estado = PENDIENTE if cfg["aprobacion"] else APROBADA
     hoy = clock.now(grupo).strftime("%Y-%m-%d %H:%M")
     from core import hojas
     # ⚠️ v768 · D3 (Codex AAL05, el mismo caso): el solape, otra vez contra la hoja FRESCA, y el alta, juntos bajo el
@@ -860,11 +941,11 @@ def solicitar(grupo, usuario, nombre, tipo, desde, hasta, motivo="",
                 str(grupo), str(usuario), str(nombre or usuario), str(tipo),
                 _d0.strftime("%Y-%m-%d"), _d1.strftime("%Y-%m-%d"), str(len(dias)),
                 str(motivo or ""), estado,
-                # una que nace aprobada la «resuelve» el propio sistema, y se dice; la de la oficina, quien la registró
-                (str(por_oficina) if por_oficina else t("(automatic)") if estado == APROBADA else ""),
+                # una que nace aprobada la «resuelve» el propio sistema, y se dice
+                (t("(automatic)") if estado == APROBADA else ""),
                 (hoy if estado == APROBADA else ""),
-                "", str(por_oficina or usuario), hoy,
-                ("SI" if incluir_findes else "NO"), ""]
+                "", str(usuario), hoy,
+                ("SI" if incluir_findes else "NO"), "", ""]
         if len(fila) != len(HEADERS):
             return False, (f"{t('Internal error: the row has')} {len(fila)} "
                            f"{t('values and the header has')} "
@@ -968,6 +1049,8 @@ def cancelable_por_el_campo(r, hoy=None) -> bool:
     ⚠️ Decisión del usuario: el botón salía también en las ya disfrutadas, y cancelar una devolvía
     los días al saldo y quitaba esas horas de la nómina. Lo que ya pasó lo corrige la oficina."""
     _e = str(r.get("Status", ""))
+    if str(r.get("CompanyDay", "") or "").strip():
+        return False                       # v785 · un cierre de la empresa no lo quita su gente: lo quita la oficina
     if _e == PENDIENTE:
         return True
     d0 = _parse_date(r.get("From"))
@@ -1010,3 +1093,159 @@ def cancelar(aid, quien, gestor=False) -> tuple:
         return False, f"{t('Error saving')}: {e}"
     _invalidate()
     return True, t("Absence cancelled.")
+
+
+# ── De varias a la vez, y cambiar las fechas (v785) ──────────────
+def _frescas(w) -> list:
+    return valores.canonizar(columnas.canonizar(w.get_all_records(numericise_ignore=["all"])), SHEET)
+
+
+def alta_varias(grupo, filas, quien) -> tuple:
+    """Registra ya aprobadas muchas ausencias de una vez (un cierre, un día libre de varios): una lectura y una escritura.
+
+    `filas` = `[{usuario, nombre, tipo, desde, hasta, motivo, findes, dia_empresa}]`. (ok, {creadas: [filas de la hoja], saltadas: [(fila, por
+    qué)]} | mensaje). El saldo lo mira quien llama (`problemas_varias`, o el reparto del cierre); aquí, el solape contra lo de
+    AHORA, bajo el cerrojo, y entre ellas."""
+    if not filas:
+        return False, t("There is nothing to add.")
+    w = _ws()
+    if w is None:
+        return False, t("Google Sheets is not configured.")
+    from core import hojas
+    hoy = clock.now(grupo).strftime("%Y-%m-%d %H:%M")
+    creadas, saltadas = [], []
+    with hojas.cerrojo(w):
+        try:
+            recs = _frescas(w)
+        except Exception as e:
+            return False, f"{t('Error saving')}: {e}"
+        mx = max([int(str(r.get("ID", ""))[4:]) for r in recs
+                  if str(r.get("ID", "")).startswith("AUS-") and str(r.get("ID", ""))[4:].isdigit()] or [0])
+        for f in filas:
+            _d0, _d1 = _parse_date(f["desde"]), _parse_date(f["hasta"])
+            dias = dias_del_rango(_d0, _d1, f.get("findes"), grupo=grupo)
+            _mal = (t("The dates could not be read.") if not _d0 or not _d1 or not dias
+                    else msg_solape(grupo, f["usuario"], _d0, _d1, recs=recs + creadas))
+            if _mal:
+                saltadas.append((f, _mal))
+                continue
+            creadas.append({"ID": "", "Group": str(grupo), "User": str(f["usuario"]), "Name": str(f.get("nombre") or f["usuario"]),
+                            "Type": str(f["tipo"]), "From": _d0.isoformat(), "To": _d1.isoformat(), "Days": str(len(dias)),
+                            "Reason": str(f.get("motivo") or ""), "Status": APROBADA, "ResolvedBy": str(quien), "ResolvedDate": hoy,
+                            "AdminNote": "", "CreatedBy": str(quien), "Created": hoy,
+                            "IncludesWeekends": "SI" if f.get("findes") else "NO", "OverBalancePay": "",
+                            "CompanyDay": str(f.get("dia_empresa") or "")})
+        if not creadas:
+            return True, {"creadas": [], "saltadas": saltadas}
+        try:
+            ids = hojas.siguientes_ids_libres("AUS-", mx, len(creadas), propia=SHEET)
+        except hojas.SinIDs:
+            return False, hojas.aviso_sin_ids()
+        for r, i in zip(creadas, ids):
+            r["ID"] = i
+        try:
+            w.append_rows([[r[h] for h in HEADERS] for r in creadas], value_input_option="RAW")
+        except Exception as e:
+            return False, f"{t('Error saving')}: {e}"
+    _invalidate()
+    return True, {"creadas": creadas, "saltadas": saltadas}
+
+
+def problemas_varias(grupo, filas) -> list:
+    """Lo que no se puede registrar de esa lista, `[(fila, por qué)]`: las reglas de siempre y, si una persona lleva varias, el saldo
+    de TODAS juntas (cuatro viernes de vacaciones con dos días libres pasaban uno a uno)."""
+    out, gastado = [], {}
+    for f in filas:
+        # un día que paga la empresa no lo pide nadie (no está en `TIPOS`): las reglas de las fechas y del solape son las del día libre
+        _tp = LIBRE if f["tipo"] == EMPRESA else f["tipo"]
+        _mal = problema_solicitud(grupo, f["usuario"], _tp, f["desde"], f["hasta"], f.get("findes", False))
+        if not _mal and TIPOS[_tp]["aprobacion"]:
+            for p in por_periodo(grupo, f["usuario"], _tp,
+                                 dias_del_rango(f["desde"], f["hasta"], f.get("findes"), grupo=grupo)):
+                if p["ilimitado"]:
+                    continue
+                k = (f["usuario"], f["tipo"], p["periodo"]["desde"])
+                if gastado.get(k, 0) + p["dias"] > max(p["disponibles"], 0):
+                    _mal = t("Not enough balance for all of them: {m} day(s) available.", m=f"{max(p['disponibles'], 0):.0f}")
+                    break
+                gastado[k] = gastado.get(k, 0) + p["dias"]
+        if _mal:
+            out.append((f, _mal))
+    return out
+
+
+def cancelar_varias(grupo, cuales, quien) -> tuple:
+    """Cancela de una vez las ausencias VIGENTES que cumplan `cuales(fila)` (un cierre entero, o lo de una persona en él). (ok,
+    [filas canceladas] | mensaje). La oficina: quien llama ya ha mirado que puede."""
+    w = _ws()
+    if w is None:
+        return False, t("Google Sheets is not configured.")
+    from core import hojas
+    from core.num import col_letter as _cl
+    hoy = clock.now(grupo).strftime("%Y-%m-%d %H:%M")
+    with hojas.cerrojo(w):
+        try:
+            recs = _frescas(w)
+        except Exception as e:
+            return False, t("Error reading: {e}", e=e)
+        toca = [(i + 2, r) for i, r in enumerate(recs) if str(r.get("Group", "")) == str(grupo)
+                and str(r.get("Status", "")) in VIGENTES and cuales(r)]
+        if not toca:
+            return True, []
+        try:
+            w.batch_update([{"range": f"{_cl(_COL[c])}{i}", "values": [[v]]} for i, _r in toca
+                            for c, v in (("Status", CANCELADA), ("ResolvedBy", str(quien)), ("ResolvedDate", hoy))],
+                           value_input_option="RAW")
+        except Exception as e:
+            return False, f"{t('Error saving')}: {e}"
+    _invalidate()
+    return True, [dict(r) for _i, r in toca]
+
+
+def cambiar_fechas(aid, desde, hasta, incluir_findes, quien) -> tuple:
+    """Le cambia las fechas a una ausencia vigente (la oficina). (ok, mensaje, la fila de antes, la de ahora).
+
+    Hasta v784 había que cancelarla y volver a pedirla, y entre medias la persona recibía dos avisos y el tablero se quedaba sin
+    marcar. Las MISMAS reglas que al pedirla (`problema_solicitud`), sin contarse a sí misma. Lo de un cierre no se cambia por
+    aquí: es de todos."""
+    w = _ws()
+    if w is None:
+        return False, t("Google Sheets is not configured."), {}, {}
+    from core import hojas
+    from core.num import col_letter as _cl
+    with hojas.cerrojo(w):
+        try:
+            recs = _frescas(w)
+        except Exception as e:
+            return False, t("Error reading: {e}", e=e), {}, {}
+        fila = next((i + 2 for i, r in enumerate(recs) if str(r.get("ID", "")) == str(aid)), None)
+        if fila is None:
+            return False, t("Request not found."), {}, {}
+        r = dict(recs[fila - 2])
+        if str(r.get("Status", "")) not in VIGENTES:
+            return False, t("That request is no longer active."), {}, {}
+        if str(r.get("CompanyDay", "") or "").strip():
+            return False, t("It comes from a company day: change it in «Company days»."), {}, {}
+        grupo, usuario, tipo = str(r.get("Group", "")), str(r.get("User", "")), str(r.get("Type", ""))
+        # un día pagado por la empresa no está en `TIPOS` (no lo pide nadie): sus reglas son las del día libre, como en `problemas_varias`
+        _mal = (problema_solicitud(grupo, usuario, LIBRE if tipo == EMPRESA else tipo, desde, hasta, incluir_findes, excluir=aid)
+                or msg_solape(grupo, usuario, desde, hasta, recs=recs, excluir=aid))
+        if _mal:
+            return False, _mal, {}, {}
+        _d0, _d1 = _parse_date(desde), _parse_date(hasta)
+        nueva = {**r, "From": _d0.isoformat(), "To": _d1.isoformat(), "IncludesWeekends": "SI" if incluir_findes else "NO",
+                 "Days": str(len(dias_del_rango(_d0, _d1, incluir_findes, grupo=grupo)))}
+        if all(str(nueva[c]) == str(r.get(c, "")) for c in ("From", "To", "IncludesWeekends")):
+            return False, t("Those are the dates it already had."), {}, {}
+        try:
+            w.batch_update([{"range": f"{_cl(_COL[c])}{fila}", "values": [[nueva[c]]]}
+                            for c in ("From", "To", "Days", "IncludesWeekends")], value_input_option="RAW")
+        except Exception as e:
+            return False, f"{t('Error saving')}: {e}", {}, {}
+    _invalidate()
+    try:
+        from core import auditoria
+        auditoria.registrar("ausencia", str(aid), {c: [r.get(c, ""), nueva[c]] for c in ("From", "To", "IncludesWeekends")}, grupo=grupo)
+    except Exception as e:
+        logger.warning("ausencias.cambiar_fechas: sin rastro de %s: %s", aid, e)
+    return True, t("Dates changed."), r, nueva

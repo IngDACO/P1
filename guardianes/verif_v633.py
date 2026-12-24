@@ -68,6 +68,26 @@ class _Auth:
     def fecha_ingreso(u):
         return _ingreso.get(u)
 
+    @staticmethod
+    def get_user(u):              # v785 · los días al año de cada persona (D4): aquí, los de la empresa
+        return {}
+
+    @staticmethod
+    def libro_del_grupo(g):
+        return ""
+
+    @staticmethod
+    def list_users(*a, **k):     # v785 · la plantilla, para las cifras y el calendario del equipo
+        return []
+
+    @staticmethod
+    def etiqueta_usuarios(us):
+        return {}
+
+    @staticmethod
+    def activo(u):
+        return True
+
 
 sys.modules["core.auth"] = _Auth
 import core                                                       # noqa: E402
@@ -176,7 +196,8 @@ _cel = {x["range"]: x["values"][0][0] for x in (_h.lotes[-1] if _h.lotes else []
 from core.num import col_letter as _cl                            # noqa: E402
 chk("⚠️ en la columna de la decisión y en la fila de esa baja", ok and _cel.get("%s2" % _cl(AU._COL["OverBalancePay"])) == "unpaid", _cel)
 chk("y queda quién y cuándo", _cel.get("%s2" % _cl(AU._COL["ResolvedBy"])) == "Admin2" and "%s2" % _cl(AU._COL["ResolvedDate"]) in _cel, _cel)
-chk("«OverBalancePay» va la última: la hoja migra sola", AU.HEADERS[-1] == "OverBalancePay")
+# v785 · detrás va «CompanyDay» (la fila de un cierre): las nuevas, siempre al final
+chk("«OverBalancePay» va al final, y lo nuevo detrás: la hoja migra sola", AU.HEADERS[-2:] == ["OverBalancePay", "CompanyDay"], AU.HEADERS)
 ok, msg = AU.decidir_exceso("Z", AU.EXCESO_PAGA, "Admin2")
 chk("una cancelada no se decide", not ok, msg)
 ok, msg = AU.decidir_exceso("NO", AU.EXCESO_PAGA, "Admin2")

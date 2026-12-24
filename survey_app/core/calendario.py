@@ -9,6 +9,9 @@ tablero: si se trabaja, es para recuperar o adelantar. Suma en progreso pero no 
 Así que el día N del plan es el N-ésimo día que CUENTA desde el inicio: de lunes a viernes y fuera de una pausa. El
 motor (`schedule`, `plan`) sigue trabajando en días de plan; aquí se pasa de día a fecha y de fecha a día, en UN sitio.
 
+v785 · D1 de Absences (decisión del usuario, 24/12): los festivos y los días que la empresa cierra TAMPOCO cuentan. Cuáles son lo
+dice `dias_empresa` (es de cada empresa); aquí llegan ya como un conjunto de fechas, `libres`.
+
 Módulo HOJA: solo `datetime` y `math`.
 """
 import math
@@ -24,16 +27,18 @@ def laborable(d) -> bool:
 
 class Calendario:
     """`inicio`: el día de inicio de la obra. `pausas`: `[(desde, hasta)]`, `hasta` EXCLUIDO; `hasta=None` = la pausa
-    sigue abierta y para el cálculo termina `hoy` (lo que queda del plan se cuenta desde mañana)."""
+    sigue abierta y para el cálculo termina `hoy` (lo que queda del plan se cuenta desde mañana). `libres`: las fechas que no
+    trabaja nadie (festivos y cierres de la empresa, v785)."""
 
-    def __init__(self, inicio, pausas=(), hoy=None):
+    def __init__(self, inicio, pausas=(), hoy=None, libres=()):
         self.inicio = inicio
+        self.libres = frozenset(libres or ())
         _h = hoy or date.today()
         self.pausas = [(a, b if b is not None else _h + timedelta(days=1)) for a, b in (pausas or ()) if a]
 
     def cuenta(self, d) -> bool:
-        """¿Ese día suma tiempo al plan? De lunes a viernes y fuera de pausa."""
-        return laborable(d) and not any(a <= d < b for a, b in self.pausas)
+        """¿Ese día suma tiempo al plan? De lunes a viernes, fuera de pausa y sin que la empresa esté cerrada."""
+        return laborable(d) and d not in self.libres and not any(a <= d < b for a, b in self.pausas)
 
     def fecha(self, dia) -> date:
         """El día `dia` del plan (0 = el primero que cuenta desde el inicio) → su fecha."""

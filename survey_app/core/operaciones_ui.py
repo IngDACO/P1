@@ -26,7 +26,9 @@ from datetime import timedelta
 import streamlit as st
 
 from core import clock
+from core import dias_empresa
 from core import theme as T
+from core.fallos import LecturaFallida
 from core.i18n import t
 from core.num import dmy, num as _num
 from core.num import pct as _pct          # v731 · el avance nunca se lee «0%» con algo hecho ni «100%» sin acabar
@@ -267,13 +269,16 @@ def equipo_hoy(grupo) -> dict:
     hoy = clock.today()
     dia, lunes = R.DIAS_TODOS[hoy.weekday()], R.lunes_de(hoy)
     out = {"dia": dia, "lunes": lunes, "hoy": hoy, "obras": [], "asig": 0, "off": 0, "leave": 0, "libres": 0,
-           "staff": 0, "finde": False, "libres_l": [], "off_l": [], "leave_l": []}
+           "staff": 0, "finde": False, "cerrado": "", "libres_l": [], "off_l": [], "leave_l": []}
     try:
         sem, tidx = R.get_semana(grupo, lunes), R.trabajos_idx(grupo)
     except Exception as e:
         logger.warning("operaciones_ui.equipo_hoy: %s", e)
         sem, tidx = {}, {}
-    if dia in R.DIAS_EXTRA and not R.dia_tiene_datos(sem, dia):
+    # v785 · un festivo o un cierre sin nadie en obra es un fin de semana más (salía «10 free» el día de Navidad)
+    out["cerrado"] = str(dias_empresa.de_dia(grupo, hoy).get("Name", ""))
+    if ((dia in R.DIAS_EXTRA and not R.dia_tiene_datos(sem, dia))
+            or (out["cerrado"] and not any(a not in R.ESTADOS for u in sem for a in R.celda_asigs(sem, u, dia)))):
         out["finde"] = True
         return out
     staff = [u for u in auth.list_users(grupo) if str(u.get("Role", "")).lower() == "field"]
@@ -298,6 +303,9 @@ def equipo_hoy(grupo) -> dict:
         elif "LEAVE" in asigs:
             out["leave"] += 1
             out["leave_l"].append(nombre)
+        elif dias_empresa.libra(grupo, u["User"], hoy):
+            out["off"] += 1
+            out["off_l"].append(nombre)
         else:
             out["libres"] += 1
             out["libres_l"].append(nombre)
@@ -979,7 +987,9 @@ def _equipo(grupo, eq, filas):
 def _equipo_dentro(grupo, eq, filas, c=None):
     from core import projects_ui as PU
     with st.container(key="ops_equipo"):
-        if eq["finde"]:
+        if eq.get("cerrado") and eq["finde"]:
+            st.caption(t("The company does not work today: {n}.", n=_esc(eq["cerrado"])))
+        elif eq["finde"]:
             # ⚠️ v711 · el día ENTERO («Today is Sunday», no «Today is sun»)
             st.caption(t("Today is {d} and nothing is planned. The normal week is Monday to Friday; the weekend is added "
                          "from the Board when it is needed.", d=t(DIAS[eq["hoy"].weekday()])))
@@ -1339,7 +1349,8 @@ def _necesita(grupo, filas, d, eq=None):
 # ─────────────────────────────────────────────────────────────────────────────
 _ICONO_EV = {"wa": ":green[:material/forum:]", "obra": ":red[:material/sports_score:]", "entrega": ":orange[:material/local_shipping:]",
              "ini": ":blue[:material/play_circle:]", "fin": ":green[:material/flag:]",
-             "job": ":green[:material/handyman:]"}                  # v727 · un trabajo (JOB-####)
+             "job": ":green[:material/handyman:]",                  # v727 · un trabajo (JOB-####)
+             "closed": ":violet[:material/event_busy:]"}            # v785 · festivo, cierre o día libre de todos
 
 
 def proximos(grupo, filas) -> list:
@@ -1412,7 +1423,17 @@ def proximos(grupo, filas) -> list:
                            "obra": _ob or jid})
     except Exception as e:
         logger.warning("operaciones_ui.proximos trabajos: %s", e)
-    _o = {"job": 0, "obra": 1, "entrega": 2, "ini": 3, "fin": 4, "wa": 5}
+    # v785 · los días en que la empresa no trabaja: el cierre, el día que empieza (o hoy, si ya está en él)
+    try:
+        for r in dias_empresa.list_group(grupo, hoy, lim):
+            a, b = parse_date(r.get("From")), parse_date(r.get("To"))
+            ev.append({"fecha": max(a, hoy), "tipo": "closed", "pid": "", "obra": dias_empresa.nombre_clase(r.get("Kind")),
+                       "texto": str(r.get("Name", "")) + (t(" (until {d})", d=b.strftime("%d/%m")) if b and b > a else "")})
+    except LecturaFallida:
+        raise
+    except Exception as e:
+        logger.warning("operaciones_ui.proximos dias de la empresa: %s", e)
+    _o = {"closed": -1, "job": 0, "obra": 1, "entrega": 2, "ini": 3, "fin": 4, "wa": 5}
     return sorted(ev, key=lambda e: (e["fecha"], _o[e["tipo"]], e["obra"]))
 
 
@@ -1444,8 +1465,10 @@ def _proximos(grupo, filas):
             if st.button(f"{_ICONO_EV[e['tipo']]} {e['texto']} · **{corto(e['obra'])}**", key=f"opsx_{i}",
                          type="tertiary", wrap=False, width="stretch",
                          help=f"{e['obra']} — " + (t("Open the job {j}", j=e["pid"]) if _es_job
-                                                   else t("Open the project"))):
-                if e["tipo"] == "wa":
+                                                   else t("Open Absences") if e["tipo"] == "closed" else t("Open the project"))):
+                if e["tipo"] == "closed":
+                    _ir("planificacion", "🌴 Ausencias")
+                elif e["tipo"] == "wa":
                     abrir_whatsapp(e["pid"])
                 elif _es_job:
                     _ir("proyectos", "🧰 Trabajos", _job_open=e["pid"])

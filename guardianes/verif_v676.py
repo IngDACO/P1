@@ -285,11 +285,12 @@ print("7. La ruta del día en domingo (H3)")
 _rt = src("core/route_ui.py")
 # ⚠️ v725 · los DOS sitios por separado: desde v683 la ruta del campo lleva la misma línea, y con una sola subcadena
 # romper la de la oficina seguía en verde (la batería la dejó escapar en la tanda de v725)
-chk("sin nada planificado ese día de fin de semana, abre en el LUNES (`semana_de_trabajo`): la ruta de la oficina",
-    "if _hoy.weekday() >= 5:" in _rt
-    and "_R.DIAS_TODOS[_hoy.weekday()]):\n                        _ini = _R.semana_de_trabajo(_hoy)" in _rt)
+# v785 · y un festivo o un cierre de la empresa, igual que el fin de semana: el siguiente día que se trabaja (`dias_empresa`)
+chk("sin nada planificado ese día que no se trabaja, abre en el SIGUIENTE laborable: la ruta de la oficina",
+    "if not dias_empresa.es_laborable(grupo, _hoy):" in _rt
+    and "if not _hay_obra(grupo, _hoy):\n                        _ini = dias_empresa.siguiente_laborable(grupo, _hoy)" in _rt)
 chk("…y la del campo (v683)",
-    "if not obras_de_mi_dia(usuario, grupo, _hoy):\n                _ini = _R.semana_de_trabajo(_hoy)" in _rt)
+    "if not obras_de_mi_dia(usuario, grupo, _hoy):\n                _ini = dias_empresa.siguiente_laborable(grupo, _hoy)" in _rt)
 
 print("\n" + ("TODO OK" if not FALLOS else f"{len(FALLOS)} FALLO(S): {FALLOS}"))
 sys.exit(1 if FALLOS else 0)

@@ -19,6 +19,7 @@ PU = "core/projects_ui.py"
 AU = "core/ausencias.py"
 AI = "core/ausencias_ui.py"
 AT = "core/auth_ui.py"
+DUI = "core/dias_empresa_ui.py"
 TU = "core/timeclock_ui.py"
 RO = "core/roster.py"
 RUI = "core/roster_ui.py"
@@ -70,7 +71,7 @@ ROTURAS = [
      [("                   if str(u.get(\"Active\", \"SI\")).strip().upper() in auth._ACTIVE_OK\n                   and str(u.get(\"Role\", \"\")).lower() in (\"field\", \"administrator\")]",
        "                   if str(u.get(\"Role\", \"\")).lower() in (\"field\", \"administrator\")]")]),
     ("H9 · el día propuesto vuelve a ser hoy", PU,
-     [("value=_ultimo_laborable(_hoy), max_value=_hoy", "value=_hoy, max_value=_hoy")]),
+     [("value=_ultimo_laborable(_hoy, grupo), max_value=_hoy", "value=_hoy, max_value=_hoy")]),      # v785 · re-anclada
     ("H9 · no está en Finance → Hours", PU,
      [("    dia_olvidado_section(grupo)         # v677 · H9 del ciclo 3: un día que no se fichó del todo\n", "")]),
     # ── H9 · Time fixes ──
@@ -85,28 +86,24 @@ ROTURAS = [
     ("H1 · el historial de Time fixes vuelve a minúscula", CU,
      [('                "Estado": i18n.estado(str(r.get("Status", ""))) + (', '                "Estado": i18n.etiqueta(str(r.get("Status", ""))) + (')]),
     # ── H2 ──
+    # ⚠️ v785 · re-ancladas a la ventana «Add time off» (`alta_varias`, `registrar_varias`, `dias_empresa_ui`), las mismas roturas. Dos se van con
+    # lo que rompían: «se lee por un ID global» (ya no se vuelve a leer: se usa lo escrito) y «sin la oficina en `solicitar`» (es solo del campo)
     ("⚠️ H2 · la de la oficina nace pendiente", AU,
-     [("    estado = PENDIENTE if (cfg[\"aprobacion\"] and not por_oficina) else APROBADA",
-       "    estado = PENDIENTE if cfg[\"aprobacion\"] else APROBADA")]),
+     [("\"Reason\": str(f.get(\"motivo\") or \"\"), \"Status\": APROBADA,", "\"Reason\": str(f.get(\"motivo\") or \"\"), \"Status\": PENDIENTE,")]),
     ("H2 · sin quién la registró", AU,
-     [("            \"\", str(por_oficina or usuario), hoy,", "            \"\", str(usuario), hoy,")]),
+     [("\"CreatedBy\": str(quien), \"Created\": hoy,", "\"CreatedBy\": str(f[\"usuario\"]), \"Created\": hoy,")]),
     ("H2 · …ni quién la aprobó", AU,
-     [("            (str(por_oficina) if por_oficina else t(\"(automatic)\") if estado == APROBADA else \"\"),",
-       "            (t(\"(automatic)\") if estado == APROBADA else \"\"),")]),
+     [("\"Status\": APROBADA, \"ResolvedBy\": str(quien),", "\"Status\": APROBADA, \"ResolvedBy\": \"\",")]),
     ("⚠️ H2 · no va al tablero", AI,
-     [("    _ok2, _n = AU.aplicar_al_roster(_r)\n    _avisar_registrada(", "    _ok2, _n = False, \"\"\n    _avisar_registrada(")]),
-    ("⚠️ H2 · la recién creada se lee por un ID global (sin el grupo)", AI,
-     [("    _r = _de_grupo(grupo, res)\n", "    _r = AU.get(res) or {}\n")]),
+     [("    okt, n = R.poner_ausencias(grupo, creadas)\n", "    okt, n = True, 2\n")]),
     ("H2 · no se le dice a la persona", AI,
-     [("    _avisar_registrada(usuario, _r, motivo)\n", "")]),
-    ("H2 · sin la oficina en `solicitar` (nace pendiente)", AI,
-     [("incluir_findes=incluir_findes,\n                           por_oficina=quien)", "incluir_findes=incluir_findes)")]),
-    ("⚠️ H2 · el formulario no mira las reglas antes", AI,
-     [("            _no = AU.problema_solicitud(grupo, _usr, tipo, desde, hasta, findes)\n", "            _no = \"\"\n")]),
-    ("H2 · viniendo de la ficha, la persona no está elegida", AI,
-     [("            st.session_state[_kp] = next(k for k, v in _opc.items() if v == _pre)", "            pass")]),
-    ("H2 · el formulario no está en la bandeja", AI,
-     [("    _registrar_oficina_form(grupo, quien)    # v677 · H2 del ciclo 3\n", "")]),
+     [("    cierres.avisar_dias(grupo, AU.cfg_tipo(creadas[0][\"Type\"]).get(\"nombre\", creadas[0][\"Type\"]), creadas)\n", "")]),
+    ("⚠️ H2 · la ventana no mira las reglas antes", DUI,
+     [("    malas = AU.problemas_varias(grupo, filas)\n", "    malas = []\n")]),
+    ("H2 · viniendo de la ficha, la persona no está elegida", DUI,
+     [("            st.session_state[_k] = nom[pre]                    # antes de crear el control (v111)\n", "            pass\n")]),
+    ("H2 · la ventana no está en la bandeja", AI,
+     [("        DU.ventana(grupo)\n", "")]),
     ("⚠️ H2 · la ficha sin el saldo", AT,
      [("        _saldo_ausencias(grupo, sel, k)        # v677 · H2 del ciclo 3\n", "")]),
     ("H2 · el saldo sin lo pendiente", AT,
@@ -119,8 +116,8 @@ ROTURAS = [
     ("⚠️ H12 · la vista previa vuelve a prometer con un solape", AI,
      [("        elif AU.msg_solape(grupo, usuario, desde, hasta):\n", "        elif False:\n")]),
     ("H12 · el motor y la vista previa con dos mensajes distintos", AU,
-     [("    _sol = msg_solape(grupo, usuario, desde, hasta)\n    if _sol:\n        return _sol\n",
-       "    _sol = msg_solape(grupo, usuario, desde, hasta)\n    if _sol:\n        return _sol.replace(\"overlapping\", \"over\")\n")]),
+     [("    _sol = msg_solape(grupo, usuario, desde, hasta, excluir=excluir)\n    if _sol:\n        return _sol\n",      # v785 · re-anclada
+       "    _sol = msg_solape(grupo, usuario, desde, hasta, excluir=excluir)\n    if _sol:\n        return _sol.replace(\"overlapping\", \"over\")\n")]),
     # ── H1 ──
     ("⚠️ H1 · los estados de las ausencias vuelven a minúscula", AI,
      [("AU.CANCELADA: \"⚪ \"}.get(e, \"\") + _estado(e)", "AU.CANCELADA: \"⚪ \"}.get(e, \"\") + e")]),

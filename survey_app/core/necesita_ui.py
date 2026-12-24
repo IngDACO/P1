@@ -399,7 +399,7 @@ def _leer_renovada(arch, c, grupo, k) -> None:
 def _p_ausencias(c, grupo, k, **_):
     from core import ausencias as AU
     _caso(f"{c.get('Name') or c.get('User', '')} · {AU.nombre_tipo(c.get('Type', ''))}",
-          f"{dmy(c.get('From'))} → {dmy(c.get('To'))} · " + t("{n} day(s)", n=c.get("Days", ""))
+          f"{dmy(c.get('From'))} → {dmy(c.get('To'))} · " + t("{n} day(s)", n=len(AU.dias_de(c)))
           + (f" · {c.get('Reason')}" if str(c.get("Reason", "")).strip() else ""))
     nota = st.text_input(t("Note (optional)"), key=f"{k}_n", label_visibility="collapsed",
                          placeholder=t("Note for them (optional)"))

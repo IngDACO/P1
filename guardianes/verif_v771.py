@@ -873,7 +873,9 @@ _tb = sum(1 for arb in _ARB.values() for c in ast.walk(arb) if isinstance(c, ast
 chk("…y las ocho tablas que se guardan usan la pieza común", _tb == 8, _tb)
 
 # 2 · las tablas que se TOCAN llevan sus filas en la clave
-TOCADAS = {("core/inventory_ui.py", "_reportes"): "la fila se resuelve en el callback, con las filas de la pasada que la pintó"}
+TOCADAS = {("core/inventory_ui.py", "_reportes"): "la fila se resuelve en el callback, con las filas de la pasada que la pintó",
+           # v785
+           ("core/ausencias_equipo_ui.py", "calendario"): "es una gráfica: lo que devuelve es el ID de la ausencia tocada, no su puesto"}
 _mal, _n = [], 0
 for f, arb in _ARB.items():
     for c in ast.walk(arb):

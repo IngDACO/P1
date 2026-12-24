@@ -243,6 +243,11 @@ C:\Users\diego\P1\survey_app\
 │   ├── library.py/_ui      # biblioteca técnica (v472) · correcciones.py (fichaje, v461) · credencial_lectura.py (la IA lee la credencial, v757)
 │   ├── contable_ui.py      # exportar a Xero/MYOB · xero_ui.py · xero_nomina.py (Payroll AU) · metrics.py (llamadas a Google)
 │   ├── segmentado.py       # pestañas en filas repartidas (v760) · texto_svg.py/svg_geom.py (que el texto quepa) · donde_se_mide.py/_ui (v753)
+│   ├── dias_empresa.py/_ui # días de la EMPRESA (v785, hoja CompanyDays): festivos, cierres y días libres de todos; `calendario(grupo)` = el
+│   │                       #   `cal=` de TODO plan (no cuentan, como el sábado). La _ui: la ventana «Add time off» y la ficha de esos días
+│   ├── cierres.py          # cerrar/reabrir la empresa y lo que eso mueve: ausencias de cada uno, tablero, obras, avisos (uno por persona)
+│   ├── condiciones.py      # lo de cada persona: casual (con su fecha), días de vacaciones y de baja al año, y quién estaba en plantilla
+│   ├── ausencias.py/_ui    # ausencias (v116); `ausencias_equipo_ui.py` = cifras, calendario del equipo y saldos de Planning → Absences (v785)
 │   ├── tenant.py           # aislamiento por empresa cliente: puede_ver/exigir (v351). Módulo HOJA.
 │   ├── credentials.py      # credenciales/tickets por usuario (hoja Credenciales): vencimiento, Drive, avisos (v104)
 │   ├── session_cookie.py   # login persistente por cookie (extra-streamlit-components); manager unico por sesion (v188)
@@ -822,6 +827,10 @@ Estas cinco mordieron en una sola tanda:
 67. ⚠️ **Un test de un `.ps1` que instala algo lo INSTALA.** (v784) Sustituí `Register-ScheduledTask` con una función, PowerShell cargó
     su módulo al vuelo y la pisó: el guardián rehízo la tarea de verdad apuntando a su carpeta temporal. → El script lleva `-Ensayo`
     (dice cómo quedaría y sale antes de crear nada) y el guardián comprueba ese freno en el TEXTO antes de lanzarlo.
+
+68. ⚠️ **Un guardián que cuenta días laborables con `cliente1` depende de los festivos que tenga cargados.** (v785) Un plan, unas
+    vacaciones o una colilla los descuentan, y `CompanyDays` se lee de la hoja real: el que necesite días de lunes a viernes sustituye
+    `dias_empresa.list_group` por una lista vacía. Y un aviso puede salir por `notify.enviar_a` sin pasar por `notify_user`: se sustituyen los dos.
 
 **Y la regla de siempre, que volvió a aplicar:** antes de borrar el LECTOR de un mecanismo, buscar
 sus ESCRITORES y convertirlos. En v299 `_nav_pending` tenía dos vivos («Abrir proyecto» tras el
@@ -1615,13 +1624,14 @@ espalda) del catálogo; si el código no está o no se detecta → aviso + entra
 (NO el ancho); AnchoDiente se guarda como dato secundario.
 
 
-## Últimas versiones desplegadas (v784 = actual)
+## Últimas versiones desplegadas (v785 = actual)
 
 Historial COMPLETO — las secciones detalladas y el índice de las 440 versiones — en
 **`HISTORIAL.md`**. Abrilo solo para el detalle de una versión puntual; no lo cargues entero.
 
 | Ver | Cambio principal |
 |---|---|
+| v785 | Ausencias: el calendario del equipo, los días de la empresa y los saldos de cada uno |
 | v784 | El resumen de la mañana, a su hora desde el PC de la oficina |
 | v783 | Lo visto al reconectar Xero, y las tandas por secciones |
 | v782 | Las mejoras de los informes de Codex |
@@ -1636,6 +1646,5 @@ Historial COMPLETO — las secciones detalladas y el índice de las 440 versione
 | v773 | Lo que se factura es lo que se debe, y Xero lo sabe |
 | v772 | El avance va a la actividad que es |
 | v771 | Cada control es de lo suyo, no de su puesto en la lista |
-| v770 | Un guardado que empieza, acaba; y un segundo toque no lo repite |
 
 _(y 679 versiones anteriores en `HISTORIAL.md`)_

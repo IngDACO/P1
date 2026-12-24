@@ -52,24 +52,27 @@ CAMPOS_TEXTO_MAYUS = {"PROYECTO", "CLIENTE", "UBICACION", "INGENIERO", "MODELO"}
 # Las funciones que arman el texto de un AVISO (correo y Telegram) lo mandan por
 # `notify.notify_user`, que lo escapa TODO y devuelve solo las etiquetas de la app
 # (`notify.html_seguro`, v603). No se escapan aquí a propósito: se escaparía dos veces.
-# ⚠️ `por_aviso_comprobado()` exige que cada una SIGA llamando a `notify_user`.
+# ⚠️ `por_aviso_comprobado()` exige que cada una SIGA llamando a `notify_user` (o a `enviar_a`, por donde pasa él).
 POR_AVISO = {("core/notify.py", "notify_assignment"), ("core/credentials.py", "notify_expiring"),
              ("core/ausencias_ui.py", "_avisar_cancelacion"), ("core/ausencias_ui.py", "_avisar_exceso"),
              ("core/ausencias_ui.py", "_avisar_persona"), ("core/ausencias_ui.py", "_avisar_persona_cancelada"),
-             # v677 · la ausencia que registra la oficina (H2) y el día que añade (H9): también por `notify_user`
-             ("core/ausencias_ui.py", "_avisar_registrada"), ("core/correcciones_ui.py", "avisar_dia_anadido"),
+             # v677 · el día que añade la oficina (H9): también por `notify_user`
+             ("core/correcciones_ui.py", "avisar_dia_anadido"),
+             # v785 · la ausencia que registra la oficina (la de H2) y los días de un cierre van por `cierres.avisar_dias`, con la ficha ya
+             # leída: `enviar_a`, que es quien escapa (v778); y las fechas cambiadas
+             ("core/cierres.py", "avisar_dias"), ("core/ausencias_ui.py", "_avisar_fechas"),
              # v694 · D4 del ciclo 6: la alarma de seguridad resuelta, a quien la levantó: también por `notify_user`
              ("core/alerts.py", "_avisar_resuelta")}
 
 
 def por_aviso_comprobado(fuentes=None) -> dict:
-    """{(fichero, función): ¿llama a notify_user?} — para que la lista de arriba no se pudra."""
+    """{(fichero, función): ¿llama a notify_user o a enviar_a?} — para que la lista de arriba no se pudra."""
     out = {}
     for rel, fn in POR_AVISO:
         src = (fuentes or {}).get(rel) or open(os.path.join(RAIZ, rel), encoding="utf-8").read()
         f = next((n for n in ast.walk(ast.parse(src))
                   if isinstance(n, ast.FunctionDef) and n.name == fn), None)
-        out[(rel, fn)] = bool(f) and any(isinstance(c, ast.Call) and _nombre(c) == "notify_user"
+        out[(rel, fn)] = bool(f) and any(isinstance(c, ast.Call) and _nombre(c) in ("notify_user", "enviar_a")
                                          for c in ast.walk(f))
     return out
 

@@ -103,8 +103,8 @@ ROTURAS = [
      '        d = json.loads(crudo)' + N + '        return d'),
     ('⚠️ aceptar una cotizacion vuelve al cronograma VIEJO', "core/quotes.py",
      '        _filas = S.filas_de_etapas(tipo, int(_num(ns)), condicionales)' + N
-     + '        sch = S.build_schedule(int(_num(ns)), ini, {}, custom_rows=_filas)',
-     '        sch = S.build_schedule(int(_num(ns)), ini, {}, ripout=P.con_ripout(tipo))'),
+     + '        from core import dias_empresa' + N + '        sch = S.build_schedule(int(_num(ns)), ini, {}, custom_rows=_filas,',      # v785 · re-anclada
+     '        from core import dias_empresa' + N + '        sch = S.build_schedule(int(_num(ns)), ini, {}, ripout=P.con_ripout(tipo),'),
     ('el alta a mano deja de preguntar lo que falta decidir', "core/projects_ui.py",
      '        _pendientes = _pregunta_etapas(_tipo, key)',
      '        _pendientes = []'),

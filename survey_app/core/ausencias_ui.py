@@ -19,6 +19,7 @@ import streamlit as st
 from core import ausencias as AU
 from core import clock, flash
 from core.maps import literal_md
+from core.num import dmy
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ def _dias(n) -> str:
 
 def _linea(r) -> str:
     return (f"**{AU.nombre_tipo(r.get('Type'))}** · {_rango(r.get('From'), r.get('To'))} · "
-            f"{_dias(r.get('Days'))} · {_chip_estado(str(r.get('Status')))}"
+            f"{_dias(len(AU.dias_de(r)) or r.get('Days'))} · {_chip_estado(str(r.get('Status')))}"
             # v774 · HOR-14 (D10): la oficina puede aprobarse lo suyo, pero se dice
             + (" · " + t("approved by themselves") if AU.propia(r) else ""))
 
@@ -71,8 +72,12 @@ def render_mis_ausencias():
         st.warning(t(":material/warning: Absences need Google Sheets configured."))
         return
     _accion_mia(grupo, usuario, nombre)      # v627 · ACCIÓN DIFERIDA (v555)
+    from core import ausencias_equipo_ui as AE
+    from core import dias_empresa_ui as DU
+    st.markdown(AE.CSS, unsafe_allow_html=True)
     _saldos(grupo, usuario)
     _pedir(grupo, usuario, nombre)
+    DU.lista_campo(grupo, usuario)           # v785 · los días en que la empresa no trabaja
     _mis_solicitudes(grupo, usuario)
 
 
@@ -127,7 +132,7 @@ def registrar(grupo, usuario, nombre, tipo, desde, hasta, motivo="", incluir_fin
     definición: la usan esta pantalla y el asistente, y cada paso que faltara en uno sería un fallo
     (una baja que no sale en el tablero, o una oficina que no se entera)."""
     cfg = AU.TIPOS.get(tipo, {})
-    _ex = AU.exceso(grupo, usuario, tipo, AU.dias_del_rango(desde, hasta, incluir_findes))
+    _ex = AU.exceso(grupo, usuario, tipo, AU.dias_del_rango(desde, hasta, incluir_findes, grupo=grupo))
     ok, res = AU.solicitar(grupo, usuario, nombre, tipo, desde, hasta, motivo, incluir_findes=incluir_findes)
     if not ok:
         return False, res, ""
@@ -146,11 +151,11 @@ def registrar(grupo, usuario, nombre, tipo, desde, hasta, motivo="", incluir_fin
 def colillas_de(grupo, r) -> str:
     """Las colillas ya emitidas que cubren días de esa ausencia PAGADA, o "" (v774 · GAS-07/HOR-06). Registrar, aprobar o
     cancelar una después de su colilla no avisaba a nadie: el día no se pagaba, o se quedaba pagado de más."""
-    if not AU.TIPOS.get(str((r or {}).get("Type", "")), {}).get("pagado"):
+    if not AU.cfg_tipo(str((r or {}).get("Type", ""))).get("pagado"):
         return ""
     from core import correcciones as _C
     _l = [_C.nomina_que_cubre(grupo, str(r.get("User", "")), d)
-          for d in AU.dias_del_rango(r.get("From"), r.get("To"), AU.incluye_findes(r))]
+          for d in AU.dias_del_rango(r.get("From"), r.get("To"), AU.incluye_findes(r), grupo=grupo)]
     return ", ".join(dict.fromkeys(x for x in _l if x))
 
 
@@ -218,15 +223,17 @@ def _pedir(grupo, usuario, nombre):
         motivo = st.text_input(t("Reason (optional)"), key=f"aus_motivo_{_g}",
                                placeholder=t("Family trip, medical appointment…"))
 
-        _n = len(AU.dias_del_rango(desde, hasta, findes))
-        _pp = AU.por_periodo(grupo, usuario, tipo, AU.dias_del_rango(desde, hasta, findes))
+        _lab = AU.dias_del_rango(desde, hasta, findes, grupo=grupo)      # v785 · sin los festivos: no se gastan
+        _n = len(_lab)
+        _pp = AU.por_periodo(grupo, usuario, tipo, _lab)
         _ex = sum(x["exceso"] for x in _pp)
         _no = ""
         if hasta < desde:
             _no = t("The end date cannot be earlier than the start date.")
         elif not _n:
-            _no = t("That range only covers the weekend. If those days are worked, tick "
-                    "«include weekends».")
+            _no = (t("That is a public holiday: you are off already.") if AU.dias_del_rango(desde, hasta, findes) else
+                   t("That range only covers the weekend. If those days are worked, tick "
+                     "«include weekends»."))
         elif AU.msg_solape(grupo, usuario, desde, hasta):
             # v677 · H12 del ciclo 3: la MISMA regla del motor, antes de enviar (decía «17 left after this»)
             _no = ":material/block: " + AU.msg_solape(grupo, usuario, desde, hasta)
@@ -244,6 +251,9 @@ def _pedir(grupo, usuario, nombre):
             for x in _pp if not _s["ilimitado"] else []:
                 _txt += " · " + t("{n} left after this", n=f"{x['disponibles'] - x['dias']:.0f}") + AU.anio_txt(x["periodo"], grupo)
             st.caption(_txt)
+        from core import dias_empresa_ui as _DU
+        if not _no and _DU.aviso_rango(grupo, usuario, desde, hasta):
+            st.caption(_DU.aviso_rango(grupo, usuario, desde, hasta))
 
         if st.button(t(":material/send: Send request") if cfg["aprobacion"]
                      else t(":material/send: Record the sick leave"),
@@ -340,7 +350,9 @@ def _tarjeta_mia(r, usuario, recien=False):
         if str(r.get("Status")) not in AU.VIGENTES:
             return
         if not AU.cancelable_por_el_campo(r):
-            st.caption(t(":material/lock: It has already started: ask the office if it needs "
+            st.caption(t(":material/lock: It is a company day, the same for everyone: ask the office if you need to change it.")
+                       if str(r.get("CompanyDay", "") or "").strip() else
+                       t(":material/lock: It has already started: ask the office if it needs "
                          "changing."))
             return
         # ⚠️ v627 · Con confirmación, como la oficina (v555): unas vacaciones aprobadas se iban de
@@ -405,7 +417,7 @@ def _avisar_cancelacion(grupo, nombre, r):
     try:
         from core import notify
         from core.alerts import _admins_and_owners
-        cfg = AU.TIPOS.get(str(r.get("Type", "")), {})
+        cfg = AU.cfg_tipo(r.get("Type", ""))
         _subj = (f"CANCELLED — {cfg.get('nombre', r.get('Type'))}: {nombre} "
                  f"({_rango(r.get('From'), r.get('To'))})")
         _lines = [f"<b>{nombre}</b> has CANCELLED their "
@@ -454,173 +466,139 @@ def _avisar_admins(grupo, nombre, tipo, desde, hasta, cfg, exceso=0, colilla="")
 # ═══════════════════════════════════════════════════════════════════
 # ADMIN — bandeja
 # ═══════════════════════════════════════════════════════════════════
-def registrar_oficina(grupo, usuario, nombre, tipo, desde, hasta, motivo, incluir_findes, quien) -> tuple:
-    """La oficina registra una ausencia EN NOMBRE de alguien (v677, H2 del ciclo 3: una baja avisada por teléfono, unas
-    vacaciones pactadas de palabra). `(ok, mensaje)`. Las mismas reglas que la del campo (`AU.solicitar` →
-    `problema_solicitud`); nace aprobada por quien la registra, va al tablero y se le dice a la persona."""
-    ok, res = AU.solicitar(grupo, usuario, nombre, tipo, desde, hasta, motivo, incluir_findes=incluir_findes,
-                           por_oficina=quien)
+def registrar_varias(grupo, filas, quien) -> tuple:
+    """La oficina registra ausencias EN NOMBRE de una o de varias personas (v677, H2 del ciclo 3; de varias y repetidas, v785).
+    `(ok, mensaje)`. Las mismas reglas que la del campo (`problemas_varias` → `problema_solicitud`): lo que no se puede se deja
+    fuera y se dice. Nacen aprobadas por quien las registra, van al tablero, y a cada persona UN aviso con todas sus fechas."""
+    from core import cierres
+    from core import roster as R
+    malas = AU.problemas_varias(grupo, filas)
+    _no = {id(f) for f, _w in malas}
+    buenas = [f for f in filas if id(f) not in _no]
+    if not buenas:
+        return False, malas[0][1] if malas else t("There is nothing to add.")
+    ok, x = AU.alta_varias(grupo, buenas, quien)
     if not ok:
-        return False, res
-    # ⚠️ La recién creada, leída SOLO en este grupo (`_de_grupo`, v351): nunca por un ID global suelto
-    _r = _de_grupo(grupo, res)
-    _ok2, _n = AU.aplicar_al_roster(_r)
-    _avisar_registrada(usuario, _r, motivo)
-    _msg = t("{x} recorded and approved for {who} ({i}).", x=AU.nombre_tipo(tipo), who=nombre, i=res)
-    return True, _msg + (f" {_n} {t('day(s) marked in the planner.')}" if _ok2 else
-                         f" ⚠️ {t('Could not write to the planner')}: {_n}") + _aviso_colilla(grupo, _r)
-
-
-def _avisar_registrada(usuario, r, motivo=""):
-    """v677 · La persona se entera de que la oficina le registró una ausencia. Best-effort; en inglés y sin `t()`."""
-    try:
-        from core import notify
-        cfg = AU.TIPOS.get(str(r.get("Type", "")), {})
-        _rg = _rango(r.get("From"), r.get("To"))
-        _l = [f"The office recorded your <b>{cfg.get('nombre', r.get('Type'))}</b> ({_rg}). It is approved: "
-              "those days are off your board."]
-        if str(motivo or "").strip():
-            _l.append(f"Reason: {motivo}")
-        notify.notify_user(str(usuario), f"Absence recorded: {_rg}", _l)
-    except Exception as e:
-        logger.warning("ausencias_ui._avisar_registrada: %s", e)
-
-
-def _registrar_oficina_form(grupo, quien):
-    """«Register an absence» en la bandeja (v677, H2 del ciclo 3). Sin `st.form`, como «My absences» (v627): lo que
-    gasta y si se puede se ve antes de pulsar, con la MISMA regla del motor (`problema_solicitud`)."""
-    from core import auth
-    from core import ui_common as _ui
-    _pre = st.session_state.pop("_aus_of_pers_pending", None)      # desde la ficha de la persona
-    if _pre:
-        st.session_state["_aus_of_desde_ficha"] = True
-    # ⚠️ Abierto si se llegó desde la ficha, y la condición va en la CLAVE (v547): si no, el desplegable no se abriría.
-    # Se recuerda hasta registrar: con la clave cambiando en cada pasada se cerraría al elegir el tipo
-    _abrir = bool(st.session_state.get("_aus_of_desde_ficha"))
-    with st.expander(t("Register an absence for someone"), icon=":material/person_add:",
-                     expanded=_abrir, key=f"exp_aus_oficina_{_abrir}"):
-        st.caption(t("For an absence the person told you about (a phone call, a holiday agreed in person). It is "
-                     "approved straight away, goes to the board and the person is told."))
-        _g = st.session_state.get("_aus_of_gen", 0)
-        try:
-            _us = [u for u in auth.list_users(grupo)
-                   if str(u.get("Active", "SI")).strip().upper() in auth._ACTIVE_OK
-                   and str(u.get("Role", "")).lower() in ("field", "administrator")]
-            _et = auth.etiqueta_usuarios(_us)
-        except Exception as e:
-            # sin la lista de personas no se puede registrar a nadie, pero la bandeja de debajo sigue
-            logger.warning("ausencias_ui._registrar_oficina_form: %s", e)
-            _us, _et = [], {}
-        _opc = {(_et.get(str(u.get("User", ""))) or str(u.get("Name") or u.get("User"))): str(u.get("User", ""))
-                for u in _us}
-        _kp = f"aus_of_u_{_g}"
-        if _pre and _pre in _opc.values():
-            st.session_state[_kp] = next(k for k, v in _opc.items() if v == _pre)   # antes de crear el widget (v111)
-        _usr = _ui.elegir(t("Person"), _opc, key=_kp, vacio=t("— pick the person —"))
-        tipo = st.selectbox(t("Type"), list(AU.TIPOS), key=f"aus_of_t_{_g}",
-                            format_func=lambda _k: f"{AU.TIPOS[_k]['emoji']} {AU.nombre_tipo(_k)}")
-        # ⚠️ nombres propios (`_hoy_of`, `_so`, `_vp`): con los de «My absences» las anclas de sus baterías salían repetidas
-        _hoy_of = clock.today(grupo)
-        c1, c2 = st.columns(2)
-        desde = c1.date_input(t("From"), value=_hoy_of, key=f"aus_of_d_{_g}", format="DD/MM/YYYY",
-                              on_change=_hasta_no_antes, args=(f"aus_of_d_{_g}", f"aus_of_h_{_g}"))
-        hasta = c2.date_input(t("To"), value=_hoy_of, key=f"aus_of_h_{_g}", format="DD/MM/YYYY")
-        findes = st.checkbox(t("Include weekends"), key=f"aus_of_f_{_g}",
-                             help=t("Tick this only if those days are worked. Otherwise they are not taken off the balance."))
-        motivo = st.text_input(t("Reason (optional)"), key=f"aus_of_m_{_g}",
-                               placeholder=t("Called in sick this morning"))
-        _no = ""
-        if _usr:
-            _no = AU.problema_solicitud(grupo, _usr, tipo, desde, hasta, findes)
-            if _no:
-                st.warning(":material/block: " + _no)
-            else:
-                _n = len(AU.dias_del_rango(desde, hasta, findes))
-                _so = AU.por_periodo(grupo, _usr, tipo, AU.dias_del_rango(desde, hasta, findes))     # v774 · HOR-05
-                _vp = t(":material/event: This takes **{n}**", n=_dias(_n))
-                for x in _so:
-                    if not x["ilimitado"]:
-                        _vp += (" · " + t("{n} left after this", n=f"{x['disponibles'] - x['dias']:.0f}")
-                                + AU.anio_txt(x["periodo"], grupo))
-                st.caption(_vp)
-                _ex = sum(x["exceso"] for x in _so)
-                if _ex:
-                    st.warning(t(":material/warning: This goes **{n}** over their sick leave balance. It is recorded "
-                                 "anyway: decide below how those days are paid.", n=_dias(_ex)))
-        if st.button(t(":material/check_circle: Register it (approved)"), key=f"aus_of_ok_{_g}", type="primary",
-                     disabled=bool(_no or not _usr)):
-            ok, msg = registrar_oficina(grupo, _usr, next((k for k, v in _opc.items() if v == _usr), _usr),
-                                        tipo, desde, hasta, motivo, findes, quien)
-            if not ok:
-                st.error(msg)
-            else:
-                flash.exito(msg)
-                st.session_state["_aus_of_gen"] = _g + 1
-                st.session_state.pop("_aus_of_desde_ficha", None)
-                st.rerun()
+        return False, x
+    creadas = x["creadas"]
+    malas += x["saltadas"]
+    if not creadas:
+        return False, malas[0][1]
+    okt, n = R.poner_ausencias(grupo, creadas)
+    cierres.avisar_dias(grupo, AU.cfg_tipo(creadas[0]["Type"]).get("nombre", creadas[0]["Type"]), creadas)
+    if len(creadas) == 1:
+        msg = t("{x} recorded and approved for {who} ({i}).", x=AU.nombre_tipo(creadas[0]["Type"]), who=literal_md(creadas[0]["Name"]),
+                i=creadas[0]["ID"])
+    else:
+        _p = {r["User"] for r in creadas}
+        msg = (t("{n} days off recorded and approved for {who}.", n=sum(int(r["Days"]) for r in creadas), who=literal_md(creadas[0]["Name"]))
+               if len(_p) == 1 else
+               t("{n} days off recorded and approved for {p} people.", n=sum(int(r["Days"]) for r in creadas), p=len(_p)))
+    msg += (f" {n} {t('day(s) marked in the planner.')}" if okt else f" ⚠️ {t('Could not write to the planner')}: {n}")
+    if malas:
+        msg += " ⚠️ " + t("Left out: {l}.", l="; ".join(f"{literal_md(f.get('nombre') or f['usuario'])} "
+                                                       f"{_rango(f['desde'], f['hasta'])}" for f, _w in malas[:4])
+                          + ("…" if len(malas) > 4 else ""))
+    _c = ", ".join(dict.fromkeys(y for r in creadas for y in colillas_de(grupo, r).split(", ") if y))
+    return True, msg + (" ⚠️ " + t("Payslip {n} was issued without it: void it and generate that period again so it is paid.", n=_c)
+                        if _c else "")
 
 
 def render_bandeja(grupo: str):
-    """⚠️ SIN título propio: `_sub_header` ya pinta «Planificación · Ausencias»."""
+    """⚠️ SIN título propio: `_sub_header` ya pinta «Planificación · Ausencias».
+
+    v785 · Rehecha (parte 7 del repaso visual): las cifras y «Add time off» arriba, lo que espera decisión en una línea por
+    solicitud, el calendario del equipo, los días de la empresa y los saldos. Lo que mira a toda la gente a la vez vive en
+    `ausencias_equipo_ui`; los cierres y la ventana, en `dias_empresa_ui`."""
     if not AU.is_configured():
         st.warning(t(":material/warning: Absences need Google Sheets configured."))
         return
     quien = str((st.session_state.get("auth", {}) or {}).get("usuario", ""))
-
     _accion_pendiente(grupo, quien)          # v555 · ACCIÓN DIFERIDA (ver su docstring)
-    _registrar_oficina_form(grupo, quien)    # v677 · H2 del ciclo 3
+    from core import ausencias_equipo_ui as AE
+    from core import dias_empresa_ui as DU
+    from core import pasada
+    _pre = st.session_state.pop("_aus_of_pers_pending", None)      # «Register an absence», desde la ficha de la persona
+    if _pre:
+        DU.abrir("persona", _pre)
+    with pasada.una():
+        _pantalla(grupo, AE, DU)
+        DU.ventana(grupo)
 
+
+def _pantalla(grupo, AE, DU):
+    st.markdown(AE.CSS, unsafe_allow_html=True)
     todas = AU.list_group(grupo)
     # v555 · lo más PRÓXIMO primero: `list_group` ordena de la más lejana a la más
     # cercana, y la del 13/10 quedaba debajo de las del 19 y el 22.
     pend = sorted([r for r in todas if str(r.get("Status")) == AU.PENDIENTE],
                   key=lambda r: str(r.get("From", "")))
     hoy = clock.today(grupo)
-    fuera_hoy = AU.ausentes_en(grupo, hoy)
-    _sem = sorted([r for r in todas if str(r.get("Status")) == AU.APROBADA
-                   and any(hoy <= d <= hoy + timedelta(days=7)
-                           for d in AU.dias_del_rango(r.get("From"), r.get("To"), True))],
-                  key=lambda r: str(r.get("From", "")))
-    _kpis_bandeja(pend, fuera_hoy, _sem)
+    AE.cifras(grupo, pend, AU.ausentes_en(grupo, hoy), DU.abrir)
+    _por_aprobar(grupo, pend, AE)
+    _bajas_recientes(grupo, todas, hoy, AE)
+    AE.calendario(grupo, _tocada)
+    c1, c2 = st.columns(2)
+    with c1:
+        DU.tarjeta(grupo)
+    with c2:
+        AE.saldos(grupo)
 
-    # ── Pendientes ─────────────────────────────────────────────────
-    st.markdown(t("#### :material/inbox: Waiting for approval"))
-    if not pend:
-        st.success(t(":material/check_circle: No pending requests."))
-    for r in pend:
-        _tarjeta_pendiente(grupo, r, quien)
+    # ── Histórico ──────────────────────────────────────────────────
+    # Lo de un cierre es una fila por persona: se ve (y se cambia) en «Company days», y aquí enterraba lo demás
+    _hist = [r for r in todas if not str(r.get("CompanyDay", "") or "").strip()]
+    # ⚠️ v555 · con clave: ya lleva controles dentro (trampa 35)
+    with st.expander(t("History ({n})").replace("{n}", str(len(_hist))),
+                     icon=":material/history:", key="exp_aus_hist"):
+        if not _hist:
+            st.caption(t("No absences recorded."))
+        if len(_hist) > 40:
+            st.caption(t("The latest 40 of {n}.").replace("{n}", str(len(_hist))))
+        for r in _hist[:40]:
+            _fila_con_cancelar(r, "hist")
 
-    # ── Bajas por enfermedad (v555) ────────────────────────────────
-    # ⚠️ Nacen APROBADAS (nadie pide permiso para estar enfermo) y el docstring de
-    # `ausencias` dice que el admin «la ve y la confirma después»… pero esta bandeja
-    # solo enseñaba lo pendiente: una baja no le llegaba nunca. Aquí las de los últimos
-    # 14 días y las próximas, con «Cancel» si no procede.
-    # ⚠️ v633 · Y las que tienen días sobre el saldo sin decidir, por viejas que sean: esos días no
-    # se pagan hasta que se decida, y se saldrían de la lista sin que nadie lo hubiera hecho.
+
+def _por_aprobar(grupo, pend, AE):
+    from core import projects_ui as _PU
+    with st.container(border=True, key="cpx_aus_wait"):
+        _PU._bajar_a("cpx_aus_wait", "_bajar_cpx_aus_wait", bloque="center")
+        AE.titulo(t("Waiting for approval"), "" if not pend else t("1 request") if len(pend) == 1 else t("{n} requests", n=len(pend)))
+        if not pend:
+            st.caption(t(":material/check_circle: No pending requests."))
+        for r in pend:
+            _tarjeta_pendiente(grupo, r, AE)
+
+
+def _bajas_recientes(grupo, todas, hoy, AE):
+    """Bajas por enfermedad (v555).
+
+    ⚠️ Nacen APROBADAS (nadie pide permiso para estar enfermo) y el docstring de `ausencias` dice que el admin «la ve y la confirma
+    después»… pero esta bandeja solo enseñaba lo pendiente: una baja no le llegaba nunca. Aquí las de los últimos 14 días y las
+    próximas, con «Cancel» si no procede.
+    ⚠️ v633 · Y las que tienen días sobre el saldo sin decidir, por viejas que sean: esos días no se pagan hasta que se decida, y se
+    saldrían de la lista sin que nadie lo hubiera hecho."""
     from core.num import parse_date as _pd
     _sin_decidir = {x["id"] for x in AU.excesos_por_decidir(grupo)}
     _bajas = [r for r in todas if str(r.get("Type")) == AU.ENFERMEDAD
               and str(r.get("Status")) == AU.APROBADA
               and ((_pd(r.get("To")) or hoy) >= hoy - timedelta(days=14)
                    or str(r.get("ID")) in _sin_decidir)]
-    if _bajas:
-        st.markdown(t("#### :material/sick: Sick leave recorded"))
-        st.caption(t("Recorded straight away, without approval. Review it: if it is not "
-                     "right, cancel it (the days are freed on the board and the person is "
-                     "told)."))
+    if not _bajas:
+        return
+    with st.container(border=True, key="cpx_aus_sick"):
+        AE.titulo(t("Sick leave recorded"), t("without approval: cancel it if it is not right"))
         for r in _bajas:
             _fila_con_cancelar(r, "baja")
 
-    # ── Histórico ──────────────────────────────────────────────────
-    # ⚠️ v555 · con clave: ya lleva controles dentro (trampa 35)
-    with st.expander(t("History ({n})").replace("{n}", str(len(todas))),
-                     icon=":material/history:", key="exp_aus_hist"):
-        if not todas:
-            st.caption(t("No absences recorded."))
-        if len(todas) > 40:
-            st.caption(t("The latest 40 of {n}.").replace("{n}", str(len(todas))))
-        for r in todas[:40]:
-            _fila_con_cancelar(r, "hist")
+
+def _tocada(r):
+    """La ausencia que se toca en el calendario: qué es, «Change dates» y «Cancel»."""
+    from core import projects_ui as _PU
+    with st.container(border=True, key="cpx_aus_calsel"):
+        _PU._bajar_a("cpx_aus_calsel", "_bajar_cpx_aus_calsel")
+        _fila_con_cancelar(r, "cal")
+        if str(r.get("Status")) == AU.PENDIENTE:
+            st.caption(t("It is waiting for approval: approve or reject it above."))
 
 
 def _accion_pendiente(grupo, quien):
@@ -636,39 +614,6 @@ def _accion_pendiente(grupo, quien):
     if _acc:
         _ejecutar(_acc, quien, grupo)
         st.rerun()
-
-
-def _kpis_bandeja(pend, fuera_hoy, sem):
-    """Tarjetas ACTIVAS (v555; eran HTML que no se podía tocar): cada una abre su lista
-    debajo — lo pendiente por fecha, quién está fuera hoy y lo de los próximos 7 días."""
-    from core import theme
-    _ver = st.session_state.get("_aus_kpi", "")
-    _kp = [("pend", ":material/inbox:", t("Pending"), pend, t("waiting for your decision"),
-            theme.AMBAR if pend else theme.GRIS_TXT),
-           ("today", ":material/event_busy:", t("Away today"), fuera_hoy,
-            ", ".join(str(x.get("Name")) for x in fuera_hoy) or t("nobody"),
-            theme.AZUL if fuera_hoy else theme.GRIS_TXT),
-           ("week", ":material/date_range:", t("Next 7 days"), sem, t("approved absences"),
-            theme.AZUL if sem else theme.GRIS_TXT)]
-    # El borde, en el color vivo; la CIFRA es texto: `AMBAR` sobre blanco se lee a 2,85:1
-    # (v328) → `AMBAR_TXT`.
-    _txt = {theme.AMBAR: theme.AMBAR_TXT}
-    st.markdown("<style>" + "".join(
-        f".st-key-cpxkpi_aus_{k} button{{border-left-color:{c}!important;}}"
-        f".st-key-cpxkpi_aus_{k} button p:nth-child(2){{color:{_txt.get(c, c)}!important;}}"
-        for k, _i, _l, _r, _p, c in _kp) + "</style>", unsafe_allow_html=True)
-    for _col, (k, ico, lbl, filas, pie, _c) in zip(st.columns(len(_kp)), _kp):
-        if _col.button(f"{ico} {lbl}\n\n{len(filas)}\n\n{pie}", key=f"cpxkpi_aus_{k}",
-                       width="stretch"):
-            st.session_state["_aus_kpi"] = "" if _ver == k else k
-            st.rerun()
-    if _ver:
-        _filas = {k: f for k, _i, _l, f, _p, _c in _kp}.get(_ver, [])
-        with st.container(border=True):
-            if not _filas:
-                st.caption(t("Nobody."))
-            for r in _filas:
-                st.markdown(f"**{r.get('Name')}** — " + _linea(r))
 
 
 def _de_grupo(grupo, aid) -> dict:
@@ -715,44 +660,95 @@ def _fila_con_cancelar(r, donde):
     ⚠️ Antes el admin no podía deshacer nada aprobado: `resolver` dice «para deshacer
     una aprobada, cancélala», pero el botón solo existía en la pantalla del campo. Las
     pendientes no lo llevan: para ellas están «Approve» y «Reject».
-    `donde` va en la clave: una baja reciente sale en su sección Y en el histórico.
+    `donde` va en la clave: una baja reciente sale en su sección Y en el histórico (y tocada en el calendario).
+    v785 · «Change dates», también en una pendiente. En el histórico no: es una lista de 40.
     """
-    aid = str(r.get("ID"))
-    c1, c2 = st.columns([5, 1])
-    c1.markdown(f"`{aid}` · **{r.get('Name')}** — " + _linea(r))
-    if str(r.get("AdminNote", "")).strip():
-        c1.caption(literal_md(r.get("AdminNote")))
+    ss, aid = st.session_state, str(r.get("ID"))
+    _viva, _aprobada = str(r.get("Status")) in AU.VIGENTES, str(r.get("Status")) == AU.APROBADA
+    _cambia = donde != "hist" and _viva
+    c1, c2, c3 = st.columns([5, 1.5, 1], vertical_alignment="center") if _cambia else (*st.columns([5, 1], vertical_alignment="center"), None)
+    if donde == "hist":
+        c1.markdown(f"`{aid}` · **{literal_md(r.get('Name'))}** — " + _linea(r))
+        if str(r.get("AdminNote", "")).strip():
+            c1.caption(literal_md(r.get("AdminNote")))
+    else:
+        from core import ausencias_equipo_ui as AE
+        c1.markdown(AE.fila(r, [(" · ".join(x for x in (
+            aid, "" if _aprobada else t("waiting for approval"), str(r.get("Reason", "")).strip(), str(r.get("AdminNote", "")).strip()) if x), "")]),
+            unsafe_allow_html=True)
     _decidir_exceso(r, donde)
-    if str(r.get("Status")) != AU.APROBADA:
+    _conf, _camb = ss.get("_aus_cancelar") == (donde, aid), ss.get("_aus_cambiar") == (donde, aid)
+    if _cambia and not _conf and not _camb and c2.button(t(":material/edit_calendar: Change dates"), key=f"auschg_{donde}_{aid}",
+                                                         width="stretch"):
+        ss["_aus_cambiar"] = (donde, aid)
+        st.rerun()
+    if _camb:
+        _cambiar_fechas(r, donde)
         return
-    _conf = st.session_state.get("_aus_cancelar") == (donde, aid)
-    if not _conf and c2.button(t(":material/undo: Cancel"), key=f"auscx_{donde}_{aid}",
-                               width="stretch"):
-        st.session_state["_aus_cancelar"] = (donde, aid)
+    if not _aprobada:
+        return
+    if not _conf and (c3 or c2).button(t(":material/undo: Cancel"), key=f"auscx_{donde}_{aid}",
+                                       width="stretch"):
+        ss["_aus_cancelar"] = (donde, aid)
         st.rerun()
     if _conf:
         st.warning(t("Cancel this absence? Its days are freed on the board and {who} is "
-                     "told.").replace("{who}", str(r.get("Name"))) + _aviso_colilla(str(r.get("Group", "")), r, True))
+                     "told.").replace("{who}", literal_md(r.get("Name"))) + _aviso_colilla(str(r.get("Group", "")), r, True))
         b1, b2 = st.columns(2)
         if b1.button(t(":material/undo: Yes, cancel it"), key=f"auscxok_{donde}_{aid}",
                      type="primary", width="stretch"):
-            st.session_state.pop("_aus_cancelar", None)
-            st.session_state["_aus_accion"] = {"aid": aid, "cancelar": True}
+            ss.pop("_aus_cancelar", None)
+            ss["_aus_accion"] = {"aid": aid, "cancelar": True}
             st.rerun()
         if b2.button(t("Keep it"), key=f"auscxno_{donde}_{aid}", width="stretch"):
-            st.session_state.pop("_aus_cancelar", None)
+            ss.pop("_aus_cancelar", None)
             st.rerun()
+
+
+def _cambiar_fechas(r, donde):
+    """Las fechas nuevas de una ausencia, con las MISMAS reglas que al pedirla y sin contarse a sí misma (v785)."""
+    from core.num import parse_date as _pd
+    ss, aid = st.session_state, str(r.get("ID"))
+    grupo, usuario, tipo = str(r.get("Group", "")), str(r.get("User", "")), str(r.get("Type", ""))
+    k = f"{donde}_{aid}"
+    c1, c2 = st.columns(2)
+    d = c1.date_input(t("From"), value=_pd(r.get("From")), key=f"auschg_d_{k}", format="DD/MM/YYYY",
+                      on_change=_hasta_no_antes, args=(f"auschg_d_{k}", f"auschg_h_{k}"))
+    h = c2.date_input(t("To"), value=_pd(r.get("To")), key=f"auschg_h_{k}", format="DD/MM/YYYY")
+    fd = st.checkbox(t("Include weekends"), value=AU.incluye_findes(r), key=f"auschg_f_{k}")
+    _igual = (d, h, fd) == (_pd(r.get("From")), _pd(r.get("To")), AU.incluye_findes(r))
+    _mal = "" if _igual else AU.problema_solicitud(grupo, usuario, AU.LIBRE if tipo == AU.EMPRESA else tipo, d, h, fd, excluir=aid)
+    if _mal:
+        st.warning(":material/block: " + _mal)
+    else:
+        st.caption(t(":material/event: It takes **{a}** (it was {b}). {who} is told.", a=_dias(len(AU.dias_del_rango(d, h, fd, grupo=grupo))),
+                     b=_dias(len(AU.dias_de(r))), who=literal_md(r.get("Name"))))
+    b1, b2 = st.columns(2)
+    if b1.button(t(":material/save: Save the dates"), key=f"auschgok_{k}", type="primary", width="stretch", disabled=bool(_mal) or _igual):
+        ss.pop("_aus_cambiar", None)
+        ss["_aus_accion"] = {"aid": aid, "fechas": (d.isoformat(), h.isoformat(), bool(fd))}
+        st.rerun()
+    if b2.button(t("Back"), key=f"auschgno_{k}", width="stretch"):
+        ss.pop("_aus_cambiar", None)
+        st.rerun()
 
 
 def _ejecutar(acc, quien, grupo):
     """La acción apuntada por un botón (v555): ver la ACCIÓN DIFERIDA en `render_bandeja`.
     Deja el resultado en `flash`, que se pinta arriba en la pasada siguiente."""
+    if acc.get("empresa"):                   # v785 · lo que se apunta en «Add time off» y en «Company days»
+        from core import dias_empresa_ui
+        dias_empresa_ui.aplicar_apuntado(acc, quien, grupo)
+        return
     aid = str(acc.get("aid", ""))
     r = _de_grupo(grupo, aid)
     if not r:
         flash.error(t("Request not found."))
         return
     usuario = str(r.get("User", ""))
+    if acc.get("fechas"):
+        _mover_fechas(grupo, r, acc["fechas"], quien)
+        return
     if "exceso" in acc:
         _como = str(acc.get("exceso") or "")
         ok, msg = AU.decidir_exceso(aid, _como, quien)
@@ -777,12 +773,45 @@ def _ejecutar(acc, quien, grupo):
             _ok2, _n = AU.aplicar_al_roster(r, quitar=True)
             _extra = (f" {_n} {t('day(s) freed in the planner.')}" if _ok2 else
                       f" ⚠️ {t('Could not write to the planner')}: {_n}")
+        st.session_state["_aus_cal_gen"] = st.session_state.get("_aus_cal_gen", 0) + 1      # la barra tocada ya no está
         _avisar_persona_cancelada(usuario, r)
         flash.exito(msg + _extra + (_aviso_colilla(grupo, r, True) if _estaba else ""))
         return
     aprobar = bool(acc.get("aprobar"))
     ok, msg = decidir(grupo, aid, aprobar, quien, str(acc.get("nota") or ""))
     (flash.error if not ok else flash.exito if aprobar else flash.aviso)(msg)
+
+
+def _mover_fechas(grupo, r, fechas, quien):
+    """Cambia las fechas y lo que va detrás: el tablero (fuera las de antes, dentro las de ahora), la persona y la colilla (v785)."""
+    ok, msg, antes, ahora = AU.cambiar_fechas(str(r.get("ID")), *fechas, quien)
+    if not ok:
+        flash.error(msg)
+        return
+    st.session_state["_aus_cal_gen"] = st.session_state.get("_aus_cal_gen", 0) + 1
+    if str(ahora.get("Status")) == AU.APROBADA:
+        ok1, n1 = AU.aplicar_al_roster(antes, quitar=True)
+        ok2, n2 = AU.aplicar_al_roster(ahora)
+        if not (ok1 and ok2):
+            msg += f" ⚠️ {t('Could not write to the planner')}: {n1 if not ok1 else n2}"
+        _c = ", ".join(dict.fromkeys(x for y in (antes, ahora) for x in colillas_de(grupo, y).split(", ") if x))
+        if _c:
+            msg += " ⚠️ " + t("Payslip {n} covers some of those days: void it and generate that period again.", n=_c)
+    _avisar_fechas(str(r.get("User", "")), antes, ahora)
+    flash.exito(f"{literal_md(r.get('Name'))} · {_rango(ahora.get('From'), ahora.get('To'))}: {msg}")
+
+
+def _avisar_fechas(usuario, antes, ahora):
+    """v785 · La persona se entera de que la oficina le ha cambiado las fechas. Best-effort, en inglés y sin `t()`."""
+    try:
+        from core import notify
+        _n = AU.cfg_tipo(ahora.get("Type", "")).get("nombre", ahora.get("Type"))
+        notify.notify_user(usuario, f"Absence dates changed: {_rango(ahora.get('From'), ahora.get('To'))}",
+                           [f"The office changed the dates of your <b>{_n}</b>.",
+                            f"Before: {_rango(antes.get('From'), antes.get('To'))}.",
+                            f"Now: <b>{_rango(ahora.get('From'), ahora.get('To'))}</b> ({ahora.get('Days')} day(s))."])
+    except Exception as e:
+        logger.warning("ausencias_ui._avisar_fechas: %s", e)
 
 
 def decidir(grupo, aid, aprobar, quien, nota="") -> tuple:
@@ -808,97 +837,96 @@ def decidir(grupo, aid, aprobar, quien, nota="") -> tuple:
     return True, msg
 
 
-def _tarjeta_pendiente(grupo, r, quien):
-    aid = str(r.get("ID"))
-    usuario = str(r.get("User"))
-    cfg = AU.TIPOS.get(str(r.get("Type", "")), {})
-    with st.container(border=True, key=f"auspend_{aid}"):
-        st.markdown(f"`{aid}` · **{r.get('Name')}** — " + _linea(r))
-        if str(r.get("Reason", "")).strip():
-            st.caption(f":material/notes: {r.get('Reason')}")
-
-        # Saldo de esa persona: aprobar a ciegas es lo que esto viene a evitar.
-        # ⚠️ v555 · con lo que QUEDA tras esta solicitud: el aviso de «se pasa del saldo»
-        # miraba el saldo de ANTES, así que una de 5 días con 3 libres no avisaba.
-        # v774 · HOR-05: en el año en que caen (cada uno, si toca dos)
-        for s in AU.por_periodo(grupo, usuario, str(r.get("Type")), AU.dias_del_rango(r.get("From"), r.get("To"), AU.incluye_findes(r))):
-            if s["ilimitado"]:
-                continue
-            _tras = s["restantes"] - s["dias"]
-            _txt = (t("They have **{r}** of {a} days of {tipo} this year → **{d}** after "
-                      "this request")
-                    .replace("{r}", f"{s['restantes']:.0f}").replace("{a}", f"{s['asignados']:.0f}")
-                    .replace("{tipo}", cfg.get("nombre", "").lower()).replace("{d}", f"{_tras:.0f}"))
-            (st.error if _tras < 0 else st.caption)(
-                _txt + (t(" — **this would go over the balance**") if _tras < 0 else ".") + AU.anio_txt(s["periodo"], grupo))
-
-        # ⚠️ Las obras que quedarían sin esa persona: lo que «todo lo que implica»
-        # significa de verdad. Se enseña ANTES de decidir, no después.
-        ch = AU.choques(grupo, usuario, r.get("From"), r.get("To"))
-        if ch:
-            _obras = {}
-            for c in ch:
-                _obras.setdefault(c["etiqueta"], []).append(c["fecha"])
-            st.warning(t(":material/warning: They are already assigned on those days to") + " **"
-                       + "**, **".join(_obras) + t("**. If you approve, those days are freed on the board."))
-            # ⚠️ v666 · `ch` es una fila por (día, obra): 1 día con 2 obras decía «(2 day(s))» (ciclo 1)
-            _nd = len({c["fecha"] for c in ch})
-            _tit_c = (t("Who could cover it ({n} day(s))").replace("{n}", str(_nd)) if _nd == len(ch)
-                      else t("Who could cover it ({d} day(s) · {n} assignments)").replace("{d}", str(_nd))
-                      .replace("{n}", str(len(ch))))
-            with st.expander(_tit_c, icon=":material/group:"):
-                for c in ch:
-                    subs = AU.sustitutos(grupo, c["fecha"], c.get("proyecto_id"),
-                                         excluir=usuario)
-                    _ok = [x["nombre"] for x in subs if x["cumple"]][:4]
-                    _no = [x["nombre"] for x in subs if not x["cumple"]][:3]
-                    st.markdown(f"**{_fdma(c['fecha'])}** · {c['etiqueta']}")
-                    if _ok:
-                        st.caption(t(":material/check: free and holding the certificates") + ": "
-                                   + ", ".join(_ok))
-                    elif _no:
-                        st.caption(t(":material/warning: free but WITHOUT the certificates the "
-                                     "site requires") + ": " + ", ".join(_no))
-                    else:
-                        st.caption(t(":material/block: nobody free that day."))
-        else:
-            st.caption(t(":material/check: They have no sites assigned on those days."))
-
-        # Cobertura: no vaciar el equipo la misma semana
-        _otros = set()
-        for d in AU.dias_del_rango(r.get("From"), r.get("To"), True):
-            for x in AU.ausentes_en(grupo, d):
-                if str(x.get("ID")) != aid:
-                    _otros.add(str(x.get("Name")))
-        if _otros:
-            st.info(f":material/groups: {len(_otros)} {t('other person(s) are already away those days')}: "
-                    + ", ".join(sorted(_otros)))
-
-        nota = st.text_input(t("Note (optional)"), key=f"ausnota_{aid}",
-                             placeholder=t("This will be shown to the person"))
-        c1, c2 = st.columns(2)
-        # v555 · los dos botones solo APUNTAN la acción (ver `render_bandeja`)
-        if c1.button(t(":material/check_circle: Approve"), key=f"ausok_{aid}",
-                     type="primary", width="stretch"):
-            st.session_state.pop("_aus_rechazar", None)
-            st.session_state["_aus_accion"] = {"aid": aid, "aprobar": True, "nota": nota}
+def _tarjeta_pendiente(grupo, r, AE):
+    """Una solicitud en una línea: quién, qué, cuándo, cómo queda su saldo y quién más falta. Lo que se deshace en el tablero, a la
+    vista; la nota y quién podría cubrirla, en el desplegable de la derecha."""
+    ss, aid, usuario = st.session_state, str(r.get("ID")), str(r.get("User"))
+    dias = AU.dias_de(r)
+    pie = [(" · ".join(x for x in (aid, str(r.get("Reason", "")).strip()) if x), "")]
+    # Saldo de esa persona: aprobar a ciegas es lo que esto viene a evitar.
+    # ⚠️ v555 · con lo que QUEDA tras esta solicitud: el aviso de «se pasa del saldo»
+    # miraba el saldo de ANTES, así que una de 5 días con 3 libres no avisaba.
+    # v774 · HOR-05: en el año en que caen (cada uno, si toca dos)
+    _s = []
+    for s in AU.por_periodo(grupo, usuario, str(r.get("Type")), dias):
+        if s["ilimitado"]:
+            continue
+        _tras = s["restantes"] - s["dias"]
+        _s.append((t("{a} left → {b} after this", a=_dias(max(s["restantes"], 0)), b=f"{_tras:.0f}") + AU.anio_txt(s["periodo"], grupo)
+                   + (" · " + t("this would go over the balance") if _tras < 0 else ""), "x" if _tras < 0 else ""))
+    # Cobertura: no vaciar el equipo la misma semana
+    _otros = sorted({str(x.get("Name")) for d in AU.dias_del_rango(r.get("From"), r.get("To"), True)
+                     for x in AU.ausentes_en(grupo, d) if str(x.get("ID")) != aid and not str(x.get("CompanyDay", "") or "").strip()})
+    _o = (t("also away: {l}", l=", ".join(_otros[:4]) + (" +" + str(len(_otros) - 4) if len(_otros) > 4 else "")) if _otros
+          else t("nobody else away"))
+    if _s and not _s[-1][1]:
+        _s[-1] = (_s[-1][0] + " · " + _o, "")
+    else:
+        _s.append((_o, ""))
+    pie += _s
+    # ⚠️ Las obras que quedarían sin esa persona: lo que «todo lo que implica»
+    # significa de verdad. Se enseña ANTES de decidir, no después.
+    ch = AU.choques(grupo, usuario, r.get("From"), r.get("To"))
+    if ch:
+        pie.append((t("On the board those days: {l}. They are freed if you approve.",
+                      l=", ".join(dict.fromkeys(str(c["etiqueta"]) for c in ch))), "w"))
+    _rech, _abierta = ss.get("_aus_rechazar") == aid, ss.get("_aus_detalle") == aid
+    with st.container(key=f"auspend_{aid}"):
+        c1, c2, c3, c4 = st.columns([5, 1.25, 1.1, .5], vertical_alignment="center")
+        c1.markdown(AE.fila(r, pie), unsafe_allow_html=True)
+        # la nota solo existe con el detalle abierto o al rechazar: «Approve» manda la que se esté viendo
+        nota = str(ss.get(f"ausnota_{aid}") or "") if _abierta or _rech else ""
+        # v555 · los botones solo APUNTAN la acción (ver `_accion_pendiente`)
+        if c2.button(t("Approve"), key=f"ausok_{aid}", type="primary", width="stretch"):
+            ss.pop("_aus_rechazar", None)
+            ss["_aus_accion"] = {"aid": aid, "aprobar": True, "nota": nota}
             st.rerun()
         # ⚠️ v744 · B7 (S05–S08 de Codex): «Reject» era un toque y la persona recibía el aviso al momento. Con el mismo
         # paso que «Cancel» (v555, v627): a quién, qué días y lo que va a leer.
-        if st.session_state.get("_aus_rechazar") != aid:
-            if c2.button(t(":material/cancel: Reject"), key=f"ausno_{aid}", width="stretch"):
-                st.session_state["_aus_rechazar"] = aid
-                st.rerun()
+        if c3.button(t("Reject"), key=f"ausno_{aid}", width="stretch", disabled=_rech):
+            ss["_aus_rechazar"] = aid
+            st.rerun()
+        if c4.button(AE.flecha(_abierta), key=f"ausdet_{aid}", type="tertiary",
+                     help=t("Add a note, and see who could cover it")):
+            ss["_aus_detalle"] = "" if _abierta else aid
+            st.rerun()
+        if not _abierta and not _rech:
             return
-        st.warning(pregunta_rechazo(r, nota))
-        b1, b2 = st.columns(2)
-        if b1.button(t(":material/cancel: Yes, reject"), key=f"ausnook_{aid}", type="primary", width="stretch"):
-            st.session_state.pop("_aus_rechazar", None)
-            st.session_state["_aus_accion"] = {"aid": aid, "aprobar": False, "nota": nota}
-            st.rerun()
-        if b2.button(t("Back"), key=f"ausnono_{aid}", width="stretch"):
-            st.session_state.pop("_aus_rechazar", None)
-            st.rerun()
+        with st.container(border=True):
+            if _abierta:
+                st.caption(t("Requested on {f}.", f=dmy(r.get("Created", ""))))
+                _quien_cubre(grupo, usuario, ch)
+            nota = st.text_input(t("Note (optional)"), key=f"ausnota_{aid}", placeholder=t("This will be shown to the person"))
+            if not _rech:
+                return
+            st.warning(pregunta_rechazo(r, nota))
+            b1, b2 = st.columns(2)
+            if b1.button(t(":material/cancel: Yes, reject"), key=f"ausnook_{aid}", type="primary", width="stretch"):
+                ss.pop("_aus_rechazar", None)
+                ss["_aus_accion"] = {"aid": aid, "aprobar": False, "nota": nota}
+                st.rerun()
+            if b2.button(t("Back"), key=f"ausnono_{aid}", width="stretch"):
+                ss.pop("_aus_rechazar", None)
+                st.rerun()
+
+
+def _quien_cubre(grupo, usuario, ch):
+    if not ch:
+        st.caption(t(":material/check: They have no sites assigned on those days."))
+        return
+    # ⚠️ v666 · `ch` es una fila por (día, obra): 1 día con 2 obras decía «(2 day(s))» (ciclo 1)
+    _nd = len({c["fecha"] for c in ch})
+    st.markdown("**" + (t("Who could cover it ({n} day(s))").replace("{n}", str(_nd)) if _nd == len(ch)
+                        else t("Who could cover it ({d} day(s) · {n} assignments)").replace("{d}", str(_nd))
+                        .replace("{n}", str(len(ch)))) + "**")
+    for c in ch:
+        subs = AU.sustitutos(grupo, c["fecha"], c.get("proyecto_id"), excluir=usuario)
+        _ok = [literal_md(x["nombre"]) for x in subs if x["cumple"]][:4]
+        _no = [literal_md(x["nombre"]) for x in subs if not x["cumple"]][:3]
+        st.caption(f"**{_fdma(c['fecha'])}** · {literal_md(c['etiqueta'])} — "
+                   + (t(":material/check: free and holding the certificates") + ": " + ", ".join(_ok) if _ok
+                      else t(":material/warning: free but WITHOUT the certificates the site requires") + ": " + ", ".join(_no) if _no
+                      else t(":material/block: nobody free that day.")))
 
 
 def pregunta_rechazo(r, nota) -> str:
@@ -928,7 +956,7 @@ def _avisar_persona(usuario, r, aprobada, nota):
     ⚠️ v555 · decía «has been aprobada» / «Absence rechazada» en un correo en inglés."""
     try:
         from core import notify
-        cfg = AU.TIPOS.get(str(r.get("Type", "")), {})
+        cfg = AU.cfg_tipo(r.get("Type", ""))
         _s = "approved" if aprobada else "rejected"
         _l = [f"Your request for <b>{cfg.get('nombre')}</b> "
               f"({_rango(r.get('From'), r.get('To'))}) has been <b>{_s}</b>."]
@@ -944,7 +972,7 @@ def _avisar_persona_cancelada(usuario, r):
     Best-effort: la cancelación ya está guardada y el tablero limpio."""
     try:
         from core import notify
-        cfg = AU.TIPOS.get(str(r.get("Type", "")), {})
+        cfg = AU.cfg_tipo(r.get("Type", ""))
         _rg = _rango(r.get("From"), r.get("To"))
         notify.notify_user(usuario, f"Absence cancelled: {_rg}",
                            [f"Your <b>{cfg.get('nombre', r.get('Type'))}</b> ({_rg}) has been "

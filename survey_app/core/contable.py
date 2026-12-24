@@ -73,6 +73,10 @@ _CONCEPTOS_DEFECTO = {
     ORDINARIAS:   "Ordinary Hours",
     "vacaciones": "Annual Leave",
     "enfermedad": "Personal/Carer's Leave",
+    # v785 · lo que pone la empresa. Xero Payroll no trae estos tipos de fábrica: si no existen allí, esas horas van en el parte
+    # como ordinarias, que pagan lo mismo (`xero_nomina.enviar`), y se dice.
+    "company":    "Company Day Off",
+    "holiday":    "Public Holiday",
 }
 _MAX_DIAS = 62          # tope de columnas: un año daría 365 y no lo lee nadie
 
@@ -89,7 +93,8 @@ def conceptos() -> tuple:
     """
     try:
         from core import ausencias as _AU
-        pag = tuple(k for k, v in _AU.TIPOS.items() if v.get("pagado"))
+        # v785 · y los que pone la empresa: sin ellos el festivo salía de la nómina y no del parte
+        pag = tuple(k for k, v in {**_AU.TIPOS, **_AU.TIPOS_EMPRESA}.items() if v.get("pagado"))
     except Exception as e:
         logger.warning("contable: no se pudieron leer los tipos de ausencia: %s", e)
         pag = ()

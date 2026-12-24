@@ -102,7 +102,7 @@ ROTURAS = [
     ("se ponen los días ya pasados", RO,
      [("ini0, ini = ini, max(ini, _hoy)", "ini0, ini = ini, ini")]),
     ("el sábado entra aunque el trabajo no empiece ni acabe en él", RO,
-     [("if f.weekday() < 5 or f in (ini0, fin):", "if True:")]),
+     [("if dias_empresa.es_laborable(grupo, f) or f in (ini0, fin):", "if True:")]),      # v785 · re-anclada
     # v768 · D3: re-anclada: lo que rompe va ahora bajo el cerrojo de su hoja o la reserva de su alta (`hojas.cerrojo`/`hojas.en_curso`), +4 de sangría; la misma rotura
     ("lo mismo otra vez: se pone dos veces", RO,
      [('                if str(jid) in cell["asigs"]:\n                    ya += 1\n                    continue\n', '')]),

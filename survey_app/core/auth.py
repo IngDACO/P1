@@ -51,7 +51,10 @@ LOGIN_HEADERS = ["User", "Password", "Role", "Name", "Active", "Group",
                  "Trade",
                  # v774 · GAS-05 (D3 de la auditoría): los tramos de la tarifa con su fecha (`core/tarifas.py`). Vacía, solo hay
                  # una (`HourlyRate`) y vale para todas las horas. Al final → migra sola.
-                 "RateHistory"]
+                 "RateHistory",
+                 # v785 · D3 y D4 de Absences (`core/condiciones.py`): casual con su fecha (no cobra el festivo que no trabaja), sus
+                 # días de vacaciones y de baja al año si no son los de la empresa, y su último día (lo pone `set_active`).
+                 "CasualHistory", "AnnualLeaveDays", "SickLeaveDays", "LeftOn"]
 GROUPS_SHEET   = "Groups"
 GROUPS_HEADERS = ["Group", "Description", "Active", "TimeZone", "DefaultMargin", "DefaultTax",
                   "DefaultSuper", "DefaultWithholding",
@@ -1186,6 +1189,43 @@ def set_fecha_ingreso(usuario: str, fecha) -> tuple:
     return True, t("Start date updated.")
 
 
+def set_condiciones(usuario: str, casual, desde, vacaciones, enfermedad) -> tuple:
+    """Las condiciones de una persona (v785 · D3 y D4): si es casual y DESDE CUÁNDO, y sus días de vacaciones y de baja al año
+    (`None` = los de la empresa). Decide lo que se le paga en un festivo y el saldo que ve: deja rastro. (ok, mensaje)."""
+    from core import condiciones as _CD
+    for _n, _v in (("vacaciones", vacaciones), ("enfermedad", enfermedad)):
+        if _v is not None and not 0 <= float(_v) <= 366:
+            return False, t("The days per year go from 0 to 366.")
+    lws, err = _get_login_ws()
+    if err:
+        return False, err
+    from core import hojas
+    with hojas.cerrojo(lws):
+        row, rec = _find_row(lws, usuario)
+        if row is None:
+            return False, t("User not found.")
+        _antes = dict(rec or {})
+        _nuevo = {"CasualHistory": str(_antes.get("CasualHistory", "") or ""),
+                  "AnnualLeaveDays": "" if vacaciones is None else f"{float(vacaciones):g}",
+                  "SickLeaveDays": "" if enfermedad is None else f"{float(enfermedad):g}"}
+        if _CD.es_casual(_antes, desde) != bool(casual):
+            _nuevo["CasualHistory"] = _CD.poner_casual(_antes.get("CasualHistory"), casual, desde)
+        _cambia = {c: v for c, v in _nuevo.items() if v != str(_antes.get(c, "") or "")}
+        if not _cambia:
+            return True, t("Nothing changed.")
+        try:
+            lws.batch_update([_celda_login(row, c, v) for c, v in _cambia.items()], value_input_option="RAW")
+        except Exception as e:
+            return False, f"Error: {e}"
+    _invalidate_login()
+    try:
+        from core import auditoria
+        auditoria.registrar("usuario", usuario, auditoria.diff(_antes, _cambia), grupo=str(_antes.get("Group", "")))
+    except Exception as e:
+        logger.warning("auth.set_condiciones: auditoría: %s", e)
+    return True, t("Work conditions saved.")
+
+
 def set_rate(usuario: str, tarifa, desde=None) -> tuple:
     """Tarifa por hora del usuario (para costear la mano de obra). `desde` (v774 · GAS-05, D3) = el día desde el que vale: las
     horas de antes conservan la suya; sin él, vale para todas (alguien que aún no tenía ninguna)."""
@@ -1448,8 +1488,14 @@ def set_active(usuario: str, activar: bool) -> tuple:
             return False, t("User not found.")
         if not activar and _ultimo_propietario(lws, rec):
             return False, _es_el_ultimo()
+        # v785 · su último día: el festivo de su última quincena se le debe aunque ya no pueda entrar (`condiciones.en_plantilla`).
+        # Al volver se vacía. Desactivar a quien ya estaba fuera no lo mueve.
+        from core import clock
+        _dia = "" if activar else (str((rec or {}).get("LeftOn", "") or "") if not activo(rec) else
+                                   clock.today(str((rec or {}).get("Group", "")) or None).isoformat())
         try:
-            lws.batch_update(_celdas_de_acceso(row, usuario, 5, "SI" if activar else "NO", expulsa=not activar), value_input_option="RAW")
+            lws.batch_update(_celdas_de_acceso(row, usuario, 5, "SI" if activar else "NO", expulsa=not activar)
+                             + [_celda_login(row, "LeftOn", _dia)], value_input_option="RAW")
         except Exception as e:
             return False, f"Error: {e}"
     _invalidate_login()

@@ -23,8 +23,8 @@ ROTURAS = [
     ("⚠️ D1 · el sábado y el domingo vuelven a contar", CA,
      [("    return d.weekday() < 5\n", "    return True\n")]),
     ("⚠️ D1 · la pausa deja de parar el plan", CA,
-     [("        return laborable(d) and not any(a <= d < b for a, b in self.pausas)\n",
-       "        return laborable(d)\n")]),
+     [("        return laborable(d) and d not in self.libres and not any(a <= d < b for a, b in self.pausas)\n",      # v785 · re-anclada
+       "        return laborable(d) and d not in self.libres\n")]),
     ("D1 · una pausa abierta no se cierra para el cálculo (todo lo que queda, en pausa)", CA,
      [("        self.pausas = [(a, b if b is not None else _h + timedelta(days=1)) for a, b in (pausas or ()) if a]\n",
        "        self.pausas = [(a, b if b is not None else _h + timedelta(days=400)) for a, b in (pausas or ()) if a]\n")]),
@@ -53,8 +53,8 @@ ROTURAS = [
      [("            return cal.dia(date(int(y), int(m), int(dd)))\n",
        "            return (date(int(y), int(m), int(dd)) - start).days\n")]),
     ("D1 · la obra no lee sus pausas", PR,
-     [('    cal = Calendario(start, pausas_de(_hist, prj.get("Status", ""), _hoy), _hoy)\n',
-       "    cal = Calendario(start, (), _hoy)\n")]),
+     [('    cal = dias_empresa.calendario(str(prj.get("Group", "")), start, pausas_de(_hist, prj.get("Status", ""), _hoy), _hoy)\n',   # v785 · re-anclada
+       '    cal = dias_empresa.calendario(str(prj.get("Group", "")), start, (), _hoy)\n')]),
     ("D1 · la agrupación con días naturales", PR,
      [('            off = s["cal"].dia(d) if s.get("cal") else (d - s["inicio"]).days\n',
        '            off = (d - s["inicio"]).days\n')]),

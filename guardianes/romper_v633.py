@@ -21,19 +21,20 @@ P = "core/projects_ui.py"
 ROTURAS = [
     # ── El dinero ──
     ("⚠️⚠️ la nómina vuelve a pagar lo que pasa del saldo", M,
-     [("              if d0 <= d <= d1 and d not in _no]\n        if not _d:\n", "              if d0 <= d <= d1]\n        if not _d:\n")]),
+     [("        _d = [d for d in dias_de(r) if d0 <= d <= d1 and d not in _no]\n", "        _d = [d for d in dias_de(r) if d0 <= d <= d1]\n")]),      # v785 · re-anclada
     ("⚠️ sin decidir se paga", M,
      [('    return {a: set(d) for a, d in m.items() if a not in pagados}\n', '    return {}\n')]),
     ("«Pay them» no paga", M,
      [('               if str(r.get("OverBalancePay", "")).strip() == EXCESO_PAGA}\n', '               if False}\n')]),
     ("⚠️ el exceso son los primeros días, no los últimos", M,
-     [("    gastados, p, out = {}, None, {}\n    for r in filas:\n        for d in dias_del_rango(r.get(\"From\"), r.get(\"To\"), incluye_findes(r)):\n",
-       "    gastados, p, out = {}, None, {}\n    for r in filas:\n        for d in reversed(dias_del_rango(r.get(\"From\"), r.get(\"To\"), incluye_findes(r))):\n")]),
+     [("    gastados, p, out = {}, None, {}\n    for r in filas:\n        for d in dias_de(r):\n",      # v785 · re-anclada
+       "    gastados, p, out = {}, None, {}\n    for r in filas:\n        for d in reversed(dias_de(r)):\n")]),
     ("⚠️ el saldo no se reinicia por periodo", M,
      [('            if gastados.get(p["desde"], 0) < tope:\n                gastados[p["desde"]] = gastados.get(p["desde"], 0) + 1\n',
        '            if gastados.get(0, 0) < tope:\n                gastados[0] = gastados.get(0, 0) + 1\n')]),
     ("⚠️ también se recortan las vacaciones", M,
-     [('    if tope <= 0 or cfg.get("aprobacion", True):\n        return {}\n', '    if tope <= 0:\n        return {}\n')]),
+     [('    if float(cfg.get("dias_anio", 0) or 0) <= 0 or cfg.get("aprobacion", True):\n        return {}\n',      # v785 · re-anclada
+       '    if float(cfg.get("dias_anio", 0) or 0) <= 0:\n        return {}\n')]),
     ("cuenta lo que no está aprobado", M,
      [("""                    and str(r.get("Type", "")) == str(tipo)
                     and str(r.get("Status", "")) == APROBADA),
@@ -57,7 +58,7 @@ ROTURAS = [
     ("una decisión desconocida se escribe", M,
      [('    if como not in (EXCESO_PAGA, EXCESO_NO, ""):\n        return False, t("Unknown decision.")\n', '')]),
     ("⚠️ la fila del alta no casa con la cabecera", M,
-     [('            ("SI" if incluir_findes else "NO"), ""]\n', '            ("SI" if incluir_findes else "NO")]\n')]),
+     [('                ("SI" if incluir_findes else "NO"), "", ""]\n', '                ("SI" if incluir_findes else "NO"), ""]\n')]),      # v785 · re-anclada: una columna más
     # ── La pantalla de la oficina ──
     ("⚠️ la baja vieja sin decidir se sale de la bandeja", U,
      [('              and ((_pd(r.get("To")) or hoy) >= hoy - timedelta(days=14)\n                   or str(r.get("ID")) in _sin_decidir)]\n',

@@ -297,18 +297,23 @@ class WSA(WS):
     pass
 
 
+# ⚠️ v785 · La oficina registra con `alta_varias` (una persona o muchas, y repetidas) desde la ventana «Add time off»: el formulario de
+# siempre (`_registrar_oficina_form`), `registrar_oficina` y el `por_oficina` de `solicitar` ya no existen. Lo que pedía H2, igual.
+from core import dias_empresa as DE, dias_empresa_ui as DUI, cierres as CI, roster as RO      # noqa: E402
+DE.list_group = lambda *a, **k: []
 wsa = WSA([])
 _d = [_sustituir(AU, _ws=lambda: wsa, solapadas=lambda *a, **k: [], exceso=lambda *a, **k: 0,
                  _invalidate=lambda: None, _next_id=lambda recs: "AUS-0042")]
+_FO = {"usuario": "ana", "nombre": "Ana", "tipo": AU.VACACIONES, "desde": date(2026, 11, 23), "hasta": date(2026, 11, 24), "motivo": "Phone call"}
 try:
-    _o = AU.solicitar("G", "ana", "Ana", AU.VACACIONES, "2026-11-23", "2026-11-24", "Phone call", por_oficina="bobo")
+    _o = AU.alta_varias("G", [_FO], "bobo")
     _fo = dict(zip(AU.HEADERS, wsa.escrito[-1][0][0])) if wsa.escrito else {}
     _c = AU.solicitar("G", "ana", "Ana", AU.VACACIONES, "2026-11-23", "2026-11-24")
     _fc = dict(zip(AU.HEADERS, wsa.escrito[-1][0][0])) if wsa.escrito else {}
 finally:
     for x in _d:
         x()
-chk("la de la oficina nace APROBADA, resuelta y creada por quien la registró", _o == (True, "AUS-0042")
+chk("la de la oficina nace APROBADA, resuelta y creada por quien la registró", _o[0] and len(_o[1]["creadas"]) == 1
     and (_fo.get("Status"), _fo.get("ResolvedBy"), _fo.get("CreatedBy"), _fo.get("User")) == (AU.APROBADA, "bobo", "bobo", "ana")
     and bool(_fo.get("ResolvedDate")), _fo)
 chk("…la del campo, como siempre: pendiente y creada por la persona",
@@ -323,31 +328,32 @@ finally:
 chk("`msg_solape`: la ausencia que pisa, con su ID, tipo y fechas", "There is already an absence overlapping those dates: "
     "AUS-0007 (Annual leave, 20/11/2026 → 20/11/2026, approved)" in _ms, _ms)
 chk("…y el motor dice LO MISMO (una regla)", _ps == _ms, (_ps, _ms))
-_SC, _AR, _NT = [], [], []
-_LG = []
-_d = [_sustituir(AU, solicitar=lambda *a, **k: (_SC.append((a, k)), (True, "AUS-0042"))[1],
-                 # ⚠️ la recién creada se lee en SU grupo (`_de_grupo` → `list_group`), nunca por un ID global (v351)
-                 list_group=lambda g, *a, **k: (_LG.append(g), [{"ID": "AUS-0042", "Type": AU.VACACIONES, "From": "2026-11-23",
-                                                                 "To": "2026-11-24", "User": "ana"}])[1],
-                 aplicar_al_roster=lambda r, quitar=False: (_AR.append(r.get("ID")), (True, 2))[1]),
-      _sustituir(AUI, _avisar_registrada=lambda u, r, m="": _NT.append((u, r.get("ID"), m)))]
+_AR, _NT = [], []
+_d = [_sustituir(AU, problemas_varias=lambda g, fs: [],
+                 alta_varias=lambda g, fs, q: (True, {"creadas": [{"ID": "AUS-0042", "Group": g, "User": "ana", "Name": "Ana", "Type": AU.VACACIONES,
+                                                                    "From": "2026-11-23", "To": "2026-11-24", "Days": "2", "Reason": "Phone",
+                                                                    "ResolvedBy": q}], "saltadas": []})),
+      _sustituir(AUI, colillas_de=lambda g, r: ""),
+      _sustituir(RO, poner_ausencias=lambda g, rs, *a, **k: (_AR.append((g, [r["ID"] for r in rs])), (True, 2))[1]),
+      _sustituir(CI, avisar_dias=lambda g, tit, rs, quitado=False: _NT.append((g, tit, [(r["User"], r["ID"], r["Reason"]) for r in rs])))]
 try:
-    _ro = AUI.registrar_oficina("G", "ana", "Ana", AU.VACACIONES, date(2026, 11, 23), date(2026, 11, 24), "Phone", False, "bobo")
+    _ro = AUI.registrar_varias("G", [_FO], "bobo")
 finally:
     for x in _d:
         x()
-chk("registrar_oficina: con la regla del motor y `por_oficina`", _SC and _SC[0][1].get("por_oficina") == "bobo", _SC)
-chk("…al tablero y a la persona, con la ausencia leída en SU grupo", _AR == ["AUS-0042"]
-    and _NT == [("ana", "AUS-0042", "Phone")] and _LG and set(_LG) == {"G"}, (_AR, _NT, _LG))
+chk("…al tablero y a la persona, con la recién creada y en SU grupo", _AR == [("G", ["AUS-0042"])]
+    and _NT == [("G", "Annual leave", [("ana", "AUS-0042", "Phone")])], (_AR, _NT))
 chk("…y el aviso lo dice", _ro == (True, "Annual leave recorded and approved for Ana (AUS-0042). 2 day(s) marked in the planner."), _ro)
 
 BANDA = r'''
 import datetime as dt
 import streamlit as st
-from core import ausencias as AU, ausencias_ui as AUI, auth, clock
+from core import ausencias as AU, ausencias_ui as AUI, auth, clock, cierres, dias_empresa as DE
 clock.today = lambda *a, **k: dt.date(2026, 11, 16)
 st.session_state.setdefault("auth", {"usuario": "bobo", "rol": "administrator", "grupo": "G", "nombre": "Bobo"})
 AU.is_configured = lambda: True
+DE.list_group = lambda *a, **k: []
+cierres.en_tablero = lambda *a, **k: 0
 for _n in ("list_group", "pendientes", "ausentes_en", "excesos_por_decidir"):
     setattr(AU, _n, lambda *a, **k: [])
 USERS = [{"User": "ana", "Name": "Ana", "Role": "field", "Active": "SI", "Group": "G"},
@@ -359,7 +365,7 @@ AU.solapadas = lambda *a, **k: list(SOL)
 AU.saldo = lambda g, u, tp, ref=None: {"asignados": 20.0, "usados": 2.0, "restantes": 18.0, "pendientes": 0.0,
                                        "disponibles": 18.0, "ilimitado": tp == "libre", "periodo": {"desde": __import__("datetime").date(2026, 1, 1), "hasta": __import__("datetime").date(2026, 12, 31), "origen": "natural", "ingreso": None}}
 st.session_state.setdefault("_RO", [])
-AUI.registrar_oficina = lambda *a: (st.session_state["_RO"].append(a), (True, "Recorded."))[1]
+AUI.registrar_varias = lambda *a: (st.session_state["_RO"].append(a), (True, "Recorded."))[1]
 AUI.render_bandeja("G")
 '''
 
@@ -372,20 +378,28 @@ def _banda(**ss):
     return at
 
 
+def _sel(at):
+    return next(s for s in at.selectbox if str(s.key).startswith("aus_alta_u_"))
+
+
+def _okb(at):
+    return next(b for b in at.button if str(b.key).startswith("aus_alta_ok_"))
+
+
 at = _banda(_aus_of_pers_pending="ana")
 chk("la bandeja se pinta sin excepción", not at.exception, [e.value for e in at.exception][:1])
-chk("viniendo de la ficha, la persona ya está elegida (y solo las activas)", at.selectbox(key="aus_of_u_0").value == "Ana"
-    and "Old" not in list(at.selectbox(key="aus_of_u_0").options), list(at.selectbox(key="aus_of_u_0").options))
-_cap = " ¦ ".join(c.value for c in at.caption)
-chk("la vista previa: «This takes 1 day · 17 left after this»", "This takes **1 day** · 17 left after this" in _cap, _cap[:500])
-at.button(key="aus_of_ok_0").click().run()
+chk("viniendo de la ficha, la persona ya está elegida (y solo las activas)", _sel(at).value == "Ana"
+    and "Old" not in list(_sel(at).options), list(_sel(at).options))
+_cap = " ¦ ".join(m.value for m in at.markdown if "left" in m.value or "day" in m.value)
+chk("la vista previa («Before you confirm»): 1 día, y el saldo de 18 a 17", "**Ana** · 1 day:" in _cap and "Ana 18 → 17" in _cap, _cap[-900:])
+_okb(at).click().run()
 _ro = list(at.session_state["_RO"])
-chk("«Register it (approved)» registra a ana con quien lo hace", len(_ro) == 1 and _ro[0][1] == "ana" and _ro[0][2] == "Ana"
+chk("«Add 1 day off» registra a ana con quien lo hace", len(_ro) == 1 and [(f["usuario"], f["nombre"]) for f in _ro[0][1]] == [("ana", "Ana")]
     and _ro[0][-1] == "bobo", _ro)
 at = _banda(_aus_of_pers_pending="ana", _SOL=True)
-_w = " ¦ ".join(w.value for w in at.warning)
+_w = " ¦ ".join(m.value for m in at.markdown)
 chk("con un solape, lo dice con la regla del motor y no deja registrar", "There is already an absence overlapping" in _w
-    and at.button(key="aus_of_ok_0").disabled, _w)
+    and _okb(at).disabled, _w[-700:])
 
 print("7. H2 · el saldo en la ficha de la persona")
 FICHA = r'''

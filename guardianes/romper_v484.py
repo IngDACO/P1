@@ -39,12 +39,13 @@ ROTURAS = [
 
     # ── los conceptos dejan de derivarse ──
     ("contable.py", "los conceptos se escriben A MANO (se pierde un tipo)",
-     _NL.join(['        pag = tuple(k for k, v in _AU.TIPOS.items() if v.get("pagado"))']),
+     # v785 · re-anclada: con los tipos que pone la empresa (la misma rotura)
+     '        pag = tuple(k for k, v in {**_AU.TIPOS, **_AU.TIPOS_EMPRESA}.items() if v.get("pagado"))',
      '        pag = ("vacaciones",)'),
 
     ("contable.py", "los conceptos incluyen el tipo NO pagado",
-     'pag = tuple(k for k, v in _AU.TIPOS.items() if v.get("pagado"))',
-     'pag = tuple(_AU.TIPOS)'),
+     'pag = tuple(k for k, v in {**_AU.TIPOS, **_AU.TIPOS_EMPRESA}.items() if v.get("pagado"))',
+     'pag = tuple({**_AU.TIPOS, **_AU.TIPOS_EMPRESA})'),
 
     ("contable.py", "el mapa SUSTITUYE los conceptos en vez de fusionar",
      '                cfg["conceptos"].update({kk: str(vv) for kk, vv in (v or {}).items()})',

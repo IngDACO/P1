@@ -131,7 +131,7 @@ _dg = ast.unparse(_func("core/projects_ui.py", "_diagnostico"))
 chk("el hito sale del calendario", "sched['cal'].fecha(a['inicio']) if sched.get('cal')" in _dg)
 _src = _fuente("core/projects_ui.py")
 chk("los textos dicen que son días de TRABAJO («working day N of M», «working days, Monday to Friday»)",
-    'f"working day {_hoy_real} of {_tot}"' in _src and "working days, Monday to Friday" in _src
+    'f"working day {_hoy_real} of {_tot}"' in _src and "working days: Monday to Friday, without public holidays or company closures" in _src      # v785 · D1 de Absences
     and "(in {_fl:.0f} working days)." in _src)
 
 # ═════════════════════════════════════════════════════════════════

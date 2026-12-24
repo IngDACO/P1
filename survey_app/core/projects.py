@@ -1981,7 +1981,8 @@ def project_schedule(pid: str):
     # ⚠️ v698 · D1 del ciclo 6 (decisión del usuario): el plan cuenta de LUNES A VIERNES y se para mientras la obra
     # está en pausa (las pausas, del rastro de cambios). Sábado y domingo suman avance, no tiempo. `today_day` y
     # las ventanas reales son días de ESE calendario, no naturales.
-    from core.calendario import Calendario, pausas_de
+    from core import dias_empresa
+    from core.calendario import pausas_de
     _hoy = clock.today()
     try:
         from core import auditoria
@@ -1994,7 +1995,8 @@ def project_schedule(pid: str):
     except Exception as e:
         logger.warning("project_schedule %s: sin rastro para las pausas: %s", pid, e)
         _hist = []
-    cal = Calendario(start, pausas_de(_hist, prj.get("Status", ""), _hoy), _hoy)
+    # v785 · D1 de Absences: los festivos y los cierres de SU empresa tampoco cuentan
+    cal = dias_empresa.calendario(str(prj.get("Group", "")), start, pausas_de(_hist, prj.get("Status", ""), _hoy), _hoy)
     sched     = build_schedule(1, start, {}, custom_rows=custom, cal=cal)
     avances   = [_num(a.get("Progress")) for a in acts]
     today_day = cal.dia(_hoy)

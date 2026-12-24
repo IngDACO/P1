@@ -21,6 +21,7 @@ import streamlit as st
 
 from core import timeclock
 from core import clock
+from core import dias_empresa        # v785 · festivos y cierres: nadie se planifica solo esos días
 
 from core.i18n import t
 logger = logging.getLogger(__name__)
@@ -577,6 +578,8 @@ def sin_planificar(grupo, lunes) -> dict:
         return {"obras": [], "jefes": []}
     lunes = lunes_de(lunes)                       # cualquier día → el lunes de su semana (la clave del tablero)
     dom = lunes + timedelta(days=6)
+    if not any(dias_empresa.es_laborable(grupo, lunes + timedelta(days=i)) for i in range(5)):
+        return {"obras": [], "jefes": []}         # v785 · la semana entera cerrada: a ninguna obra le falta gente
     datos = get_semana(grupo, lunes) or {}
     tidx = trabajos_idx(grupo)
     hay = set()                                   # (usuario, pid) con algún día esta semana
@@ -733,6 +736,17 @@ def _es_trabajo(asig, tidx) -> bool:
     return str(proyecto_de(asig, tidx) or asig).startswith("JOB-")
 
 
+def _sin_cierres(grupo, lunes, usuario, dias) -> dict:
+    """Lo que se copia a esa semana, sin los días que la empresa no trabaja en ELLA (v785): copiar la del 14/12 sobre la del 21/12
+    ponía a todos en obra el día de Navidad. A quien trabaja ese cierre, se le copia."""
+    out = {}
+    for dk, cel in (dias or {}).items():
+        f = _a_date(lunes) + timedelta(days=DIAS_TODOS.index(dk)) if dk in DIAS_TODOS else None
+        if not f or not dias_empresa.libra(grupo, usuario, f):
+            out[dk] = cel
+    return out
+
+
 def mezcla_copia(origen, destino, cerradas, tidx) -> dict:
     """La semana de una persona tras copiarle encima la anterior: lo que se copia (`_sin_cerradas`), menos los días en que ya está
     de ausencia u OFF, y con los TRABAJOS que ya tenía puestos (van en sus días). La misma cuenta para escribir y para decir a
@@ -768,7 +782,8 @@ def copiar_semana(grupo, lunes_origen, lunes_destino, cerradas=None) -> tuple:
     for usuario, dias in datos.items():
         if not _sin_cerradas(dias, cerradas, tidx):       # v726 · siempre: también quita los trabajos
             continue
-        ok, _ = cambiar_persona(grupo, lunes_destino, usuario, lambda hoy, _d=dias: mezcla_copia(_d, hoy, cerradas, tidx))
+        ok, _ = cambiar_persona(grupo, lunes_destino, usuario,
+                                lambda hoy, _d=_sin_cierres(grupo, lunes_destino, usuario, dias): mezcla_copia(_d, hoy, cerradas, tidx))
         n += 1 if ok else 0
         mal += [] if ok else [str(usuario)]
     if mal:
@@ -878,6 +893,9 @@ def autopoblar_proyecto(grupo, pid, usuarios, fecha_ini, fecha_fin) -> dict:
                     fdia = lu + timedelta(days=DIAS_TODOS.index(dk))
                     if fdia < ini or fdia > fin:
                         continue
+                    # v785 · ni el día que la empresa no trabaja (salvo a quien sí trabaja en él): el 25/12 salía en la obra
+                    if dias_empresa.libra(grupo, u, fdia):
+                        continue
                     cell = _norm_cell(datos.get(dk))
                     if cell["asigs"]:
                         if str(pid) not in cell["asigs"]:
@@ -963,7 +981,7 @@ def anadir_trabajo(grupo, jid, usuarios, fecha_ini, fecha_fin, h_ini="", h_fin="
         dias = []
         f = ini
         while f <= fin and len(dias) < MAX_DIAS_CAMBIO:
-            if f.weekday() < 5 or f in (ini0, fin):
+            if dias_empresa.es_laborable(grupo, f) or f in (ini0, fin):      # v785 · un festivo, como el fin de semana
                 dias.append(f)
             f += timedelta(days=1)
         anadidas = ya = 0
@@ -1108,3 +1126,121 @@ def limpiar_proyecto(grupo, pid, usuarios=None, desde=None):
             return None
     _invalidate()
     return quitadas
+
+
+def poner_ausencias(grupo, ausencias, quitar=False) -> tuple:
+    """Pone (o retira) MUCHAS ausencias en el tablero: una lectura y una escritura (v785). (ok, días tocados | mensaje).
+
+    Un cierre de dos semanas de 13 personas eran 26 lecturas y 26 escrituras con `cambiar_persona` (una por persona y semana), y el
+    techo de Google es de 60 por minuto para TODOS. La regla de cada celda es la de siempre, `ausencias.marca_dia`."""
+    from core import ausencias as AU
+    if not ausencias:
+        return True, 0
+    w = _ws_roster()
+    if w is None:
+        return False, t("Google Sheets is not configured.")
+    from core import hojas
+    with hojas.cerrojo(w):
+        try:
+            existentes, mx = _filas_del_grupo(w, grupo)
+        except Exception as e:
+            logger.warning("poner_ausencias: el tablero no se pudo leer: %s", e)
+            return False, str(e)
+        tocadas, n = {}, 0
+        for a in ausencias:
+            u = str(a.get("User", ""))
+            for d in AU.dias_del_rango(a.get("From"), a.get("To"), incluir_findes=True):
+                k = (lunes_de(d).isoformat(), u)
+                idx0, datos = tocadas.get(k) or existentes.get(k) or (None, {})
+                datos = dict(datos)
+                if AU.marca_dia(datos, d, a, quitar):
+                    tocadas[k] = (idx0, datos)
+                    n += 1
+        try:
+            _guardar_filas(w, grupo, tocadas, mx)
+        except Exception as e:
+            logger.warning("poner_ausencias: %s", e)
+            return False, str(e)
+    _invalidate()
+    return True, n
+
+
+def liberar_dias(grupo, fechas, excepto=()) -> tuple:
+    """Quita el TRABAJO asignado en esas fechas a todos (un festivo), en una lectura y una escritura (v785). (ok, asignaciones que
+    quitó | mensaje). Lo que no es trabajo (una ausencia, una formación) y las notas se quedan; quien esté en `excepto`, igual."""
+    fechas = sorted(set(fechas or ()))
+    if not fechas:
+        return True, 0
+    w = _ws_roster()
+    if w is None:
+        return False, t("Google Sheets is not configured.")
+    from core import hojas
+    with hojas.cerrojo(w):
+        try:
+            existentes, mx = _filas_del_grupo(w, grupo)
+        except Exception as e:
+            logger.warning("liberar_dias: el tablero no se pudo leer: %s", e)
+            return False, str(e)
+        tocadas, n = {}, 0
+        for (sem, u), (idx0, datos) in existentes.items():
+            if u in excepto:
+                continue
+            _nuevos, _suyas = dict(datos), 0
+            for f in fechas:
+                if lunes_de(f).isoformat() != sem:
+                    continue
+                dk = DIAS_TODOS[f.weekday()]
+                c = _norm_cell(_nuevos.get(dk))
+                trabajo = [it for it in c["items"] if it["asig"] not in ESTADOS]
+                if trabajo:
+                    _suyas += len(trabajo)
+                    _nuevos[dk] = {"items": [{"a": it["asig"], "i": it["ini"], "f": it["fin"]} for it in c["items"]
+                                             if it["asig"] in ESTADOS], "nota": c["nota"]}
+            if _suyas:
+                tocadas[(sem, u)] = (idx0, _nuevos)
+                n += _suyas
+        try:
+            _guardar_filas(w, grupo, tocadas, mx)
+        except Exception as e:
+            logger.warning("liberar_dias: %s", e)
+            return False, str(e)
+    _invalidate()
+    return True, n
+
+
+def _filas_del_grupo(w, grupo) -> tuple:
+    """`({(semana, usuario): (posición, celdas)}, el mayor ROS-)` leyendo la hoja de AHORA. LANZA si no se puede leer."""
+    existentes, mx = {}, 0
+    for i, r in enumerate(w.get_all_values()):
+        if i == 0:
+            continue
+        r = list(r) + [""] * (5 - len(r))
+        if str(r[0]).startswith("ROS-") and str(r[0])[4:].isdigit():
+            mx = max(mx, int(str(r[0])[4:]))
+        if str(r[1]) != str(grupo):
+            continue
+        try:
+            d = json.loads(r[4] or "{}")
+        except Exception:
+            d = {}
+        existentes[(str(r[2]), str(r[3]))] = (i, d)
+    return existentes, mx
+
+
+def _guardar_filas(w, grupo, tocadas, mx) -> None:
+    """Escribe las filas tocadas, `{(semana, usuario): (posición | None, celdas)}`, en una escritura (dos si hay filas nuevas)."""
+    from core import hojas
+    updates, nuevas = [], []
+    for (sem, u), (idx0, datos) in tocadas.items():
+        payload = json.dumps(_compact(datos), ensure_ascii=False)
+        if idx0 is not None:
+            updates.append({"range": _a1(idx0 + 1, 5), "values": [[payload]]})
+        else:
+            nuevas.append(["", str(grupo), sem, u, payload])
+    if nuevas:
+        for f, rid in zip(nuevas, hojas.siguientes_ids_libres("ROS-", mx, len(nuevas), propia=ROSTER_SHEET)):
+            f[0] = rid
+    if updates:
+        w.batch_update(updates, value_input_option="RAW")
+    if nuevas:
+        w.append_rows(nuevas, value_input_option="RAW")

@@ -78,8 +78,9 @@ chk("en TODA la app: ningún dato de la hoja sin escapar en HTML ni en un PDF", 
 _av = HS.por_aviso_comprobado()
 # v677 · y los dos nuevos: la ausencia que registra la oficina (H2) y el día que añade (H9)
 # v694 · y la alarma de seguridad resuelta, a quien la levantó (D4 del ciclo 6): 9, también por `notify_user`
-chk("los avisos que se dejan fuera del barrido siguen saliendo por `notify_user` (los 9)",
-    len(_av) == 9 and all(_av.values()), _av)
+# v785 · el de la ausencia que registra la oficina es ahora `cierres.avisar_dias` (una o muchas personas), y el de las fechas cambiadas: 10
+chk("los avisos que se dejan fuera del barrido siguen saliendo por `notify_user` (los 10)",
+    len(_av) == 10 and all(_av.values()), _av)
 _nu = next(n for n in ast.walk(ast.parse(src("core/notify.py")))
            if isinstance(n, ast.FunctionDef) and n.name == "enviar_a")          # v778 · `notify_user` pasa por ella
 chk("...y `notify_user` escapa el texto con `html_seguro` (v603)",

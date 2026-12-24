@@ -357,7 +357,7 @@ _f1 = fin_estimada(at)
 chk("⚠️ cambiar el NS mueve la fecha estimada SIN enviar", _f0 and _f1 and _f0 != _f1, (_f0, _f1))
 # v698 · D1 del ciclo 6: 25 días de TRABAJO (de lunes a viernes) → el 13/11/2026; con días naturales era el 04/11
 chk("…y dice la que se va a guardar («13/11/2026 (25 working days…)»)",
-    _f1 and "**13/11/2026** (25 working days, Monday to Friday)" in _f1[0], _f1)
+    _f1 and "**13/11/2026** (25 working days: Monday to Friday, without public holidays or company closures)" in _f1[0], _f1)
 
 print("\n5. Nombre repetido")
 crear(at, [("text_input", "np_nom_adm", "88 Walker  St")])

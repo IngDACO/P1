@@ -382,7 +382,10 @@ cual, en inglés, sin traducirlos.
   se asigna tocando la celda, marca en rojo los choques de turno y en ámbar los certificados que
   bloquean, y tiene sugerencia de a quién asignar, Radar, Compliance (plan vs real + quién
   está fichado ahora) y el catálogo de Jobs.
-- **Planning → Absences (administrator):** la bandeja de ausencias que pide el campo. Los días de baja
+- **Planning → Absences (administrator):** lo que espera aprobación, el calendario del equipo, los días en que la
+  empresa no trabaja (**Company days**: festivos de NSW, cierres y días libres de todos) y los saldos. **Add time off**
+  da días a una persona, a varias o a toda la empresa, y pueden repetirse. Los días al año y quién es casual, en
+  **Workers** → la persona → **Access** (los de la oficina los cambia el propietario). Los días de baja
   que pasan del saldo no se pagan hasta que la oficina elija **Pay them** o **Leave them unpaid** en
   esa baja, en **Sick leave recorded**.
   **Planning → Time fixes:** las correcciones de fichaje, para revisarlas.

@@ -313,8 +313,9 @@ def _mis_ausencias(entrada, ctx) -> dict:
     _pedidas = sorted(AU.list_group(g, usuario=u) or [], key=lambda r: str(r.get("From", "")), reverse=True)
     return {"balance": saldos,
             "requests": [{"type": AU.nombre_tipo(str(r.get("Type", ""))), "from": dmy(r.get("From", "")),
-                          "to": dmy(r.get("To", "")), "days": r.get("Days", ""), "status": r.get("Status", "")}
-                         for r in _pedidas[:MAX_SOLICITUDES]]}
+                          "to": dmy(r.get("To", "")), "days": len(AU.dias_de(r)), "status": r.get("Status", "")}
+                         for r in _pedidas[:MAX_SOLICITUDES]],
+            "company_days_off": _dias_empresa(g)}
 
 
 # ── v692 · ciclo 5, H20: las cotizaciones y el inventario (el asistente decía «I can't see either of those») ──
@@ -565,6 +566,19 @@ def _preparar_aviso(entrada, ctx) -> dict:
                     {"project_id": str(prj.get("ID", "")), "message": txt})
 
 
+def _dias_empresa(g, dias=120) -> list:
+    """v785 · Los días en que la empresa no trabaja, desde hoy: festivos, cierres y días libres de todos."""
+    from datetime import timedelta as _td
+    from core import dias_empresa as DE
+    hoy = clock.today(g)
+    return [{"name": r.get("Name", ""), "kind": {DE.FESTIVO: "public holiday", DE.CIERRE: "company shutdown",
+                                                 DE.RDO: "rostered day off"}.get(str(r.get("Kind", "")), ""),
+             "from": dmy(r.get("From", "")), "to": dmy(r.get("To", "") or r.get("From", "")),
+             "paid": {DE.PAGA_SALDO: "from each person's annual leave", DE.PAGA_EMPRESA: "by the company", DE.SIN_PAGA: "unpaid"}.get(
+                 str(r.get("Pay", "")), "public holiday, paid by the company except to casuals")}
+            for r in DE.list_group(g, hoy, hoy + _td(days=dias))]
+
+
 def _preparar_ausencia(entrada, ctx) -> dict:
     from core import ausencias as AU
     tipo = {"annual_leave": AU.VACACIONES, "day_off": AU.LIBRE, "sick_leave": AU.ENFERMEDAD}.get(str(entrada.get("type")))
@@ -577,9 +591,9 @@ def _preparar_ausencia(entrada, ctx) -> dict:
     _err = AU.problema_solicitud(ctx["grupo"], ctx["usuario"], tipo, d0, d1, findes)
     if _err:
         raise _Negado(str(_err))
-    _n = len(AU.dias_del_rango(d0, d1, findes))
+    _n = len(AU.dias_del_rango(d0, d1, findes, ctx["grupo"]))             # v785 · sin los festivos
     motivo = str(entrada.get("reason") or "").strip()
-    _ex = AU.exceso(ctx["grupo"], ctx["usuario"], tipo, AU.dias_del_rango(d0, d1, findes))
+    _ex = AU.exceso(ctx["grupo"], ctx["usuario"], tipo, AU.dias_del_rango(d0, d1, findes, ctx["grupo"]))
     _lineas = [t("{a} to {b} · {n} day(s)", a=dmy(d0), b=dmy(d1), n=_n)]
     if motivo:
         _lineas.append(motivo)
@@ -855,7 +869,7 @@ def _equipo(entrada, ctx) -> dict:
     return {"date": dmy(dia), **({"to": dmy(hasta)} if hasta != dia else {}),
             **_lista("field_staff", sorted(auth.etiqueta_usuarios(_campo).values(), key=str.lower), tope=MAX_LISTA * 2),
             "clocked_in_now": list(fichados.values()), "planned": planificado,
-            "absent": _aus, "the_week_on_the_board": _hueco,
+            "absent": _aus, "company_days_off": _dias_empresa(g), "the_week_on_the_board": _hueco,
             **_lista("credentials_expiring", CR.expiring(g), lambda c: {
                 "who": nom.get(str(c.get("usuario", "")), c.get("usuario", "")), "credential": c.get("tipo", ""),
                 "expires": dmy(c.get("vencimiento", "")), "days_left": c.get("dias")})}
@@ -875,7 +889,7 @@ def _bandejas(entrada, ctx) -> dict:
     return {
         **_lista("absences_to_approve", AU.pendientes(g), lambda r: {
             "id": r.get("ID", ""), "who": _quien(r), "type": AU.nombre_tipo(str(r.get("Type", ""))),
-            "from": dmy(r.get("From", "")), "to": dmy(r.get("To", "")), "days": r.get("Days", ""),
+            "from": dmy(r.get("From", "")), "to": dmy(r.get("To", "")), "days": len(AU.dias_de(r)),
             "reason": _corto(r.get("Reason", ""))}),
         **_lista("time_fixes_to_review", CO.pendientes(g), lambda r: {
             "id": r.get("ID", ""), "who": _quien(r), "job": r.get("Project", ""), "field": r.get("Field", ""),
@@ -1192,14 +1206,14 @@ def _preparar_decision_ausencia(entrada, ctx) -> dict:
     aprobar = _decision(entrada, ("approve", "reject")) == "approve"
     nota = _nota(entrada)
     g, usuario, quien = ctx["grupo"], str(r.get("User", "")), _nombre_de(r, AD.nombres_usuarios())
-    lineas = [t("{a} to {b} · {n} day(s)", a=dmy(r.get("From", "")), b=dmy(r.get("To", "")), n=r.get("Days", ""))]
+    lineas = [t("{a} to {b} · {n} day(s)", a=dmy(r.get("From", "")), b=dmy(r.get("To", "")), n=len(AU.dias_de(r)))]
     if str(r.get("Reason", "")).strip():
         lineas.append(t("Reason: {x}", x=_corto(r.get("Reason"))))
     avisos = []
     if aprobar:
         # Lo que la tarjeta de Absences enseña ANTES de aprobar: el saldo que queda y las obras que pierde
         # v774 · HOR-05: en el año en que caen los días
-        for s in AU.por_periodo(g, usuario, str(r.get("Type", "")), AU.dias_del_rango(r.get("From"), r.get("To"), AU.incluye_findes(r))):
+        for s in AU.por_periodo(g, usuario, str(r.get("Type", "")), AU.dias_de(r)):
             if s["ilimitado"]:
                 continue
             _tras = s["restantes"] - s["dias"]

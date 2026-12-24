@@ -18,6 +18,7 @@ import math
 from core.i18n import t
 import urllib.parse
 import streamlit as st
+from core import dias_empresa
 from core import tabla
 from core import theme as T
 
@@ -212,11 +213,10 @@ def render_mi_ruta(usuario, grupo):
     # Sat 21/11»), cuando la ruta de la oficina y su tablero ya saltan al lunes (H3, v676). La misma regla: si ese día
     # no tiene obras en su tablero, el lunes.
     _ini = _hoy
-    if _hoy.weekday() >= 5:
+    if not dias_empresa.es_laborable(grupo, _hoy):          # v785 · un festivo o un cierre, como el fin de semana
         try:
-            from core import roster as _R
             if not obras_de_mi_dia(usuario, grupo, _hoy):
-                _ini = _R.semana_de_trabajo(_hoy)
+                _ini = dias_empresa.siguiente_laborable(grupo, _hoy)
         except Exception:
             pass
     c1, c2 = st.columns([1.3, 2], vertical_alignment="bottom")
@@ -246,6 +246,7 @@ def render_mi_ruta(usuario, grupo):
                                _R.asignaciones_dia(grupo, usuario, _dia) or [] if a.get("es_estado")), "")
             except Exception:
                 _fuera = ""
+            _fuera = _fuera or str(dias_empresa.libra(grupo, usuario, _dia).get("Name", ""))        # v785
             if _fuera:
                 st.info(t(":material/beach_access: You are off on {d}: {x}. Pick another day, or see all your sites.",
                           d=f"{t(_dd)} {_dmy(_dia)}", x=_fuera))
@@ -401,6 +402,13 @@ def _estado_dia(usr, nom, pid, ini, fecha, hoy, hm, fich, real) -> tuple:
     return t("did not clock in"), "rojo"
 
 
+def _hay_obra(grupo, fecha) -> bool:
+    """¿El tablero manda a alguien a trabajar ese día? (Las ausencias que deja un cierre no son un plan.)"""
+    from core import roster as R
+    sem, dk = R.get_semana(grupo, R.lunes_de(fecha)), R.DIAS_TODOS[fecha.weekday()]
+    return any(a not in R.ESTADOS for u in sem for a in R.celda_asigs(sem, u, dk))
+
+
 def dia_de_ruta(grupo, fecha) -> dict:
     """Lo que dice el tablero de la cuadrilla el día `fecha`, por OBRA, con el estado de cada persona. Solo lee.
 
@@ -440,6 +448,9 @@ def dia_de_ruta(grupo, fecha) -> dict:
         except Exception:
             aa = []
         if not aa:
+            if dias_empresa.libra(grupo, usr, fecha):          # v785 · libra con la empresa: no está «libre»
+                fuera.append(t("{n} (off)", n=nom))
+                continue
             libres.append({"usuario": usr, "nombre": nom})
             continue
         for a in aa:
@@ -593,11 +604,10 @@ def render_ruta_dia(grupo):
             _ini = _hoy
             # v676 · en sábado o domingo sin nada planificado ese día, el LUNES (H3 del ciclo 3: decía «Nothing is
             # planned for this Sunday» justo cuando se mira a dónde va la cuadrilla mañana)
-            if _hoy.weekday() >= 5:
+            if not dias_empresa.es_laborable(grupo, _hoy):                    # v785 · y en un festivo o un cierre
                 try:
-                    from core import roster as _R
-                    if not _R.dia_tiene_datos(_R.get_semana(grupo, _R.lunes_de(_hoy)), _R.DIAS_TODOS[_hoy.weekday()]):
-                        _ini = _R.semana_de_trabajo(_hoy)
+                    if not _hay_obra(grupo, _hoy):
+                        _ini = dias_empresa.siguiente_laborable(grupo, _hoy)
                 except Exception:
                     pass
         st.session_state["rutadia_fecha"] = _ini
@@ -643,6 +653,10 @@ def render_ruta_dia(grupo):
     # ocultaría una ruta que alguien acaba de planificar. (El corte sigue haciendo
     # falta: sin él, un sábado normal saldría con todo el mundo «sin plan» y sin
     # que nada dijera por qué.)
+    _cer = dias_empresa.de_dia(grupo, fecha)
+    if _cer and not _hay_obra(grupo, fecha):                 # v785 · festivo o cierre: nadie va a obra, y se dice por qué
+        st.info(t(":material/event_busy: {n}: the company does not work that day.", n=_esc(str(_cer.get("Name", "")))))
+        return
     if fecha.weekday() > 4:
         from core import roster as _R
         try:

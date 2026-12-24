@@ -25,10 +25,9 @@ ROTURAS = [
     # espacios eran SUBCADENA de la misma linea con 45 en otra funcion, asi que el
     # replace pegaba en el sitio equivocado y la rotura no probaba nada (leccion v438).
     ("ausencias.py", "lo pagado recuenta el rango por su cuenta (ignora findes)",
-     _NL.join(['        _d = [d for d in dias_del_rango(r.get("From"), r.get("To"),',
-               "                                        incluye_findes(r))"]),
-     _NL.join(['        _d = [d for d in dias_del_rango(r.get("From"), r.get("To"),',
-               "                                        False)"])),
+     # v785 · re-anclada: `dias_de` (la misma rotura)
+     '        _d = [d for d in dias_de(r) if d0 <= d <= d1 and d not in _no]',
+     '        _d = [d for d in dias_del_rango(r.get("From"), r.get("To"), False) if d0 <= d <= d1 and d not in _no]'),
     ("ausencias.py", "el agregado deja de delegar (segunda definicion)",
      "    for clave, e in horas_pagadas_dia(grupo, desde, hasta).items():",
      "    for clave, e in dict(_ausencias_dia_copia(grupo, desde, hasta)).items():"),

@@ -235,8 +235,9 @@ _aui = fuente("core/ausencias_ui.py")
 chk("al enviar: se apunta el ID y se quita un filtro de tipo que la taparía",
     'st.session_state["_aus_recien"] = str(res)' in _aui and 'st.session_state.pop("_aus_mia_filtro", None)' in _aui)
 chk("la marca de sesión no se llama `_x_nuevo` ni `_x_open` (trampa 43)", "_aus_recien" in _aui)
+# v785 · una línea por solicitud: el ID va en la segunda, con el motivo
 chk("la bandeja de la oficina también lleva el ID en cada pendiente",
-    "st.markdown(f\"`{aid}` · **{r.get('Name')}** — \" + _linea(r))" in _aui)
+    'pie = [(" · ".join(x for x in (aid, str(r.get("Reason", "")).strip()) if x), "")]' in _aui, func("core/ausencias_ui.py", "_tarjeta_pendiente")[:900])
 
 # ═════════════════════════════════════════════════════════════════
 sec("4. B7 · «Reject» con confirmación (el Home, AppTest; Absences, el mismo código)")
@@ -287,12 +288,12 @@ chk("el texto de la persona va escapado (una nota con `*` no se pinta como negri
     "\\*" in AUI.pregunta_rechazo({"Name": "Ana", "From": "2026-12-12", "To": "2026-12-12"}, "*urgent*"))
 _tp = func("core/ausencias_ui.py", "_tarjeta_pendiente")
 chk("Absences (la bandeja): Reject → `_aus_rechazar` → la MISMA pregunta → «Yes, reject» / «Back»",
-    'st.session_state["_aus_rechazar"] = aid' in _tp and "st.warning(pregunta_rechazo(r, nota))" in _tp
+    'ss["_aus_rechazar"] = aid' in _tp and "st.warning(pregunta_rechazo(r, nota))" in _tp
     and 'key=f"ausnook_{aid}"' in _tp and 'key=f"ausnono_{aid}"' in _tp
     and '{"aid": aid, "aprobar": False, "nota": nota}' in _tp)
 chk("…y el rechazo solo lo pide «Yes, reject» (una sola vez en la tarjeta)", _tp.count('"aprobar": False') == 1)
-chk("…Approve quita una pregunta de rechazo a medias", 'st.session_state.pop("_aus_rechazar", None)\n'
-    '            st.session_state["_aus_accion"] = {"aid": aid, "aprobar": True' in _tp)
+chk("…Approve quita una pregunta de rechazo a medias", 'ss.pop("_aus_rechazar", None)\n'
+    '            ss["_aus_accion"] = {"aid": aid, "aprobar": True' in _tp)
 
 # ═════════════════════════════════════════════════════════════════
 sec("5. B3 · Contacts: el título, como el menú")

@@ -158,8 +158,21 @@ def _llama_nombre(fnodo, nombre):
 
 chk("el criterio vive en UNA función y el agregado DELEGA (llamada real)",
     _hpd is not None and _llama_nombre(_hpg, "horas_pagadas_dia"))
-chk("lo pagado usa ESE dato, no un recuento propio",
-    _llama_nombre(_hpd, "incluye_findes"))
+# ⚠️ v785 · EJECUTADO, y no «llama a `incluye_findes`»: los festivos también la usan dentro de esa función, así que la llamada seguía
+# ahí con el recuento roto y las dos roturas de «lo pagado recuenta por su cuenta» se escapaban (vistas en la tanda de v785)
+from core import timeclock as _TC430                                                      # noqa: E402
+_or = (AU._records, _TC430.horas_por_usuario_dia)
+try:
+    _vie = date(2026, 8, 7)                                                               # viernes → lunes, con el fin de semana dentro
+    AU._records = lambda: [{"ID": "SIM", "Group": "g", "User": "u", "Name": "u", "Type": AU.VACACIONES, "From": str(_vie), "To": "2026-08-10",
+                            "Days": "4", "Status": AU.APROBADA, "IncludesWeekends": "SI"}]
+    _TC430.horas_por_usuario_dia = lambda *a, **k: {}
+    _pag = AU.horas_pagadas_dia("g", date(2026, 8, 3), date(2026, 8, 16)).get("u", {})
+    _gas = AU.dias_usados("g", "u", AU.VACACIONES, date(2026, 1, 1), date(2026, 12, 31))
+finally:
+    AU._records, _TC430.horas_por_usuario_dia = _or
+chk("lo pagado son los MISMOS días que se descuentan del saldo: pedido con fin de semana, 4 y 4",
+    len(_pag.get("dias", {})) == 4 and _pag.get("dias_contados") == 4 and _gas == 4, f"pagados={len(_pag.get('dias', {}))} · gastados={_gas}")
 chk("una fila sin la columna (anterior a v430) cae a días hábiles",
     AU.incluye_findes({}) is False)
 chk("...y con SI, los cuenta", AU.incluye_findes({"IncludesWeekends": "SI"}) is True)
@@ -528,8 +541,9 @@ chk("mover esa fecha deja rastro (mueve el saldo de esa persona)",
     "StartedOn" in _AUD.CAMPOS_CLAVE)
 _du = fn(arbol("core/ausencias.py"), "dias_usados")
 _su = ast.unparse(_du)
+# v785 · los días de una ausencia, por `dias_de` (los de su rango, sin los festivos de la empresa)
 chk("`dias_usados` cuenta DÍAS dentro del periodo, no filas por año de inicio",
-    "dias_del_rango" in _su and "d0 <= d <= d1" in _su)
+    "dias_de(r)" in _su and "d0 <= d <= d1" in _su)
 chk("...y ya no filtra por `.year`", ".year" not in _su)
 _ps = fn(arbol("core/ausencias.py"), "periodo_saldo")
 _sp = ast.unparse(_ps)

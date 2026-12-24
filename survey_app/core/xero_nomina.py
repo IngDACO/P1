@@ -400,7 +400,8 @@ def enviar(grupo: str, calendario_id: str, inicio, fin) -> dict:
                                        "sent. Try again in a minute.")]))
         return res
 
-    por_usuario = {}
+    from core import ausencias as _AU
+    por_usuario, _como_ordinarias = {}, set()
     for f in p.get("filas") or []:
         u = por_usuario.setdefault(f["usuario"], {"nombre": f["nombre"], "conceptos": {}})
         u["conceptos"][f["concepto"]] = f["horas"]
@@ -420,7 +421,14 @@ def enviar(grupo: str, calendario_id: str, inicio, fin) -> dict:
             continue
 
         # ── horas ordinarias → parte ──
-        ordinarias = info["conceptos"].get(contable.ORDINARIAS) or {}
+        ordinarias = dict(info["conceptos"].get(contable.ORDINARIAS) or {})
+        # v785 · el festivo y el día que paga la empresa: con su tipo en Xero son un permiso; sin él (lo normal) van en el parte
+        # como horas ordinarias, que se pagan igual. Antes de hoy nadie las pagaba.
+        for c in (_AU.FESTIVO, _AU.EMPRESA):
+            if info["conceptos"].get(c) and not d["tipos_permiso"].get(_cf(str(nombres_permiso.get(c, c)))):
+                for _dia, _h in info["conceptos"].pop(c).items():
+                    ordinarias[_dia] = round(_num(ordinarias.get(_dia)) + _num(_h), 2)
+                _como_ordinarias.add(str(nombres_permiso.get(c, c)))
         if sum(_num(h) for h in ordinarias.values()) > 0:
             rate = emp.get("OrdinaryEarningsRateID")
             if not rate:
@@ -492,5 +500,8 @@ def enviar(grupo: str, calendario_id: str, inicio, fin) -> dict:
                     res["permisos_creados"].append((nombre, f"{nombre_tipo} {horas:g} h"))
                 else:
                     res["errores"].append((nombre, errs or [_msg(js, st_)]))
+    if _como_ordinarias:
+        res["avisos"].append(t("Sent inside the ordinary hours, because Xero has no leave type with that name: {l}.",
+                               l=", ".join(sorted(_como_ordinarias))))
     return res
 

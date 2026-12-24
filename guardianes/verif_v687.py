@@ -153,8 +153,10 @@ a.date_input(key="aus_desde_0").set_value(datetime.date(2026, 11, 23)).run()
 chk("«From» antes de «To»: «To» no se toca (sigue en el 25)", a.date_input(key="aus_hasta_0").value == datetime.date(2026, 11, 25),
     a.date_input(key="aus_hasta_0").value)
 _au = leer("core/ausencias_ui.py")
+# v785 · el de la oficina es la ventana «Add time off» (dias_empresa_ui), y «Change dates» lleva lo mismo
 chk("⚠️ el formulario de la OFICINA lleva lo mismo (sus claves)",
-    'on_change=_hasta_no_antes, args=(f"aus_of_d_{_g}", f"aus_of_h_{_g}"))' in _au
+    'on_change=_hasta_no_antes,\n                      args=(f"aus_alta_d_{g}", f"aus_alta_h_{g}"))' in leer("core/dias_empresa_ui.py")
+    and 'on_change=_hasta_no_antes, args=(f"auschg_d_{k}", f"auschg_h_{k}"))' in _au
     and 'on_change=_hasta_no_antes, args=(f"aus_desde_{_g}", f"aus_hasta_{_g}"))' in _au)
 
 print("\n%s: %d ok, %d FALLO" % ("verif_v687", n_ok, len(fallos)))
