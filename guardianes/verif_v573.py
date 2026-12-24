@@ -90,7 +90,8 @@ def _escrituras(src):
             objetivo = c.args[-1] if f.value.id == "shutil" else c.args[0]
         if objetivo is not None:
             tx = ruta(objetivo)
-            if _APP.search(tx):
+            # v784 · un P1 de juguete en una carpeta temporal (su `survey_app` no es la app); con RAIZ de por medio, sí cuenta
+            if _APP.search(tx) and not ("mkdtemp(" in tx and "RAIZ" not in tx):
                 out.append((c.lineno, tx[:80]))
     return out
 
@@ -105,13 +106,17 @@ _MALOS = {
     "variable de bucle (v471 de verdad)": 'import io\nPRUEBAS = [("l", "core/quotes_ui.py", "a", "b")]\n'
                                           'for etq, fich, viejo, nuevo in PRUEBAS:\n'
                                           '    io.open(fich, "w", encoding="utf-8").write(nuevo)\n',
+    "temporal pero DENTRO de la app (v784)": 'import tempfile, os\nT = tempfile.mkdtemp(dir=RAIZ)\n'
+                                             'open(os.path.join(T, "core", "a.py"), "w").write("x")\n',
 }
 _BUENOS = {
     "lee core (solo lectura)": 'import io\nio.open("core/quotes_ui.py", encoding="utf-8").read()\n',
     "escribe en guardianes": 'from pathlib import Path\nAQUI = Path(__file__).parent\n'
                              '(AQUI / "_probe.py").write_text("x")\n',
+    "un P1 de juguete en el temporal (v784)": 'import tempfile, os\nT = tempfile.mkdtemp(prefix="v_")\n'
+                                              'open(os.path.join(T, "survey_app", "a.py"), "w").write("x")\n',
 }
-chk("la red VE las cuatro formas malas",
+chk("la red VE las cinco formas malas",
     all(_escrituras(s) for s in _MALOS.values()), {k: _escrituras(s) for k, s in _MALOS.items()})
 chk("…y no ve las buenas (leer core, escribir en guardianes)",
     not any(_escrituras(s) for s in _BUENOS.values()), {k: _escrituras(s) for k, s in _BUENOS.items()})

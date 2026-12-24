@@ -18,6 +18,7 @@ import io
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -26,6 +27,18 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 _SECRETOS = "survey_app/.streamlit/secrets.toml"
 _PYC = ".cpython-312.pyc"
+
+
+def borrar(ruta):
+    """Una carpeta de la tanda, entera y sin quejarse. ⚠️ v784 · también lo de SOLO LECTURA (los objetos de git de un proyecto de
+    juguete): en Windows `rmtree(ignore_errors=True)` lo deja, y con él la carpeta, para siempre."""
+    def abre(fn, p, _):
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            fn(p)
+        except OSError:
+            pass
+    shutil.rmtree(ruta, onexc=abre)
 
 
 def compilar(raiz):

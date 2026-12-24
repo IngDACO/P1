@@ -559,7 +559,7 @@ _gu = 'import subprocess, sys; r = subprocess.run([sys.executable, "-c", "print(
 chk("…y nunca desde un GUARDIÁN: lo que él lanza corre siempre", con_arnes(_gu, "verif_zz.py", COPEX_TANDA=str(_tmp)) == "7")
 
 os.environ.update(_env_real)
-shutil.rmtree(_tmp, ignore_errors=True)
+C.borrar(_tmp)
 print("")
 print("=== %d comprobaciones · %d fallos ===" % (n_ok + len(fallos), len(fallos)))
 if fallos:

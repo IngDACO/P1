@@ -481,8 +481,8 @@ def lectura_ia(grupo: str):
 
 
 def _cada_manana(grupo, usuario, idioma):
-    """v648 · «Every morning too»: cada persona lo pide PARA SÍ (`resumen_envio`); lo manda GitHub Actions, de 7 a 11
-    hora de la empresa. ⚠️ El cambio va en `on_change`, que corre ANTES del guion: el aviso de `flash` sale en esta misma
+    """v648 · «Every morning too»: cada persona lo pide PARA SÍ (`resumen_envio`); lo manda el PC de la oficina y, de
+    respaldo, GitHub Actions, de 7 a 11 hora de la empresa. ⚠️ El cambio va en `on_change`, que corre ANTES del guion: el aviso de `flash` sale en esta misma
     pasada, y si no se pudo guardar, el interruptor vuelve a como estaba (en un callback sí se puede asignar)."""
     from core import resumen_envio as RE
     _k = f"brief_cada_dia_{grupo}"

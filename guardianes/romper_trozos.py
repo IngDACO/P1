@@ -3,6 +3,7 @@
 Rompe GUARDIANES, no la app. ⚠️ Verde de BASE primero (v459). Con TOPE de tiempo (v522).
 
 ⚠️ Las marcadas son las que dejarían pasar por cazada una rotura que el guardián no ve.
+⚠️ v784 · en dos mitades, para que corran a la vez (era la batería más lenta: 43 min): la otra, `romper_trozos_b`.
 """
 __import__("bateria_segura").proteger(__name__, __file__)
 import io
@@ -51,30 +52,6 @@ ROTURAS = [
      [('Z.lineas(sal if k + 1 < len(tits) else sal.replace(Z.MARCA_FIN, ""), [tits[k]], 0)', "Z.lineas(sal, [tits[k]], 0)")]),
     ("lo que dice la suite se pierde", S, [("        if SALIDAS and r.returncode == 0:\n", "        if False:\n")]),
     ("⚠️ …o se guarda también lo de uno en rojo", S, [("        if SALIDAS and r.returncode == 0:\n", "        if SALIDAS:\n")]),
-    # ── lo que huele a red ──
-    ("un 429 simulado deja lo cazado sin recordar", M, [("not ajenas(error) - (verde or Counter())", "not ajenas(error)")]),
-    ("…porque nadie guarda lo que dice en verde", M, [("        if error and not f.is_file():\n", "        if False:\n")]),
-    ("…ni la suite", S, [("            if r.stderr:  ", "            if False:  ")]),
-    # ── partir el guardián ──
-    ("⚠️ se parte uno que no sale con código", Z, [(" or not any(map(_sale, arbol.body[fin:])):", ":")]),
-    ("dos títulos iguales, y se parte", Z, [("len({t for t, _ in tits}) != len(tits) or ", "")]),
-    ("lo de una lista por comprensión arrastra otra sección", Z, [("        self._dentro(n, que)\n", "        self._dentro(set(), que)\n")]),
-    ("el `for f in …` del final, también", Z, [("            if x.id not in self.pone:\n", "            if True:\n")]),
-    ("⚠️ no trae lo que hay que dejar puesto antes", Z,
-     [("            nuevas |= {q for q in range(ini, j) if _llama(arbol.body[q]) not in _COMPRUEBAN}\n", "            pass\n")]),
-    ("trae también sus comprobaciones", Z, [("if _llama(arbol.body[q]) not in _COMPRUEBAN}", "if True}")]),
-    ("lo que el final arrastra cuenta como suyo", Z, [("if i in dentro and i < hasta] + marca\n", "if i in dentro] + marca\n"),
-                                                     ("if i in dentro and i >= hasta])\n", "if False])\n")]),
-    ("⚠️ una línea buena que nombra un FALLO lo es", Z,
-     [('    return t == "FALLO" or t.startswith(("FALLO ", "FALLO:"))\n', '    return "FALLO" in linea\n')]),
-    ("no importa lo de la carpeta del guardián", Z, [("    sys.path[0], sys.argv = os.path.dirname(ruta), ", "    sys.argv = ")]),
-    ("⚠️ …ni se llama como él (el corte no lo reconoce)", Z, [("os.path.dirname(ruta), [ruta] + argv[2:]\n", "os.path.dirname(ruta), sys.argv\n")]),
-    # ── el disco ──
-    ("lo de un guardián cortado se queda en el temporal del PC", T,
-     [('COPEX_RED=str(red),\n                       TEMP=str(taller.temporal(c)), TMP=str(taller.raiz / ("tmp_" + c.name)))\n', "COPEX_RED=str(red))\n")]),
-    ("…y en el de la copia", T, [("            taller.temporal(c)\n            n, y, sola", "            n, y, sola")]),
-    ("⚠️ se borra la carpeta de una tanda que sigue corriendo", T, [("        if not _vivo(pid):\n", "        if True:\n")]),
-    ("lo de una tanda parada no lo borra nadie", T, [("        if not _vivo(pid):\n", "        if False:\n")]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", Z,
            [('_LIMPIAN = ("rmtree"', '# (control)\n_LIMPIAN = ("rmtree"')])

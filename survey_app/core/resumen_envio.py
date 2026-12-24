@@ -4,9 +4,10 @@
 ## Decisiones del usuario (03/11/2026)
 
 - Cada persona de la oficina lo activa PARA SÍ, en Home («Every morning too»): nadie lo recibe sin haberlo pedido.
-- Lo manda un trabajo de GitHub Actions (`.github/workflows/resumen_manana.yml`; v651: cada 15 min en la mañana
-  australiana, porque GitHub no garantiza los horarios) que lanza
-  `resumen_manana.py`: a cada empresa cuando en SU hora local son entre las 7 y las 11, una vez al día por persona.
+- Lo manda `resumen_manana.py`: a cada empresa cuando en SU hora local son entre las 7 y las 11, una vez al día por
+  persona. ⚠️ v784 · lo lanzan DOS: el PC de la oficina (tarea «COPEX resumen», `resumen_manana.ps1`, cada 15 min desde
+  las 7:02) y, de respaldo, GitHub Actions (`.github/workflows/resumen_manana.yml`), que no garantiza los horarios: del 15
+  al 23/12/2026 ningún intento suyo cayó en la franja 5 mañanas de 9, y nadie recibió nada.
 - Es el resumen de Home (`resumen_dia.del_dia`), con los mismos datos y las mismas reglas: UNA llamada por empresa e
   idioma, y la reciben todos los suscritos de ese idioma. v649 · Y el MISMO del día: lo que prepara uno lo deja en la
   hoja de la empresa (`DailyBriefs`) y el otro lo reutiliza.
@@ -25,6 +26,7 @@ que todo lo que se lee sale de SU libro.
 ## Una vez al día
 
 `LastSent` se apunta tras enviar. Si el apunte falla, la hora siguiente lo vuelve a mandar: dos es mejor que ninguno.
+Y como lo lanzan dos, se vuelve a mirar JUSTO antes de mandar (`_ya_lo_tienen`): preparar el texto tarda.
 """
 import logging
 import time
@@ -199,6 +201,17 @@ def enviar_empresa(grupo, ignorar_hora=False) -> dict:
     return cuenta
 
 
+def _ya_lo_tienen(hoy) -> set:
+    """Las filas de la hoja que YA llevan el de hoy, leídas ahora. Sin poder leerlas, ninguna: dos es mejor que ninguno."""
+    from core.num import parse_date as _pdt
+    try:
+        w = _ws()                           # la hoja ya existe (hay filas): abrirla no crea nada
+        return {i + 1 for i, v in enumerate(w.col_values(_COL["LastSent"])) if _pdt(v) == hoy} if w is not None else set()
+    except Exception as e:
+        logger.warning("resumen_envio: LastSent sin releer: %s", type(e).__name__)
+        return set()
+
+
 def _mandar_idioma(grupo, idi, gente, ahora, cuenta) -> None:
     """El resumen en un idioma, a quien lo pidió en él, y su `LastSent` detrás."""
     from core import i18n, notify, resumen_dia as RD
@@ -207,6 +220,10 @@ def _mandar_idioma(grupo, idi, gente, ahora, cuenta) -> None:
     if not res:
         cuenta["fallos"] += len(gente)
         return
+    # ⚠️ v784 · lo lanzan el PC de la oficina y GitHub: mientras este preparaba el texto, el otro pudo mandarlo
+    ya = _ya_lo_tienen(ahora.date())
+    cuenta["ya_hoy"] += sum(1 for n, _ in gente if n in ya)
+    gente = [(n, r) for n, r in gente if n not in ya]
     _lin, lote = lineas(res, idi), []
     with i18n.en(idi):
         asunto = "🔔 " + t("Today's summary") + f" — {grupo}"

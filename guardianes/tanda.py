@@ -103,7 +103,7 @@ class Taller:
         barrer_restos()
         self.raiz = Path(tempfile.mkdtemp(prefix="copex_tanda_"))
         (self.raiz / "pid").write_text(str(os.getpid()))
-        atexit.register(shutil.rmtree, self.raiz, ignore_errors=True)
+        atexit.register(C.borrar, self.raiz)
         self.patron = C.patron(self.raiz / "patron", commit=commit)
         C.compilar(self.patron)
         self.copias, self.listas = [], {}
@@ -123,7 +123,7 @@ class Taller:
         """La carpeta temporal de lo que corra en esa copia, vacía. ⚠️ El corte sale con `os._exit`: un guardián cortado
         no borra lo suyo, y en %TEMP% quedaban para siempre (432 carpetas el 23/12, con su enlace a los secretos)."""
         t = self.raiz / ("tmp_" + c.name)
-        shutil.rmtree(t, ignore_errors=True)
+        C.borrar(t)
         t.mkdir(exist_ok=True)
         return t
 
@@ -180,7 +180,7 @@ def barrer_restos():
         except OSError:
             continue
         if not _vivo(pid):
-            shutil.rmtree(d, ignore_errors=True)
+            C.borrar(d)
 
 
 def _usos(fich):

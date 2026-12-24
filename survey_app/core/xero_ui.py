@@ -245,7 +245,7 @@ def render_conexion(grupo, desde=None, hasta=None):
     # sin hacer pulsar (las facturas salen de un lector ya cacheado, 0 lecturas nuevas)
     from core import invoices as _INV
     if not any(X.xid_de(f, grupo) for f in _INV.list_facturas(grupo)):
-        st.caption(t(":material/info: No invoice has been sent to Xero yet: once one is, "
+        st.caption(t(":material/info: No invoice has been sent to this Xero organisation yet: once one is, "
                      "this brings what is collected there."))
     elif st.button(t(":material/download: Bring payments from Xero"), key="xero_traer_cobros"):
         with st.spinner(t("Reading Xero…")):

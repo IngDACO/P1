@@ -154,6 +154,7 @@ C:\Users\diego\P1\survey_app\
 ├── app.py                  # UI Streamlit — login + navegación por rol (NO st.tabs, ver abajo)
 ├── VERSION                 # texto "vNN" — se actualiza solo en cada deploy, lo lee app.py (utf-8-sig)
 ├── whatsapp_puente.py      # puente LOCAL (PC de la oficina, cada 5 min): captura de C:\CopeX\whatsapp → hojas + Drive (v719; en C: desde v728)
+├── resumen_manana.py       # el resumen de cada mañana (v648): lo lanzan el PC (`../resumen_manana.ps1`, v784) y, de respaldo, GitHub
 ├── requirements.txt        # streamlit, pypdf, pandas, numpy, openpyxl, reportlab,
 │                           #   anthropic, svglib, gspread, google-auth
 ├── .streamlit/
@@ -818,6 +819,10 @@ Estas cinco mordieron en una sola tanda:
     que se toca, `edicion.de_filas`. ⚠️ Y al mudar una llamada, buscar las REDES que la buscaban por su nombre: tres quedaron ciegas y
     en verde (`guardianes/tablas_ast.py`).
 
+67. ⚠️ **Un test de un `.ps1` que instala algo lo INSTALA.** (v784) Sustituí `Register-ScheduledTask` con una función, PowerShell cargó
+    su módulo al vuelo y la pisó: el guardián rehízo la tarea de verdad apuntando a su carpeta temporal. → El script lleva `-Ensayo`
+    (dice cómo quedaría y sale antes de crear nada) y el guardián comprueba ese freno en el TEXTO antes de lanzarlo.
+
 **Y la regla de siempre, que volvió a aplicar:** antes de borrar el LECTOR de un mecanismo, buscar
 sus ESCRITORES y convertirlos. En v299 `_nav_pending` tenía dos vivos («Abrir proyecto» tras el
 survey y «Reabrir cálculo»); borrar solo el lector los habría dejado como botones que no hacen
@@ -1441,7 +1446,9 @@ los datos provistos, no inventes"). UI (v713): la franja del resumen del Home «
 (`operaciones_ui._resumen`: 10 píldoras, cada una DIRECTA a su lista, con los «cuáles» en el `help`, y «Assistant's read»
 en un desplegable con clave, `lectura_ia`, que `render` rellena AL FINAL). Solo el rol administrador (el propietario no tiene un único grupo).
 **Cada mañana (v648):** quien lo pide en Home («Every morning too») lo recibe por correo/Telegram: `.github/workflows/resumen_manana.yml`
-(cada 15 min de 20:00 a 00:59 UTC, v651: GitHub no garantiza horarios) → `survey_app/resumen_manana.py` → `core/resumen_envio.py` (hoja `DailySummary` por empresa; de 7 a 11 hora local, una vez
+(cada 15 min de 20:00 a 00:59 UTC, v651; desde v784, el RESPALDO: faltó 5 mañanas de 9 por los retrasos de GitHub) y, a su hora, el PC de la oficina
+(tarea «COPEX resumen», cada 15 min de 7:02 a 10:47: `resumen_manana.ps1`, `-Instalar` la rehace; registro en `C:\CopeX\resumen`; por correo, el PC no
+tiene el bot de Telegram) → `survey_app/resumen_manana.py` → `core/resumen_envio.py` (hoja `DailySummary` por empresa; de 7 a 11 hora local, una vez
 al día, solo administradores activos). ⚠️ El repositorio es PÚBLICO: su registro solo lleva cuentas. Secreto `STREAMLIT_SECRETS_TOML`.
 **Uno al día también entre procesos (v649):** `del_dia` deja el del día en `DailyBriefs` (libro de la empresa) y el envío o Home, el que
 llegue después, lo reutiliza; «Refresh» añade otro y manda el último.
@@ -1608,13 +1615,14 @@ espalda) del catálogo; si el código no está o no se detecta → aviso + entra
 (NO el ancho); AnchoDiente se guarda como dato secundario.
 
 
-## Últimas versiones desplegadas (v783 = actual)
+## Últimas versiones desplegadas (v784 = actual)
 
 Historial COMPLETO — las secciones detalladas y el índice de las 440 versiones — en
 **`HISTORIAL.md`**. Abrilo solo para el detalle de una versión puntual; no lo cargues entero.
 
 | Ver | Cambio principal |
 |---|---|
+| v784 | El resumen de la mañana, a su hora desde el PC de la oficina |
 | v783 | Lo visto al reconectar Xero, y las tandas por secciones |
 | v782 | Las mejoras de los informes de Codex |
 | v781 | El Home, la navegación y el inventario; y fuera el código que nadie llama |
@@ -1629,6 +1637,5 @@ Historial COMPLETO — las secciones detalladas y el índice de las 440 versione
 | v772 | El avance va a la actividad que es |
 | v771 | Cada control es de lo suyo, no de su puesto en la lista |
 | v770 | Un guardado que empieza, acaba; y un segundo toque no lo repite |
-| v769 | El libro de cada empresa, y «no se pudo leer» deja de ser «no hay» |
 
 _(y 679 versiones anteriores en `HISTORIAL.md`)_

@@ -31,6 +31,8 @@ ROTURAS = [
        "    _SUPLE.clear()\n    io.open(os.path.join(RAIZ, \"core\", \"_zz.py\"), \"w\").write(\"\")\n\n")]),
     ("⚠️ el runner deja de tomar la huella DESPUÉS de cada guardián", "run_suite.py",
      [("        _h1 = _huella()\n", "        _h1 = _h0\n")]),
+    ("⚠️ una carpeta temporal DENTRO de la app pasa por buena (v784)", "verif_v573.py",
+     [(' and not ("mkdtemp(" in tx and "RAIZ" not in tx)', ' and "mkdtemp(" not in tx')]),
 ]
 CONTROL = ("CONTROL: un comentario inocuo no puede poner nada rojo", "verif_v471.py",
            [("_SUPLE = {}\n", "_SUPLE = {}   # (control)\n")])

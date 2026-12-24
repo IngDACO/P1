@@ -258,11 +258,12 @@ def olvida(*tablas):
     c.close()
 
 
-def caras():
-    """Como en un guardián de verdad: entero tarda mucho más que su sección. (Aquí las dos tardan lo mismo, y no compensa.)"""
+def caras(entero=9):
+    """Como en un guardián de verdad: entero tarda mucho más que su sección. ⚠️ v784 · puesto, no medido: con el PC cargado, uno de
+    juguete tardaba más que su sección por azar y el rojo no era de nadie."""
     c = sqlite3.connect(M.BASE_DATOS)
     with c:
-        c.execute("update secciones set entero=9, trozo=1")
+        c.execute("update secciones set entero=?, trozo=1", (entero,))
     c.close()
 
 
@@ -285,7 +286,7 @@ def tanda(leer=True, nuevas=(), suite=None):
     us = (_sald / "romper_uno.usos").read_text(encoding="utf-8")
     n, y, s = T._usos(_sald / "romper_uno.usos")
     limpio = not list(t.raiz.glob("tmp_c1/*"))
-    shutil.rmtree(t.raiz, ignore_errors=True)
+    C.borrar(t.raiz)
     ar = (_marcas / "verif_x.py").read_text() if (_marcas / "verif_x.py").is_file() else ""
     return m, n, s, (_sald / "romper_uno.txt").read_text(encoding="utf-8"), ar.count("."), us + dice, limpio
 
@@ -301,6 +302,7 @@ _m, _n, _s, _x, _ar, _u, _ = tanda()
 chk("⚠️ al tener que repetirlas, cada una contra su sección, y las 6 cazadas", _m == [] and (_n, _s) == (7, 6) and "6 de 6" in _x, (_m, _n, _s, _x))
 chk("⚠️ …y antes, cada sección UNA vez sin la rotura (la base + 6 + 2)", _ar == 9 and _u.count("sección\t") == 2 and _u.count("\tvale") == 2, (_ar, _u))
 chk("la tanda dice cuántas fueron así", "(7 corridas, 0 ya probadas; 6 por su sección)" in _u, _u)
+caras(1)
 olvida()
 _m, _n, _s, _x, _ar, _u, _ = tanda()
 chk("si la sección tarda como el guardián entero, no se gana nada: entero", _m == [] and _s == 0, (_s, _u))
@@ -409,16 +411,17 @@ _m, _n, _s, _x, _ar, _u, _ = tanda()
 chk("⚠️ con un 429 simulado, lo cazado se recuerda (se repetía en cada tanda)", _m == [] and (_n, _s) == (1, 0) and "6 de 6" in _x, (_n, _s, _x))
 
 print("\n6. Lo que queda en el disco")
-pon(proy, **{"guardianes/verif_x.py": guardian().replace('print("1. Lo', 'import tempfile\ntempfile.mkdtemp(prefix="resto_")\nprint("1. Lo'),
+pon(proy, **{"guardianes/verif_x.py": guardian().replace('print("1. Lo', 'import tempfile\n_t = os.path.join(tempfile.mkdtemp(prefix="resto_"), "x")\nopen(_t, "w").close()\nos.chmod(_t, 0o444)\nprint("1. Lo'),
              "guardianes/romper_uno.py": bateria(*F[:1])})
 _antes = set(Path(tempfile.gettempdir()).glob("resto_*"))
 _m, _n, _s, _x, _ar, _u, _limpio = tanda()
-chk("⚠️ un guardián cortado no deja su carpeta en el temporal del PC, y la de la copia queda vacía",
+chk("⚠️ un guardián cortado no deja su carpeta en el temporal del PC, y la de la copia queda vacía (también lo de solo lectura)",
     _m == [] and set(Path(tempfile.gettempdir()).glob("resto_*")) == _antes and _limpio, (_m, _limpio))
 _tv = tempfile.tempdir
 tempfile.tempdir = str(_tmp / "temporal")
 pon(_tmp / "temporal", **{"copex_tanda_muerta/pid": "999999", "copex_tanda_muerta/x": "1", "copex_tanda_viva/pid": str(os.getpid()),
                           "copex_tanda_ajena/x": "1", "otra_cosa/pid": "999999"})
+os.chmod(_tmp / "temporal" / "copex_tanda_muerta" / "x", 0o444)      # v784 · como los objetos de git
 T.barrer_restos()
 tempfile.tempdir = _tv
 chk("⚠️ barre lo de una tanda que ya no existe, y nada más (ni la que sigue viva ni lo que no es suyo)",
@@ -438,7 +441,7 @@ chk("⚠️ lo que dijo cada guardián en verde, entero (y su registro); de uno 
 
 C.REPO, M.BASE_DATOS = _repo_real, _db_real
 os.environ.update(_env_real)
-shutil.rmtree(_tmp, ignore_errors=True)
+C.borrar(_tmp)
 print("")
 print("=== %d comprobaciones · %d fallos ===" % (n_ok + len(fallos), len(fallos)))
 if fallos:

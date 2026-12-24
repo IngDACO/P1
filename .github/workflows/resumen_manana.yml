@@ -5,6 +5,8 @@ name: Morning summary
 # ⚠️ v651 · GitHub NO garantiza los horarios: lanza cuando puede y se salta turnos (de ~14 «cada hora» lanzó 2). Por eso
 # se le piden intentos cada 15 min durante la mañana australiana, 20:00-00:59 UTC = de 7 a 11 en Sydney con y sin horario
 # de verano (y Brisbane, Melbourne, Adelaida). Solo el primero manda; los demás ven «ya hoy». El resto del día no corre.
+# ⚠️ v784 · desde el 24/12/2026 esto es el RESPALDO: a su hora lo manda el PC de la oficina (`resumen_manana.ps1`). Con los
+# retrasos de GitHub, del 15 al 23/12 ningún intento cayó en la franja 5 mañanas de 9.
 # Una empresa en otro huso necesita SU franja aquí (decisión del usuario: una vez por la mañana, seguro).
 # ⚠️ El repositorio es PÚBLICO: el registro de este trabajo lo ve cualquiera, así que el script solo imprime cuentas.
 # ⚠️ Necesita el secreto STREAMLIT_SECRETS_TOML (Settings → Secrets and variables → Actions). Sin él no hace nada.

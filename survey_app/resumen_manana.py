@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Manda el resumen del día a quien lo pidió (v648). Lo lanza `.github/workflows/resumen_manana.yml` (cada 15 min en la mañana australiana, v651); cada
-empresa recibe el suyo cuando en su hora local son entre las 7 y las 11 (`core/resumen_envio.py`).
+"""Manda el resumen del día a quien lo pidió (v648). Lo lanzan el PC de la oficina (`resumen_manana.ps1`, v784) y, de respaldo,
+`.github/workflows/resumen_manana.yml`; cada empresa recibe el suyo cuando en su hora local son entre las 7 y las 11
+(`core/resumen_envio.py`).
 
     python resumen_manana.py                 # lo que toque a esta hora
     python resumen_manana.py --ignorar-hora  # ya, sin esperar a la mañana (sigue siendo una vez al día por persona)

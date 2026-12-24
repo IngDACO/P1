@@ -269,7 +269,7 @@ xero_ui.render_conexion("G")
 at = AppTest.from_string(CAB2, default_timeout=60)
 at.run()
 chk("sin ninguna factura enviada, NO hay botón «Bring payments» y se dice por qué",
-    "xero_traer_cobros" not in _kb(at) and "No invoice has been sent to Xero yet" in _textos(at),
+    "xero_traer_cobros" not in _kb(at) and "No invoice has been sent to this Xero organisation yet" in _textos(at),
     list(_kb(at)))
 at.radio(key="cpxseg_xero_estado").set_value("AUTHORISED")
 at.run()
