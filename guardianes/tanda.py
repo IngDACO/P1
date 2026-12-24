@@ -11,7 +11,10 @@ el despliegue) no deja subirlo.
 
 ⚠️ Qué se corre (`memoria_roturas.py`): toda batería a la que le haya cambiado ALGO de lo que la rodea —ella, su
 guardián, la función donde rompe, las que la llaman o las que ella llama—, y dentro de ella, solo las roturas a las
-que les haya cambiado. Lo demás ya se cazó con todo igual. La suite va ENTERA siempre (v385).
+que les haya cambiado. Lo demás ya se cazó con todo igual.
+⚠️ La suite va ENTERA (v385: un subconjunto elegido a mano tapó 13 rojos)… salvo que desde la última entera en verde solo
+hayan cambiado PRUEBAS o documentos (v790, `suite_corta`): entonces van las que han cambiado, las que leen algo de lo
+que ha cambiado (el arnés lo apunta en cada suite) y todas las `check_`. Con un solo fichero de la app distinto, entera.
 La pasada de NOCHE las corre todas de verdad, por turnos: cubre lo que esa cuenta no ve.
 ⚠️ Desde el 24/12/2026 la rotura que hay que correr va primero contra la SECCIÓN del guardián que la cazó la última vez
 (`trozos.py`), y contra el guardián entero si esa no la caza. La noche y `--completa`, siempre enteras.
@@ -23,6 +26,7 @@ NUEVAS, sin él: son las que prueban que el guardián sale con código de error 
 restaura. Y ninguna lleva tiempo máximo: el suyo lo pone cada una.
 
     py -3.12 tanda.py                      # suite + lo que haga falta de las 278 + anclas
+    py -3.12 tanda.py --suite-entera       # entera aunque solo hayan cambiado pruebas
     py -3.12 tanda.py --sin-suite          # solo baterías y anclas
     py -3.12 tanda.py romper_v440          # además, estas (aunque no les haga falta)
     py -3.12 tanda.py --solo romper_v440   # solo estas, sin suite
@@ -37,6 +41,7 @@ import atexit
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -86,14 +91,39 @@ def _reloj(s):
     return "%d:%02d" % (s // 60, s % 60)
 
 
-def correr(nombre, salida, env, raiz):
+def correr(nombre, salida, env, raiz, *args):
     """(código, texto, segundos). Lo que imprime queda en `salida/<nombre>.txt`."""
     t = time.time()
     fich, aqui = Path(salida) / (nombre + ".txt"), Path(raiz) / "guardianes"
     with open(fich, "w", encoding="utf-8", errors="replace") as fh:
-        r = subprocess.run([sys.executable, str(aqui / (nombre + ".py"))], cwd=str(aqui), env=env,
+        r = subprocess.run([sys.executable, str(aqui / (nombre + ".py")), *args], cwd=str(aqui), env=env,
                            stdout=fh, stderr=subprocess.STDOUT)
     return r.returncode, fich.read_text(encoding="utf-8", errors="replace"), time.time() - t
+
+
+_PRUEBA = re.compile(r"guardianes/(?:verif|check|romper)_\w+\.py")
+_DOCUMENTO = re.compile(r"[^/]+\.(?:md|ps1)|survey_app/VERSION")
+DIAS_ENTERA = 7
+
+
+def suite_corta(patron, antes, ahora, leidos):
+    """(guardianes que hacen falta, ficheros que han cambiado) desde la suite entera de `antes`; None = va ENTERA.
+    `leidos`: {guardián: lo que leyó en ella} (lo apunta el arnés). Van: los que han cambiado, los que leen o nombran algo de lo que
+    ha cambiado, los que miran una carpeta donde aparece o desaparece un fichero, y todas las `check_`.
+    ⚠️ Solo si lo que ha cambiado son pruebas o documentos: una prueba no puede estropear la app, y la app ya pasó. Lo que comparten
+    varias (el arnés, `libro_foto.py`, esta misma tanda), un programa suelto o una librería: entera."""
+    cambia = {r for r in antes.keys() | ahora.keys() if antes.get(r) != ahora.get(r)}
+    if not antes or not leidos or any(not _PRUEBA.fullmatch(r) and not _DOCUMENTO.fullmatch(r) for r in cambia):
+        return None, cambia
+    g, out = Path(patron) / "guardianes", set()
+    nombres = {Path(r).stem if _PRUEBA.fullmatch(r) else Path(r).name for r in cambia}
+    toca = {r.lower() for r in cambia} | {r.lower()[:r.rfind("/") + 1] or "/" for r in cambia if (r in antes) != (r in ahora)}
+    for p in g.glob("*.py"):
+        if p.name.startswith(("verif_", "check_")) and (
+                p.name.startswith("check_") or p.stem in nombres or p.stem not in leidos or toca & set(leidos[p.stem])
+                or any(n in M.leer(p) for n in nombres)):
+            out.add(p.stem)
+    return out, cambia
 
 
 class Taller:
@@ -112,7 +142,7 @@ class Taller:
             self.listas[c] = C.sacar(self.patron, c)
             self.copias.append(c)
             self._lista(c)
-        self.arbol = C.arbol(self.patron)
+        self.arbol, self.fichas = C.arbol(self.patron), C.fichas(self.patron)
         self.indice = M.indice(self.patron)
         M.guardar_indice(self.indice, self.raiz / "indice.json")
 
@@ -150,7 +180,7 @@ class Taller:
                     if g not in hg:
                         hg[g] = M.huella_guardian(g_pat, g + ".py")
                     gs.append(hg[g])
-            out[p.stem] = (M.firma(self.indice, c, p.stem, t, gs, AL.analiza(c / "guardianes" / p.name)["sitios"]),
+            out[p.stem] = (M.firma(self.indice, c, p.stem, t, gs, AL.analiza(c / "guardianes" / p.name)["sitios"], self.patron),
                            t.count("\n"))
         return out
 
@@ -276,7 +306,7 @@ def noche(minutos, cuantas, salida):
     t = Taller(cuantas, commit="HEAD")
     hechas, todas = M.completas(M.BASE_DATOS), sorted(p.stem for p in (t.patron / "guardianes").glob("romper_*.py"))
     lista = sorted((b for b in todas if b not in hechas or hechas[b][0] != t.arbol or hechas[b][1]),
-                   key=lambda b: (hechas[b][3] if b in hechas else "", b))
+                   key=lambda b: (not (b in hechas and hechas[b][1]), hechas[b][3] if b in hechas else "", b))    # v790 · la que salió mal, la primera
     print("Noche · %d de %d baterías por correr enteras con este código · hasta %d min" % (len(lista), len(todas), minutos))
     firmas = t.firmas()
 
@@ -293,7 +323,7 @@ def noche(minutos, cuantas, salida):
 def main(argv):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
     base, salida, sin_suite, extra, sin = "HEAD", None, False, [], set()
-    solo, completa, cuantas, minutos = False, False, COPIAS, None
+    solo, completa, cuantas, minutos, entera = False, False, COPIAS, None, False
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -304,6 +334,8 @@ def main(argv):
             return comprobar()
         elif a.startswith("--salida="):
             salida = a.split("=", 1)[1]
+        elif a == "--suite-entera":
+            entera = True
         elif a == "--sin-suite":
             sin_suite = True
         elif a == "--solo":
@@ -340,9 +372,15 @@ def main(argv):
     if not sin_suite:
         env = entorno(True, c1)
         env.update(COPEX_VERDES=str(taller.raiz / "verdes.json"), TEMP=str(taller.temporal(c1)), TMP=str(taller.raiz / ("tmp_" + c1.name)))
-        cod, txt, seg = correr("run_suite", salida, env, c1)
+        dia, antes, leidos = M.ultima_suite(M.BASE_DATOS)
+        vale = dia >= time.strftime("%Y-%m-%d", time.localtime(time.time() - DIAS_ENTERA * 86400))
+        corta, cambia = suite_corta(taller.patron, antes if vale and not entera and not completa else {}, taller.fichas, leidos)
+        cod, txt, seg = correr("run_suite", salida, env, c1, *(["--solo=" + ",".join(sorted(corta))] if corta else []))
         taller.limpiar(c1)
-        print("\n1. Suite (%s)" % _reloj(seg))
+        print("\n1. Suite%s (%s)" % (" CORTA" if corta else "", _reloj(seg)))
+        if corta:
+            print("  %d guardianes: la app es la misma que pasó ENTERA el %s; solo ha cambiado %s"
+                  % (len(corta), dia[:16], ", ".join(sorted(Path(x).name for x in cambia))[:200] or "nada"))
         for l in txt.splitlines():
             if l.startswith(("===", "  ROJO", "  ROTO", "  Hoja real", "  ⚠️")):
                 print("  " + l[:150])
@@ -350,13 +388,16 @@ def main(argv):
             print("\n⚠️ LA SUITE ESTÁ EN ROJO: no se corren las baterías.")
             return 1
         M.anotar_verde(M.BASE_DATOS, taller.arbol, "suite")
+        if not corta:                       # ⚠️ se compara siempre con una ENTERA: dos cortas seguidas no se fían una de otra
+            leidos = taller.raiz / "leidos.json"
+            M.anotar_suite(M.BASE_DATOS, taller.fichas, json.loads(leidos.read_text(encoding="utf-8")) if leidos.is_file() else {})
 
     _nuevas = set(BA.nuevas(base))
     firmas, hechas = taller.firmas(), M.pasadas(M.BASE_DATOS)
     if solo:
         lista = [b for b in extra if b in firmas]
     else:
-        lista = [b for b, (f, _) in firmas.items() if b in extra or completa or hechas.get(b, ("",))[0] != f]
+        lista = [b for b, (f, _) in firmas.items() if b in extra or completa or f not in hechas.get(b, ())]
     lista = [b for b in lista if b not in sin]
     # La más larga, la primera: la última en acabar no se queda sola
     lista.sort(key=lambda b: (b not in _nuevas, -firmas[b][1]))

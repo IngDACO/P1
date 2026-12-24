@@ -43,7 +43,13 @@ import trozos as Z
 
 ESQUEMA = "1"             # subirlo = olvidar todo (un cambio del arnés que cambie lo que sale rojo)
 BASE_DATOS = r"C:\CopeX\tandas\memoria_roturas.db"
+# ⚠️ v790 · dentro de una COPIA de la tanda, por defecto, una suya: una sección suelta de `verif_trozos` (sin la línea que se la cambia por la
+# de mentira) vació la de verdad el 25/12/2026. Las baterías saben cuál es la de verdad por `COPEX_MEMORIA`.
+_TANDA = Path(__file__).resolve().parents[2]
+if _TANDA.name.startswith("copex_tanda_"):
+    BASE_DATOS = str(_TANDA / "memoria_de_la_copia.db")
 TOPE_SALIDA = 6000
+DIAS_FIRMA = 30           # lo que se guarda la firma de una batería en verde
 # Un rojo por esto no dice nada del código: no se guarda
 _AJENO = re.compile(r"\b429\b|APIError|ConnectionError|TransportError|ReadTimeout|ConnectTimeout|SSLError|"
                     r"RemoteDisconnected|PermissionError|WinError|Errno 22|Errno 13|MemoryError|"
@@ -346,22 +352,30 @@ def olvidar(ruta, k):
 
 
 def anotar_pasada(ruta, bateria, firma, segundos, corridas, recordadas):
-    """La batería salió entera en verde con todo lo que la rodea como está: mientras su firma sea esa, no hace falta."""
+    """La batería salió entera en verde con todo lo que la rodea como está: mientras su firma sea esa, no hace falta.
+    ⚠️ v790 · una fila por FIRMA: con una por batería, la pasada de noche (del código desplegado) borraba la de la tanda que corría a la
+    vez con el nuevo, y la siguiente repetía lo ya probado."""
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
     c = _con(ruta)
     try:
         with c:
-            c.execute("create table if not exists pasadas (bateria text primary key, firma text, segundos real,"
-                      " corridas integer, recordadas integer, fecha text)")
-            c.execute("insert or replace into pasadas values (?,?,?,?,?,?)",
+            c.execute("create table if not exists firmas (bateria text, firma text, segundos real, corridas integer,"
+                      " recordadas integer, fecha text, primary key (bateria, firma))")
+            c.execute("delete from firmas where bateria=? and fecha<?",
+                      (bateria, time.strftime("%Y-%m-%d", time.localtime(time.time() - DIAS_FIRMA * 86400))))
+            c.execute("insert or replace into firmas values (?,?,?,?,?,?)",
                       (bateria, firma, segundos, corridas, recordadas, time.strftime("%Y-%m-%d %H:%M:%S")))
     finally:
         c.close()
 
 
 def pasadas(ruta):
-    """{batería: (firma, segundos)}"""
-    return {b: (f, s) for b, f, s in _filas(ruta, "select bateria, firma, segundos from pasadas")}
+    """{batería: {firmas con las que salió en verde}}. (`pasadas` es la tabla de antes de v790: lo suyo sigue valiendo)"""
+    out = {}
+    for tabla in ("pasadas", "firmas"):
+        for b, f in _filas(ruta, "select bateria, firma from %s" % tabla):
+            out.setdefault(b, set()).add(f)
+    return out
 
 
 def anotar_completa(ruta, bateria, arbol, mal, detalle=""):
@@ -393,6 +407,26 @@ def anotar_verde(ruta, arbol, que):
             c.execute("insert or replace into verdes values (?,?,?)", (arbol, que, time.strftime("%Y-%m-%d %H:%M:%S")))
     finally:
         c.close()
+
+
+def anotar_suite(ruta, fichas, leidos):
+    """La última suite ENTERA en verde, fichero a fichero (`copias.fichas`), y qué leyó cada guardián: con ella se compara la siguiente
+    (`tanda.suite_corta`)."""
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    c = _con(ruta)
+    try:
+        with c:
+            c.execute("create table if not exists suites (uno integer primary key check (uno=1), fecha text, fichas text, leidos text)")
+            c.execute("insert or replace into suites values (1,?,?,?)",
+                      (time.strftime("%Y-%m-%d %H:%M:%S"), json.dumps(fichas), json.dumps(leidos)))
+    finally:
+        c.close()
+
+
+def ultima_suite(ruta):
+    """(fecha, {fichero: huella}, {guardián: lo que leyó}), o ("", {}, {})."""
+    r = _filas(ruta, "select fecha, fichas, leidos from suites")
+    return (r[0][0], json.loads(r[0][1]), json.loads(r[0][2])) if r else ("", {}, {})
 
 
 def verdes(ruta, arbol):
@@ -470,23 +504,28 @@ def no_se_parte(ruta, k, anotar=False):
 
 # ── La firma de una batería: de qué depende entera ──────────────────────────────────────────────────────────
 
-def firma(ind, copia, bateria, texto, guardianes_h, sitios):
+def firma(ind, copia, bateria, texto, guardianes_h, sitios, patron=None):
     """`sitios` = [(fichero, ancla)] de `anclas_lectura`, leídos en `copia`. Cambia si cambia la batería, uno de los
-    guardianes que nombra, o el contexto de una de sus anclas (el fichero entero, si no se sabe situar)."""
-    copia = Path(copia)
+    guardianes que nombra, o el contexto de una de sus anclas (el fichero entero, si no se sabe situar).
+    ⚠️ v790 · los textos, los del `patron`: la copia lleva SU ruta escrita dentro de los guardianes, otra en cada tanda, y las baterías que
+    rompen un guardián (`romper_arnes`, 27 min) salían «cambiadas» siempre."""
+    copia = Path(copia).resolve()
+    patron = Path(patron or copia)
     partes, textos = set(), {}
     for rel, ancla in sitios:
         p = next((c for c in (Path(rel), copia / "survey_app" / rel, copia / "survey_app" / "core" / rel,
                               copia / "guardianes" / rel) if c.is_absolute() and c.is_file()), None)
         if p is None:
-            partes.add(h("sin fichero", str(rel), ancla))
+            partes.add(h("sin fichero", str(rel).replace(str(copia), ""), ancla))
             continue
         p = p.resolve()
         try:
-            r = p.relative_to(copia.resolve()).as_posix()
+            r = p.relative_to(copia).as_posix()
         except ValueError:
             r = str(p)
-        t = textos.setdefault(r, leer(p))
+        if r not in textos:
+            textos[r] = leer(patron / r if (patron / r).is_file() else p)
+        t = textos[r]
         a = ancla.replace("\r\n", "\n")
         tz, i = set(), t.find(a)
         while i >= 0 and r in ind["ficheros"]:

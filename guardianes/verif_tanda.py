@@ -28,6 +28,9 @@ import tanda as T                                                  # noqa: E402
 
 n_ok, fallos = 0, []
 _tmp = Path(tempfile.mkdtemp(prefix="verif_tanda_"))
+# ⚠️ v790 · antes de la primera sección, que va con cualquiera: una suelta de `verif_trozos`, sin la línea que la cambia más abajo, vació la
+# memoria DE VERDAD el 25/12/2026 (`olvida`)
+M.BASE_DATOS = str(_tmp / "sin_estrenar.db")
 
 
 def chk(q, c, d=""):
@@ -310,7 +313,25 @@ _m, _q, _d, _f1, _ig = tanda()
 chk("la primera vez corre todo: la base y las dos roturas", _m == [] and _q == {"romper_uno": (3, 0)}, (_m, _q, _d))
 _m, _q, _d, _f2, _ig = tanda()
 chk("⚠️ la segunda, ninguna rotura: solo la base", _m == [] and _q == {"romper_uno": (1, 2)}, (_m, _q, _d))
-chk("…y su firma es la misma: la tanda ni la lanzaría", _f1 == _f2 and M.pasadas(M.BASE_DATOS)["romper_uno"][0] == _f1["romper_uno"][0])
+chk("…y su firma es la misma: la tanda ni la lanzaría", _f1 == _f2 and _f1["romper_uno"][0] in M.pasadas(M.BASE_DATOS)["romper_uno"])
+M.anotar_pasada(M.BASE_DATOS, "romper_uno", "la de otro código", 1, 1, 0)
+chk("⚠️ v790 · la pasada de noche, con el código desplegado, no borra la del nuevo",
+    M.pasadas(M.BASE_DATOS)["romper_uno"] == {_f1["romper_uno"][0], "la de otro código"}, M.pasadas(M.BASE_DATOS))
+# Una que rompe un GUARDIÁN: en la copia lleva escrita la ruta de esa copia, otra en cada tanda
+_rg = bateria(proy, '    ("un guardián", "../guardianes/verif_x.py", "a.f(1) == 6", "a.f(1) == 7"),')
+pon(proy, **{"guardianes/romper_guardian.py": _rg})
+_fg = [tanda(["romper_guardian"])[3]["romper_guardian"][0] for _ in (1, 2)]
+chk("⚠️ v790 · la que rompe un guardián no sale «cambiada» en cada tanda (romper_arnes, 27 min)", _fg[0] == _fg[1])
+pon(proy, **{"guardianes/verif_x.py": (VERIF % {"raiz": proy}) + "# otra\n"})
+chk("⚠️ …y si cambia ese guardián, sí", tanda(["romper_guardian"])[3]["romper_guardian"][0] != _fg[0])
+quita(proy, "guardianes/romper_guardian.py")
+pon(proy, **{"guardianes/verif_x.py": VERIF % {"raiz": proy}})
+_ta = T.Taller(1)
+_dbc = subprocess.run([sys.executable, "-c", "import memoria_roturas as M; print(M.BASE_DATOS)"], cwd=str(_ta.copias[0] / "guardianes"),
+                      capture_output=True, text=True).stdout.strip()
+C.borrar(_ta.raiz)
+chk("⚠️ v790 · dentro de una copia, la memoria por defecto es de la copia: una prueba que se equivoque no vacía la de verdad",
+    Path(_dbc).parent == _ta.raiz and _dbc != _db_real, _dbc)
 _m, _q, _d, _, _ = tanda(verdes=["verif_x"])
 chk("la base, si la suite de ESTA tanda ya lo vio verde, tampoco", _q == {"romper_uno": (0, 2)}, (_q, _d))
 _m, _q, _d, _, _ = tanda(leer=False)
@@ -385,10 +406,10 @@ _git("-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", "uno")
 pon(proy, **{"survey_app/core/a.py": "esto no es python (\n"})                # a medio escribir: la noche no lo mira
 
 
-def noche(minutos=5):
+def noche(minutos=5, copias=2):
     _so, sys.stdout = sys.stdout, Mudo()
     try:
-        return T.noche(minutos, 2, _sal), sys.stdout.getvalue()
+        return T.noche(minutos, copias, _sal), sys.stdout.getvalue()
     finally:
         sys.stdout = _so
 
@@ -398,6 +419,15 @@ chk("⚠️ prueba lo DESPLEGADO, no lo que está a medias", _c == 1 and "ok    
 chk("⚠️ todo de verdad, sin mirar la memoria", "(3 corridas, 0 ya probadas)" in _d, _d)
 _n = T._noche_dice()
 chk("⚠️ la escapada se dice al empezar la tanda siguiente, con cuál", "EN ROJO: romper_dos (ESCAPADA no la ve nadie)" in _n, _n)
+M.anotar_completa(M.BASE_DATOS, "romper_dos", "de otro código", True, "no la ve nadie")
+M.anotar_completa(M.BASE_DATOS, "romper_uno", "de otro código", False)
+_cc = M._con(M.BASE_DATOS)
+with _cc:
+    _cc.execute("update completas set fecha='2026-01-01 00:00:00' where bateria='romper_uno'")
+_cc.close()
+_c, _d = noche(copias=1)
+chk("⚠️ v790 · la que salió mal va la PRIMERA: la noche no llega a todas, y su aviso se quedaba puesto días",
+    0 < _d.find("romper_dos") < _d.find("romper_uno"), _d)
 _c, _d = noche()
 chk("con el mismo código, solo se repite lo que salió mal", "Noche · 1 de 2" in _d and "romper_uno" not in _d.split("·", 1)[1], _d)
 _git("rm", "-q", "--cached", "guardianes/romper_dos.py")
@@ -472,6 +502,110 @@ finally:
 chk("⚠️ si el código cambia mientras corre, lo dice con el fichero, y no se despliega",
     "El código ha cambiado desde que empezó" in _d and "a.py" in _d and not _ok, _d)
 pon(proy, **{"survey_app/core/a.py": APP_A})
+
+print("\n6c. La suite corta (v790)")
+_ST = SUITE % (0, 0, 0) + ""
+_ST = _ST.replace("sys.exit(", 'print("=== argv", sys.argv[1:])\nopen(os.path.join(os.path.dirname(os.environ["COPEX_VERDES"]), "leidos.json"), "w").write('
+                  'json.dumps({"verif_x": ["guardianes/verif_x.py"], "verif_lee": ["notas.md"], "verif_mira": ["guardianes/"], "verif_nada": [], "check_anclas_roturas": []}))\nsys.exit(')
+_n0 = {"guardianes/%s.py" % x: "import sys\nsys.exit(0)\n" for x in ("verif_lee", "verif_mira", "verif_nada")}
+pon(proy, **{"guardianes/run_suite.py": _ST, "guardianes/romper_uno.py": bateria(proy, R_F, R_G), "NOTAS.md": "uno", **_n0})
+
+
+def suite_de(*args):
+    """(los guardianes que corrió la suite —None = todos—, lo que dice, ¿se puede desplegar?)"""
+    c, d, ok = entera(*args)
+    a = M.re.search(r"=== argv (\[.*\])", d)
+    s = [x[7:].split(",") for x in __import__("ast").literal_eval(a.group(1))] if a else None
+    return (s[0] if s else None), d, ok and c == 0
+
+
+_TODAS = ["check_anclas_roturas"]
+_s, _d, _ok = suite_de()
+chk("⚠️ sin una suite entera de antes, entera", _s is None and "1. Suite (" in _d and _ok, _d)
+_s, _d, _ok = suite_de()
+chk("sin cambiar nada, solo las generales, y se puede desplegar", _s == _TODAS and "1. Suite CORTA (" in _d and "la app es la misma" in _d and _ok, _d)
+pon(proy, **{"NOTAS.md": "dos", "guardianes/verif_x.py": (VERIF % {"raiz": proy}) + "# otra\n"})
+_s, _d, _ok = suite_de()
+chk("⚠️ cambian una prueba y un documento: esa, las que leen el documento y las generales", _s == _TODAS + ["verif_lee", "verif_x"] and _ok
+    and "NOTAS.md, verif_x.py" in _d, (_s, _d))
+_s, _d, _ok = suite_de()
+chk("⚠️ se compara siempre con la ENTERA: dos cortas seguidas no se fían una de otra", _s == _TODAS + ["verif_lee", "verif_x"], (_s, _d))
+_s, _d, _ok = suite_de("--suite-entera")
+chk("se puede pedir entera", _s is None and "1. Suite (" in _d, _d)
+_dia, _fi, _le = M.ultima_suite(M.BASE_DATOS)
+
+
+def elige(**k):
+    """La decisión, sin correr nada: las guardianes que irían (None = entera) con el proyecto de juguete tal como está."""
+    return T.suite_corta(proy, k.get("antes", _fi), C.fichas(proy), k.get("leidos", _le))[0]
+
+
+chk("(la sonda decide lo mismo que la tanda)", elige() == set(_TODAS), elige())
+pon(proy, **{"guardianes/verif_nueva.py": "import sys\nsys.exit(0)\n"})
+chk("⚠️ una prueba NUEVA: ella, y las que recorren la carpeta", elige() == {*_TODAS, "verif_mira", "verif_nueva"}, elige())
+quita(proy, "guardianes/verif_nueva.py")
+pon(proy, **{"guardianes/verif_nada.py": "import sys  # como la de verif_nueva\nsys.exit(0)\n"})
+_fn = C.fichas(proy)                     # la que la nombra ya estaba así en la entera: no ha cambiado ella
+pon(proy, **{"guardianes/verif_nueva.py": "import sys\nsys.exit(0)\n"})
+chk("…y la que la nombra", elige(antes=_fn) == {*_TODAS, "verif_mira", "verif_nada", "verif_nueva"}, elige(antes=_fn))
+quita(proy, "guardianes/verif_nueva.py")
+quita(proy, "guardianes/verif_mira.py")
+chk("⚠️ y si desaparece una, las que recorren la carpeta", elige(leidos={**_le, "verif_lee": ["guardianes/"]}) == {*_TODAS, "verif_lee", "verif_nada"},
+    elige(leidos={**_le, "verif_lee": ["guardianes/"]}))
+pon(proy, **_n0)
+for _q, _c2 in (("la app", {"survey_app/core/a.py": APP_A.replace("x + 1", "1 + x")}), ("el arnés", {"guardianes/arnes/otro.py": "x = 1\n"}),
+                ("una pieza que comparten varias", {"guardianes/copias.py": (proy / "guardianes/copias.py").read_text(encoding="utf-8") + "# x\n"}),
+                ("una librería", {"survey_app/requirements.txt": "x==3\n"}), ("un programa suelto", {"suelto.py": "x = 1\n"}),
+                ("los secretos", {"survey_app/.streamlit/secrets.toml": 'CLAVE = "otra"\n'})):
+    _viejo = {r: (proy / r).read_bytes() if (proy / r).is_file() else None for r in _c2}
+    pon(proy, **_c2)
+    chk("⚠️ cambia %s: la suite ENTERA" % _q, elige() is None, elige())
+    for _r, _b in _viejo.items():
+        quita(proy, _r) if _b is None else pon(proy, **{_r: _b})
+_fi = C.fichas(proy)
+chk("⚠️ …o si las librerías instaladas son otras", elige(antes={**_fi, "(librerías)": "otras"}) is None and elige() == set(_TODAS))
+from importlib import metadata as _md                              # noqa: E402
+
+_dv = _md.distributions
+_md.distributions = lambda: list(_dv())[1:]
+_fsin = C.fichas(proy)
+_md.distributions = _dv
+chk("⚠️ …y se sabe cuáles son: con una de menos, otra huella", _fsin["(librerías)"] != _fi["(librerías)"] and {**_fsin, "(librerías)": 0} == {**_fi, "(librerías)": 0})
+chk("⚠️ …o si no se sabe qué lee cada una", elige(leidos={}) is None)
+chk("⚠️ …o si se pide `--completa`", "antes if vale and not entera and not completa else {}" in (AQUI / "tanda.py").read_text(encoding="utf-8"))
+suite_de("--suite-entera")
+_s0, _d, _ok = suite_de()
+_cc = M._con(M.BASE_DATOS)
+with _cc:
+    _cc.execute("update suites set fecha='2026-01-01 00:00:00'")
+_cc.close()
+_s, _d, _ok = suite_de()
+chk("⚠️ …o si la última entera es de hace más de una semana", _s0 == _TODAS and _s is None, (_s0, _s, _d))
+pon(proy, **{"guardianes/run_suite.py": SUITE % (1, 1, 1)})
+_antes = M.ultima_suite(M.BASE_DATOS)
+_c, _d, _ok = entera()
+chk("⚠️ una suite en rojo no es con la que se compara", _c == 1 and M.ultima_suite(M.BASE_DATOS) == _antes)
+_rs = (AQUI / "run_suite.py").read_text(encoding="utf-8")
+_r = subprocess.run([sys.executable, str(AQUI / "run_suite.py"), "--solo=check_anclas_roturas,no_existe"], capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=100)
+chk("⚠️ `run_suite --solo` con una que no está para, no corre las demás", _r.returncode == 1 and "No están: no_existe" in _r.stdout and "verde" not in _r.stdout,
+    _r.stdout[-300:])
+_ld = Path(tempfile.mkdtemp(dir=_tmp))
+pon(proy, **{"guardianes/verif_lector.py": ("import glob, os\nR = r'%s'\nimport copias\nopen(R + r'\\NOTAS.md').close()\nopen(R + r'\\survey_app\\core\\a.py').close()\n"
+                                            "glob.glob(R + r'\\guardianes\\doc_*.py')\nos.listdir(R)\nos._exit(0)\n") % proy})
+subprocess.run([sys.executable, str(proy / "guardianes/verif_lector.py")], cwd=str(_tmp), env={
+    **os.environ, "COPEX_LEIDOS": str(_ld), "PYTHONPATH": str(proy / "guardianes/arnes"), "PYTHONDONTWRITEBYTECODE": "1"}, timeout=60)
+_lee = {l for f in _ld.iterdir() for l in f.read_text(encoding="utf-8").splitlines()}
+chk("⚠️ el arnés apunta lo que lee y las carpetas que recorre, aunque acabe a la fuerza; lo de la app, no",
+    {"notas.md", "guardianes/", "/", "guardianes/copias.py"} <= _lee and not any(x.startswith("survey_app") for x in _lee), _lee)
+pon(proy, **{"guardianes/verif_lector.py": "import copias\n"})
+_ld = Path(tempfile.mkdtemp(dir=_tmp))
+subprocess.run([sys.executable, str(proy / "guardianes/verif_lector.py")], cwd=str(_tmp), env={
+    **os.environ, "COPEX_LEIDOS": str(_ld), "PYTHONPATH": str(proy / "guardianes/arnes"), "PYTHONDONTWRITEBYTECODE": "1"}, timeout=60)
+_lee = {l for f in _ld.iterdir() for l in f.read_text(encoding="utf-8").splitlines()}
+chk("…y un `import` no cuenta como recorrer la carpeta", "guardianes/copias.py" in _lee and "guardianes/" not in _lee, _lee)
+for _x in ("verif_lee", "verif_mira", "verif_nada", "verif_nueva", "verif_lector"):
+    quita(proy, "guardianes/%s.py" % _x)
 T.BA.REPO, M.BASE_DATOS = _ba_real, str(_tmp / "memoria3.db")
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -493,6 +627,10 @@ _c, _d = comprobar()
 chk("⚠️ con la suite sola: no", _c == 1 and "suite" not in _d.split("falta")[1], _d)
 M.anotar_verde(M.BASE_DATOS, C.arbol(proy), "baterias")
 chk("con las dos: sí", comprobar()[0] == 0)
+for _x in ("verif_tanda.py", "verif_trozos.py"):
+    _tx = (AQUI / _x).read_text(encoding="utf-8")
+    chk("⚠️ v790 · %s deja la memoria de verdad ANTES de su primera sección: suelta, cualquiera de ellas la vaciaba" % _x,
+        0 < _tx.find("\nM.BASE_DATOS = str(_tmp / ") < _tx.find('\nprint("1. '))
 pon(proy, **{"survey_app/core/a.py": APP_A + "# una línea más\n"})
 chk("⚠️ una línea después de la tanda: no", comprobar()[0] == 1)
 C.REPO, M.BASE_DATOS = _repo_real, _db_real

@@ -221,6 +221,22 @@ def arbol(raiz):
     return m.hexdigest()
 
 
+def fichas(raiz):
+    """{fichero: huella} de TODO lo que hay en la copia, no solo el código, y de las librerías instaladas: con la de la última suite entera
+    se sabe qué ha cambiado desde entonces (`tanda.suite_corta`)."""
+    from importlib import metadata
+    raiz = Path(raiz)
+
+    def _h(b):
+        return hashlib.sha256(b.replace(b"\r\n", b"\n")).hexdigest()[:20]
+    out = {r: _h((raiz / r).read_bytes()) for r in _andar(raiz) if _entra(r) and "__pycache__" not in r and r != _SECRETOS}
+    libs = sorted({"%s %s" % (d.metadata["Name"], d.version) for d in metadata.distributions()})
+    s = raiz / _SECRETOS                    # su fecha, no su contenido
+    out["(secretos)"] = str(os.stat(s).st_mtime_ns) if s.is_file() else ""
+    out["(librerías)"] = _h("\n".join([sys.version, *libs]).encode("utf-8"))
+    return out
+
+
 def diferencia_con(raiz, pat):
     """Los ficheros probados que ya no son iguales en `raiz` (el proyecto) y en el patrón."""
     raiz, pat = Path(raiz), Path(pat)

@@ -74,7 +74,7 @@ en `guardianes/sueltos/`.
 ```powershell
 cd C:\Users\diego\P1\guardianes ; $env:PYTHONIOENCODING="utf-8" ; py -3.12 tanda.py --salida=CARPETA
 ```
-`--solo romper_vNNN`: solo esa, sin suite. `--completa`: sin mirar la memoria. `--copias=N` (4 por defecto).
+`--solo romper_vNNN`: solo esa, sin suite. `--completa`: sin mirar la memoria. `--copias=N` (4 por defecto). `--suite-entera`.
 
 **`tanda.py`: suite → baterías → anclas, en ese orden**, y si la suite está en rojo no corre las baterías.
 ⚠️ **Desde el 22/12/2026 trabaja en COPIAS (`copias.py`) y no repite lo ya cazado (`memoria_roturas.py`)**:
@@ -90,8 +90,13 @@ cd C:\Users\diego\P1\guardianes ; $env:PYTHONIOENCODING="utf-8" ; py -3.12 tanda
   corre el guardián entero. La suite, `--noche`, `--completa` y la primera vez de cada rotura van enteras.
   El 429 que un guardián prueba a propósito no cuenta como fallo de la red (se compara con lo que dice en verde).
   ⚠️ Un guardián NUEVO imprime el título de cada sección (`print("\n2. …")`) y acaba en `sys.exit(…)`: sin eso no se parte.
-- `tanda.py --noche` (tarea «COPEX noche», 23:30, `noche.ps1`) corre TODAS de verdad por turnos sobre HEAD: lo que
-  encuentre sale en la PRIMERA línea de la tanda siguiente. Se lee.
+- **La suite va CORTA si desde la última ENTERA en verde solo han cambiado pruebas o documentos (v790, `suite_corta`)**: las que han
+  cambiado, las que LEEN algo de lo que ha cambiado (lo apunta el arnés en cada suite, `COPEX_LEIDOS`) y todas las `check_`. Un fichero de
+  la app, una librería, el arnés o una pieza que comparten varias → entera; y siempre contra una entera, nunca contra otra corta.
+- ⚠️ Una prueba de la propia tanda pone `M.BASE_DATOS` en su carpeta ANTES de su primera sección (v790): una sección suelta de
+  `verif_trozos`, sin esa línea, vació la memoria de verdad. Y dentro de una copia, la de por defecto ya es otra.
+- `tanda.py --noche` (tarea «COPEX noche», 23:30, `noche.ps1`) corre TODAS de verdad por turnos sobre HEAD, primero las que salieron mal:
+  lo que encuentre sale en la PRIMERA línea de la tanda siguiente. Se lee.
 - ⚠️ `backup_survey.ps1` pregunta `tanda.py --comprobar`: si el código no es el de una tanda en verde, no despliega
   (`-SinTanda`, una urgencia: se dice en la fila).
 `arnes/sitecustomize.py` entra por PYTHONPATH solo con `run_suite.py` y `tanda.py`, sin tocar ni un
@@ -378,7 +383,8 @@ Estas cinco mordieron en una sola tanda:
 13. ⚠️ **Correr un SUBCONJUNTO de guardianes es peor que no tenerlos** (v385). Venía
     ejecutando la lista que recordaba: «13 en verde» mientras la suite completa tenía
     48 y **13 fallaban**, dos de ellos introducidos ese mismo día. Un subconjunto
-    curado da la sensación de cobertura sin la cobertura. → **La suite ENTERA, siempre.**
+    curado da la sensación de cobertura sin la cobertura. → **La suite ENTERA, siempre.** (v790 · la corta de la
+    tanda no la elige nadie de memoria: solo si la app es, byte a byte, la que pasó entera.)
     Y cuando un guardián lleva tiempo en rojo, clasificarlo: *caducado* (el código
     cambió a propósito → se actualiza la afirmación **con la razón escrita**) o
     *regresión* (se arregla el código). Relajarlo porque molesta es taparse los ojos;
@@ -1635,13 +1641,14 @@ espalda) del catálogo; si el código no está o no se detecta → aviso + entra
 (NO el ancho); AnchoDiente se guarda como dato secundario.
 
 
-## Últimas versiones desplegadas (v789 = actual)
+## Últimas versiones desplegadas (v790 = actual)
 
 Historial COMPLETO — las secciones detalladas y el índice de las 440 versiones — en
 **`HISTORIAL.md`**. Abrilo solo para el detalle de una versión puntual; no lo cargues entero.
 
 | Ver | Cambio principal |
 |---|---|
+| v790 | La tanda deja de repetir lo que no ha cambiado |
 | v789 | La copia que sigue a un despliegue ya no se pierde |
 | v788 | El tablero y Absences: lo visto al medir v787 en producción |
 | v787 | El tablero y Absences dicen lo mismo |
@@ -1656,6 +1663,5 @@ Historial COMPLETO — las secciones detalladas y el índice de las 440 versione
 | v778 | Cuentas y sesiones: quien ya no debe entrar, no sigue dentro |
 | v777 | Tablero, trabajos y ruta: nada se borra ni se pisa sin decirlo |
 | v776 | Rails, Buffers, Belting y Plumb line: de qué obra y de qué plano es cada cota |
-| v775 | El Survey no calcula con lo que falta, y el lector no pega números |
 
 _(y 679 versiones anteriores en `HISTORIAL.md`)_

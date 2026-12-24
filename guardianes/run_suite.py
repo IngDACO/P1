@@ -75,6 +75,13 @@ _filtro = [a for a in sys.argv[1:] if not a.startswith("-")]
 if _filtro:
     guardianes = [p for p in guardianes if any(f in p.name for f in _filtro)]
 for _a in sys.argv[1:]:
+    # v790 · los que diga la tanda, por su nombre exacto (`tanda.suite_corta`: la app no ha cambiado desde la última entera)
+    if _a.startswith("--solo="):
+        _quiere = set(_a.split("=", 1)[1].split(","))
+        guardianes = [p for p in guardianes if p.stem in _quiere]
+        if len(guardianes) != len(_quiere):
+            print("No están: %s" % ", ".join(sorted(_quiere - {p.stem for p in guardianes})))
+            sys.exit(1)
     if _a.startswith("--procesos="):
         PROCESOS = max(1, int(_a.split("=", 1)[1]))
 APP = AQUI.parent / "survey_app"
@@ -94,6 +101,7 @@ SIN_DATOS = 2
 SALIDAS = pathlib.Path(os.environ["COPEX_VERDES"]).parent / "salidas" if os.environ.get("COPEX_VERDES") else None
 if SALIDAS:
     SALIDAS.mkdir(exist_ok=True)
+LEIDOS = {}               # guardián → lo que lee del proyecto fuera de la app (v790, `tanda.suite_corta`)
 DETALLE = {}              # guardián rojo → su primer FALLO y la línea siguiente (v658)
 
 
@@ -101,9 +109,11 @@ def _correr(p, carpeta_red):
     """(guardián, código, última línea, segundos, [(host, método)] de lo que salió de verdad a la
     red). Código None = no terminó."""
     red = os.path.join(carpeta_red, p.stem + ".txt")
+    lee = os.path.join(carpeta_red, p.stem + "_lee")
+    os.makedirs(lee, exist_ok=True)
     t = time.time()
     try:
-        r = subprocess.run([PY, str(p)], capture_output=True, cwd=CWD, env={**ENTORNO, "COPEX_RED": red},
+        r = subprocess.run([PY, str(p)], capture_output=True, cwd=CWD, env={**ENTORNO, "COPEX_RED": red, "COPEX_LEIDOS": lee},
                            text=True, encoding="utf-8", errors="replace", timeout=240)
         if SALIDAS and r.returncode == 0:
             (SALIDAS / (p.name + ".txt")).write_text(r.stdout or "", encoding="utf-8")
@@ -126,6 +136,7 @@ def _correr(p, carpeta_red):
     except Exception as e:                                   # noqa: BLE001
         cod, cola = None, repr(e)[:90]
     seg = time.time() - t
+    LEIDOS[p.stem] = sorted({l.strip() for f in pathlib.Path(lee).iterdir() for l in f.read_text(encoding="utf-8").splitlines() if l.strip()})
     try:
         with open(red, encoding="utf-8") as f:
             peticiones = [tuple(l.split()) for l in f if l.strip()]
@@ -214,4 +225,5 @@ if os.environ.get("COPEX_VERDES"):
     _rojos = {n for n, _ in rojo + roto}
     pathlib.Path(os.environ["COPEX_VERDES"]).write_text(
         json.dumps(sorted(n[:-3] for n in verde if n not in _rojos)), encoding="utf-8")
+    pathlib.Path(os.environ["COPEX_VERDES"]).with_name("leidos.json").write_text(json.dumps(LEIDOS), encoding="utf-8")
 sys.exit(0 if not rojo and not roto else 1)

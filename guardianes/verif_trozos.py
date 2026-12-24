@@ -29,6 +29,9 @@ import trozos as Z                                                 # noqa: E402
 
 n_ok, fallos = 0, []
 _tmp = Path(tempfile.mkdtemp(prefix="verif_trozos_"))
+# ⚠️ v790 · antes de la primera sección, que va con cualquiera: una suelta de `verif_trozos`, sin la línea que la cambia más abajo, vació la
+# memoria DE VERDAD el 25/12/2026 (`olvida`)
+M.BASE_DATOS = str(_tmp / "sin_estrenar.db")
 
 
 def chk(q, c, d=""):

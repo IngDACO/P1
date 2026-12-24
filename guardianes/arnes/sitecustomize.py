@@ -27,6 +27,8 @@ valen para los 400 ficheros de guardianes y baterías sin tocar ni uno.
 5. `COPEX_REAL=<proyecto>` (22/12/2026): la tanda trabaja en COPIAS (`copias.py`), y desde una copia no se toca ni se
    lee el proyecto real: se probaría el código que no es, y una batería lo rompería. Se para y queda apuntado.
 6. `COPEX_TANDA=<carpeta>`: una batería no repite la rotura que ya se cazó con todo igual (`memoria_roturas.py`).
+8. `COPEX_LEIDOS=<carpeta>` (v790): apunta qué ficheros y carpetas del proyecto lee, menos los de la app: pruebas, documentos, scripts.
+   Con eso sabe la tanda qué guardianes hacen falta cuando solo ha cambiado una prueba (`tanda.suite_corta`).
 7. Siempre: velocidad plena. Windows pone en ahorro a un proceso de fondo cuando quiere, y ahí el mismo cálculo
    tarda el triple (medido: 0,38 s → 1,27 s). En la tanda de v768, de 17:05 a 18:37, todo fue 2,5 veces más lento.
 """
@@ -247,6 +249,31 @@ def _solo_la_copia(real):
     sys.addaudithook(vigila)
 
 
+def _apuntar_leidos(carpeta):
+    """Cada proceso, su fichero, y cada línea en cuanto se lee: uno que acaba a la fuerza no pierde lo suyo."""
+    raiz = os.path.normcase(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))) + os.sep
+    fuera = tuple(raiz + x + os.sep for x in ("survey_app", ".git"))
+    vistos = set()
+    f = open(os.path.join(carpeta, "%d_%d.txt" % (os.getpid(), time.time_ns())), "a", encoding="utf-8", buffering=1)
+
+    def vigila(suceso, args):
+        if suceso not in ("open", "os.listdir", "os.scandir"):
+            return
+        # ⚠️ `import` mira la carpeta de cada ruta: eso no es un guardián que la recorra
+        if suceso != "open" and "importlib" in sys._getframe(1).f_code.co_filename:
+            return
+        try:
+            p = os.path.normcase(os.path.abspath(os.fsdecode(args[0] if args and args[0] is not None else ".")))
+        except (TypeError, ValueError):                          # un descriptor ya abierto
+            return
+        p += "" if suceso == "open" else os.sep
+        if p in vistos or not p.startswith(raiz) or p.startswith(fuera):
+            return
+        vistos.add(p)
+        f.write((p[len(raiz):].replace("\\", "/") or "/") + "\n")
+    sys.addaudithook(vigila)
+
+
 def _sin_repetir():
     """Solo dentro de una BATERÍA de la tanda: `subprocess.run` de un guardián pasa por la memoria."""
     import subprocess
@@ -281,6 +308,8 @@ def _velocidad_plena():
 _velocidad_plena()
 if os.environ.get("COPEX_REAL"):
     _solo_la_copia(os.environ["COPEX_REAL"])
+if os.environ.get("COPEX_LEIDOS"):
+    _apuntar_leidos(os.environ["COPEX_LEIDOS"])
 if os.environ.get("COPEX_TANDA"):
     _sin_repetir()
 _compilar_en_memoria()
