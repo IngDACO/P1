@@ -41,7 +41,8 @@ ROTURAS = [
      [("disabled=(lunes == _sem_hoy)", "disabled=True")]),
     # ── «Needs attention» ──
     ("la línea no dice DE QUIÉN es el choque", RU,
-     [('                           + " · " + _esc(", ".join(_quien)))\n', '                           )\n')]),
+     # v788 · re-anclada: delante va el singular
+     [(' + " · " + _esc(", ".join(_quien)))\n', ')\n')]),
     ("⚠️ una sesión con el Radar abierto no lo convierte (herramienta que ya no existe)", RU,
      [('    if st.session_state.get("_panel_tool") == "radar":          # v725 · una sesión de antes\n',
        '    if False:\n')]),

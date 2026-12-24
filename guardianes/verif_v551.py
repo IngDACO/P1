@@ -362,7 +362,7 @@ boton(at, "radar_ce_0").click()
 at.run()
 chk("tocar el cert abre la ficha de BETO", "FICHA:beto" in textos(at))
 chk("el certificado que bloquea va en «Needs attention» (ya no es una cifra)",
-    "blocking certificates" in textos(at) and boton(at, "cpxkpi_pnl_certs") is None)
+    "blocking certificate" in textos(at) and boton(at, "cpxkpi_pnl_certs") is None)
 boton(at, "cpxkpi_pnl_fich").click()
 at.run()
 chk("«Clocked in now» abre Compliance", at.session_state["_panel_tool"] == "cumpl")

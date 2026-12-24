@@ -264,7 +264,7 @@ chk("⚠️ bajo el nombre: los días de obra, los que falta y los que la empres
     "away all week" in _cap and "1 day(s) · Torre de · 1 off" in _cap and "free all week" not in _cap, _cap[:500])
 _mov = [p.proto.popover.label for p in at.get("popover") if "rosmov_" in str(p.proto.id)]
 chk("⚠️ «Needs attention»: el head installer de vacaciones se dice aparte, no como un olvido", "1 head installer away all week" in _t
-    and "head installers with no day" not in _t, _t[:900])
+    and "with no day on their project**" not in _t, _t[:900])
 at = pant(cpxseg_vista="🕐 Día", cpxseg_diavista="vie")
 _t = textos(at)
 chk("⚠️ la vista Día de un festivo: nadie libre, y por qué (decía «11 free»)", "0 with an assignment · 0 free · 2 off" in _t and "The company does not work: Boxing Day" in _t
@@ -449,6 +449,46 @@ limpia_caches()
 _dat = R.get_semana("empA", L1)
 chk("⚠️ PRIVACIDAD · la baja de un compañero no se lee tampoco el día que se le planificó a pesar de ella; el resto de la nota, sí",
     "Sick leave" not in grid("ana") and "lleva la escalera" in grid("ana") and f"Sick leave · {_s2}" in grid("bob"), grid("ana")[-1500:])
+
+# ═══════════════════ 9 · lo visto al medirla en producción (v788) ═══════════════════
+print("\n9. Lo visto al medirla en producción (v788)")
+mundo()
+for _k in (1, 2, 3):
+    pon("bob", D(_k), "FORMACION")
+at = ctl(abre(pant(), "bob", D(1)), "checkbox", "pvwa_").check().run()
+at = ctl(at, "multiselect", "pva_").set_value([]).run()
+_cap = " | ".join(str(c.value) for c in at.caption)
+chk("⚠️ «The whole week» no cuenta los días que no va a tocar: ya tienen un «Training»", "Not on Wed" in _cap and "(Training), Thu" in _cap and "**3 days**" in _cap, _cap[:700])
+at = pulsa(at, "pvs_")
+chk("…y hace lo que dijo", [cel("bob", D(k))["asigs"] for k in range(5)] == [[], [], ["FORMACION"], ["FORMACION"], []], [cel("bob", D(k))["asigs"] for k in range(5)])
+at = abre(pant(), "bob", D(1))
+at = elige(at, "pva_", "Torre")
+_w = ctl(at, "multiselect", "pvw_")
+at = _w.set_value([o for o in _w.options if o[:3] in ("Tue", "Wed", "Fri")]).run()
+_cap = " | ".join(str(c.value) for c in at.caption)
+chk("…ni los elegidos a mano", "Not on Wed" in _cap and "Thu" not in _cap.split("Not on ")[-1][:40] and "**2 days**" in _cap, _cap[:700])
+mundo()
+festivo(D(4), "Boxing Day")
+at = elige(abre(pant(), "bob", D(3)), "pva_", "Torre")
+_w = ctl(at, "multiselect", "pvw_")
+at = pulsa(_w.set_value([o for o in _w.options if o[:3] in ("Thu", "Fri")]).run(), "pvs_")
+chk("un festivo elegido a mano sí: es a propósito", cel("bob", D(4))["asigs"] == [P1], cel("bob", D(4)))
+
+mundo()
+_v = ausencia("ana", V, D(1), D(1))
+pon("ana", D(1), "LEAVE", P1, nota=f"Annual leave · {_v}")
+_t = textos(pant())
+chk("⚠️ una obra puesta en un día de vacaciones se dice una vez, no también como choque de turnos", "1 day that does not match Absences" in _t and "shift clash" not in _t.split("Needs attention")[-1][:400], _t[:900])
+pon("bob", D(1), "FORMACION", P1)
+_t = textos(pant())
+chk("…y un choque de verdad sigue saliendo, en singular", "**1 shift clash**" in _t, _t[:900])
+at = pulsa(pulsa(pant(BANDA, _aus_ver=_v, _aus_cal_ini=D(1).isoformat()), "auscx_"), "auscxok_")
+chk("⚠️ al cancelarla no se dice «freed» de un día que conserva su obra", cel("ana", D(1))["asigs"] == [P1] and "Its mark is off the board on 1 day(s)." in textos(at),
+    (cel("ana", D(1)), textos(at)[:500]))
+_h = pant("""import streamlit as st
+from core import operaciones_ui as O
+O._equipo("empA", {"finde": True, "cerrado": st.session_state["c"], "staff": 0, "hoy": __import__("datetime").date(2026, 12, 25)}, [])""", c="New Year's Day")
+chk("el Home en un festivo dice cuál es, sin abrir nada", "the company does not work today: New Year" in _h.expander[0].label and not _h.exception, _h.expander[0].label)
 
 # ═══════════════════ 8 · la copia a Drive ═══════════════════
 print("\n8. La copia a Drive mientras corre una tanda")

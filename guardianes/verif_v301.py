@@ -86,7 +86,7 @@ check("existe el check",
       or '"The whole week ({R.DIAS_LABEL[dias[0]]}–"' in src)
 check("el destino son los días VISIBLES cuando manda el check",
       # v787 · sin los días en que esa persona no trabaja (festivo, vacaciones): se dicen encima del botón
-      "_destino = [x for x in dias if x not in _no] if _all else _dd" in src)
+      "_destino = [x for x in (dias if _all else _dd) if x not in _no]" in src)      # v788 · los que no se van a tocar, tampoco a mano
 check("el selector se deshabilita cuando manda el check", "disabled=_all" in src)
 # el check va ANTES del multiselect (si no, no se puede deshabilitar)
 # ⚠️ CADUCADO por v440 (i18n F3): los dos textos pasaron al inglés. Se resuelve la

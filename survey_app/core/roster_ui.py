@@ -750,7 +750,8 @@ def _radar_scan(grupo, lunes, staff, tidx):
         # ⚠️ DIAS_TODOS, no DIAS: un choque de turno o un certificado que bloquea el
         # sábado es igual de real que el del martes, y el radar es lo que lo caza.
         for d in R.DIAS_TODOS:
-            items = R.celda_items(datos, usr, d)
+            # v788 · unas vacaciones con trabajo puesto encima son un desacuerdo con Absences, no un choque de turnos: salían en las dos
+            items = [it for it in R.celda_items(datos, usr, d) if it["asig"] not in presencia.MARCAS]
             ov = False
             for i in range(len(items)):
                 for j in range(i + 1, len(items)):
@@ -1406,17 +1407,19 @@ def render_planificacion(grupo):
         _quien = sorted({_et_a.get(u) or u for u in _scan[3].get("choques", [])})
         _partes = []
         if _scan[0]:
-            _partes.append(t(":red[:material/error: **{n} shift clashes**]", n=len(_scan[0]))
-                           + " · " + _esc(", ".join(_quien)))
+            _partes.append((t(":red[:material/error: **{n} shift clashes**]", n=len(_scan[0])) if len(_scan[0]) > 1
+                            else t(":red[:material/error: **1 shift clash**]")) + " · " + _esc(", ".join(_quien)))
         if _sp["obras"]:
             _partes.append(t(":orange[:material/person_off: **{n} running projects with nobody this week**]",
-                             n=len(_sp["obras"])))
+                             n=len(_sp["obras"])) if len(_sp["obras"]) > 1
+                           else t(":orange[:material/person_off: **1 running project with nobody this week**]"))
         # v787 · el que está de vacaciones toda la semana no es un olvido: se dice aparte
         _van = {u for u, _p in _sp["jefes"]} & set(_sp.get("fuera", ()))
         _olv = [u for u, _p in _sp["jefes"] if u not in _van]
         if _olv:
             _partes.append(t(":orange[:material/supervisor_account: **{n} head installers with no day on their project**]",
-                             n=len(_olv)))
+                             n=len(_olv)) if len(_olv) > 1
+                           else t(":orange[:material/supervisor_account: **1 head installer with no day on their project**]"))
         if _van:
             _partes.append(t(":orange[:material/beach_access: **{n} head installers away all week**]", n=len(_van)) if len(_van) > 1
                            else t(":orange[:material/beach_access: **1 head installer away all week**]"))
@@ -1424,11 +1427,14 @@ def render_planificacion(grupo):
             _partes.append(t(":orange[:material/sync_problem: **{n} days that do not match Absences**]", n=len(_dd)) if len(_dd) > 1
                            else t(":orange[:material/sync_problem: **1 day that does not match Absences**]"))
         if _scan[1]:
-            _partes.append(t(":orange[:material/shield: **{n} blocking certificates**]", n=len(_scan[1])))
+            _partes.append(t(":orange[:material/shield: **{n} blocking certificates**]", n=len(_scan[1])) if len(_scan[1]) > 1
+                           else t(":orange[:material/shield: **1 blocking certificate**]"))
         if _lg:
-            _partes.append(t(":orange[:material/more_time: **{n} long workdays**]", n=len(_lg)))
+            _partes.append(t(":orange[:material/more_time: **{n} long workdays**]", n=len(_lg)) if len(_lg) > 1
+                           else t(":orange[:material/more_time: **1 long workday**]"))
         if _ce:
-            _partes.append(t(":orange[:material/lock: **{n} closed projects or jobs still planned**]", n=len(_ce)))
+            _partes.append(t(":orange[:material/lock: **{n} closed projects or jobs still planned**]", n=len(_ce)) if len(_ce) > 1
+                           else t(":orange[:material/lock: **1 closed project or job still planned**]"))
         a1.markdown(t("**Needs attention**") + " — " + ("  ·  ".join(_partes) if _partes
                                                          else t(":green[:material/check_circle: all clear this week]")))
         if _n_rad and a2.button(t("Hide") if _atn else t("See all {n}", n=_n_rad), key="ros_atn_btn",
@@ -1885,12 +1891,17 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, et
         format_func=lambda x: f"{R.DIAS_LABEL[x]} "
                               f"{R.fecha_de_dia(lunes, x).strftime('%d/%m')}")
     # v787 · «la semana entera» son los días en que esa persona trabaja, como en «Assign»: ponía la obra también en el festivo
-    _px = {x: foto.de(usuario, R.fecha_de_dia(lunes, x), _cruda(datos, usuario, x)) for x in dias} if _all else {}
-    _no = [x for x in _px if x != d and _px[x]["que"] in (presencia.CERRADO, presencia.FUERA)]
+    # ⚠️ v788 · y el que ya tiene un estado (Training, OFF…) tampoco, elegido como sea: el motor no lo pisa (PLA-05), pero aquí se
+    # prometía «on 3 days» y al vaciar la semana quedaba uno sin vaciar
+    _px = {x: foto.de(usuario, R.fecha_de_dia(lunes, x), _cruda(datos, usuario, x)) for x in (dias if _all else _dd) if x != d}
+    _no = [x for x in _px if _px[x]["que"] == presencia.FUERA or R.con_estado(_cruda(datos, usuario, x))
+           or (_all and _px[x]["que"] == presencia.CERRADO)]
     if _no:
         st.caption(t(":material/event_busy: Not on {l}.", l=_esc(", ".join(
-            f"{R.DIAS_LABEL[x]} {R.fecha_de_dia(lunes, x):%d/%m} ({_por_que_no(_px[x], tidx)})" for x in _no))))
-    _destino = [x for x in dias if x not in _no] if _all else _dd
+            f"{R.DIAS_LABEL[x]} {R.fecha_de_dia(lunes, x):%d/%m} ("
+            + (_por_que_no(_px[x], tidx) if _px[x]["que"] != presencia.OBRA
+               else ", ".join(R.etiqueta_de(a, tidx) for a in R.celda_asigs(datos, usuario, x))) + ")" for x in _no))))
+    _destino = [x for x in (dias if _all else _dd) if x not in _no]
     if len(_destino) > 1:
         st.caption(f":material/content_copy: It will be saved the same on "
                    f"**{len(_destino)} days**.")

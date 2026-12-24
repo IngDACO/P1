@@ -970,7 +970,7 @@ def _equipo(grupo, eq, filas):
     —en obra, fichados, libres— y cuántas personas hay que mirar (doble turno o credencial). Con clave (trampa 35)."""
     c = None
     if eq["finde"]:
-        _res = t("nothing planned today")
+        _res = t("the company does not work today: {n}", n=_esc(eq["cerrado"])) if eq.get("cerrado") else t("nothing planned today")
     elif not eq["staff"]:
         _res = t("no field staff")
     else:

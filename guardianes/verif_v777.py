@@ -174,7 +174,11 @@ chk("⚠️ PLA-05 · «The whole week» no pisa unas vacaciones aprobadas ni un
     and asigs("bob", "lun") == asigs("bob", "mie") == ["PRJ-0001"], _s)
 _t = textos(at)
 chk("⚠️ …y dice cuáles se quedaron como estaban, y por qué", "these days were left as they were" in _t and "Annual leave · AUS-0010" in _t and "OFF" in _t, _t[:500])
-# v787 · «The whole week» ya se las salta en la pantalla; eligiendo los días a mano (o si se aprueban mientras tanto) las para el motor
+# v788 · la pantalla ya se las salta; si se aprueban mientras tanto (la pantalla no lo sabe), las para el motor y las apunta
+_viejo, _salt = {"bob": {**sem("bob")}}, []
+_viejo["bob"].pop("jue")
+_ok, _ = RU._guardar_celda("empA", LUN, "bob", _viejo, ["mie", "jue"], [{"asig": "PRJ-0001"}], "", visto="mie", saltados=_salt)
+chk("⚠️ PLA-05 · unas vacaciones aprobadas mientras se planificaba no se pisan al guardar", _ok and _salt == ["jue"] and sem("bob")["jue"] == _AL, (_salt, sem("bob")))
 at = abre(tablero(), "bob", "mie")
 _dd = ctl(at, "multiselect", "pvw", "bob", "mie")
 _dd.set_value([o for o in _dd.options if o[:3] in ("Wed", "Thu")]).run()

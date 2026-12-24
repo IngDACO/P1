@@ -1635,13 +1635,14 @@ espalda) del catálogo; si el código no está o no se detecta → aviso + entra
 (NO el ancho); AnchoDiente se guarda como dato secundario.
 
 
-## Últimas versiones desplegadas (v787 = actual)
+## Últimas versiones desplegadas (v788 = actual)
 
 Historial COMPLETO — las secciones detalladas y el índice de las 440 versiones — en
 **`HISTORIAL.md`**. Abrilo solo para el detalle de una versión puntual; no lo cargues entero.
 
 | Ver | Cambio principal |
 |---|---|
+| v788 | El tablero y Absences: lo visto al medir v787 en producción |
 | v787 | El tablero y Absences dicen lo mismo |
 | v786 | Ausencias: lo visto al medir v785 en producción |
 | v785 | Ausencias: el calendario del equipo, los días de la empresa y los saldos de cada uno |
@@ -1656,6 +1657,5 @@ Historial COMPLETO — las secciones detalladas y el índice de las 440 versione
 | v776 | Rails, Buffers, Belting y Plumb line: de qué obra y de qué plano es cada cota |
 | v775 | El Survey no calcula con lo que falta, y el lector no pega números |
 | v774 | Las horas, la colilla y el coste: una vez y a la tarifa de su día |
-| v773 | Lo que se factura es lo que se debe, y Xero lo sabe |
 
 _(y 679 versiones anteriores en `HISTORIAL.md`)_

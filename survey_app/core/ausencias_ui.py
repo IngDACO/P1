@@ -783,7 +783,8 @@ def _ejecutar(acc, quien, grupo):
         _extra = ""
         if _estaba:
             _ok2, _n = AU.aplicar_al_roster(r, quitar=True)
-            _extra = (f" {_n} {t('day(s) freed in the planner.')}" if _ok2 else
+            # v788 · decía «1 day(s) freed» también del día que conserva el trabajo que tenía puesto
+            _extra = (" " + t("Its mark is off the board on {n} day(s).", n=_n) if _ok2 else
                       f" ⚠️ {t('Could not write to the planner')}: {_n}")
         st.session_state["_aus_cal_gen"] = st.session_state.get("_aus_cal_gen", 0) + 1      # la barra tocada ya no está
         _avisar_persona_cancelada(usuario, r)
