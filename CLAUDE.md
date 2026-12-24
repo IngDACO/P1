@@ -247,6 +247,7 @@ C:\Users\diego\P1\survey_app\
 │   │                       #   `cal=` de TODO plan (no cuentan, como el sábado). La _ui: la ventana «Add time off» y la ficha de esos días
 │   ├── cierres.py          # cerrar/reabrir la empresa y lo que eso mueve: ausencias de cada uno, tablero, obras, avisos (uno por persona)
 │   ├── condiciones.py      # lo de cada persona: casual (con su fecha), días de vacaciones y de baja al año, y quién estaba en plantilla
+│   ├── presencia.py        # quién viene cada día: LA regla (v787), para el tablero, Absences, el Home, la ruta y el asistente. Trampa 70
 │   ├── ausencias.py/_ui    # ausencias (v116); `ausencias_equipo_ui.py` = cifras, calendario del equipo y saldos de Planning → Absences (v785)
 │   ├── tenant.py           # aislamiento por empresa cliente: puede_ver/exigir (v351). Módulo HOJA.
 │   ├── credentials.py      # credenciales/tickets por usuario (hoja Credenciales): vencimiento, Drive, avisos (v104)
@@ -835,6 +836,12 @@ Estas cinco mordieron en una sola tanda:
 69. ⚠️ **Un botón agrandado con `::after` pierde el clic si el tema lo encoge al pulsarlo.** (v786) `theme` le pone `transform: scale(.985)` en
     `:active`, y un elemento con `transform` pasa a ser la referencia de su `::after`: la zona vuelve a ser la del botón a mitad del clic.
     `elementFromPoint` decía que sí; solo lo vio un clic real. → `button:active{transform:none!important}` en ese botón, y un clic de verdad.
+
+70. ⚠️ **«¿Viene ese día?» se contesta en UN sitio: `presencia.Foto(grupo).de(usuario, día, celda)`.** (v787) Seis pantallas lo decidían
+    mirando la celda y daban seis respuestas (libre en festivo, asignado de vacaciones…). La celda sola no sabe de festivos, de lo pedido
+    ni de una ausencia cancelada. ⚠️ Se le pasa la celda CRUDA: `R._norm_cell` no es idempotente (lee `a/i/f` y devuelve `asig/ini/fin`),
+    así que normalizarla dos veces la deja vacía, sin error. ⚠️ Y lo que quita una marca (`marca_dia(quitar=True)`) quita SOLO la marca:
+    en esa celda puede haber trabajo puesto a propósito. En el tablero del campo, la nota de otro pasa por `R.separa_marca`: lleva su baja.
 
 **Y la regla de siempre, que volvió a aplicar:** antes de borrar el LECTOR de un mecanismo, buscar
 sus ESCRITORES y convertirlos. En v299 `_nav_pending` tenía dos vivos («Abrir proyecto» tras el
@@ -1628,13 +1635,14 @@ espalda) del catálogo; si el código no está o no se detecta → aviso + entra
 (NO el ancho); AnchoDiente se guarda como dato secundario.
 
 
-## Últimas versiones desplegadas (v786 = actual)
+## Últimas versiones desplegadas (v787 = actual)
 
 Historial COMPLETO — las secciones detalladas y el índice de las 440 versiones — en
 **`HISTORIAL.md`**. Abrilo solo para el detalle de una versión puntual; no lo cargues entero.
 
 | Ver | Cambio principal |
 |---|---|
+| v787 | El tablero y Absences dicen lo mismo |
 | v786 | Ausencias: lo visto al medir v785 en producción |
 | v785 | Ausencias: el calendario del equipo, los días de la empresa y los saldos de cada uno |
 | v784 | El resumen de la mañana, a su hora desde el PC de la oficina |
@@ -1649,6 +1657,5 @@ Historial COMPLETO — las secciones detalladas y el índice de las 440 versione
 | v775 | El Survey no calcula con lo que falta, y el lector no pega números |
 | v774 | Las horas, la colilla y el coste: una vez y a la tarifa de su día |
 | v773 | Lo que se factura es lo que se debe, y Xero lo sabe |
-| v772 | El avance va a la actividad que es |
 
 _(y 679 versiones anteriores en `HISTORIAL.md`)_

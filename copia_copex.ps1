@@ -47,9 +47,15 @@ function Paso($nombre, [scriptblock]$cmd) {
 }
 
 # 1. Local -> Drive
-Paso "C:\CopeX -> Drive" { & $rclone copy "C:\CopeX" "$nube/CopeX" `
-    --filter "- /Library/**" --filter "- /Lifts/**" --filter "- /whatsapp/**" `
+# v787 · con una tanda corriendo (la de cada noche a las 23:30 sigue a las 02:30) sus ficheros crecen mientras se suben y la copia acababa
+# con «1 fallo»: `--local-no-check-updated` sube cada uno con el tamano que tenia al empezar (vale para lo que solo crece, un registro).
+Paso "C:\CopeX -> Drive" { & $rclone copy "C:\CopeX" "$nube/CopeX" --local-no-check-updated `
+    --filter "- /Library/**" --filter "- /Lifts/**" --filter "- /whatsapp/**" --filter "- /tandas/memoria_roturas.db*" `
     --filter "- __pycache__/**" --filter "- secrets.toml" }
+# ...y la memoria de las tandas es una base de datos que cambia por dentro: se sube una foto entera y comprobada, no el fichero vivo
+$foto = Join-Path $env:TEMP "memoria_roturas_foto.db"
+Paso "memoria de las tandas (foto)" { & py -3.12 (Join-Path $PSScriptRoot "foto_sqlite.py") "C:\CopeX\tandas\memoria_roturas.db" $foto }
+Paso "memoria de las tandas -> Drive" { & $rclone copyto $foto "$nube/CopeX/tandas/memoria_roturas.db" }
 # La captura de WhatsApp vive en C:\CopeX\whatsapp desde el 07/12 (v728); la de D: quedó parada, sin borrar
 $wa = "C:\CopeX\whatsapp"
 Paso "WhatsApp ($wa) -> Drive" { & $rclone copy $wa "$nube/CopeX/whatsapp" `

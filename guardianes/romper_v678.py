@@ -90,7 +90,7 @@ ROTURAS = [
      # v785 · re-anclada: «la semana entera» son sus días de trabajo. La misma rotura
      [("        _dsel_l = ([d for d in dias if not", "        _dsel_l = ([d for d in list(dias)[:1] if not")]),
     ("H6 · libre = libre solo el primer día", RU,
-     [("            _dias_choque = [d for d in _dsel_l\n", "            _dias_choque = [d for d in _dsel_l[:1]\n")]),
+     [("            _dias_choque = [d for d in _dsel_l if _px", "            _dias_choque = [d for d in _dsel_l[:1] if _px")]),
     ("⚠️ H6 · asignar varios días pisa una ausencia", RU,
      [("            if any(it[\"asig\"] in R.ESTADOS for it in cur[\"items\"]):\n                continue\n            if str(pid) not in",
        "            if False:\n                continue\n            if str(pid) not in")]),
@@ -101,8 +101,8 @@ ROTURAS = [
      [("                    flash.exito(t(\"{who} → «{p}» on {d}, {a}–{b}.\", who=\", \".join(_hechos), p=_nom_prj, d=_cuando,",
        "                    flash.exito(t(\"{who} → «{p}» on {d}, {a}–{b}.\", who=str(len(_hechos)), p=_nom_prj, d=_cuando,")]),
     ("H6 · los ocupados sin su día", RU,
-     [("_esc(\", \".join(f[\"nom\"] + (f\" ({f['dias']})\" if len(_dsel_l) > 1 else \"\") for f in ocupados)))",
-       "_esc(\", \".join(f[\"nom\"] for f in ocupados)))")]),
+     # v787 · re-anclada (cambió la forma, no lo que se rompe)
+     [("_esc(\", \".join(f[\"nom\"] + (f\" ({f['dias']})\" if len(_dsel_l) > 1 else \"\")  ", "_esc(\", \".join(f[\"nom\"]  ")]),
     ("H6 · el día por defecto ya no es hoy", RU,
      [("default=[dias[_idx_hoy(lunes, dias)]], key=\"ai_dias\"", "default=[dias[0]], key=\"ai_dias\"")]),
     # ── H13 ──

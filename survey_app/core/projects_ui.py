@@ -3347,6 +3347,10 @@ def _plan_semana_section(pid: str, grupo: str, prj: dict):
                   on_click=_planificar_obra, args=(str(pid),))
         return
     _jf = [u for u, p in sp["jefes"] if p == str(pid)]
+    _van = [u for u in _jf if u in sp.get("fuera", ())]             # v787 · de vacaciones no es «sin planificar»
+    _jf = [u for u in _jf if u not in _van]
+    if _van:
+        st.caption(t(":material/beach_access: Head installer {x}: away all this week.", x=", ".join(_nombres_de(_van, grupo))))
     if _jf:
         st.caption(t(":material/engineering: Head installer {x}: no day on this project this week.",
                      x=", ".join(_nombres_de(_jf, grupo))))

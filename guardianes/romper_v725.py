@@ -29,8 +29,9 @@ ROTURAS = [
     ("⚠️ a las 3 de la mañana, «0 on a project» (no la hora del turno)", RU,
      [("if _antes and not fich", "if False and not fich")]),
     ("⚠️ un Leave cuenta como «en obra»", RU,
-     [('    en_obra = ([u for u in staff if any(a not in R.ESTADOS for a in R.celda_asigs(datos, u["User"], d))]\n',
-       '    en_obra = ([u for u in staff if R.celda_asigs(datos, u["User"], d)]\n')]),
+     # v787 · re-anclada: la regla vive en `presencia`
+     [('    en_obra = [u for u in staff if _hoy.get(u["User"]) == presencia.OBRA]\n',
+       '    en_obra = [u for u in staff if _hoy.get(u["User"]) in (presencia.OBRA, presencia.FUERA)]\n')]),
     # ── la barra ──
     # (sin «una sesión que estaba en "Free" revienta»: en 1.67 no revienta, Streamlit vuelve solo a la primera —medido
     # con AppTest—, así que quitar la corrección no se puede ver: la batería la dejó escapar en la 1ª tanda)
@@ -56,8 +57,7 @@ ROTURAS = [
        '                _trig.append(R.etiqueta_de(it["asig"], tidx) + (f" {_fl}" if _fl else ""))\n')]),
     # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("sin el nombre completo al pasar el ratón", RU,
-     [('width="stretch", help=_todo or None,\n',
-       'width="stretch",\n')]),
+     [('help=_todo or (_aus_txt(', 'help="" or (_aus_txt(')]),
     ("el día con dos obras, «A · B»", RU,
      [('else " + ".join(_trig)', 'else " · ".join(_trig)')]),
     ("⚠️ la misma obra en días seguidos ya no se une", RU,
@@ -66,14 +66,14 @@ ROTURAS = [
     ("el día partido, de un solo color", RU,
      [("            if len(_asigs) > 1:\n", "            if False:\n")]),
     ("⚠️ bajo el nombre, solo la primera obra", RU,
-     [("for a in _obras_p[:3])", "for a in _obras_p[:1])")]),
+     [("for a in _o[:3])", "for a in _o[:1])")]),
     # ── el móvil ──
     ("el bloque del móvil se ve también en el escritorio", RU,
      [('                "@media (min-width: 641px){.st-key-ros_movil{display:none!important}}"\n', "")]),
     # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ el editor del móvil con las MISMAS claves que el del escritorio", RU,
-     [('                                  pref="m")\n',
-       '                                  pref="")\n')]),
+     [('pref="m", foto=foto)\n',
+       'pref="", foto=foto)\n')]),
     ("el móvil abre en el lunes, no en hoy", RU,
      [('        _dm = st.radio(t("Day"), dias, index=_idx_hoy(lunes, dias), horizontal=True, key="cpxseg_rosdia_movil",',
        '        _dm = st.radio(t("Day"), dias, index=0, horizontal=True, key="cpxseg_rosdia_movil",')]),

@@ -534,7 +534,8 @@ def _pantalla(grupo, AE, DU):
     pend = sorted([r for r in todas if str(r.get("Status")) == AU.PENDIENTE],
                   key=lambda r: str(r.get("From", "")))
     hoy = clock.today(grupo)
-    AE.cifras(grupo, pend, AU.ausentes_en(grupo, hoy), DU.abrir)
+    # v787 · «away today» cuenta lo APROBADO, como «crew available»: una solicitud sin decidir salía fuera en una cifra y dentro en la otra
+    AE.cifras(grupo, pend, [r for r in AU.ausentes_en(grupo, hoy) if str(r.get("Status")) == AU.APROBADA], DU.abrir)
     _por_aprobar(grupo, pend, AE)
     _bajas_recientes(grupo, todas, hoy, AE)
     AE.calendario(grupo, _tocada)
@@ -599,6 +600,17 @@ def _tocada(r):
         _fila_con_cancelar(r, "cal")
         if str(r.get("Status")) == AU.PENDIENTE:
             st.caption(t("It is waiting for approval: approve or reject it above."))
+        _ver_en_tablero(r, "cal")
+
+
+def _ver_en_tablero(r, donde):
+    """v787 · De la ausencia a su semana del tablero. Solo la gente de campo tiene fila en él."""
+    from core import auth, ausencias_equipo_ui as AE
+    if str((auth.get_user(str(r.get("User", ""))) or {}).get("Role", "")).lower() != "field":
+        return
+    if st.button(t(":material/calendar_view_week: See that week on the board"), key=f"ausver_{donde}_{r.get('ID')}", type="tertiary"):
+        AE.al_tablero(r)
+        st.rerun()
 
 
 def _accion_pendiente(grupo, quien):
@@ -790,10 +802,9 @@ def _mover_fechas(grupo, r, fechas, quien):
         return
     st.session_state["_aus_cal_gen"] = st.session_state.get("_aus_cal_gen", 0) + 1
     if str(ahora.get("Status")) == AU.APROBADA:
-        ok1, n1 = AU.aplicar_al_roster(antes, quitar=True)
-        ok2, n2 = AU.aplicar_al_roster(ahora)
-        if not (ok1 and ok2):
-            msg += f" ⚠️ {t('Could not write to the planner')}: {n1 if not ok1 else n2}"
+        okt, n = AU.mover_en_roster(antes, ahora)                    # v787 · solo los días que salen y los que entran
+        if not okt:
+            msg += f" ⚠️ {t('Could not write to the planner')}: {n}"
         _c = ", ".join(dict.fromkeys(x for y in (antes, ahora) for x in colillas_de(grupo, y).split(", ") if x))
         if _c:
             msg += " ⚠️ " + t("Payslip {n} covers some of those days: void it and generate that period again.", n=_c)
@@ -872,6 +883,9 @@ def _tarjeta_pendiente(grupo, r, AE):
                       l=", ".join(dict.fromkeys(str(c["etiqueta"]) for c in ch))), "w"))
     _rech, _abierta = ss.get("_aus_rechazar") == aid, ss.get("_aus_detalle") == aid
     with st.container(key=f"auspend_{aid}"):
+        if ss.get("_bajar_auspend") == aid:                    # v787 · la vista baja hasta ella si se abrió desde el tablero
+            from core import projects_ui as _PU
+            _PU._bajar_a(f"auspend_{aid}", "_bajar_auspend")
         c1, c2, c3, c4 = st.columns([5, 1.25, 1.1, .5], vertical_alignment="center")
         c1.markdown(AE.fila(r, pie), unsafe_allow_html=True)
         # la nota solo existe con el detalle abierto o al rechazar: «Approve» manda la que se esté viendo
@@ -895,6 +909,7 @@ def _tarjeta_pendiente(grupo, r, AE):
         with st.container(border=True):
             if _abierta:
                 st.caption(t("Requested on {f}.", f=dmy(r.get("Created", ""))))
+                _ver_en_tablero(r, "pend")
                 _quien_cubre(grupo, usuario, ch)
             nota = st.text_input(t("Note (optional)"), key=f"ausnota_{aid}", placeholder=t("This will be shown to the person"))
             if not _rech:

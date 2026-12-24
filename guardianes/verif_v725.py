@@ -53,7 +53,7 @@ GUION = r'''
 import json, datetime
 import streamlit as st
 from core import roster as R, roster_ui as RU, auth, projects as P, credentials as C
-from core import timeclock as TC, clock as CK
+from core import timeclock as TC, clock as CK, ausencias as AU, dias_empresa as DE
 
 LUNES = R.semana_de_trabajo()
 for _k, _v in (st.session_state.get("_PRE") or {}).items():
@@ -63,7 +63,7 @@ def _c(*items, nota=""):
 ESTA = {"ana": {"lun": _c(("PRJ-1", "", "")), "mar": _c(("PRJ-1", "", "")), "mie": _c(("PRJ-1", "", "")),
                 "jue": _c(("PRJ-2", "", "")), "vie": _c(("PRJ-1", "", ""))},
         "beto": {"mar": _c(("PRJ-1", "07:00", "11:00"), ("PRJ-2", "11:30", "15:30")), "mie": _c(("PRJ-2", "", ""))},
-        "dani": {"mie": _c(("LEAVE", "", ""))},
+        "dani": {"mie": _c(("LEAVE", "", ""), nota="Annual leave · AUS-0001")},
         "eva": {"mie": _c(("PRJ-1", "07:00", "15:30"), ("PRJ-2", "09:00", "12:00"))}}
 if st.session_state.get("_VACIO"):                         # una semana SIN nada que avisar
     ESTA.pop("eva", None)
@@ -76,6 +76,11 @@ def _gp(grupo, lunes, usuario, dias, solo=None, visto=None, saltados=None):     
     st.session_state.setdefault("_ESCRITURAS", []).append((usuario, sorted(dias)))
     return True, "ok"
 R.guardar_persona = _gp
+# v787 · el tablero le pregunta a Absences quién falta: la de Dani, aprobada (sin ella, su «Leave» es un día que no concuerda)
+_MIE = (LUNES + datetime.timedelta(days=2)).isoformat()
+AU.list_group = lambda g, estado=None: [a for a in [{"ID": "AUS-0001", "Group": "G", "User": "dani", "Type": "vacaciones", "From": _MIE,
+    "To": _MIE, "Days": 1, "Status": "approved"}] if estado in (None, "", a["Status"])]
+DE.list_group = lambda *a, **k: []
 R.cambiar_persona = lambda g, l, u, cambia: _gp(g, l, u, cambia({}))
 R.sin_planificar = lambda g, l: {"obras": [] if st.session_state.get("_VACIO") else ["PRJ-9"], "jefes": []}
 if not hasattr(CK, "_v725_today"):

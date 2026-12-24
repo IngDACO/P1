@@ -20,7 +20,7 @@ from core import ausencias as AU
 from core import cierres, clock
 from core import condiciones as CD
 from core import dias_empresa as DE
-from core import pasada
+from core import pasada, presencia
 from core import theme as T
 from core.i18n import t
 from core.maps import literal_md
@@ -164,12 +164,7 @@ def gente(grupo) -> list:
 
 def _dias_fuera(grupo) -> dict:
     """`{usuario: {día}}` de lo aprobado (lo que espera decisión todavía cuenta como que viene)."""
-    def _calcula():
-        out = {}
-        for a in AU.list_group(grupo, estado=AU.APROBADA):
-            out.setdefault(str(a.get("User", "")), set()).update(AU.dias_de(a))
-        return out
-    return pasada.memo(("aus_fuera", str(grupo)), _calcula)
+    return {u: set(v) for u, v in presencia.por_dia(grupo, AU.APROBADA).items()}      # v787 · la misma cuenta que el tablero
 
 
 def disponibles(grupo, d, sin=()) -> tuple:
@@ -373,8 +368,30 @@ def _elegida(ev) -> str:
         return ""
 
 
+def abrir_en(r) -> None:
+    """A Planning → Absences, con esa ausencia abierta en su semana (v787: desde el tablero). Una solicitud, en su tarjeta de «To decide»,
+    que es donde están «Approve» y «Reject». Quien llama relanza."""
+    ss, aid = st.session_state, str(r.get("ID", ""))
+    ss["_aus_cal_ini"], ss["_aus_cal_tocada"] = str(r.get("From", ""))[:10], ""
+    if str(r.get("Status", "")) == AU.PENDIENTE:
+        ss["_aus_detalle"], ss["_bajar_auspend"] = aid, aid
+    else:
+        ss["_aus_ver"] = aid
+    ss["_admin_nav_pending"] = ("planificacion", "🌴 Ausencias")
+
+
+def al_tablero(r) -> None:
+    """A Planning → Panel, en la semana en que empieza esa ausencia (v787). Quien llama relanza."""
+    from core import roster as R
+    ss = st.session_state
+    ss["ros_lunes"] = R.lunes_de(parse_date(r.get("From")) or clock.today(r.get("Group"))).isoformat()
+    ss["cpxseg_vista"] = "📋 Tablero"
+    ss["_admin_nav_pending"] = ("planificacion", "🎛 Panel")
+
+
 def _mover(dias) -> None:
     ss = st.session_state
+    ss.pop("_aus_ver", None)
     ss["_aus_cal_ini"] = "" if not dias else (_inicio(ss.get("_aus_cal_hoy")) + timedelta(days=dias)).isoformat()
 
 
@@ -409,6 +426,9 @@ def calendario(grupo, al_tocar) -> None:
         ev = st.altair_chart(grafica(x, _movil()), width="stretch", on_select="rerun", selection_mode="celda",
                              key=f"aus_cal_{ini:%Y%m%d}_{dias}_{ss.get('_aus_cal_gen', 0)}")
         _id = _elegida(ev)
+        if _id:
+            ss.pop("_aus_ver", None)
+        _id = _id or str(ss.get("_aus_ver") or "")          # v787 · la que se abrió desde el tablero, hasta que se toque otra
         r = next((a for a in AU.list_group(grupo) if str(a.get("ID", "")) == _id and str(a.get("Status", "")) in AU.VIGENTES), None)
         # lo que se abre va debajo de la gráfica, y con toda la plantilla caía fuera de la pantalla: la vista baja, una vez por toque
         if r and ss.get("_aus_cal_tocada") != _id:

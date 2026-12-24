@@ -717,10 +717,16 @@ def marca_dia(celdas: dict, d, a: dict, quitar: bool = False) -> bool:
     _c = R._norm_cell(celdas.get(dia, {}))
     if quitar:
         # solo se retira lo que puso ESTA ausencia (por su ID en la nota)
-        if aid and aid in str(_c.get("nota", "")):
+        if not aid or aid not in str(_c.get("nota", "")):
+            return False
+        # ⚠️ v787 · y solo su MARCA: «Plan this day anyway» deja una obra puesta en un día de vacaciones, y cancelarlas se llevaba la celda
+        # entera con la obra dentro
+        _queda, _nota = [it for it in _c["items"] if it["asig"] not in ("OFF", "LEAVE")], R.separa_marca(_c["nota"])[1]
+        if _queda or _nota:
+            celdas[dia] = {"items": [{"a": it["asig"], "i": it["ini"], "f": it["fin"]} for it in _queda], "nota": _nota}
+        else:
             celdas.pop(dia, None)
-            return True
-        return False
+        return True
     if d.weekday() >= 5 and not incluye_findes(a) and not [it for it in _c["items"] if it["asig"] not in R.ESTADOS]:
         # ⚠️ v676 · el fin de semana, solo si la ausencia lo incluye o ese día tenía trabajo (que se
         # libera): marcarlo siempre llenaba sábado y domingo de «Leave» y abría sus columnas (H15 del ciclo 3)
@@ -775,6 +781,40 @@ def aplicar_al_roster(a: dict, quitar: bool = False) -> tuple:
     return True, n
 
 
+def mover_en_roster(antes: dict, ahora: dict) -> tuple:
+    """Las fechas de una ausencia han cambiado: en el tablero salen los días que ya no son suyos y entran los nuevos. (ok, días | error).
+
+    ⚠️ v787 · Los que son de las dos NO se tocan: se quitaban todos y se volvían a poner, y un día planificado a pesar de las vacaciones
+    («Plan this day anyway») perdía su obra al alargarlas."""
+    from core import roster as R
+    usuario, grupo = str(ahora.get("User", "")), str(ahora.get("Group", ""))
+    aid = str(ahora.get("ID", ""))
+    de_antes = set(dias_del_rango(antes.get("From"), antes.get("To"), incluir_findes=True))
+    de_ahora = set(dias_del_rango(ahora.get("From"), ahora.get("To"), incluir_findes=True))
+    n = 0
+    for lunes in sorted({R.lunes_de(d) for d in de_antes | de_ahora}):
+        _de_esta = []
+
+        def _cambia(celdas, _lun=lunes, _n=_de_esta):
+            for d in sorted(x for x in de_antes | de_ahora if R.lunes_de(x) == _lun):
+                c = R._norm_cell(celdas.get(R.DIAS_TODOS[d.weekday()]))
+                if d in de_ahora and (aid in c["nota"] or d in de_antes and c["items"]):
+                    continue                                   # ya era suyo: como esté
+                if marca_dia(celdas, d, ahora, quitar=d not in de_ahora):
+                    _n.append(d)
+            return celdas
+
+        try:
+            ok, msg = R.cambiar_persona(grupo, lunes, usuario, _cambia)
+        except Exception as e:
+            logger.warning("ausencias.mover_en_roster: %s", e)
+            return False, str(e)
+        if not ok:
+            return False, msg
+        n += len(_de_esta)
+    return True, n
+
+
 def sustitutos(grupo, fecha, proyecto_id=None, excluir=None) -> list:
     """Quién podría cubrir ese día: libre, sin ausencia y con los certificados.
 
@@ -812,7 +852,7 @@ def sustitutos(grupo, fecha, proyecto_id=None, excluir=None) -> list:
     out = []
     for u in gente:
         us = str(u.get("User", ""))
-        if us == str(excluir) or us in fuera:
+        if us == str(excluir) or us in fuera or DE.libra(grupo, us, fecha):      # v787 · un festivo no hay a quién mandar
             continue
         if R._norm_cell((sem.get(us, {}) or {}).get(dia, {})).get("items"):
             continue                                   # ese día ya tiene algo

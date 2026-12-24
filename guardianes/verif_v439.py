@@ -117,7 +117,8 @@ DATOS = {"usuario", "User", "proyecto", "Project", "nombre", "Name", "fecha", "D
          "dias", "general", "personas", "persona", "campo", "entrada", "salida", "horas",
          "asignados", "usados", "restantes", "periodo", "label", "error", "filename",
          "facilitador", "location", "asistentes", "act_notes", "gen_notes", "ilimitado",
-         "near_miss_desc", "ficho", "drive_id", "emoji"}
+         "near_miss_desc", "ficho", "drive_id", "emoji",
+         "que"}                                            # v787 · clave de `presencia.Foto.de` (viene, no viene, libre)
 ES = re.compile(r"[áéíóúñÑ¿¡]|\b(el|la|los|las|del|con|para|por|que|una|un|su|al|es|son|de|se|y|"
                 r"como|hasta|obra|hoy|día|días|tu|te|esta|este|hay|ya|sin|más|cada|semana|"
                 r"jornada|elige|añadir|guardar|abrir|cerrar|libres|registrada|firmado)\b", re.I)

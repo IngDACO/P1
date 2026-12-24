@@ -438,6 +438,8 @@ def dia_de_ruta(grupo, fecha) -> dict:
         except Exception:
             real = {}
     sitios, filas, libres, fuera, otros = {}, [], [], [], []
+    from core import presencia
+    foto = presencia.Foto(grupo)
     sin_coord = []                   # obras SIN pin, por ID (la cifra «No location» de un día futuro)
     for u in campos:
         usr = str(u.get("User", ""))
@@ -447,18 +449,19 @@ def dia_de_ruta(grupo, fecha) -> dict:
             aa = roster.asignaciones_dia(grupo, usr, fecha) or []   # v274: varias por día
         except Exception:
             aa = []
+        # v787 · la regla de todas las pantallas (`presencia`): libra con la empresa, está de vacaciones o está libre
+        _p = foto.de(usr, fecha, {"asigs": [a.get("asig") for a in aa], "nota": aa[0].get("nota", "") if aa else ""})
+        if _p["que"] in (presencia.CERRADO, presencia.FUERA):
+            fuera.append(t("{n} (on leave)", n=nom) if _p["estado"] == "LEAVE" else t("{n} (off)", n=nom))
+            continue
         if not aa:
-            if dias_empresa.libra(grupo, usr, fecha):          # v785 · libra con la empresa: no está «libre»
-                fuera.append(t("{n} (off)", n=nom))
-                continue
             libres.append({"usuario": usr, "nombre": nom})
             continue
         for a in aa:
             pid = str(a.get("proyecto_id") or "").strip()
             if a.get("es_estado"):
-                _a = str(a.get("asig") or "")
-                fuera.append(t("{n} (off)", n=nom) if _a == "OFF" else t("{n} (on leave)", n=nom) if _a == "LEAVE"
-                             else f"{nom} ({str(a.get('etiqueta') or _a).lower()})")
+                if str(a.get("asig") or "") not in presencia.MARCAS:       # con obra puesta un día de vacaciones, va a la obra (v787)
+                    fuera.append(f"{nom} ({str(a.get('etiqueta') or a.get('asig')).lower()})")
                 continue
             if not pid:
                 otros.append(f"{nom} — {a.get('etiqueta') or a.get('asig')}")

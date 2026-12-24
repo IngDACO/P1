@@ -41,7 +41,7 @@ def textos(at):
                     + [str(getattr(e, "value", "")) for k in ("markdown", "caption", "warning", "error", "info", "success") for e in getattr(at, k)])
 
 
-from core import (auth, catalogo as CAT, chat_tools as CT, clock, edicion as ED, finance as F, jobs as J, location_ui as LU,       # noqa: E402
+from core import (auth, ausencias as AU, catalogo as CAT, chat_tools as CT, clock, edicion as ED, finance as F, jobs as J, location_ui as LU,       # noqa: E402
                   notify, projects as P, projects_ui as PU, roster as R, roster_ui as RU, route_ui as RT)
 _AV = []
 
@@ -160,6 +160,10 @@ at = abre(tablero(), "ana", "lun")
 chk("…pero para asignar a otra persona, no se ofrece", not [o for o in ctl(at, "multiselect", "pva", "ana", "lun").options if "Old Tower" in o or "JOB-0001" in o], ctl(at, "multiselect", "pva", "ana", "lun").options)
 
 mundo(bob={"jue": _AL, "vie": _AL, "mar": {"items": [{"a": "OFF"}], "nota": ""}})
+# v787 · quién está de vacaciones lo dice Absences, no la marca del tablero: la ausencia, también en su hoja
+L[LA].pon("Absences", AU.HEADERS, {"ID": "AUS-0010", "Group": "empA", "User": "bob", "Name": "Bob", "Type": AU.VACACIONES, "Days": "2", "Status": AU.APROBADA,
+                                   "From": (LUN + timedelta(days=3)).isoformat(), "To": (LUN + timedelta(days=4)).isoformat()})
+limpia_caches()
 at = abre(tablero(), "bob", "mie")
 _op = ctl(at, "multiselect", "pva", "bob", "mie")
 _op.set_value([o for o in _op.options if "Torre de A" in o]).run()
@@ -170,6 +174,15 @@ chk("⚠️ PLA-05 · «The whole week» no pisa unas vacaciones aprobadas ni un
     and asigs("bob", "lun") == asigs("bob", "mie") == ["PRJ-0001"], _s)
 _t = textos(at)
 chk("⚠️ …y dice cuáles se quedaron como estaban, y por qué", "these days were left as they were" in _t and "Annual leave · AUS-0010" in _t and "OFF" in _t, _t[:500])
+# v787 · «The whole week» ya se las salta en la pantalla; eligiendo los días a mano (o si se aprueban mientras tanto) las para el motor
+at = abre(tablero(), "bob", "mie")
+_dd = ctl(at, "multiselect", "pvw", "bob", "mie")
+_dd.set_value([o for o in _dd.options if o[:3] in ("Wed", "Thu")]).run()
+ctl(at, "text_input", "pvn", "bob", "mie").input("ute 7").run()
+ctl(at, "button", "pvs", "bob", "mie").click().run()
+_s, _t = sem("bob"), textos(at)
+chk("⚠️ …ni eligiéndolas a mano entre los días, y también se dice", _s["jue"] == _AL and R.celda({"bob": _s}, "bob", "mie")["nota"] == "ute 7"
+    and "these days were left as they were" in _t and "Annual leave · AUS-0010" in _t, (_s, _t[:400]))
 at = abre(tablero(), "bob", "jue")
 chk("⚠️ en un día de vacaciones aprobadas lo dice y no deja guardar sin confirmarlo", "Approved leave" in textos(at) and ctl(at, "button", "pvs", "bob", "jue").disabled, textos(at)[:500])
 next(c for c in at.checkbox if str(c.key).startswith("pvau_")).check().run()

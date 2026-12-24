@@ -489,6 +489,19 @@ def es_ausencia(celda) -> bool:
     return con_estado(celda) and "AUS-" in _norm_cell(celda)["nota"]
 
 
+def separa_marca(nota) -> tuple:
+    """`(la marca de la ausencia, el resto de la nota)`: «Annual leave · AUS-0010 · bring the keys» → (…AUS-0010, «bring the keys»).
+
+    ⚠️ v787 · Iban juntas en el campo «Note»: planificar a pesar de las vacaciones para varios días copiaba «Annual leave · AUS-0010» en los
+    que no eran de vacaciones, y cancelarlas los vaciaba."""
+    from core import ausencias as AU
+    _tipos = "|".join(re.escape(c["nombre"]) for c in {**AU.TIPOS, **AU.TIPOS_EMPRESA}.values())
+    m = re.search(rf"(?:(?:{_tipos})\s*·\s*)?AUS-\d+", str(nota or ""))
+    if not m:
+        return "", str(nota or "").strip()
+    return m.group(0), " ".join(x for x in (nota[:m.start()].strip(" ·"), nota[m.end():].strip(" ·")) if x)
+
+
 def guardar_persona(grupo, lunes, usuario, dias: dict, solo=None, visto: dict = None, saltados: list = None) -> tuple:
     """Escribe la semana de una persona en UNA fila (1 escritura).
 
@@ -566,7 +579,8 @@ ACTIVAS_PLAN = ("In progress", "Planned")
 
 def sin_planificar(grupo, lunes) -> dict:
     """v666 · Lo que a la semana le FALTA: obras en marcha sin nadie en el tablero y jefes de obra sin
-    un solo día en la suya. `{"obras": [pid], "jefes": [(usuario, pid)]}`.
+    un solo día en la suya. `{"obras": [pid], "jefes": [(usuario, pid)], "fuera": {usuario}}` (`fuera`, v787 = de esos jefes, los
+    que no vienen en toda la semana: están de vacaciones o de baja, no olvidados).
 
     Ciclo 1: campo000 era jefe de PRJ-0039 y PRJ-0040 sin un día en ninguna, y PRJ-0040 nació sin
     nadie («nothing was overwritten»); el Radar solo miraba choques y certificados. Una obra cuenta si
@@ -575,11 +589,11 @@ def sin_planificar(grupo, lunes) -> dict:
     from core import projects as P
     lunes = _a_date(lunes)
     if not lunes:
-        return {"obras": [], "jefes": []}
+        return {"obras": [], "jefes": [], "fuera": set()}
     lunes = lunes_de(lunes)                       # cualquier día → el lunes de su semana (la clave del tablero)
     dom = lunes + timedelta(days=6)
     if not any(dias_empresa.es_laborable(grupo, lunes + timedelta(days=i)) for i in range(5)):
-        return {"obras": [], "jefes": []}         # v785 · la semana entera cerrada: a ninguna obra le falta gente
+        return {"obras": [], "jefes": [], "fuera": set()}         # v785 · la semana entera cerrada: a ninguna obra le falta gente
     datos = get_semana(grupo, lunes) or {}
     tidx = trabajos_idx(grupo)
     hay = set()                                   # (usuario, pid) con algún día esta semana
@@ -605,7 +619,10 @@ def sin_planificar(grupo, lunes) -> dict:
         for u in P.head_installers(p):
             if (u, pid) not in hay:
                 jefes.append((u, pid))
-    return {"obras": obras, "jefes": jefes}
+    from core import presencia
+    _foto = presencia.Foto(grupo) if jefes else None
+    return {"obras": obras, "jefes": jefes,
+            "fuera": {u for u in {j for j, _p in jefes} if presencia.fuera_toda(_foto, u, lunes, datos.get(u))}}
 
 
 def asignaciones_dia(grupo, usuario, fecha=None) -> list:
@@ -726,9 +743,9 @@ def _sin_cerradas(celdas, cerradas, tidx) -> dict:
         items = [it for it in c["items"]
                  if not ((proyecto_de(it["asig"], tidx) or it["asig"]) in cerradas)
                  and not str(proyecto_de(it["asig"], tidx) or it["asig"]).startswith("JOB-")]
-        if items or str(c["nota"]).strip():
+        if items or separa_marca(c["nota"])[1]:
             out[dk] = {"items": [{"a": it["asig"], "i": it["ini"], "f": it["fin"]} for it in items],
-                       "nota": c["nota"]}
+                       "nota": separa_marca(c["nota"])[1]}      # v787 · un día planificado a pesar de las vacaciones lleva su marca
     return out
 
 
@@ -757,7 +774,7 @@ def mezcla_copia(origen, destino, cerradas, tidx) -> dict:
     out = _sin_cerradas(origen, cerradas, tidx)
     for dk, cel in (destino or {}).items():
         c = _norm_cell(cel)
-        if con_estado(cel):
+        if con_estado(cel) or separa_marca(c["nota"])[0]:          # v787 · también el que se planificó a pesar de sus vacaciones
             out[dk] = cel
             continue
         suyos = [it for it in c["items"] if _es_trabajo(it["asig"], tidx)]

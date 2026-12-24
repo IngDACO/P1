@@ -59,7 +59,7 @@ ROTURAS = [
      [("            _hi = [u for u in campos if u in (asg or [])] + [u for u in campos if u not in (asg or [])]\n",
        "            _hi = list(campos)\n")]),
     ("H3 · Assign sin la cuadrilla primero", RU,
-     [('        libres.sort(key=lambda f: (0 if f["usr"] in _crew else 1, 0 if f["cumple"] else 1, f["nom"]))\n',
+     [('        libres.sort(key=lambda f: (bool(f["pide"]), 0 if f["usr"] in _crew else 1, 0 if f["cumple"] else 1, f["nom"]))\n',
        '        libres.sort(key=lambda f: (0 if f["cumple"] else 1, f["nom"]))\n')]),
     ("⚠️ H3 · «nadie tiene X» no se dice", RU,
      [('        _nadie = [c for c in certs if not any(credentials.compliance(u["User"], [c])["cumple"] for u in staff)]\n',

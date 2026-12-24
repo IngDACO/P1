@@ -120,10 +120,10 @@ chk("el Panel lo calcula una vez, lo cuenta en «Needs attention» (era «Radar 
     "_sp = R.sin_planificar(grupo, lunes)" in _rp
     # v671 · y suma las jornadas de más de 16 h (H27 del ciclo 2)
     # v676 · y las obras cerradas que siguen en el tablero (H4 del ciclo 3)
-    and '_n_rad = len(_scan[0]) + len(_scan[1]) + len(_sp["obras"]) + len(_sp["jefes"]) + len(_lg) + len(_ce)' in _rp
+    and '_n_rad = len(_scan[0]) + len(_scan[1]) + len(_sp["obras"]) + len(_sp["jefes"]) + len(_lg) + len(_ce) + len(_dd)' in _rp        # v787 · y los días que no concuerdan con Absences
     and "_lg = _jornadas_largas(grupo)" in _rp
     and "_ce = {pid for _u, pid, _d in _en_cerradas(grupo, lunes, tidx)}" in _rp
-    and "_radar_personal(grupo, lunes, staff, tidx, scan=_scan, sp=_sp)" in _rp)
+    and "_radar_personal(grupo, lunes, staff, tidx, scan=_scan, sp=_sp, dd=_dd)" in _rp)
 
 # ═══════════════════════════════════════════════════════════════════════════════════════════
 print("3. H14 · La ficha y el alta")

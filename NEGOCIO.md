@@ -80,6 +80,8 @@ plano**, y además ordena la **gestión del proyecto** (cronograma, avance, docu
   cuentan como día de obra en los plazos y se pagan solos, salvo a quien esté marcado como *casual*. Los días de vacaciones
   y de baja al año pueden ser distintos para cada persona. ⚠️ Solo NSW, y las reglas de cada award (los 28 días de aviso de
   un cierre) se recuerdan, no se comprueban.
+  Desde v787 el tablero y las ausencias dicen siempre lo mismo: unas vacaciones puestas desde el tablero quedan registradas
+  como tales, lo que alguien ha pedido se ve antes de asignarle trabajo, y lo que no cuadra sale en una lista para arreglarlo.
 - **Fichaje de dos relojes** (jornada + proyecto) con corrección de olvidos revisada por el admin.
 
 **Dinero**
@@ -512,4 +514,4 @@ se quedó en v531. El guardián no lo podía ver: mide la forma. Desde v729 la r
 línea sin releer «Funciones clave» y «Estado actual» es mentir en el documento**: si no hay nada que
 añadir, se dice así en la fila de la versión en `CLAUDE.md`.
 
-*Última puesta al día del estado de hecho: 24/12/2026 (v532-v786).*
+*Última puesta al día del estado de hecho: 24/12/2026 (v532-v787).*

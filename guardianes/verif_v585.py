@@ -45,14 +45,18 @@ print("1. ⚠️ Cada `_bajar_a` ENVUELVE lo que se quiere ver (barrido de TODA 
 
 
 def _clave_container(w):
-    """La `key=` constante de un `with st.container(...)`, o None."""
+    """La `key=` de un `with st.container(...)`: su texto o, si lleva el ID dentro (f"auspend_{aid}", v787), su forma. O None."""
     for it in w.items:
         c = it.context_expr
         if isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "container":
             for k in c.keywords:
-                if k.arg == "key" and isinstance(k.value, ast.Constant):
-                    return k.value.value
+                if k.arg == "key":
+                    return _clave(k.value)
     return None
+
+
+def _clave(v):
+    return v.value if isinstance(v, ast.Constant) else ast.dump(v) if isinstance(v, ast.JoinedStr) else None
 
 
 def _es_bajar(n):
@@ -76,9 +80,9 @@ def malos_bajar(src, nombre="?"):
             continue
         vistos += 1
         sitio = "%s:%d" % (nombre, n.lineno)
-        clave = n.args[0].value if n.args and isinstance(n.args[0], ast.Constant) else None
+        clave = _clave(n.args[0]) if n.args else None
         if clave is None:
-            malos.append((sitio, "la clave no es un literal"))
+            malos.append((sitio, "la clave no es un literal ni un f-string"))
             continue
         w = padre.get(n)
         while w is not None and not isinstance(w, (ast.With, ast.FunctionDef)):
@@ -118,6 +122,12 @@ chk("la sonda VE el fallo de v584 (bloque vacío delante) y da por bueno el de Q
     _n1 == 1 and len(_m1) == 1 and "VACÍO" in _m1[0][1] and _n2 == 1 and not _m2, (_m1, _m2))
 _m3, _ = malos_bajar(_BIEN.replace('key="cpx_cot_tabla"', 'key="otra"'), "otra")
 chk("…y una clave que no es la suya", len(_m3) == 1 and "no es" in _m3[0][1], _m3)
+_ID = _BIEN.replace('"cpx_cot_tabla"', 'f"tarjeta_{aid}"')
+_m4, _ = malos_bajar(_ID, "con su ID")
+_m5, _ = malos_bajar(_ID.replace('key=f"tarjeta_{aid}"', 'key=f"tarjeta_{otro}"'), "la de otra")
+_m6, _ = malos_bajar(_V584.replace('"cpx_cont_jobs"', 'f"cpx_{x}"'), "vacío")
+chk("…y la de UNA tarjeta, con su ID (v787): vale la suya, no la de otra ni un bloque vacío",
+    not _m4 and len(_m5) == 1 and "no es" in _m5[0][1] and len(_m6) == 1 and "VACÍO" in _m6[0][1], (_m4, _m5, _m6))
 
 _malos, _vistos, _ficheros = [], 0, set()
 for _dir, _, _fs in os.walk(RAIZ):

@@ -179,7 +179,8 @@ chk("…y al editar, igual", "_cmp_ed = [u for u in _cmp_ed if u in (asignados o
 # ═════════════════════════════════════════════════════════════════
 print("6. H3 · Assign")
 _ai = ast.unparse(_func("core/roster_ui.py", "_asignacion_inteligente"))
-chk("la cuadrilla primero (antes que «cumple»)", "libres.sort(key=lambda f: (0 if f['usr'] in _crew else 1, 0 if f['cumple'] else 1, f['nom']))" in _ai, _ai[:200])
+chk("la cuadrilla primero (antes que «cumple»)", "libres.sort(key=lambda f: (bool(f['pide']), 0 if f['usr'] in _crew else 1, 0 if f['cumple'] else 1, f['nom']))" in _ai       # v787 · y al final quien ha pedido esos días
+    , _ai[:200])
 chk("«Nobody in the company holds a valid …» antes de elegir",
     "Nobody in the company holds a valid {c}" in _ai and "_nadie = [c for c in certs if not any(" in _ai)
 chk("la etiqueta dice «crew»", "t('crew') if f['usr'] in _crew" in _ai)

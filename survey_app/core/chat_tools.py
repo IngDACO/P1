@@ -859,7 +859,8 @@ def _equipo(entrada, ctx) -> dict:
         _obras = {str(o.get("ID", "")): o.get("Name", "") for o in _mis_obras(ctx)}
         _hueco = {"week_of": dmy(R.lunes_de(dia)),
                   "running_jobs_with_nobody_planned": [{"project_id": p, "job": _obras.get(p, p)} for p in _sp["obras"]],
-                  "head_installers_with_no_day_on_their_job": [{"who": nom.get(u, u), "project_id": p, "job": _obras.get(p, p)}
+                  "head_installers_with_no_day_on_their_job": [{"who": nom.get(u, u), "project_id": p, "job": _obras.get(p, p),
+                                                                **({"away_all_week": True} if u in _sp.get("fuera", ()) else {})}
                                                                for u, p in _sp["jefes"]]}
     except Exception as e:
         logger.warning("chat_tools: sin_planificar: %s", e)

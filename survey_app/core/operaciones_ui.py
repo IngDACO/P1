@@ -291,19 +291,19 @@ def equipo_hoy(grupo) -> dict:
     except Exception:
         pmap = {}
     por = {}
+    from core import presencia
+    foto = presencia.Foto(grupo)
     for u in staff:
         nombre = u.get("Name") or u["User"]
         items = R.celda_items(sem, u["User"], dia)          # v277: varias por día, con franja
-        asigs = [it["asig"] for it in items]
-        if [a for a in asigs if a not in R.ESTADOS]:
+        # v787 · la regla de todas las pantallas (`presencia`): quien estaba en «Training» salía aquí como libre
+        x_p = foto.de(u["User"], hoy, {"asigs": [i["asig"] for i in items], "nota": R.celda(sem, u["User"], dia).get("nota", "")})
+        if x_p["que"] == presencia.OBRA:
             out["asig"] += 1
-        elif "OFF" in asigs:
-            out["off"] += 1
-            out["off_l"].append(nombre)
-        elif "LEAVE" in asigs:
+        elif x_p["que"] == presencia.FUERA and x_p["estado"] == "LEAVE":
             out["leave"] += 1
             out["leave_l"].append(nombre)
-        elif dias_empresa.libra(grupo, u["User"], hoy):
+        elif x_p["que"] in (presencia.FUERA, presencia.CERRADO):
             out["off"] += 1
             out["off_l"].append(nombre)
         else:

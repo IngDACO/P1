@@ -49,8 +49,8 @@ ROTURAS = [
     # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("⚠️ el popover de la celda sin generación (se queda abierto)",
      # v725 · re-anclada: el popover lleva además el nombre completo en `help`
-     RU, [('_pop = col.popover(et or "＋", key=_clave_celda(_wk, _gp, usuario, d),',
-       '_pop = col.popover(et or "＋", key=_clave_celda(_wk, 0, usuario, d),')]),
+     RU, [('_pop = col.popover(et or _v["txt"], key=_clave_celda(_wk, _gp, usuario, d),',
+       '_pop = col.popover(et or _v["txt"], key=_clave_celda(_wk, 0, usuario, d),')]),
     # v771 · re-anclada (cambió la forma, no lo que se rompe)
     ("el CSS del color de la celda sin generación (la celda pierde su color)",
      RU, [('key = _clave_celda(_wk, _gp, u["User"], d)',

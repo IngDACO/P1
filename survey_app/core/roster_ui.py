@@ -18,6 +18,8 @@ from core import flash
 
 from core import roster as R
 from core import dias_empresa
+from core import presencia
+from core import theme
 from core import auth
 from core import projects as P
 from core import clock
@@ -431,7 +433,27 @@ def _ticks_html(lo, hi):
             + "".join(out) + "</div>")
 
 
-def _vista_dia_cuadrilla(grupo, lunes, staff, datos, tidx, dia):
+def _aus_txt(a) -> str:
+    """«Annual leave · Mon 28/12 – Fri 08/01»."""
+    from core import ausencias as AU, ausencias_equipo_ui as AE
+    return f"{AU.nombre_tipo(a.get('Type'))} · {AE.rango(a.get('From'), a.get('To'))}"
+
+
+def _por_que_no(x, tidx) -> str:
+    """Por qué esa persona no trabaja ese día (`presencia.Foto.de`): «Boxing Day», «Annual leave · Mon 28/12 – Fri 08/01», «Leave»."""
+    return (str(x["empresa"].get("Name", "")) if x["que"] == presencia.CERRADO
+            else _aus_txt(x["aus"]) if x["aus"] else R.etiqueta_de(x["estado"], tidx))
+
+
+def _cuentan(partes) -> str:
+    """«3 with an assignment · 5 free · 2 away · 1 off»: los dos primeros siempre; los otros, si los hay."""
+    n = {k: sum(1 for x in partes if x == k) for k in (presencia.OBRA, presencia.LIBRE, presencia.FUERA, presencia.CERRADO)}
+    return " · ".join([t("{n} with an assignment", n=n[presencia.OBRA]), t("{n} free", n=n[presencia.LIBRE])]
+                      + ([t("{n} away", n=n[presencia.FUERA])] if n[presencia.FUERA] else [])
+                      + ([t("{n} off", n=n[presencia.CERRADO])] if n[presencia.CERRADO] else []))
+
+
+def _vista_dia_cuadrilla(grupo, lunes, staff, datos, tidx, dia, foto=None):
     """El día de TODA la cuadrilla sobre un eje de horas: una fila por persona (v390).
 
     Es lo único que ninguna pantalla daba. «Cumplimiento» compara plan contra fichaje,
@@ -445,25 +467,27 @@ def _vista_dia_cuadrilla(grupo, lunes, staff, datos, tidx, dia):
     franja para que el dibujo quedara bonito sería inventarse el dato.
     """
     f = R.fecha_de_dia(lunes, dia)
-    filas, con_hora_todo, n_libres, n_obra = [], [], 0, 0
+    foto = foto or presencia.Foto(grupo)
+    filas, con_hora_todo = [], []
     for u in staff:
-        items = R.celda_items(datos, u["User"], dia)
+        # v787 · con la regla de Absences: el festivo del 28/12 decía «11 free», y una persona de vacaciones contaba «with an assignment»
+        x = foto.de(u["User"], f, _cruda(datos, u["User"], dia))
+        items = [it for it in R.celda_items(datos, u["User"], dia) if it["asig"] not in presencia.MARCAS]
         ch = [it for it in items if _clase_franja(it) == "hora"]
         con_hora_todo.extend(ch)
-        if items:
-            n_obra += 1
-        else:
-            n_libres += 1
-        filas.append((u, items, ch))
+        filas.append((u, items, ch, x))
+    _cer = str(dias_empresa.de_dia(grupo, f).get("Name", ""))
 
     c1, c2 = st.columns([3, 2])
-    c1.markdown(f"<div style='font-size:18px;font-weight:600'>{R.DIAS_LABEL[dia]} "
+    c1.markdown(f"<div style='font-size:18px;font-weight:600;padding-bottom:12px'>{R.DIAS_LABEL[dia]} "
                 f"{f.strftime('%d/%m')}</div>", unsafe_allow_html=True)
     c2.markdown(f"<div style='font-size:13px;color:#5b6472;text-align:right;"
-                f"padding-top:8px'>{n_obra} with an assignment · {n_libres} free</div>",
+                f"padding:8px 0 12px'>{_esc(_cuentan([x['que'] for *_r, x in filas]))}</div>",
                 unsafe_allow_html=True)
 
-    if not con_hora_todo:
+    if _cer:
+        st.info(t(":material/event_busy: The company does not work: {l}.", l=_esc(_cer)))
+    elif not con_hora_todo:
         st.info(t("Nobody has a time slot on this day, so there is nothing to place on the clock. Assignments with no time are listed below as «all day»."))
 
     lo, hi = _eje_de(con_hora_todo) if con_hora_todo else (0, 0)
@@ -472,7 +496,7 @@ def _vista_dia_cuadrilla(grupo, lunes, staff, datos, tidx, dia):
             "overflow:hidden;text-overflow:ellipsis;padding-top:6px")
     html = []
     _et = _etq(staff, grupo)
-    for u, items, ch in filas:
+    for u, items, ch, x in filas:
         nom = _et.get(u["User"]) or u.get("Name") or u["User"]
         pista = []
         # (a) lo que NO tiene hora ocupa el fondo de la fila, con trama: se ve que
@@ -513,9 +537,13 @@ def _vista_dia_cuadrilla(grupo, lunes, staff, datos, tidx, dia):
                         f'{_esc(R.etiqueta_de(it["asig"], tidx))}'
                         f'{" · " + _esc(_fl) if _fl else ""}</div>')
         if not items:
-            pista.append('<div style="position:absolute;left:0;top:0;bottom:0;'
-                         'display:flex;align-items:center;padding:0 8px;font-size:11px;'
-                         'color:#9aa7b8">' + t("free") + '</div>')   # v551: decía «libre»
+            _q = (t("off · {n}", n=_por_que_no(x, tidx)) if x["que"] == presencia.CERRADO
+                  else t("away · {x}", x=_por_que_no(x, tidx)) if x["que"] == presencia.FUERA
+                  else t("free · has asked for {x}", x=_aus_txt(x["pedida"])) if x["pedida"] else t("free"))   # v551: decía «libre»
+            pista.append(f'<div title="{_esc(_q).replace(chr(34), "&quot;")}" style="position:absolute;left:0;right:0;top:0;line-height:26px;padding:0 8px;'
+                         'font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
+                         f'color:{theme.AMBAR_TXT if x["pedida"] and x["que"] == presencia.LIBRE else theme.GRIS_TXT}">'
+                         + _esc(_q) + '</div>')
         html.append(
             f'<div style="display:grid;grid-template-columns:130px 1fr;gap:8px;'
             f'margin-bottom:4px"><div style="{_NOM}">{_esc(nom)}</div>'
@@ -525,7 +553,7 @@ def _vista_dia_cuadrilla(grupo, lunes, staff, datos, tidx, dia):
     if con_hora_todo:
         html.append('<div style="display:grid;grid-template-columns:130px 1fr;gap:8px">'
                     '<div></div>' + _ticks_html(lo, hi) + "</div>")
-    st.markdown("".join(html), unsafe_allow_html=True)
+    st.markdown('<div style="padding-bottom:12px">' + "".join(html) + "</div>", unsafe_allow_html=True)
     st.caption(t("Hatched = assigned with no time slot («all day»)  ·  a person with two blocks at the same time overlaps themselves"))
 
 
@@ -545,7 +573,7 @@ def _asignar_dias(grupo, lunes, usuario, sem_persona, dias_sel, pid, ini, fin):
     return R.cambiar_persona(grupo, lunes, usuario, _cambia)
 
 
-def _asignacion_inteligente(grupo, lunes, staff, tidx, dias=None):
+def _asignacion_inteligente(grupo, lunes, staff, tidx, dias=None, foto=None):
     """Sugiere a quién asignar a un proyecto en un día/franja = libre esa franja + cumple los
     certificados que exige + sin choque de turno (v279). Asigna a los elegidos con un clic."""
     dias = dias or R.DIAS
@@ -606,23 +634,27 @@ def _asignacion_inteligente(grupo, lunes, staff, tidx, dias=None):
             st.info(t(":material/event_busy: The company does not work: {l}.", l=_esc(", ".join(_cerr))))
         datos = R.get_semana(grupo, lunes)
         libres, ocupados = [], []
+        foto = foto or presencia.Foto(grupo)
         _et = _etq(staff, grupo)
         for u in staff:
             usr = u["User"]
             nom = _et.get(usr) or u.get("Name") or usr
+            _px = {d: foto.de(usr, R.fecha_de_dia(lunes, d), _cruda(datos, usr, d)) for d in _dsel_l}       # v787
             # v678 · libre = libre en esa franja TODOS los días elegidos; si choca en alguno, se dice cuál
-            _dias_choque = [d for d in _dsel_l
-                            if any(_solapa(ini, fin, it["ini"], it["fin"]) for it in R.celda_items(datos, usr, d))]
+            _dias_choque = [d for d in _dsel_l if _px[d]["que"] == presencia.FUERA or _px[d]["choque"]
+                            or any(_solapa(ini, fin, it["ini"], it["fin"]) for it in R.celda_items(datos, usr, d))]
             choca = bool(_dias_choque)
             comp = credentials.compliance(usr, certs) if certs else {"cumple": True, "por_tipo": {}}
             todo_vigente = all(e == "vigente" for e in comp["por_tipo"].values())
             estado = "🟢" if (comp["cumple"] and todo_vigente) else ("🟡" if comp["cumple"] else "🔴")
             (ocupados if choca else libres).append(
                 {"usr": usr, "nom": nom, "cumple": comp["cumple"], "estado": estado,
+                 "pide": next((x["pedida"] for x in _px.values() if x["pedida"]), {}),
+                 "fuera": all(_px[d]["que"] == presencia.FUERA for d in _dias_choque),
                  "dias": ", ".join(R.DIAS_LABEL[d] for d in _dias_choque)})
         # v697 · H3 del ciclo 6: la CUADRILLA de la obra primero (marcada), luego quien cumple
         _crew = {x.strip() for x in str((prj or {}).get("FieldAssigned", "")).split(";") if x.strip()}
-        libres.sort(key=lambda f: (0 if f["usr"] in _crew else 1, 0 if f["cumple"] else 1, f["nom"]))
+        libres.sort(key=lambda f: (bool(f["pide"]), 0 if f["usr"] in _crew else 1, 0 if f["cumple"] else 1, f["nom"]))
         # …y si NADIE de la empresa tiene en vigor lo que exige, se dice antes de elegir
         _nadie = [c for c in certs if not any(credentials.compliance(u["User"], [c])["cumple"] for u in staff)]
         if _nadie:
@@ -634,11 +666,16 @@ def _asignacion_inteligente(grupo, lunes, staff, tidx, dias=None):
             st.warning(t(":material/warning: Nobody free on {d} at {a}–{b}.", d=_cuando, a=ini, b=fin))
         else:
             _opts = {f"{f['estado']} {f['nom']}" + ("" if f["cumple"] else " — " + t("not compliant"))
-                     + ("  · " + t("crew") if f["usr"] in _crew else ""): f["usr"]
+                     + ("  · " + t("crew") if f["usr"] in _crew else "")
+                     + ("  · " + t("has asked for time off") if f["pide"] else ""): f["usr"]
                      for f in libres}                  # v564 · «not compliant» con `t()` · v697 · «crew»
             # v564 · sin «Select all»: asignaría a TODA la gente libre de un clic
             _pick = st.multiselect(t("Suggested (free) — choose who to assign:"),
                                    list(_opts), key="ai_pick", select_all=False)
+            _piden = [f for f in libres if f["pide"] and f["usr"] in {_opts[x] for x in _pick}]
+            if _piden:                               # v787 · Absences lo enseñaba en naranja y aquí se asignaba sin saberlo
+                st.warning(t(":material/pending_actions: Waiting for a decision in Planning → Absences: {l}.",
+                             l=_esc("; ".join(f"{f['nom']} ({_aus_txt(f['pide'])})" for f in _piden))))
             # v551 · decía «Assign N a «PRJ-0015»»: «a» en español y el ID en vez del nombre
             _nom_prj = str((prj or {}).get("Name") or pid)
             if st.button(t(":material/check: Assign {n} to «{p}»").replace("{n}", str(len(_pick)))
@@ -671,9 +708,13 @@ def _asignacion_inteligente(grupo, lunes, staff, tidx, dias=None):
                                   "in My projects): {who}. Assign them in the project's Data.",
                                   who=", ".join(_sin_acceso)))
                 st.rerun()
-        if ocupados:
-            st.caption(":material/block: " + t("Busy in that slot") + ": "
-                       + _esc(", ".join(f["nom"] + (f" ({f['dias']})" if len(_dsel_l) > 1 else "") for f in ocupados)))
+        # v787 · quien está de vacaciones salía como «Busy in that slot»
+        _lista = lambda fuera: _esc(", ".join(f["nom"] + (f" ({f['dias']})" if len(_dsel_l) > 1 else "")      # noqa: E731
+                                              for f in ocupados if f["fuera"] == fuera))
+        if _lista(False):
+            st.caption(":material/block: " + t("Busy in that slot") + ": " + _lista(False))
+        if _lista(True):
+            st.caption(":material/beach_access: " + t("Away") + ": " + _lista(True))
 
 
 def _radar_scan(grupo, lunes, staff, tidx):
@@ -767,9 +808,10 @@ def _radar_sin_gente(grupo, sp):
         return
     _nprj = {str(p.get("ID", "")): str(p.get("Name", "") or p.get("ID", "")) for p in P.list_projects(grupo=grupo)}
     _nom = _etq(grupo=grupo)                # v777 · PLA-20: con dos «Mei Chen», cuál
-    _jefes_de = {}
+    _jefes_de, _van = {}, sp.get("fuera", ())
+    _nj = lambda u: _nom.get(u, u) + (" · " + t("away all week") if u in _van else "")     # noqa: E731 · v787
     for u, pid in sp.get("jefes", []):
-        _jefes_de.setdefault(pid, []).append(_nom.get(u, u))
+        _jefes_de.setdefault(pid, []).append(_nj(u))
     if sp.get("obras"):
         st.markdown(t("**:blue[:material/event_busy:] Running projects with nobody planned this week:**"))
         for _i, pid in enumerate(sp["obras"]):
@@ -782,8 +824,62 @@ def _radar_sin_gente(grupo, sp):
     if _solo:
         st.markdown(t("**:blue[:material/engineering:] Head installers with no day on their project this week:**"))
         for _i, (u, pid) in enumerate(_solo):
-            st.button(_esc(f"{_nom.get(u, u)} → {_nprj.get(pid, pid)} ({pid})"), key=f"radar_jf_{_i}",
+            st.button(_esc(f"{_nj(u)} → {_nprj.get(pid, pid)} ({pid})"), key=f"radar_jf_{_i}",
                       width="stretch", help=t("Open Assign with this project"), on_click=_ir_a_asignar, args=(pid,))
+
+
+def _ver_en_absences(a, key) -> None:
+    """v787 · El botón que lleva a esa ausencia en Absences, abierta en su semana."""
+    from core import ausencias_equipo_ui as AE
+    if st.button(t(":material/beach_access: Open it in Absences"), key=key, width="stretch"):
+        AE.abrir_en(a)
+        st.rerun()
+
+
+def _a_anotar(usuario, marca, f) -> None:
+    """v787 · «Leave» u «OFF» elegidos en el tablero abren «Add time off» con esa persona y ese día. Quien llama relanza.
+
+    ⚠️ Escribían una marca que solo conocía el tablero: ni saldo, ni nómina, ni «crew available», y la persona no se enteraba."""
+    from core import ausencias as AU, dias_empresa_ui as DU
+    DU.abrir("persona", usuario, AU.LIBRE if marca == "OFF" else AU.VACACIONES, f)
+
+
+def _radar_desacuerdos(grupo, dd):
+    """v787 · Donde el tablero y Absences no dicen lo mismo: trabajo puesto un día de ausencia aprobada, y marcas de ausencia que Absences
+    no tiene (puestas a mano antes de la v787, o de una cancelada cuyo tablero no se pudo escribir)."""
+    if not dd:
+        return
+    from core import ausencias_equipo_ui as AE
+    _nom = _etq(grupo=grupo)
+    st.markdown(t("**:orange[:material/sync_problem:] The board and Absences disagree:**"))
+    for _i, x in enumerate(dd):
+        _q = f"{_nom.get(x['usuario'], x['usuario'])} · {R.DIAS_LABEL[x['dia']]} {x['fecha']:%d/%m} · "
+        if x["clase"] == "choque":
+            _q += t("has work on the board and is away: {x}", x=_aus_txt(x["aus"]))
+        elif x["clase"] == "suelta":
+            _q += t("marked off by hand, and Absences does not have it: record it")
+        else:
+            _q += t("still marked off for {i}, which is no longer in force: free the day", i=x["id"])
+        if x["clase"] == "caducada":
+            st.button(_esc(_q), key=f"radar_dq_{_i}", width="stretch", on_click=_quitar_marca,
+                      args=(grupo, x["fecha"], x["usuario"], x["id"]))
+        elif st.button(_esc(_q), key=f"radar_ds_{_i}", width="stretch"):
+            if x["clase"] == "choque":
+                AE.abrir_en(x["aus"])
+            else:
+                _a_anotar(x["usuario"], x["marca"], x["fecha"])
+            st.rerun()
+
+
+def _quitar_marca(grupo, f, usuario, aid) -> None:
+    """Callback (v787): la marca de una ausencia que ya no está en vigor, fuera de ese día; lo demás que tenga se queda."""
+    from core import ausencias as AU
+
+    def _cambia(celdas):
+        AU.marca_dia(celdas, f, {"ID": aid}, quitar=True)
+        return celdas
+    ok, msg = R.cambiar_persona(grupo, R.lunes_de(f), usuario, _cambia)
+    (flash.exito if ok else flash.error)(t("That day is free again on the board.") if ok else msg)
 
 
 def _en_cerradas(grupo, lunes, tidx) -> list:
@@ -852,7 +948,7 @@ def _radar_largas(grupo, lg):
             st.rerun()
 
 
-def _radar_personal(grupo, lunes, staff, tidx, scan=None, sp=None):
+def _radar_personal(grupo, lunes, staff, tidx, scan=None, sp=None, dd=()):
     """Radar de personal: choques de turno + certificados que bloquean (v280).
     v287: se abre desde la fila de herramientas del Panel (ya no es un expander).
     v666: y lo que a la semana le falta (`sp`, de `roster.sin_planificar`)."""
@@ -869,7 +965,7 @@ def _radar_personal(grupo, lunes, staff, tidx, scan=None, sp=None):
     _lg = _jornadas_largas(grupo)                          # v671 · H27
     _ce = _en_cerradas(grupo, lunes, tidx)                 # v676 · H4 del ciclo 3
     n = (len(choques) + len(sin_cumplir) + len(sp.get("obras", [])) + len(sp.get("jefes", []))
-         + len(_lg) + len({pid for _u, pid, _d in _ce}))
+         + len(_lg) + len({pid for _u, pid, _d in _ce}) + len(dd))
     # ⚠️ v552 · La ficha que se abrió desde una línea se pinta DEBAJO de esa línea, no
     # arriba del Panel: desde la altura del Radar quedaba 373 px por encima de la vista y
     # el clic parecía no hacer nada (medido en producción). `_panel_ficha_en` = la key
@@ -921,6 +1017,7 @@ def _radar_personal(grupo, lunes, staff, tidx, scan=None, sp=None):
                     _pintada = True
         if _fic and _en.startswith("radar_") and not _pintada:
             _ficha_rapida(grupo, _fic)         # su línea se movió o desapareció: al final
+        _radar_desacuerdos(grupo, dd)          # v787
         _radar_cerradas(grupo, _ce)            # v676
         _radar_sin_gente(grupo, sp)            # v666
         _radar_largas(grupo, _lg)              # v671
@@ -985,7 +1082,10 @@ def _ficha_rapida(grupo, usuario):
                 for a in aa if a.get("etiqueta"))
             st.markdown(f":material/today: **Today:** {_esc(_h)}")
         else:
-            st.caption(t(":material/today: Today: no assignment"))
+            _x = presencia.Foto(grupo).de(usuario, clock.today(grupo))          # v787
+            st.caption(t(":material/today: Today: off, {n}", n=_esc(str(_x["empresa"].get("Name", "")))) if _x["que"] == presencia.CERRADO
+                       else t(":material/today: Today: away, {x}", x=_esc(_aus_txt(_x["aus"]))) if _x["aus"]
+                       else t(":material/today: Today: no assignment"))
 
         try:
             creds = credentials.list_for(usuario)
@@ -1002,7 +1102,7 @@ def _ficha_rapida(grupo, usuario):
             st.rerun()
 
 
-def _panel_kpis(grupo, lunes, staff, datos, choques, sin_cumplir, dias=None, sp=None, quien=None):
+def _panel_kpis(grupo, lunes, staff, datos, choques, sin_cumplir, dias=None, sp=None, quien=None, foto=None):
     """Fila de KPIs del Panel, con el kit de diseño COPEX (v282/v283).
     `dias` = los visibles: «Libres hoy» solo dice «—» si hoy NO está en pantalla
     (antes decía «fin de semana» aunque el sábado estuviera planificado, v390).
@@ -1012,7 +1112,6 @@ def _panel_kpis(grupo, lunes, staff, datos, choques, sin_cumplir, dias=None, sp=
     dias = dias or R.DIAS
     sp = sp or {"obras": [], "jefes": []}
     from core import timeclock
-    from core import theme
     ab = timeclock.open_now(grupo) if timeclock.is_configured() else []
     fich = len({(s["usuario"] or s["nombre"]) for s in ab})
     en_prj = len({(s["usuario"] or s["nombre"]) for s in ab
@@ -1028,18 +1127,19 @@ def _panel_kpis(grupo, lunes, staff, datos, choques, sin_cumplir, dias=None, sp=
     staff = _activos(staff)                 # v777 · PLA-11: quien ya no entra no es «libre» ni es de los N
     # v785 · en un festivo o un cierre nadie está «libre»: está librando
     _cer = dias_empresa.de_dia(grupo, R.fecha_de_dia(lunes, d)) if d else {}
-    libres = ([u for u in staff if not R.celda_items(datos, u["User"], d)
-               and not dias_empresa.libra(grupo, u["User"], R.fecha_de_dia(lunes, d))]
-              if d else [])
-    en_obra = ([u for u in staff if any(a not in R.ESTADOS for a in R.celda_asigs(datos, u["User"], d))]
-               if d else [])
+    foto = foto or presencia.Foto(grupo)                   # v787 · la regla de todas las pantallas
+    _hoy = {u["User"]: foto.de(u["User"], R.fecha_de_dia(lunes, d), _cruda(datos, u["User"], d))["que"] for u in staff} if d else {}
+    libres = [u for u in staff if _hoy.get(u["User"]) == presencia.LIBRE]
+    en_obra = [u for u in staff if _hoy.get(u["User"]) == presencia.OBRA]
+    _van = sum(1 for q in _hoy.values() if q == presencia.FUERA)
     _et = _etq(staff, grupo)
     _con_choque = sorted({_et.get(u) or u for u in (quien or {}).get("choques", [])})
     _antes = bool(d) and clock.now().strftime("%H:%M") < R.TURNO_DEFAULT[0]
     # ⚠️ v551 · Tarjetas ACTIVAS (regla del usuario: nada pasivo), mismo kit que las del Home (`cpxkpi_`). v725 · en
     # obra → la vista Día; libres → Assign; choques y obras sin nadie → «Needs attention»; fichados → Compliance.
     _kp = [("pnl_obra", ":material/engineering:", _lbl_obra, (len(en_obra) if d else "—"),
-            t("of {n} people · see the day", n=len(staff)), theme.AZUL, {"vista": "🕐 Día"}),
+            t("of {n} people · {m} away", n=len(staff), m=_van) if _van else t("of {n} people · see the day", n=len(staff)),
+            theme.AZUL, {"vista": "🕐 Día"}),
            ("pnl_libres", ":material/event_available:", _lbl_libres,
             (len(libres) if d else "—"),
             (", ".join((_et.get(u["User"]) or u["User"]) for u in libres[:2]) +
@@ -1163,6 +1263,11 @@ def render_planificacion(grupo):
         st.warning(t("Planning needs Google Sheets configured."))
         return
 
+    # v787 · «Leave» desde una celda abre la ventana de Absences AQUÍ; lo que apunta se escribe antes de pintar (acción diferida)
+    from core import ausencias_ui, dias_empresa_ui
+    ausencias_ui._accion_pendiente(grupo, str((st.session_state.get("auth") or {}).get("usuario", "")))
+    if not st.session_state.get("_admin_nav_pending"):
+        st.session_state.pop("_aus_ver", None)             # la que se abrió en Absences desde aquí: al volver, ya se vio
     lunes = _semana_activa()
     tidx  = R.trabajos_idx(grupo)
     datos = R.get_semana(grupo, lunes)
@@ -1199,12 +1304,14 @@ def render_planificacion(grupo):
     except Exception:
         logger.warning("roster_ui.sin_planificar", exc_info=True)
         _sp = {"obras": [], "jefes": []}
-    _panel_kpis(grupo, lunes, staff, datos, _scan[0], _scan[1], dias=dias, sp=_sp, quien=_scan[3])
+    foto = presencia.Foto(grupo)                           # v787 · quién viene cada día: la misma regla que Absences
+    _dd = presencia.desacuerdos(foto, lunes, datos, dias, staff)
+    _panel_kpis(grupo, lunes, staff, datos, _scan[0], _scan[1], dias=dias, sp=_sp, quien=_scan[3], foto=foto)
     # v725 · lo que cuenta «Needs attention» (antes «Radar (N)»), ANTES de la ficha: «abierta» es abierta Y con algo
     # dentro; abierta y vacía no se pinta, y la ficha que se abrió desde una de sus líneas tiene que salir arriba
     _lg = _jornadas_largas(grupo)                          # v671 · H27
     _ce = {pid for _u, pid, _d in _en_cerradas(grupo, lunes, tidx)}   # v676 · H4 del ciclo 3
-    _n_rad = len(_scan[0]) + len(_scan[1]) + len(_sp["obras"]) + len(_sp["jefes"]) + len(_lg) + len(_ce)
+    _n_rad = len(_scan[0]) + len(_scan[1]) + len(_sp["obras"]) + len(_sp["jefes"]) + len(_lg) + len(_ce) + len(_dd)
     _atn = bool(st.session_state.get("_pnl_atencion")) and _n_rad > 0
 
     # ── Ficha rápida (aparece al tocar un nombre en el tablero) ──
@@ -1304,9 +1411,18 @@ def render_planificacion(grupo):
         if _sp["obras"]:
             _partes.append(t(":orange[:material/person_off: **{n} running projects with nobody this week**]",
                              n=len(_sp["obras"])))
-        if _sp["jefes"]:
+        # v787 · el que está de vacaciones toda la semana no es un olvido: se dice aparte
+        _van = {u for u, _p in _sp["jefes"]} & set(_sp.get("fuera", ()))
+        _olv = [u for u, _p in _sp["jefes"] if u not in _van]
+        if _olv:
             _partes.append(t(":orange[:material/supervisor_account: **{n} head installers with no day on their project**]",
-                             n=len(_sp["jefes"])))
+                             n=len(_olv)))
+        if _van:
+            _partes.append(t(":orange[:material/beach_access: **{n} head installers away all week**]", n=len(_van)) if len(_van) > 1
+                           else t(":orange[:material/beach_access: **1 head installer away all week**]"))
+        if _dd:
+            _partes.append(t(":orange[:material/sync_problem: **{n} days that do not match Absences**]", n=len(_dd)) if len(_dd) > 1
+                           else t(":orange[:material/sync_problem: **1 day that does not match Absences**]"))
         if _scan[1]:
             _partes.append(t(":orange[:material/shield: **{n} blocking certificates**]", n=len(_scan[1])))
         if _lg:
@@ -1320,7 +1436,7 @@ def render_planificacion(grupo):
             st.session_state["_pnl_atencion"] = not _atn
             st.rerun()
         if _atn:
-            _radar_personal(grupo, lunes, staff, tidx, scan=_scan, sp=_sp)
+            _radar_personal(grupo, lunes, staff, tidx, scan=_scan, sp=_sp, dd=_dd)
 
     if _vista == "🕐 Día":
         # El día por defecto: hoy si está en la semana visible, si no el primero.
@@ -1328,9 +1444,9 @@ def render_planificacion(grupo):
                          key="cpxseg_diavista", label_visibility="collapsed",
                          format_func=lambda d: f"{R.DIAS_LABEL[d]} "
                          f"{R.fecha_de_dia(lunes, d).strftime('%d/%m')}")
-        _vista_dia_cuadrilla(grupo, lunes, staff, datos, tidx, _dsel)
+        _vista_dia_cuadrilla(grupo, lunes, staff, datos, tidx, _dsel, foto)
     else:
-        _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=_scan[2], dias=dias)
+        _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=_scan[2], dias=dias, foto=foto)
         # ── El día abierto desde una celda (v387), a ancho completo bajo el tablero ──
         # ⚠️ Se guarda la SEMANA junto a la persona y el día: al navegar de semana,
         # el mismo (usuario, día) sería otra fecha con otros datos — se cierra sola
@@ -1370,9 +1486,10 @@ def render_planificacion(grupo):
     if _cur:
         with st.container(border=True):
             if _cur == "asignar":
-                _asignacion_inteligente(grupo, lunes, staff, tidx, dias=dias)
+                _asignacion_inteligente(grupo, lunes, staff, tidx, dias=dias, foto=foto)
             elif _cur == "cumpl":
                 _cumplimiento(grupo, lunes, staff, tidx, dias=dias)
+    dias_empresa_ui.ventana(grupo)                         # v787 · «Add time off», si la pidió una celda (al final, como en Absences)
 
 
 def _cumplimiento(grupo, lunes, staff, tidx, dias=None):
@@ -1576,12 +1693,12 @@ def render_board_readonly(grupo, resaltar_usuario=""):
     if c3.button("▶", key="rosf_next", width="stretch"):
         st.session_state["ros_lunes"] = (lunes + timedelta(days=7)).isoformat()
         st.rerun()
-    st.markdown(_grid_html(staff, lunes, datos, tidx, resaltar_usuario, dias=_dias,
+    st.markdown(_grid_html(staff, lunes, datos, tidx, resaltar_usuario, dias=_dias, grupo=grupo,
                            cerrados={d: str(dias_empresa.de_dia(grupo, R.fecha_de_dia(lunes, d)).get("Name", "")) for d in _dias}),
                 unsafe_allow_html=True)
 
 
-def _guardar_celda(grupo, lunes, usuario, datos, dias_destino, items, nota, visto=None, saltados=None):
+def _guardar_celda(grupo, lunes, usuario, datos, dias_destino, items, nota, visto=None, saltados=None, marca=""):
     """Escribe la MISMA asignación en UNO O VARIOS días de la semana (v301).
 
     `dias_destino` = lista de claves de `R.DIAS`. Antes era `dia` + un booleano
@@ -1592,13 +1709,14 @@ def _guardar_celda(grupo, lunes, usuario, datos, dias_destino, items, nota, vist
     franja, v277). Se escribe la semana COMPLETA en 1 sola llamada, así que N días
     cuestan lo mismo que uno. `guardar_persona` omite las vacías → items vacío +
     nota vacía = limpiar esos días.
+    v787 · `marca` = la de la ausencia de ese día («Annual leave · AUS-0010»): se queda SOLO en el día abierto (`visto`).
     """
     sem = dict(datos.get(usuario, {}) or {})
     cell = {"items": [{"a": it["asig"], "i": it.get("ini", ""), "f": it.get("fin", "")}
                       for it in (items or []) if it.get("asig")],
             "nota": nota}
     for d in (dias_destino or []):
-        sem[d] = dict(cell)
+        sem[d] = {**cell, "nota": " · ".join(x for x in (marca, nota) if x)} if d == visto and marca else dict(cell)
     return R.guardar_persona(grupo, lunes, usuario, sem, solo=list(dias_destino or []),      # v769 · HOR-04
                              visto={visto: _cruda(datos, usuario, visto)} if visto else None,       # v771 · PLA-02
                              saltados=saltados)                                                    # v777 · PLA-05
@@ -1635,7 +1753,7 @@ def _cumplimiento_celda(usuario, pid):
         pass
 
 
-def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, etq, val_by_etq, etq_by_val, pref=""):
+def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, etq, val_by_etq, etq_by_val, pref="", foto=None):
     """El editor de UNA celda (persona × día): el mismo en el tablero del escritorio y en la lista del móvil
     (v725). `pref` separa las claves de los dos (los dos se pintan; el CSS enseña el que toca).
 
@@ -1650,8 +1768,11 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, et
     items_cur = R.celda_items(datos, usuario, d)              # v277: con franja
     asigs = [it["asig"] for it in items_cur]
     fr_cur = {it["asig"]: (it["ini"], it["fin"]) for it in items_cur}
-    nota = R.celda(datos, usuario, d).get("nota", "")
+    # v787 · la marca de la ausencia no se teclea: va aparte y se queda en su día
+    marca, nota = R.separa_marca(_cruda(datos, usuario, d).get("nota", ""))
     f = R.fecha_de_dia(lunes, d)
+    foto = foto or presencia.Foto(grupo)
+    x_p = foto.de(usuario, f, _cruda(datos, usuario, d))
     st.caption(f"**{_esc(nom)}** · {R.DIAS_LABEL[d]} {f.strftime('%d/%m')}")
     _cer = dias_empresa.libra(grupo, usuario, f)
     if _cer:                                                          # v785 · se puede planificar, sabiéndolo
@@ -1684,11 +1805,24 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, et
         if _a not in etq_by_val:
             _e = f"{R.etiqueta_de(_a, tidx)} ({_a})"
             etq, val_by_etq, etq_by_val = [_e] + list(etq), {**val_by_etq, _e: _a}, {**etq_by_val, _a: _e}
-    _aus = R.es_ausencia(_cruda(datos, usuario, d))
+    _aus = bool(x_p["aus"])
     if _aus:
         st.warning(t(":material/beach_access: Approved leave: {x}. Changing it here does not cancel it (they would still be on "
-                     "leave, and paid as such): cancel it in Planning → Absences.", x=_esc(nota)))
+                     "leave, and paid as such): cancel it in Planning → Absences.", x=_esc(marca or _aus_txt(x_p["aus"]))))
+        _ver_en_absences(x_p["aus"], f"pvab{pref}_{_k}")
         _seguro = st.checkbox(t("Plan this day anyway"), key=f"pvau{pref}_{_k}")
+    elif x_p["pedida"]:
+        st.warning(t(":material/pending_actions: Has asked for time off: {x}. It is waiting for a decision.", x=_esc(_aus_txt(x_p["pedida"]))))
+        _ver_en_absences(x_p["pedida"], f"pvab{pref}_{_k}")
+    if x_p["suelta"] and marca:
+        st.warning(t(":material/sync_problem: {x} is no longer in force in Absences. Take the mark off and save.", x=_esc(marca)))
+        marca = ""
+    elif x_p["suelta"]:
+        st.warning(t(":material/sync_problem: Marked off by hand: Absences does not have it, so it is not taken off the balance or paid."))
+        if st.button(t(":material/beach_access: Record it in Absences"), key=f"pvrec{pref}_{_k}", width="stretch"):
+            _a_anotar(usuario, next(a for a in asigs if a in presencia.MARCAS), f)
+            st.session_state["_ros_pop_gen"] = _gp + 1
+            st.rerun()
     _def = [etq_by_val[a] for a in dict.fromkeys(asigs)]
     # v551 · `select_all=False`: el «Select all» de 1.64 aquí asignaba a la
     # persona TODAS las obras, trabajos y estados del día a la vez
@@ -1696,6 +1830,11 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, et
                           etq, default=_def, key=f"pva{pref}_{_k}",
                           select_all=False)
     _selvals = [val_by_etq[e] for e in _sel]
+    _falta = next((v for v in _selvals if v in presencia.MARCAS and v not in asigs), "")
+    if _falta:                                   # v787 · una ausencia se anota en Absences, y ella marca el tablero
+        _a_anotar(usuario, _falta, f)
+        st.session_state["_ros_pop_gen"] = _gp + 1
+        st.rerun()
     # Por cada asignación: si es PROYECTO/TRABAJO → franja horaria (default 7:00–15:30)
     # + aviso de cumplimiento de certificados. Los estados (OFF/Leave) no llevan franja.
     _items, _al_reves = [], []
@@ -1745,20 +1884,27 @@ def _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, et
         disabled=_all,
         format_func=lambda x: f"{R.DIAS_LABEL[x]} "
                               f"{R.fecha_de_dia(lunes, x).strftime('%d/%m')}")
-    _destino = list(dias) if _all else _dd
+    # v787 · «la semana entera» son los días en que esa persona trabaja, como en «Assign»: ponía la obra también en el festivo
+    _px = {x: foto.de(usuario, R.fecha_de_dia(lunes, x), _cruda(datos, usuario, x)) for x in dias} if _all else {}
+    _no = [x for x in _px if x != d and _px[x]["que"] in (presencia.CERRADO, presencia.FUERA)]
+    if _no:
+        st.caption(t(":material/event_busy: Not on {l}.", l=_esc(", ".join(
+            f"{R.DIAS_LABEL[x]} {R.fecha_de_dia(lunes, x):%d/%m} ({_por_que_no(_px[x], tidx)})" for x in _no))))
+    _destino = [x for x in dias if x not in _no] if _all else _dd
     if len(_destino) > 1:
         st.caption(f":material/content_copy: It will be saved the same on "
                    f"**{len(_destino)} days**.")
     if st.button(t(":material/save: Save"), key=f"pvs{pref}_{_q}", type="primary",
                  width="stretch", disabled=not _destino or bool(_al_reves) or (_aus and not _seguro)):
         _salt = []
-        ok, msg = _guardar_celda(grupo, lunes, usuario, datos, _destino, _items, _nota, visto=d, saltados=_salt)
-        if ok and _salt:                     # v777 · PLA-05
+        ok, msg = _guardar_celda(grupo, lunes, usuario, datos, _destino, _items, _nota, visto=d, saltados=_salt, marca=marca)
+        if ok and (_salt or _no):            # v777 · PLA-05 (v787 · y los festivos)
             _destino = [x for x in _destino if x not in _salt]
             flash.aviso(t("{who}: these days were left as they were: {l}.", who=nom, l=", ".join(
                 f"{R.DIAS_LABEL[x]} {R.fecha_de_dia(lunes, x).strftime('%d/%m')} ("
-                + (R.celda(datos, usuario, x).get("nota") or ", ".join(R.etiqueta_de(a, tidx) for a in R.celda_asigs(datos, usuario, x)))
-                + ")" for x in _salt)))
+                + (R.celda(datos, usuario, x).get("nota") or ", ".join(R.etiqueta_de(a, tidx) for a in R.celda_asigs(datos, usuario, x))
+                   or _por_que_no(foto.de(usuario, R.fecha_de_dia(lunes, x)), tidx))
+                + ")" for x in dias if x in _salt or x in _no)))
         if ok:
             # cada PROYECTO agendado mete al usuario como asignado del proyecto
             # → acceso desde su cuenta (no quita a nadie de otros).
@@ -1847,7 +1993,37 @@ def _clave_celda(wk, gp, usuario, dia) -> str:
     return f"roscel_{wk}_{gp}_{edicion.clave(usuario, dia)}"
 
 
-def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
+def _vista_celda(foto, usuario, f, cel, tidx) -> dict:
+    """v787 · Lo que se lee en una celda: `{que, asigs, txt, nota, pide}`, la misma en el escritorio, en el móvil y en el tablero del campo.
+
+    `asigs` = lo que se pinta: un festivo dentro de unas vacaciones es «off», como en Absences (que no lo descuenta), aunque la celda guarde
+    «Leave»; y una ausencia aprobada se ve aunque su marca no llegara a escribirse."""
+    x, c = foto.de(usuario, f, cel), R._norm_cell(cel)
+    asigs = [] if x["que"] == presencia.CERRADO else [x["estado"]] if x["que"] == presencia.FUERA else c["asigs"]
+    _fest = x["que"] == presencia.CERRADO and str(x["empresa"].get("Kind", "")) == dias_empresa.FESTIVO
+    marca, libre = R.separa_marca(c["nota"])
+    return {**x, "asigs": asigs, "nota": libre if _fest else c["nota"] or (_aus_txt(x["aus"]) if x["aus"] else ""),
+            "txt": t("off") if x["que"] == presencia.CERRADO else t("Requested") if x["que"] == presencia.LIBRE and x["pedida"] else "＋"}
+
+
+def _pie_persona(vistas, dias, tidx) -> str:
+    """Bajo el nombre: sus días y TODAS sus obras de la semana (v725), y lo que falta de ella (v787: un «Leave» contaba como día de obra,
+    y en una semana con festivo se leía «free all week»)."""
+    que = [vistas[d]["que"] for d in dias]
+    _nd, _fu, _ce = que.count(presencia.OBRA), que.count(presencia.FUERA), que.count(presencia.CERRADO)
+    _fin = (" · " + t("{n} away", n=_fu) if _fu else "") + (" · " + t("{n} off", n=_ce) if _ce else "")
+    if _nd:
+        _o = list(dict.fromkeys(a for d in dias if vistas[d]["que"] == presencia.OBRA for a in vistas[d]["asigs"]))
+        return t("{n} day(s) · {j}", n=_nd, j=", ".join(_corta(a, tidx) for a in _o[:3]) + (f" +{len(_o) - 3}" if len(_o) > 3 else "")) + _fin
+    if not _fin:
+        return t(":green[free all week]")
+    _li = len(dias) - _fu - _ce
+    if _li:
+        return t(":green[free {n} day(s)]", n=_li) + _fin
+    return t("away all week") if _fu else t("off all week")
+
+
+def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None, foto=None):
     """Board del admin EDITABLE EN SITIO (v217): cada celda es un `st.popover`
     coloreado con el color de su trabajo (clase `st-key-<key>` sobre el trigger —
     verificado en vivo antes de construir). Al tocar la celda se edita AHÍ MISMO
@@ -1861,6 +2037,9 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
     # lista: la clave de la celda (`_clave_celda`) es la key del widget y la clase CSS a la vez, así que si
     # divergieran, cada celda se pintaría del color de otra.
     dias = dias or R.DIAS
+    foto = foto or presencia.Foto(grupo)
+    _vis = {(u["User"], x): _vista_celda(foto, u["User"], R.fecha_de_dia(lunes, x), _cruda(datos, u["User"], x), tidx)
+            for u in staff for x in dias}                                       # v787
     _wk = lunes.strftime("%Y%m%d")   # las keys llevan la SEMANA: al navegar semanas, una
                                      # celda no hereda la selección de otra (evita pisar datos).
     # v551 · GENERACIÓN del editor de celda: «Save» y «View the day» la suben y el popover
@@ -1992,15 +2171,15 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
     #    usa el color del trabajo, y un box-shadow no desplaza la rejilla.
     #    ⚠️ Mecanismo medido en vivo antes de escribirlo (el anillo convive con el
     #    background del trabajo; la celda sin marca queda con `box-shadow: none`).
-    from core import theme
     marcas = marcas or {}
     css = []
     for pi, u in enumerate(staff):
-        _prim = [(R.celda_asigs(datos, u["User"], x) or [""])[0] for x in dias]
-        _nn = [len(R.celda_asigs(datos, u["User"], x)) for x in dias]
+        _prim = [(_vis[u["User"], x]["asigs"] or [""])[0] for x in dias]
+        _nn = [len(_vis[u["User"], x]["asigs"]) for x in dias]
         for di, d in enumerate(dias):
-            _asigs = R.celda_asigs(datos, u["User"], d)
+            _asigs = _vis[u["User"], d]["asigs"]
             asig = _asigs[0] if _asigs else ""
+            _pide, _cerr = bool(_vis[u["User"], d]["pedida"]), _vis[u["User"], d]["que"] == presencia.CERRADO
             key = _clave_celda(_wk, _gp, u["User"], d)      # ⚠️ = la key del popover (v551)
             # Anillos: rojo DENTRO (choque) y ámbar FUERA (cert). `box-shadow` admite
             # varias capas, así que una celda con los dos problemas los enseña LOS DOS.
@@ -2043,8 +2222,10 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
                 # (span[data-testid=stIconMaterial]). Se usa el data-testid, que es
                 # contrato de Streamlit; las clases `st-emotion-cache-*` cambian de
                 # versión a versión. Verificado en vivo.
+                # v787 · «off» no es un hueco donde asignar (sin la raya de puntos), y «Requested» se lee en ámbar, como en Absences
                 css.append(f".st-key-{key} button{{background:transparent!important;"
-                           f"color:#b6c0cd!important;border:1px dashed #e2e8f0!important;"
+                           f"color:{theme.GRIS_TXT if _cerr else theme.AMBAR_TXT if _pide else '#b6c0cd'}!important;"
+                           f"border:1px {'solid transparent' if _cerr else f'dashed {theme.AMBAR}' if _pide else 'dashed #e2e8f0'}!important;"
                            f"{_sombra}}}"
                            f".st-key-{key} button [data-testid='stIconMaterial']"
                            f"{{display:none!important;}}")
@@ -2143,20 +2324,13 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
             st.session_state["_fp_ir"] = True               # v553 · llevar la vista
             st.rerun()
         # v725 · bajo el nombre, sus días y TODAS sus obras de la semana («5 day(s) · Bondi Junction L2, Ryde…»)
-        _obras_p = []
-        for _x in dias:
-            for _a in R.celda_asigs(datos, usuario, _x):
-                if _a not in _obras_p:
-                    _obras_p.append(_a)
-        _nd = sum(1 for _x in dias if R.celda_asigs(datos, usuario, _x))
-        cols[0].caption(t("{n} day(s) · {j}", n=_nd, j=", ".join(_corta(a, tidx) for a in _obras_p[:3])
-                          + (f" +{len(_obras_p) - 3}" if len(_obras_p) > 3 else "")) if _nd
-                        else t(":green[free all week]"))
+        cols[0].caption(_pie_persona({x: _vis[usuario, x] for x in dias}, dias, tidx))
         for di, d in enumerate(dias):
             col = cols[di + 1]
-            items_cur = R.celda_items(datos, usuario, d)              # v277: con franja
-            asigs = [it["asig"] for it in items_cur]
-            nota = R.celda(datos, usuario, d).get("nota", "")
+            _v = _vis[usuario, d]
+            asigs, nota = _v["asigs"], _v["nota"]
+            items_cur = ([it for it in R.celda_items(datos, usuario, d) if it["asig"] in asigs]          # v277: con franja
+                         or [{"asig": a, "ini": "", "fin": ""} for a in asigs])
             # Etiqueta del trigger (v295). Antes se pegaban todas las etiquetas CON su
             # franja y la celda desbordaba a 2 líneas ilegibles:
             #     "prueba2 7:00–15:30 · prueba 3 7:00–15:30"
@@ -2178,11 +2352,15 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
             _todo = " · ".join(R.etiqueta_de(a, tidx) for a in asigs)
             # ⚠️ v771 · PLA-18: el editor se monta al ABRIR la celda (`on_change="rerun"` + `.open`). Se montaban todos, dos
             # veces (escritorio y móvil): con 15 personas, 930 controles y 2 s en cada clic del Panel.
-            _pop = col.popover(et or "＋", key=_clave_celda(_wk, _gp, usuario, d), width="stretch", help=_todo or None,
+            _pop = col.popover(et or _v["txt"], key=_clave_celda(_wk, _gp, usuario, d), width="stretch",
+                               help=_todo or (_aus_txt(_v["pedida"]) if _v["pedida"] else str(_v["empresa"].get("Name", ""))) or None,
                                on_change="rerun")
             if _pop.open:
                 with _pop:
-                    _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, etq, val_by_etq, etq_by_val)
+                    _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, d, _wk, _gp, etq, val_by_etq, etq_by_val, foto=foto)
+            if asigs and _v["pedida"]:                   # v787 · tiene obra y ha pedido ese día
+                col.markdown(f'<div style="font-size:11px;font-weight:600;color:{theme.AMBAR_TXT};line-height:1.3;padding:0 2px">'
+                             + _esc(t("Requested")) + "</div>", unsafe_allow_html=True)
             if nota:
                 # ⚠️ v412: la nota era un `st.caption` y en producción medía **61 px**
                 # frente a los 53 de la propia celda — ocupaba MÁS que el trabajo que
@@ -2232,7 +2410,8 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
         for pi, u in enumerate(staff):
             usuario = u["User"]
             nom = _et.get(usuario) or u.get("Name") or usuario
-            _a = R.celda_asigs(datos, usuario, _dm)
+            _v = _vis[usuario, _dm]
+            _a = _v["asigs"]
             _k = f"rosmov_{_wk}_{_gp}_{edicion.clave(usuario, _dm)}"
             _sh = (f"box-shadow:0 0 0 2px {theme.ROJO} inset!important;"
                    if "choque" in (marcas.get((usuario, _dm)) or set()) else "")
@@ -2241,18 +2420,20 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
                 _cssm.append(f".st-key-{_k} button{{background:{_bg}!important;color:{_texto_sobre(_bg)}!important;"
                              f"border-color:{_bg}!important;{_sh}}}")
             _lbl = f"**{literal_md(nom)}** · " + (" + ".join(_corta(a, tidx) for a in _a) if _a else
-                                                  t(":gray[off]") if dias_empresa.libra(grupo, usuario, R.fecha_de_dia(lunes, _dm))
-                                                  else t(":green[free]"))
+                                                  t(":gray[off]") if _v["que"] == presencia.CERRADO
+                                                  else "" if _v["pedida"] else t(":green[free]"))
+            if _v["pedida"]:
+                _lbl += " · " + t("requested off") if _a else t(":orange[requested off]")       # sobre el color de la obra, en su tinta
             _pop = st.popover(_lbl, key=_k, width="stretch", on_change="rerun")
             if _pop.open:
                 with _pop:
                     _editor_celda(grupo, lunes, dias, datos, tidx, usuario, nom, _dm, _wk, _gp, etq, val_by_etq, etq_by_val,
-                                  pref="m")
+                                  pref="m", foto=foto)
         if _cssm:
             st.markdown("<style>" + "".join(_cssm) + "</style>", unsafe_allow_html=True)
 
 
-def _grid_html(staff, lunes, datos, tidx, resaltar="", dias=None, cerrados=None) -> str:
+def _grid_html(staff, lunes, datos, tidx, resaltar="", dias=None, cerrados=None, grupo="") -> str:
     """`cerrados` (v785): `{día: nombre}` de los días en que la empresa no trabaja; van bajo su fecha."""
     dias = dias or R.DIAS
     ths = ['<th style="text-align:left;padding:6px 8px;font-size:12px;color:#6b7280;'
@@ -2266,6 +2447,7 @@ def _grid_html(staff, lunes, datos, tidx, resaltar="", dias=None, cerrados=None)
     # ⚠️ v777 · PLA-15, decidido por el usuario: los demás ven «Leave», no «Sick leave · AUS-0009» (es un dato de salud). La nota de
     # una ausencia la lee entera solo la persona; las demás notas del tablero siguen a la vista
     filas = []
+    foto = presencia.Foto(grupo) if grupo else None
     _et = _etq(staff)
     for u in staff:
         usr = u["User"]
@@ -2277,8 +2459,16 @@ def _grid_html(staff, lunes, datos, tidx, resaltar="", dias=None, cerrados=None)
                   f'border-right:1px solid #eef1f5;">{"<span style=\"font-family:&#39;Material Symbols Rounded&#39;;vertical-align:-2px\">arrow_forward</span> " if _mio else ""}{_esc(nom)}</td>']
         for d in dias:
             items = R.celda_items(datos, usr, d)              # v277: con franja horaria
-            nota  = R.celda(datos, usr, d).get("nota", "") if _mio or not R.es_ausencia(_cruda(datos, usr, d)) else ""
-            if items:
+            nota = R.celda(datos, usr, d).get("nota", "")
+            if not _mio:        # v787 · también el día planificado a pesar de su baja: sin «Leave» en la celda, se leía «Sick leave» bajo la obra
+                nota = "" if R.es_ausencia(_cruda(datos, usr, d)) else R.separa_marca(nota)[1]
+            _v = _vista_celda(foto, usr, R.fecha_de_dia(lunes, d), _cruda(datos, usr, d), tidx) if foto else None      # v787
+            if _v and _v["que"] == presencia.CERRADO:
+                cont = f'<div style="color:{theme.GRIS_TXT};padding:2px 5px">{_esc(t("off"))}</div>'
+            elif _v and _mio and _v["que"] == presencia.LIBRE and _v["pedida"]:
+                cont = f'<div style="color:{theme.AMBAR_TXT};font-weight:600;padding:2px 5px">{_esc(t("Requested"))}</div>'
+            elif items or (_v and _v["que"] == presencia.FUERA):
+                items = items or [{"asig": _v["estado"], "ini": "", "fin": ""}]
                 _chips = []
                 for it in items:
                     _bg = R.color_de(it["asig"], tidx)

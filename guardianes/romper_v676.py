@@ -50,7 +50,7 @@ ROTURAS = [
     ("⚠️ H4 · el Radar no enseña las obras cerradas", RU,
      [("        _radar_cerradas(grupo, _ce)            # v676\n", "")]),
     ("H4 · el Radar no las cuenta", RU,
-     [("         + len(_lg) + len({pid for _u, pid, _d in _ce}))", "         + len(_lg))")]),
+     [("         + len(_lg) + len({pid for _u, pid, _d in _ce}) + len(dd))", "         + len(_lg) + len(dd))")]),
     ("H4 · el Radar vuelve a buscar certificados en obras cerradas", RU,
      [("                if not pid or pid in _cerradas:", "                if not pid:")]),
     ("H4 · liberar quita también lo de HOY y antes", RU,

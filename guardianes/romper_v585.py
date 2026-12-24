@@ -29,6 +29,8 @@ ROTURAS = [
        '        _PU._bajar_a("cpx_cot_tabla", "_cot_bajar")\n    if True:\n')]),
     ("la marca de Hours baja a un bloque que no es el suyo", "core/projects_ui.py",
      [('    with st.container(key="cpx_gh_tabla"):\n', '    with st.container(key="cpx_gh_tablas"):\n')]),
+    ("la vista baja a la tarjeta de OTRA solicitud (v787)", "core/ausencias_ui.py",
+     [('            _PU._bajar_a(f"auspend_{aid}", "_bajar_auspend")\n', '            _PU._bajar_a(f"auspend_{grupo}", "_bajar_auspend")\n')]),
     ("la vista vuelve a bajar en CADA pasada (no una vez)", "core/projects_ui.py",
      [("    if not st.session_state.pop(marca, False):\n", "    if not st.session_state.get(marca, False):\n")]),
 ]

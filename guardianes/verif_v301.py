@@ -85,7 +85,8 @@ check("existe el check",
       '"Toda la semana ({R.DIAS_LABEL[dias[0]]}–"' in src
       or '"The whole week ({R.DIAS_LABEL[dias[0]]}–"' in src)
 check("el destino son los días VISIBLES cuando manda el check",
-      "list(dias) if _all else _dd" in src)
+      # v787 · sin los días en que esa persona no trabaja (festivo, vacaciones): se dicen encima del botón
+      "_destino = [x for x in dias if x not in _no] if _all else _dd" in src)
 check("el selector se deshabilita cuando manda el check", "disabled=_all" in src)
 # el check va ANTES del multiselect (si no, no se puede deshabilitar)
 # ⚠️ CADUCADO por v440 (i18n F3): los dos textos pasaron al inglés. Se resuelve la
@@ -152,13 +153,13 @@ _fn = next(n for n in _a.body if isinstance(n, ast.FunctionDef)
 check("la firma ya no tiene `toda_semana`",
       [p.arg for p in _fn.args.args],
       # v771 · + `visto`: el día que enseñaba el editor (si ya es otro, no se escribe encima: PLA-02)
-      ["grupo", "lunes", "usuario", "datos", "dias_destino", "items", "nota", "visto", "saltados"])        # v777 · + los días que se quedaron como estaban (PLA-05)
+      ["grupo", "lunes", "usuario", "datos", "dias_destino", "items", "nota", "visto", "saltados", "marca"])        # v787 · + la marca de la ausencia, que se queda en su día; v777 · + los días que se quedaron como estaban (PLA-05)
 _llamadas = [n for n in ast.walk(_a) if isinstance(n, ast.Call)
              and isinstance(n.func, ast.Name) and n.func.id == "_guardar_celda"]
 check("1 sola llamada", len(_llamadas), 1)
 check("...con 7 argumentos posicionales", len(_llamadas[0].args), 7)
 check("...y sin keyword `toda_semana`",
-      [k.arg for k in _llamadas[0].keywords], ["visto", "saltados"])
+      [k.arg for k in _llamadas[0].keywords], ["visto", "saltados", "marca"])
 
 print("\n" + ("TODO OK" if ok else "HAY FALLOS"))
 sys.exit(0 if ok else 1)

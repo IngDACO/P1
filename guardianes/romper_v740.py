@@ -62,7 +62,7 @@ ROTURAS = [
      RT, [('            p["doble"] = bool(_otras) and not p["franja"] and any(not x[1] for x in _otras)',
            '            p["doble"] = bool(_otras)')]),
     ("«(off)» sin decir que es descanso",
-     RT, [('fuera.append(t("{n} (off)", n=nom) if _a == "OFF" else', 'fuera.append(nom if _a == "OFF" else')]),
+     RT, [('if _p["estado"] == "LEAVE" else t("{n} (off)", n=nom))', 'if _p["estado"] == "LEAVE" else nom)')]),
     ("D1 · la tabla vuelve a salir ABIERTA",
      RT, [('key="exp_rd_table"):', 'key="exp_rd_table", expanded=True):')]),
     # v741 · re-ancladas: la barra compacta y el apilado viven en `_BARRA_COMPACTA` / `_APILA_RUTA` (cadenas sin las

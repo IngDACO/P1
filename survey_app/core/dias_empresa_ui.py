@@ -35,11 +35,12 @@ MAX_VARIAS = 400                  # filas de una vez (13 personas × 26 quincena
 # ═══════════════════════════════════════════════════════════════════
 # La ventana
 # ═══════════════════════════════════════════════════════════════════
-def abrir(modo="persona", usuario="") -> None:
-    """Pide la ventana para la pasada siguiente. Cada vez nace limpia: sus controles llevan generación (trampa 31)."""
+def abrir(modo="persona", usuario="", tipo="", dia=None) -> None:
+    """Pide la ventana para la pasada siguiente. Cada vez nace limpia: sus controles llevan generación (trampa 31).
+    v787 · Con el `tipo` y el `dia` puestos cuando se abre desde una celda del tablero."""
     ss = st.session_state
     ss["_aus_alta_gen"] = ss.get("_aus_alta_gen", 0) + 1
-    ss["_aus_alta"] = {"modo": modo, "usuario": str(usuario or "")}
+    ss["_aus_alta"] = {"modo": modo, "usuario": str(usuario or ""), "tipo": str(tipo or ""), "dia": dia.isoformat() if dia else ""}
 
 
 def _cerrar() -> None:
@@ -110,7 +111,7 @@ def _repetir(g, desde, col) -> tuple:
 def _rango_fechas(g, grupo, uno_solo=False, etq_uno="") -> tuple:
     """«From» y «To» (o un día solo). «To» no se queda antes que «From» (v687)."""
     from core.ausencias_ui import _hasta_no_antes
-    hoy = clock.today(grupo)
+    hoy = parse_date((st.session_state.get("_aus_alta") or {}).get("dia")) or clock.today(grupo)
     if uno_solo:
         d = st.date_input(etq_uno or t("Day"), value=hoy, key=f"aus_alta_d_{g}", format="DD/MM/YYYY")
         return d, d
@@ -141,6 +142,9 @@ def _de_personas(grupo, g, varias, pre) -> None:
             st.session_state[_k] = nom[pre]                    # antes de crear el control (v111)
         u = ui.elegir(t("Person"), opc, key=_k, vacio=t("— pick the person —"))
         sel = [u] if u else []
+    _tp = (st.session_state.get("_aus_alta") or {}).get("tipo")
+    if _tp and f"aus_alta_type_{g}" not in st.session_state:
+        st.session_state[f"aus_alta_type_{g}"] = _tp           # antes de crear el control, como la persona
     tipo = st.selectbox(t("Type"), [*AU.TIPOS, AU.EMPRESA], format_func=_nombre_tipo, key=f"aus_alta_type_{g}")
     desde, hasta = _rango_fechas(g, grupo)
     cada, tope = _repetir(g, desde, st)
