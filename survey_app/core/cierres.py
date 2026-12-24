@@ -53,6 +53,11 @@ def plantilla(grupo) -> list:
                   key=lambda u: str(u.get("Name") or u["User"]).lower())
 
 
+def nadie_libra(grupo, excepto) -> bool:
+    """v786 · ¿Están TODOS entre los que trabajan? Entonces no hay día de empresa: nadie libra, y aun así los planes de obra dejaban de contarlo."""
+    return bool(excepto) and not {str(u["User"]) for u in plantilla(grupo)} - {str(x) for x in excepto}
+
+
 def _tramos(dias, laborables) -> list:
     """Los días sueltos en tramos `[(desde, hasta, n)]`: dos son del mismo tramo si entre ellos no hay otro día de trabajo."""
     pos, out = {d: i for i, d in enumerate(laborables)}, []
@@ -186,6 +191,8 @@ def cerrar(grupo, clase, nombre, rangos, paga, excepto, quien, avisar=True) -> t
     día de empresa se quita y no queda nada a medias; si falla el tablero, lo demás vale y se dice
     (`vaciar_tablero` lo vuelve a intentar, desde la ficha del día)."""
     excepto = tuple(excepto or ())
+    if nadie_libra(grupo, excepto):
+        return False, t("Everyone is on the list of who works, so nobody would be off. Leave at least one person out of it.")
     personas = [] if clase == DE.FESTIVO else reparto(grupo, rangos, paga, excepto)
     ok, ids = DE.anadir(grupo, [{"clase": clase, "nombre": nombre, "desde": a, "hasta": b, "paga": paga, "excepto": excepto}
                                 for a, b in rangos], quien)
@@ -263,6 +270,8 @@ def cambiar_excepto(grupo, cid, trabajan, quien) -> tuple:
     if not r or str(r.get("Status", "")) != DE.ACTIVO:
         return False, t("That company day was not found.")
     antes, ahora = DE.exceptos(r), {str(x) for x in trabajan or ()}
+    if nadie_libra(grupo, ahora):
+        return False, t("If everyone works it, it is not a day off: use «Remove» instead.")
     nuevos = ahora - antes
     ok, m = DE.poner_excepto(grupo, cid, ahora)
     if not ok:

@@ -832,6 +832,10 @@ Estas cinco mordieron en una sola tanda:
     vacaciones o una colilla los descuentan, y `CompanyDays` se lee de la hoja real: el que necesite días de lunes a viernes sustituye
     `dias_empresa.list_group` por una lista vacía. Y un aviso puede salir por `notify.enviar_a` sin pasar por `notify_user`: se sustituyen los dos.
 
+69. ⚠️ **Un botón agrandado con `::after` pierde el clic si el tema lo encoge al pulsarlo.** (v786) `theme` le pone `transform: scale(.985)` en
+    `:active`, y un elemento con `transform` pasa a ser la referencia de su `::after`: la zona vuelve a ser la del botón a mitad del clic.
+    `elementFromPoint` decía que sí; solo lo vio un clic real. → `button:active{transform:none!important}` en ese botón, y un clic de verdad.
+
 **Y la regla de siempre, que volvió a aplicar:** antes de borrar el LECTOR de un mecanismo, buscar
 sus ESCRITORES y convertirlos. En v299 `_nav_pending` tenía dos vivos («Abrir proyecto» tras el
 survey y «Reabrir cálculo»); borrar solo el lector los habría dejado como botones que no hacen
@@ -1624,13 +1628,14 @@ espalda) del catálogo; si el código no está o no se detecta → aviso + entra
 (NO el ancho); AnchoDiente se guarda como dato secundario.
 
 
-## Últimas versiones desplegadas (v785 = actual)
+## Últimas versiones desplegadas (v786 = actual)
 
 Historial COMPLETO — las secciones detalladas y el índice de las 440 versiones — en
 **`HISTORIAL.md`**. Abrilo solo para el detalle de una versión puntual; no lo cargues entero.
 
 | Ver | Cambio principal |
 |---|---|
+| v786 | Ausencias: lo visto al medir v785 en producción |
 | v785 | Ausencias: el calendario del equipo, los días de la empresa y los saldos de cada uno |
 | v784 | El resumen de la mañana, a su hora desde el PC de la oficina |
 | v783 | Lo visto al reconectar Xero, y las tandas por secciones |
@@ -1645,6 +1650,5 @@ Historial COMPLETO — las secciones detalladas y el índice de las 440 versione
 | v774 | Las horas, la colilla y el coste: una vez y a la tarifa de su día |
 | v773 | Lo que se factura es lo que se debe, y Xero lo sabe |
 | v772 | El avance va a la actividad que es |
-| v771 | Cada control es de lo suyo, no de su puesto en la lista |
 
 _(y 679 versiones anteriores en `HISTORIAL.md`)_

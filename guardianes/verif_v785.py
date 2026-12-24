@@ -505,7 +505,7 @@ at.run()
 _c = cuadro(at)
 chk("un cierre dice cuánta gente, cuántos días y cuándo se vuelve", f"**2 people** off for **5 working days** ({AE.rango(D(0), D(4))})" in _c
     and f"Back on **{AE.dia(D(7))}**" in _c, _c)
-chk("a quién no le alcanzan las vacaciones, y qué se libera del tablero (no lo de quien trabaja)", "**1 do not have enough**" in _c and "Ana (3 short)" in _c
+chk("a quién no le alcanzan las vacaciones, y qué se libera del tablero (no lo de quien trabaja)", "**1 does not have enough**" in _c and "Ana (3 short)" in _c
     and "1 assignment on those days is freed" in _c, _c)
 _r = ctl(at, "radio", "aus_alta_pay_")
 chk("D2 · cómo se paga se elige cada vez: tres maneras, y de entrada las vacaciones", _r.value == DE.PAGA_SALDO and len(_r.options) == 3, (_r.value, _r.options))
@@ -678,6 +678,93 @@ at.run()
 at.date_input[1].set_value(D(9))
 at.run()
 chk("al pedir vacaciones con un festivo en medio, se le dice que no lo gasta", f"not taken off your balance: {AE.dia(D(8))}" in textos(at), textos(at)[:900])
+
+# ═══════════════════ 15 · lo visto al medir v785 en producción (v786) ═══════════════════
+print("\n15. Lo visto al medir en producción (v786)")
+mundo()
+tablero("ana", D(1), "PRJ-0001")
+_todos = [str(u["User"]) for u in C.plantilla("empA")]
+chk("hay plantilla que poner en la lista", len(_todos) == 3, _todos)
+ok, r = C.cerrar("empA", DE.CIERRE, "Parada", [(D(0), D(4))], DE.PAGA_EMPRESA, _todos, "ofia")
+limpia_caches()
+chk("⚠️ cerrar la empresa con TODOS trabajando no se guarda (los planes dejaban de contar esos días, sin nadie que librara)",
+    not ok and "nobody would be off" in str(r) and not hoja("CompanyDays") and en_tablero("ana", D(1)) == ["PRJ-0001"], (ok, r, hoja("CompanyDays")))
+at = pant(_aus_alta={"modo": "empresa", "usuario": ""}, _aus_alta_gen=1)
+ctl(at, "date_input", "aus_alta_d_").set_value(D(0))
+ctl(at, "date_input", "aus_alta_h_").set_value(D(4))
+_ex = ctl(at, "multiselect", "aus_alta_exc_")
+chk("la lista de «Except» no ofrece elegirlos a todos de un toque", _ex.proto.select_all == 0, _ex.proto.select_all)
+_ex.set_value(_todos)
+at.run()
+chk("⚠️ la ventana lo dice y no deja confirmar", "nobody would be off" in textos(at) and ctl(at, "button", "aus_alta_ok_").disabled and not cuadro(at), textos(at)[-500:])
+ctl(at, "multiselect", "aus_alta_exc_").set_value(_todos[1:])
+at.run()
+chk("…y quitando a uno, sí", "**1 person** off" in cuadro(at) and not ctl(at, "button", "aus_alta_ok_").disabled, cuadro(at))
+ausencia(_todos[0], "vacaciones", D(0), D(4))
+at = pant(_aus_alta={"modo": "empresa", "usuario": ""}, _aus_alta_gen=2)
+ctl(at, "date_input", "aus_alta_d_").set_value(D(0))
+ctl(at, "date_input", "aus_alta_h_").set_value(D(4))
+ctl(at, "multiselect", "aus_alta_exc_").set_value(_todos[1:])
+at.run()
+_c = cuadro(at)
+chk("con nadie nuevo que librar no se promete avisar ni que «everyone has enough»", "already off on some of those days" in _c and "is told once" not in _c
+    and "Everyone has enough" not in _c, _c)
+mundo()
+ok, r = C.cerrar("empA", DE.CIERRE, "Parada", [(D(0), D(1))], DE.PAGA_EMPRESA, [], "ofia")
+limpia_caches()
+_cid = r["ids"][0]
+ok, r = C.cambiar_excepto("empA", _cid, _todos, "ofia")
+chk("⚠️ y después de cerrar, poner a todos a trabajar no se guarda: para eso está «Remove»", not ok and "Remove" in str(r) and not hoja("CompanyDays")[0]["Except"]
+    and {x["Status"] for x in hoja("Absences")} == {AU.APROBADA}, (ok, r, hoja("CompanyDays")))
+chk("la de «They work it» tampoco ofrece a todos", ctl(pant(_cpd_sel=_cid), "multiselect", "cpd_exc_").proto.select_all == 0)
+
+# La línea entera abre el día: medido, la flecha eran 16 px. Al pulsar, el tema encoge el botón (`transform`), su `::after` encoge con él y el clic
+# se perdía: solo se vio con un clic de verdad.
+_css = re.sub(r"\s+", " ", AE.CSS)
+chk("⚠️ la línea ENTERA de un día de empresa abre su ficha", all(x in _css for x in (
+    '[class*="st-key-cpd_line_"]{position:relative}', '[class*="st-key-cpd_see_"] button::after{content:"";position:absolute;inset:0}',
+    '[class*="st-key-cpd_line_"] [data-testid="stElementContainer"]{position:static!important}')), _css[-1500:])
+chk("⚠️ …también mientras se pulsa (el tema encoge los botones)", '[class*="st-key-cpd_see_"] button:active{transform:none!important}' in _css
+    and re.search(r"button:active[^{]*\{\{[^}]*transform", fuente("core/theme.py")))
+
+# El calendario, con menos sitio por día
+_x = AE.datos_calendario("empA", D(0), 28)
+_d = AE.grafica(_x).to_dict()
+_ejes = [c["encoding"]["x"]["axis"]["labelExpr"] for c in _d["layer"] if c["encoding"].get("x", {}).get("axis")]
+_m = re.fullmatch(r"\(width < (\d+) \? (\{.*?\}) : (\{.*\})\)\[datum\.value\]", _ejes[0])
+chk("el eje se decide por el ancho YA pintado, a 17 px por día", _m and int(_m[1]) == 17 * 28, _ejes[0][:120])
+_es, _an = _json.loads(_m[2]), _json.loads(_m[3])
+chk("⚠️ con poco sitio, la fecha solo en los lunes; con sitio, en todos", [k for k in _x["eje"] if _es[k][2]] == [D(k).isoformat() for k in (0, 7, 14, 21)]
+    and all(_an[k][2] for k in _x["eje"]), _es)
+_mes = [_es[D(k).isoformat()][0] for k in (0, 7, 14, 21)]
+chk("…con el mes cada vez que cambia de un lunes a otro", _mes[0] and [bool(z) for z in _mes[1:]] == [D(k).month != D(k - 7).month for k in (7, 14, 21)], _mes)
+_tx = [c["mark"] for c in _d["layer"] if c["mark"]["type"] == "text"]
+chk("⚠️ la gente disponible: un número por día o uno por semana, nunca los dos", [z["opacity"]["expr"] for z in _tx] == ["width < 476 ? 0 : 1", "width < 476 ? 1 : 0"], _tx)
+chk("y la fila lo dice", "'Crew, at least'" in str([c["encoding"].get("y", {}).get("axis", {}).get("labelExpr", "") for c in _d["layer"]]).replace('"', "'"))
+_ps = AE._por_semana([{"dia": D(0).isoformat(), "n": "5", "bajo": False}, {"dia": D(1).isoformat(), "n": "10", "bajo": False}, {"dia": D(2).isoformat(), "n": "–", "bajo": False},
+                      {"dia": D(3).isoformat(), "n": "2", "bajo": True}, {"dia": D(8).isoformat(), "n": "–", "bajo": False}])
+chk("⚠️ el de la semana es el día con MENOS gente (contada, no por orden de letras), en rojo si alguno lo está",
+    _ps == [{"dia": D(2).isoformat(), "n": "2", "bajo": True}, {"dia": D(9).isoformat(), "n": "–", "bajo": False}], _ps)
+_y = next(c["encoding"]["y"]["axis"] for c in _d["layer"] if c["encoding"].get("y", {}).get("axis"))
+chk("la primera fila, a la altura de sus cifras", _y.get("labelFlush") is False, _y)
+
+# El tablero: la segunda línea de un día caía debajo de la raya
+chk("⚠️ en el tablero, «today» y el nombre del festivo caben dentro de la cabecera",
+    re.search(r'\.st-key-roshead \[data-testid="stMarkdownContainer"\] \{ margin-bottom: 0 !important; \}', fuente("core/roster_ui.py")))
+
+# Lo reservado que cae en el año siguiente
+mundo()
+_f = AU.periodo_saldo("empA", "ana")["hasta"]
+_l = _f - timedelta(days=_f.weekday())                                           # el lunes de la semana en que acaba su año
+ausencia("ana", "vacaciones", _l, _l + timedelta(days=11))
+_e, _s = AU.saldo("empA", "ana", AU.VACACIONES)["usados"], AU.saldo("empA", "ana", AU.VACACIONES, ref=_f + timedelta(days=1))["usados"]
+chk("esas vacaciones caen en los dos años", _s > 0 and _e + _s >= 8, (_e, _s))
+ausencia("bob", "vacaciones", _f + timedelta(days=1), _f + timedelta(days=14), estado="pending")
+_p = AU.saldo("empA", "bob", AU.VACACIONES, ref=_f + timedelta(days=1))["pendientes"]
+_t = textos(pant())
+chk("⚠️ y «Balances» dice lo que ya está reservado del año que viene", f"<td>{AE._n(_e)}<small>+ {AE._n(_s)} next year</small></td>" in _t
+    and _p > 0 and f"<td>Bob</td><td class=''><b>20</b></td><td>0<small>+ {AE._n(_p)} next year</small></td>" in _t
+    and "<td>Ofi A</td><td class=''><b>20</b></td><td>0</td>" in _t, _t[_t.find("<td>Ana"):][:400])
 
 print("\n=== %d comprobaciones, %d fallos ===" % (n, len(fallos)))
 sys.exit(1 if fallos else 0)

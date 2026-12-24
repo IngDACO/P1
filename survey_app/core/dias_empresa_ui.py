@@ -259,7 +259,7 @@ def _de_empresa(grupo, g) -> None:
                         index=DE.PAGAS.index(DE.PAGA_SALDO if clase == DE.CIERRE else DE.PAGA_EMPRESA), key=f"aus_alta_pay_{clase}_{g}")
     nom = {x["usuario"]: x["nombre"] for x in AE.gente(grupo)}
     excepto = st.multiselect(t("Except (they work those days)"), list(nom), format_func=lambda u: nom.get(u, u),
-                             placeholder=t("Nobody: everyone is off"), key=f"aus_alta_exc_{g}")
+                             placeholder=t("Nobody: everyone is off"), key=f"aus_alta_exc_{g}", select_all=False)
     _tx = {DE.CIERRE: t(":material/check_circle: Close the company those days"),
            DE.RDO: (t(":material/check_circle: Give everyone that day off") if len(rangos) == 1
                     else t(":material/check_circle: Give everyone those {n} days off", n=len(rangos))),
@@ -268,6 +268,10 @@ def _de_empresa(grupo, g) -> None:
     _mal = next((x for x in (DE.problema(grupo, clase, nombre, a, b, paga) for a, b in rangos) if x), "")
     if _mal:
         st.warning(":material/block: " + literal_md(_mal))
+        _botones(g, _tx, acc, True)
+        return
+    if cierres.nadie_libra(grupo, excepto):
+        st.warning(t(":material/block: Everyone is on the list of who works, so nobody would be off. Leave at least one person out of it."))
         _botones(g, _tx, acc, True)
         return
     v = cierres.vista(grupo, clase, rangos, paga, excepto)
@@ -292,6 +296,10 @@ def _sin_cargar(grupo, rangos) -> str:
                    "first, in «Company days».", l=_q))
 
 
+def _cortos(personas) -> str:
+    return ", ".join(t("{x} ({n} short)", x=literal_md(p["nombre"]), n=p["faltan"]) for p in personas)
+
+
 def _vista_empresa(grupo, clase, rangos, paga, v) -> None:
     lab, tx = v["laborables"], []
     con = [p for p in v["personas"] if p["dias"]]
@@ -300,7 +308,8 @@ def _vista_empresa(grupo, clase, rangos, paga, v) -> None:
                     "anybody's leave.", d=_fechas_txt(rangos)))
     else:
         fest = [d for a, b in rangos for d in AU.dias_del_rango(a, b) if d in DE.festivos(grupo)]
-        tx.append(t("**{n} people** off for **{d}** ({r}).", n=len(con), d=_dias_trabajo(len(lab)), r=_fechas_txt(rangos))
+        tx.append((t("**1 person** off for **{d}** ({r}).", d=_dias_trabajo(len(lab)), r=_fechas_txt(rangos)) if len(con) == 1
+                   else t("**{n} people** off for **{d}** ({r}).", n=len(con), d=_dias_trabajo(len(lab)), r=_fechas_txt(rangos)))
                   + (" " + (t("1 public holiday in between is paid and is not taken from leave.") if len(fest) == 1
                             else t("{n} public holidays in between are paid and are not taken from leave.", n=len(fest))) if fest else "")
                   + (" " + t("Back on **{d}**.", d=AE.dia(_vuelta(grupo, rangos[0][1]))) if len(rangos) == 1 else ""))
@@ -309,11 +318,13 @@ def _vista_empresa(grupo, clase, rangos, paga, v) -> None:
         if ya:
             tx.append(t("{l}: already off on some of those days. What they have stays as it is.",
                         l=_lista([p["nombre"] for p in ya])))
-        if paga == DE.PAGA_SALDO:
+        if not con:
+            pass                                # nadie nuevo que librar: ni saldos que mirar ni nada que pagar
+        elif paga == DE.PAGA_SALDO:
             falta = [p for p in con if p["faltan"]]
             tx.append(t("**Annual leave:** those days come off each balance.") + " "
-                      + (t(":red[**{n} do not have enough**]: {l}. The days they lack go unpaid.", n=len(falta),
-                           l=", ".join(t("{x} ({n} short)", x=literal_md(p["nombre"]), n=p["faltan"]) for p in falta))
+                      + ((t(":red[**1 does not have enough**]: {l}. The days they lack go unpaid.", l=_cortos(falta)) if len(falta) == 1
+                          else t(":red[**{n} do not have enough**]: {l}. The days they lack go unpaid.", n=len(falta), l=_cortos(falta)))
                          if falta else t("Everyone has enough.")))
         elif paga == DE.PAGA_EMPRESA:
             tx.append(t("**Paid by the company:** 8 h a day each, without touching their leave."))
@@ -326,7 +337,7 @@ def _vista_empresa(grupo, clase, rangos, paga, v) -> None:
     tx.append(t("**Board:** nothing assigned on those days.") if not v["tablero"]
               else t("**Board:** 1 assignment on those days is freed.") if v["tablero"] == 1
               else t("**Board:** {n} assignments on those days are freed.", n=v["tablero"]))
-    if clase != DE.FESTIVO:
+    if con:
         tx.append(t("Each person is told once, with all their dates."))
     if v["aviso"]:
         _q = (rangos[0][0] - clock.today(grupo)).days
@@ -543,7 +554,7 @@ def _trabajan(cid, r, nom) -> None:
     opc = list(nom) + [u for u in ya if u not in nom]
     # la clave lleva los de ahora: guardado un cambio, nace otra vez con los nuevos
     sel = st.multiselect(t("They work it"), opc, default=ya, format_func=lambda u: nom.get(u, u), placeholder=t("Nobody: everyone is off"),
-                         key=f"cpd_exc_{cid}_{'|'.join(ya)}")
+                         key=f"cpd_exc_{cid}_{'|'.join(ya)}", select_all=False)
     if set(sel) != set(ya) and st.button(t(":material/save: Save who works it"), key=f"cpd_exc_ok_{cid}", type="primary"):
         st.session_state["_aus_accion"] = {"empresa": True, "excepto": (cid, list(sel))}
         st.rerun()

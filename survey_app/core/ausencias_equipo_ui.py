@@ -33,6 +33,7 @@ MORADO = "#8e44ad"              # el día que paga la empresa (de la PALETA)
 B_FINDE, B_FESTIVO, B_CIERRE, B_TRABAJA = "#f1f3f6", "#cfe3f5", "#e4dcf3", "#ffffff"
 COLOR = {AU.VACACIONES: T.AZUL, AU.ENFERMEDAD: T.ROJO, AU.LIBRE: GRIS_BARRA, AU.EMPRESA: MORADO, AU.PENDIENTE: T.AMBAR}
 FILA_PX = 26                    # el alto de una persona en el calendario
+DIA_PX = 17                     # con menos ancho por día, dos cifras seguidas se pisan (v786, medido: «28» son 13 px)
 POCA = 0.7                      # por debajo de esta parte de la cuadrilla, el número sale en rojo
 _VISTOS = 7                     # los saldos de entrada; el resto, con un botón
 
@@ -72,6 +73,7 @@ CSS = f"""<style>
 .abs-t td{{text-align:right;padding:6px;border-top:1px solid {T.BORDE}!important;white-space:nowrap}}
 .abs-t td:first-child,.abs-t th:first-child{{text-align:left;padding-left:0;white-space:normal}}
 .abs-t td.z{{color:{T.ROJO};font-weight:700}}
+.abs-t td small{{display:block;font-size:{T.FS_SM}px;color:{T.GRIS_TXT};white-space:nowrap}}
 .abs-d{{display:flex;gap:10px;font-size:{T.FS_BASE}px;align-items:baseline;color:{T.TXT}}}
 .abs-d .f{{min-width:104px;font-weight:600}} .abs-d .n{{flex:1}}
 .abs-l{{columns:2 260px;column-gap:26px;margin-bottom:14px}} .abs-l .abs-d{{break-inside:avoid}}
@@ -88,6 +90,11 @@ CSS = f"""<style>
 [class*="st-key-cpd_line_"] [data-testid="stColumn"]:last-child{{flex:0 0 34px!important;width:34px!important}}
 [class*="st-key-cpd_line_"] [data-testid="stMarkdownContainer"]{{margin-bottom:0!important}}
 [class*="st-key-cpd_see_"] button{{min-height:30px!important;padding:0!important}}
+[class*="st-key-cpd_line_"]{{position:relative}}
+[class*="st-key-cpd_line_"] [data-testid="stElementContainer"]{{position:static!important}}
+[class*="st-key-cpd_see_"] button::after{{content:"";position:absolute;inset:0}}
+[class*="st-key-cpd_see_"] button:active{{transform:none!important}}
+[class*="st-key-cpd_line_"]:has(button:hover) .abs-d .n{{color:{T.AZUL}}}
 @media(max-width:640px){{
  [class*="st-key-auspend_"] [data-testid="stHorizontalBlock"]{{flex-direction:row!important;flex-wrap:wrap!important;gap:6px 10px}}
  [class*="st-key-auspend_"] [data-testid="stColumn"]{{flex:1 1 30%!important;min-width:0!important}}
@@ -288,22 +295,52 @@ def datos_calendario(grupo, ini, dias) -> dict:
             "trabajan": trabajan, "barras": barras, "disponibles": disp}
 
 
+def _por_semana(disponibles) -> list:
+    """De cada semana, el día con MENOS gente, puesto en su miércoles: lo que cabe cuando un número por día no cabe."""
+    sem = {}
+    for d in disponibles:
+        f = parse_date(d["dia"])
+        sem.setdefault(f - timedelta(days=f.weekday()), []).append(d)
+    out = []
+    for lun, l in sem.items():
+        m = min((d for d in l if d["n"].isdigit()), key=lambda d: int(d["n"]), default={"n": "–", "bajo": False})
+        out.append({"dia": (lun + timedelta(days=2)).isoformat(), "n": m["n"], "bajo": any(d["bajo"] for d in l)})
+    return out
+
+
+def _solo_lunes(etiquetas) -> dict:
+    """El eje estrecho: la fecha de cada lunes, con el mes cuando cambia de un lunes a otro."""
+    out, mes = {}, 0
+    for k, e in etiquetas.items():
+        f = parse_date(k)
+        if f.weekday():
+            out[k] = ["", "", ""]
+            continue
+        out[k] = [t(MESES[f.month - 1])[:3] if f.month != mes else "", *e[1:]]
+        mes = f.month
+    return out
+
+
 def grafica(x, movil=False):
     """La gráfica de esos datos. La clave de cada fila es el login; el nombre lo pone el eje. En el móvil la columna de los nombres se
-    estrecha: con 13 px por día, los «10» de gente disponible salían pegados («101010»)."""
+    estrecha: con 13 px por día, los «10» de gente disponible salían pegados («101010»).
+    v786 · y con cuatro semanas en el móvil quedan 8 px por día. `width` es el ancho de la gráfica YA pintada: decide el navegador, a cualquier
+    tamaño de ventana. Estrecho: la fecha solo en los lunes, y de la gente, el día con menos de cada semana."""
     import altair as alt
     import pandas as pd
     ARRIBA = "·crew"                                            # ningún login lleva «·»
     orden = [ARRIBA] + x["orden"]
     nombres = {ARRIBA: t("Crew available"), **x["nombres"]}
+    ESTRECHO = f"width < {DIA_PX * len(x['eje'])}"
     X = alt.X("dia:N", sort=x["eje"], scale=alt.Scale(domain=x["eje"], paddingInner=0.0),
-              axis=alt.Axis(orient="top", title=None, labelExpr=f"({json.dumps(x['etiquetas'])})[datum.value]", labelAngle=0, ticks=False,
+              axis=alt.Axis(orient="top", title=None, labelAngle=0, labelExpr=f"({ESTRECHO} ? {json.dumps(_solo_lunes(x['etiquetas']))} : {json.dumps(x['etiquetas'])})[datum.value]", ticks=False,
                             domain=False, labelFontSize=T.FS_XS, labelPadding=30, labelColor=T.GRIS_TXT, labelOverlap=False,
                             labelFlush=False, labelBound=False))
     Y = alt.Y("quien:N", sort=orden, scale=alt.Scale(domain=orden),
               axis=alt.Axis(title=None, ticks=False, domain=False, labelFontSize=T.FS_MD, labelColor=T.TXT, labelLimit=88 if movil else 130,
-                            labelPadding=4 if movil else 8,
-                            grid=False, labelExpr=f"({json.dumps(nombres)})[datum.value]"))
+                            labelPadding=4 if movil else 8, labelFlush=False,        # v786 · con él, la primera fila salía más baja que sus cifras
+                            grid=False, labelExpr=f"{ESTRECHO} && datum.value === {json.dumps(ARRIBA)} ? {json.dumps(t('Crew, at least'))} : "
+                                                  f"({json.dumps(nombres)})[datum.value]"))
     color = alt.Scale(domain=["weekend", "holiday", "closed", "works", *COLOR],
                       range=[B_FINDE, B_FESTIVO, B_CIERRE, B_TRABAJA, *COLOR.values()])
     toque = alt.selection_point(name="celda", fields=["id"], on="click")
@@ -319,10 +356,11 @@ def grafica(x, movil=False):
             x=X, y=Y, color=alt.Color("que:N", scale=color, legend=None),
             # la tocada se queda entera y las demás se apagan: con trece filas no se sabía cuál se había abierto debajo
             opacity=alt.condition(toque, alt.value(1), alt.value(0.35)),
-            tooltip=[alt.Tooltip("nombre:N", title=t("Who")), alt.Tooltip("txt:N", title=t("What"))]).add_params(toque),
-        alt.Chart(pd.DataFrame([{**d, "quien": ARRIBA} for d in x["disponibles"]] or [{"dia": "", "n": "", "bajo": False, "quien": ARRIBA}]))
-        .mark_text(fontSize=T.FS_XS if movil else T.FS_SM, fontWeight=600).encode(
-            x=X, y=Y, text="n:N", color=alt.condition("datum.bajo", alt.value(T.ROJO), alt.value(T.GRIS_TXT)))]
+            tooltip=[alt.Tooltip("nombre:N", title=t("Who")), alt.Tooltip("txt:N", title=t("What"))]).add_params(toque)]
+    for cifras, se_ve in ((x["disponibles"], f"{ESTRECHO} ? 0 : 1"), (_por_semana(x["disponibles"]), f"{ESTRECHO} ? 1 : 0")):
+        capas.append(alt.Chart(pd.DataFrame([{**d, "quien": ARRIBA} for d in cifras] or [{"dia": "", "n": "", "bajo": False, "quien": ARRIBA}]))
+                     .mark_text(fontSize=T.FS_XS if movil else T.FS_SM, fontWeight=600, opacity=alt.expr(se_ve)).encode(
+            x=X, y=Y, text="n:N", color=alt.condition("datum.bajo", alt.value(T.ROJO), alt.value(T.GRIS_TXT))))
     return alt.layer(*capas).properties(height=FILA_PX * len(orden) + 46).configure_view(stroke=None)
 
 
@@ -399,6 +437,14 @@ def _n(x) -> str:
     return f"{float(x):g}"
 
 
+def _del_que_viene(grupo, usuario, v) -> str:
+    """v786 · Lo reservado que cae en su año de vacaciones SIGUIENTE. Con ocho días de un cierre a caballo de los dos se leía «3», y parecía que
+    la app se había comido cinco."""
+    s = AU.saldo(grupo, usuario, AU.VACACIONES, ref=v["periodo"]["hasta"] + timedelta(days=1))
+    n = s["usados"] + s["pendientes"]
+    return f"<small>{html.escape(t('+ {n} next year', n=_n(n)))}</small>" if n else ""
+
+
 def saldos(grupo) -> None:
     """Lo que le queda a cada uno en SU año de vacaciones, con lo ya reservado contado."""
     todos = gente(grupo)
@@ -414,7 +460,7 @@ def saldos(grupo) -> None:
             _q = max(v["disponibles"], 0)
             _anu = (f"<td>{html.escape(t('casual'))}</td>" if casual and not v["usados"]
                     else f"<td class='{'z' if _q <= 0 else ''}'><b>{_n(_q)}</b></td>")
-            filas += (f"<tr><td>{html.escape(g['nombre'])}</td>{_anu}<td>{_n(v['usados'] + v['pendientes'])}</td>"
+            filas += (f"<tr><td>{html.escape(g['nombre'])}</td>{_anu}<td>{_n(v['usados'] + v['pendientes'])}{_del_que_viene(grupo, g['usuario'], v)}</td>"
                       f"<td>{'–' if casual and not e['usados'] else _n(max(e['disponibles'], 0))}</td></tr>")
         st.markdown(f"<table class='abs-t'><tr><th>{html.escape(t('Person'))}</th><th>{html.escape(t('Annual left'))}</th>"
                     f"<th>{html.escape(t('Used + booked'))}</th><th>{html.escape(t('Sick left'))}</th></tr>{filas}</table>",

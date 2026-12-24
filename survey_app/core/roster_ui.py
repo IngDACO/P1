@@ -1954,7 +1954,9 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
    ⚠️ Mecanismo medido en vivo antes de escribirlo (v304/v332: un selector que no
    casa NO da error, la app se ve «casi bien» y nadie lo nota). Estructura real:
    `.st-key-rosgrid` (stVerticalBlock) > stLayoutWrapper > stHorizontalBlock (fila)
-   > stColumn (día). */
+   > stColumn (día).
+   v786: el margen de -1rem que Streamlit le pone al texto metía la segunda línea de un día (hoy, el festivo o el cierre)
+   debajo de la raya de la cabecera: medido, 32 px de alto para 47 de texto. */
 .st-key-rosgrid [data-testid="stHorizontalBlock"],
 .st-key-roshead [data-testid="stHorizontalBlock"] {
   padding: 3px 0 !important; margin: 0 !important; gap: 0 !important;
@@ -1965,6 +1967,7 @@ def _tablero_editable(grupo, lunes, staff, datos, tidx, marcas=None, dias=None):
 .st-key-roshead [data-testid="stHorizontalBlock"] {
   border-bottom: 2px solid #cfd8e3 !important; padding-bottom: 4px !important;
 }
+.st-key-roshead [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
 .st-key-rosgrid [data-testid="stColumn"],
 .st-key-roshead [data-testid="stColumn"] {
   border-right: 1px solid #dfe5ec; padding: 0 !important;
